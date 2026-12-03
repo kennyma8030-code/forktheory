@@ -48,7 +48,11 @@ SortKey = Literal[
 # scoring_v2.sql (recent people, negatives 2x, standout-negative flag).
 Algo = Literal["v1", "v2"]
 AspectKey = Literal["food", "value", "service", "atmosphere", "wait"]
-MentionSort = Literal["recent", "oldest", "score"]
+# recent, oldest and score order by the comment. The rest order by what the
+# extractor read in it (queries.LEVEL_SORTS), for the dev view.
+MentionSort = Literal["recent", "oldest", "score",
+                      "overall", "taste", "value", "service", "atmosphere", "wait", "price"]
+SortOrder = Literal["desc", "asc"]
 
 T = TypeVar("T")
 
@@ -96,6 +100,8 @@ class MentionQuery(BaseModel):
     firsthand: Optional[bool] = None
     include_deleted: bool = True
     sort: MentionSort = "recent"
+    order: SortOrder = "desc"
+    extraction: bool = False
     limit: int = Field(default=50, ge=1, le=200)
     offset: int = Field(default=0, ge=0)
 
@@ -359,6 +365,11 @@ class Mention(BaseModel):
     # endorse) and the level it carried (overall, or the category's).
     voice: Optional[str] = None
     level: Optional[int] = None
+    # Only with ?extraction=true: this row as the v6 extractor filled it,
+    # null for a row an older prompt wrote. A plain dict, like
+    # ExtractionGroup's mentions: an inspection view, where a column added
+    # later should show up without a model change.
+    extraction: Optional[dict[str, Any]] = None
 
     # The SQL already nulls a jsonb column of the wrong shape
     # (queries.MENTION_COLUMNS). These hold the same line for any query that

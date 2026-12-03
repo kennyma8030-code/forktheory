@@ -23,6 +23,7 @@ import subreddits
 from app import geo, queries
 from app.models import (CATEGORY_VOICE_FILTERS, OVERALL_BOARDS, RATING_CATEGORIES,
                         RatingBoard, VoiceFilter)
+from app.routers import restaurants
 from app.routers.ledger import build_rating, rating_only
 
 RATING_VIEWS = ("rating_mentions", "place_voices", "place_recommenders",
@@ -281,6 +282,62 @@ class Rating(AppCase):
         self.assertEqual(([i["entity_key"] for i in both["items"]], both["total"]), (["beta", "alpha"], 2))
         self.assertEqual((past["items"], past["total"]), ([], 2))
         self.assertEqual((empty["items"], empty["total"]), ([], 0))
+
+    def test_comments_sort_by_what_the_extractor_read(self):
+        def levels(qs, field="overall_level", path="mentions"):
+            r = self.client.get(f"/api/restaurants/alpha/{path}?limit=200&extraction=true&{qs}")
+            self.assertEqual(r.status_code, 200, r.text)
+            return [m["extraction"][field] for m in r.json()["items"]]
+
+        def said(got):
+            return [x for x in got if x is not None]
+
+        down = levels("sort=overall")
+        # Highest first, and the comments that gave no overall verdict last.
+        self.assertEqual(down[0], 2)
+        self.assertEqual(said(down), sorted(said(down), reverse=True))
+        self.assertEqual(down[len(said(down)):], [None] * (len(down) - len(said(down))))
+        up = levels("sort=overall&order=asc")
+        # Lowest first is not the list reversed: nothing said is still last.
+        self.assertEqual(up[0], -1)
+        self.assertEqual(said(up), sorted(said(up)))
+        self.assertIsNone(up[-1])
+        self.assertEqual(len(up), len(down))
+        # Each level is its own sort, on a category's voices too.
+        self.assertEqual(said(levels("sort=wait", "wait_level")), [-1])
+        self.assertEqual(levels("sort=wait", "wait_level")[0], -1)
+        taste = levels("sort=taste&order=asc&voice=opinions&category=taste", "taste_level", "voices")
+        self.assertEqual(taste, sorted(taste))
+        self.assertEqual((taste[0], len(taste)), (-1, 11))
+        self.assertEqual(self.client.get(
+            "/api/restaurants/alpha/mentions?sort=overall&order=sideways").status_code, 422)
+
+    def test_a_comment_carries_its_extraction_only_when_asked(self):
+        plain = self.client.get("/api/restaurants/alpha/mentions?limit=200").json()["items"]
+        self.assertTrue(all(m["extraction"] is None for m in plain))
+        got = self.client.get("/api/restaurants/alpha/mentions?limit=200&extraction=true").json()["items"]
+        pd = next(m for m in got if m["author"] == "pd")["extraction"]
+        self.assertEqual((pd["opinion"], pd["overall_level"], pd["timeframe"], pd["trend"], pd["kind"]),
+                         ("stated", -1, "past", "declined", "restaurant"))
+        # The whole schema, filled in or not, so the page can list every field.
+        self.assertEqual(set(pd), {
+            "kind", "named_in", "location", "experience", "opinion", "overall_level", "taste_level",
+            "value_level", "service_level", "atmosphere_level", "wait_level", "avoid", "dish_opinions",
+            "notes", "tags", "price_level", "timeframe", "trend", "status", "is_chain"})
+        self.assertIsNone(pd["wait_level"])
+
+    def test_a_database_without_v6_storage_refuses_the_extraction_instead_of_guessing(self):
+        absent = lambda conn, sql, params=None, default=None: False       # noqa: E731
+        queries.forget_v6_ready()
+        try:
+            with mock.patch.object(restaurants, "fetch_value", absent):
+                for qs in ("sort=overall", "extraction=true"):
+                    for path in ("mentions", "voices"):
+                        r = self.client.get(f"/api/restaurants/alpha/{path}?{qs}")
+                        self.assertEqual(r.status_code, 503, r.text)
+        finally:
+            queries.forget_v6_ready()
+        self.assertEqual(self.client.get("/api/restaurants/alpha/mentions?sort=score").status_code, 200)
 
     def test_every_count_clicks_through(self):
         def total(qs):

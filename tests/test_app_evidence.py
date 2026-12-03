@@ -18,6 +18,13 @@ class Evidence(AppCase):
         self.assertIsNone(legacy["aspects"]["value"])        # "cheap" is not a score
         self.assertEqual(by_comment["t1_c2"]["descriptors"], ["slice"])
 
+    def test_a_row_an_older_prompt_wrote_has_no_extraction_to_show(self):
+        r = self.client.get("/api/restaurants/cellos/mentions?extraction=true&sort=overall")
+        self.assertEqual(r.status_code, 200, r.text)
+        items = r.json()["items"]
+        self.assertEqual(len(items), 3)
+        self.assertTrue(all(m["extraction"] is None for m in items))
+
     def test_deleted_comments_never_link(self):
         items = self.client.get("/api/restaurants/cellos/mentions").json()["items"]
         links = {m["comment_id"]: m["permalink"] for m in items}

@@ -13,8 +13,18 @@ export type NameRow = [string, string | null, string | null, string | null, numb
  *  position is the place's number in the list, counted over every place of
  *  it, with coordinates or without. */
 export type PinRow = [number, string, string, number, number, (number | null)?, (string | null)?];
-/** The API's mention orderings: score is Reddit upvotes, the others are post time. */
-export type CommentSort = "score" | "recent" | "oldest";
+/** An ordering by what the extractor read in the comment, for the dev view. */
+export type LevelSort = "overall" | "taste" | "value" | "service" | "atmosphere" | "wait" | "price";
+/** The API's mention orderings: score is Reddit upvotes, recent and oldest are post time. */
+export type CommentSort = "score" | "recent" | "oldest" | LevelSort;
+/** Which end of a level sort comes first; the other sorts name their own direction. */
+export type SortOrder = "desc" | "asc";
+/** How a list of comments is asked for. `extraction` adds each row's extraction (the dev view). */
+export interface CommentQuery {
+  sort: CommentSort;
+  order?: SortOrder;
+  extraction?: boolean;
+}
 /** Which scoring ranks the ledger: v1 is the original, v2 the new one
  *  (recent people, bad experiences count double, standout-complaint flag). */
 export type Algo = "v1" | "v2";
@@ -161,6 +171,11 @@ export interface Mention {
   // Only from /voices: what this mention counted as, and the level it carried.
   voice?: string | null;
   level?: number | null;
+  /** The name as the commenter typed it. */
+  restaurant_raw?: string;
+  /** Only when asked for (the dev view): this row as the extractor filled
+   *  it, null for a row an older prompt wrote. */
+  extraction?: ExtractionFields | null;
 }
 
 export interface Page<T> {
@@ -271,30 +286,37 @@ export interface BoardResponse {
   items: LedgerItem[];
 }
 
-/** One mention row as stored. Levels run -2..2; null means the model said nothing. */
-export interface ExtractedMention {
-  mention_id: number;
-  restaurant_raw: string;
-  entity_key: string;
-  resolved_key: string | null;
-  resolved_name: string | null;
+/** The extraction schema's fields on one mention row. Levels run -2..2; null means the model said nothing. */
+export interface ExtractionFields {
+  kind: string | null;
+  named_in: string | null;
+  location: string | null;
+  experience: string | null;
+  opinion: string | null;
   overall_level: number | null;
   taste_level: number | null;
   value_level: number | null;
   service_level: number | null;
   atmosphere_level: number | null;
   wait_level: number | null;
+  avoid: boolean | null;
   dish_opinions: { dish: string; level: number | null; avoid: boolean | null }[] | null;
+  notes: { about: string; text: string }[] | null;
+  tags: string[] | null;
   price_level: number | null;
   timeframe: string | null;
   trend: string | null;
   status: string | null;
-  avoid: boolean | null;
-  kind: string | null;
-  experience: string | null;
-  opinion: string | null;
-  tags: string[] | null;
   is_chain: boolean | null;
+}
+
+/** One mention row of /api/extractions: the fields, and which place it was read as. */
+export interface ExtractedMention extends ExtractionFields {
+  mention_id: number;
+  restaurant_raw: string;
+  entity_key: string;
+  resolved_key: string | null;
+  resolved_name: string | null;
 }
 
 export interface ExtractionGroup {

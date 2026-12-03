@@ -337,7 +337,7 @@ const TURN_MS = 5000;
  *  showing. Its author links to Reddit only while the comment is still there. */
 function QuoteCard({ entityKey, onAll }: { entityKey: string; onAll: () => void }) {
   const city = currentCity();
-  const { data } = useFetch(`${city}|${entityKey}|quotes`, (signal) => api.mentions(entityKey, "score", 0, 3, signal));
+  const { data } = useFetch(`${city}|${entityKey}|quotes`, (signal) => api.mentions(entityKey, { sort: "score" }, 0, 3, signal));
   const [turn, setTurn] = useState(0);
   const [held, setHeld] = useState(false);
   const quotes = (data?.items ?? []).filter((m) => (m.body ?? "").trim());

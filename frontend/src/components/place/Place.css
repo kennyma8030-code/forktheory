@@ -236,8 +236,9 @@ button.rated-row:hover > :first-child { color: var(--accent) }
 /* The count is plain text; only the arrow beside it is in the accent. */
 .cmt-score { display: inline-flex; align-items: center; gap: 4px; color: var(--ink) }
 .cmt-score svg { color: var(--accent-text) }
+.cmt-dev { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 6px }
 .cmt-ex {
-  margin-left: auto; min-height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--ground);
+  min-height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--ground);
   font-size: 13px; font-weight: 700;
 }
 .cmt-ex[aria-pressed="true"] { background: var(--ink); color: var(--surface) }
@@ -253,11 +254,35 @@ button.rated-row:hover > :first-child { color: var(--accent) }
 .ex section:first-child .ex-label { margin-top: 0 }
 .ex-m { padding: 6px 0; border-top: 1px solid var(--line) }
 .ex-raw { color: var(--muted); font-size: 12px }
-.ex-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px }
+.ex-chips { display: flex; flex-wrap: wrap; gap: 4px }
 .ex-chip { font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: var(--r-pill); background: var(--wash); color: var(--ink-2) }
 .ex-chip.ex-up { background: var(--ink); color: var(--surface) }
 .ex-chip.ex-down { background: var(--accent); color: var(--on-accent) }
-.ex-facts { margin-top: 4px; font-size: 12px; color: var(--muted) }
+.ex-own { padding-top: 10px; border-top: 1px solid var(--line) }
+.ex-own .ex-label { margin-top: 0 }
+.ex-own .ex-raw { text-transform: none; letter-spacing: 0; font-weight: 500 }
+/* A field a line: the schema's name for it, then what was stored. */
+.ex-fields { display: flex; flex-direction: column; gap: 4px; margin-top: 4px }
+.ex-fields > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); column-gap: 10px; align-items: baseline }
+.ex-fields dt { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted) }
+.ex-fields dd { margin: 0; min-width: 0; overflow-wrap: anywhere }
+.ex-null { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px }
+.ex-line { display: block }
+.ex-line i { color: var(--muted) }
+
+/* The dev view's controls over a list of comments. */
+.devbar {
+  margin: 0 8px; padding: 8px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  border: 1px dashed var(--line); border-radius: 12px; font-size: 13px; font-weight: 500; color: var(--muted);
+}
+.devbar b { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink) }
+.devbar label { display: inline-flex; align-items: center; gap: 6px }
+.devbar select, .devbar button {
+  min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-pill); background: var(--ground);
+  font: inherit; font-weight: 700; color: var(--ink);
+}
+.devbar button:disabled { opacity: .5 }
+.devbar-check { margin-left: auto }
 
 @media (max-width: 720px) {
   .place-head { padding: 6px 20px 22px }

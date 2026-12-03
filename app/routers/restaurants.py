@@ -20,7 +20,8 @@ from ..city import Sub
 from ..db import connection, fetch_all, fetch_one, fetch_value, get_conn
 from ..models import (CATEGORY_VOICE_FILTERS, Algo, AspectDetail, ImageOut, Mention,
                       MentionQuery, MentionSort, MomentumWindow, Page, RatingCategory,
-                      PlaceSummary, RestaurantDetail, LeaderboardRow, Spelling, VoiceFilter)
+                      PlaceSummary, RestaurantDetail, LeaderboardRow, SortOrder, Spelling,
+                      VoiceFilter)
 from .admin import require_token
 from .ledger import build_rating, rating_only
 
@@ -28,6 +29,25 @@ router = APIRouter(prefix="/api/restaurants")
 
 EntityKey = Annotated[str, Path(min_length=1, max_length=200,
                                 description="Resolved entity key, URL-encoded")]
+
+
+Order = Annotated[SortOrder, Query(description=(
+    "For the extraction sorts (overall, taste, value, service, atmosphere, "
+    "wait, price): desc is the highest level first, asc the lowest. Comments "
+    "that said nothing about it come last either way"))]
+WithExtraction = Annotated[bool, Query(description=(
+    "Add `extraction` to each mention: the row as the v6 extractor filled "
+    "it, null for a row an older prompt wrote"))]
+
+
+def _extraction_or_503(run):
+    """run(), or a 503 when it needs the v6 extraction and this database has
+    none: an old or local copy, where the columns to sort on do not exist."""
+    try:
+        return run()
+    except queries.NoExtraction:
+        raise HTTPException(status_code=503,
+                            detail="this database has no v6 extraction to sort by or show")
 
 
 def _require_entity(conn, sub, entity_key, algo="v1"):
@@ -90,6 +110,8 @@ def mentions(
         description="Include comments since deleted from Reddit "
                     "(their permalink is always null)")] = True,
     sort: MentionSort = "recent",
+    order: Order = "desc",
+    extraction: WithExtraction = False,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
     conn=Depends(get_conn),
@@ -107,9 +129,10 @@ def mentions(
 
     _require_entity(conn, sub, entity_key)
     q = MentionQuery(aspect=aspect, negated=negated, firsthand=firsthand,
-                     include_deleted=include_deleted, sort=sort,
-                     limit=limit, offset=offset)
-    rows, total = queries.mentions_page(conn, sub, entity_key, q, fetch_all, fetch_value)
+                     include_deleted=include_deleted, sort=sort, order=order,
+                     extraction=extraction, limit=limit, offset=offset)
+    rows, total = _extraction_or_503(lambda: queries.mentions_page(
+        conn, sub, entity_key, q, fetch_all, fetch_value))
     return Page(items=rows, total=total, limit=limit, offset=offset)
 
 
@@ -129,6 +152,8 @@ def voices(
         "A category's voices instead of the overall ones; voice must then be "
         "pos, neg, neutral, opinions or all"))] = None,
     sort: MentionSort = "recent",
+    order: Order = "desc",
+    extraction: WithExtraction = False,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
     conn=Depends(get_conn),
@@ -143,8 +168,9 @@ def voices(
         raise HTTPException(status_code=422,
                             detail=f"voice {voice!r} does not apply to a category")
     _require_entity(conn, sub, entity_key)
-    rows, total = rating_only(conn, lambda: queries.voices_page(
-        conn, sub, entity_key, voice, category, sort, limit, offset, fetch_all, fetch_value))
+    rows, total = _extraction_or_503(lambda: rating_only(conn, lambda: queries.voices_page(
+        conn, sub, entity_key, voice, category, sort, limit, offset, fetch_all, fetch_value,
+        order=order, extraction=extraction)))
     return Page(items=rows, total=total, limit=limit, offset=offset)
 
 
