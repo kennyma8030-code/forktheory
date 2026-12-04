@@ -8,6 +8,7 @@ TEST_DATABASE_URL (tests/pgtest.py); its vector tests need pgvector there.
 """
 
 import json
+import re
 import threading
 import time
 import unittest
@@ -949,6 +950,24 @@ class SearchDb(AppCase):
         site_search.forget()
         self.addCleanup(site_search.forget)
 
+    def build_keyword_index(self):
+        """ask_search_schema.sql itself, statement by statement on an
+        autocommit connection as psql runs it: CREATE INDEX CONCURRENTLY
+        refuses a transaction, and one multi-statement query is one."""
+        with open(f"{ROOT}/ask_search_schema.sql", encoding="utf-8") as f:
+            text = re.sub(r"--[^\n]*", "", f.read())
+        conn = pgtest.connect()
+        conn.autocommit = True
+        try:
+            with conn.cursor() as cur:
+                for statement in filter(str.strip, text.split(";")):
+                    cur.execute(statement)
+        finally:
+            conn.close()
+        self.addCleanup(self.q, "drop index if exists comments_body_fts_idx")
+        self.assertEqual(self.q("select indisvalid from pg_index "
+                                "where indexrelid = 'comments_body_fts_idx'::regclass"), [(True,)])
+
     def keyword(self, text, f=None, exact=False):
         from app.db import connection, transaction
         with connection() as conn, transaction(conn):
@@ -961,9 +980,7 @@ class SearchDb(AppCase):
         # Scoped to a place it runs without the index.
         f = S.Filters(keys=frozenset({"cellos"}))
         self.assertEqual([c for c, _ in self.keyword("birthday", f, exact=True)], ["t1_k1"])
-        self.q("create index comments_body_fts_idx on comments using gin "
-               "(subreddit, to_tsvector('english', body))")
-        self.addCleanup(self.q, "drop index if exists comments_body_fts_idx")
+        self.build_keyword_index()
         S.forget()
         with connection() as conn:
             self.assertTrue(S.keyword_index_ready(conn))
@@ -1000,9 +1017,7 @@ class SearchDb(AppCase):
         self.assertEqual([r["experience"] for r in firsthand], ["firsthand"])
 
     def test_a_whole_call(self):
-        self.q("create index comments_body_fts_idx on comments using gin "
-               "(subreddit, to_tsvector('english', body))")
-        self.addCleanup(self.q, "drop index if exists comments_body_fts_idx")
+        self.build_keyword_index()
         ctx = FakeCtx()
         out = S.run(ctx, {"keywords": ["birthday"], "group_by": "restaurant"})
         rows = {r[0]: r for r in out["preview"]["rows"]}
