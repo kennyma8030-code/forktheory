@@ -24,9 +24,9 @@ import re
 from .. import queries
 from ..db import fetch_all, fetch_value
 from ..routers.ledger import display_name
-from .place import (DEFAULT_MAX_CHARS, HARD_MAX_CHARS, MIN_SECONDS, PERSON, READING_SQL,
-                    SAID_SQL, arg_bool, arg_choice, arg_int, bounded, clip, day, jsonable,
-                    reading, remaining, shrink)
+from .common import (DEFAULT_MAX_CHARS, HARD_MAX_CHARS, PERSON, READING_SQL, SAID_SQL,
+                     TIMEOUTS, arg_bool, arg_choice, arg_int, bounded, clip, day, jsonable,
+                     reading, shrink, size)
 
 # Twenty ids is a paragraph's worth of citations; reading more at once is a
 # sign the question wants the search tool's sets or the sql tool, and twenty
@@ -195,7 +195,8 @@ TOOL = {
         "Read comments and threads in full by id, with context. Use it before quoting or "
         "citing a comment, to see what a snippet left out, or to follow a conversation.\n\n"
         "ids: up to 20, mixing comments (t1_...) and threads (t3_...). Each id is answered "
-        "on its own; an id that is malformed or not in this city is listed in `missing`.\n\n"
+        "on its own; the ones that cannot be are listed in `missing`: not_an_id (malformed, "
+        "shown clipped) or not_found (no such comment or thread in this city).\n\n"
         "A comment comes back with: author, upvotes, created_utc, permalink (null when "
         "deleted from Reddit since; the text is still stored), thread [id, title], "
         "parent_id, depth, replies (count), text with chars (its full length) and "
@@ -259,21 +260,34 @@ def _ids(args):
         raise ValueError("ids must be a list of comment (t1_...) or thread (t3_...) ids")
     if len(v) > MAX_IDS:
         raise ValueError(f"at most {MAX_IDS} ids per call; read the rest in another call")
-    good, missing = [], []
+    good, malformed = [], []
     for i in v:
         if not isinstance(i, str) or not ID.fullmatch(i.strip()):
-            missing.append({"id": i if isinstance(i, str) else repr(i)[:40],
-                            "reason": "not an id: comments are t1_ and threads t3_ followed "
-                                      "by lowercase letters and digits"})
+            # Echoed clipped: a malformed id can be any length, and the
+            # reply's size is bounded.
+            malformed.append(clip(i if isinstance(i, str) else repr(i), MISSING_ECHO)[0])
         elif i.strip() not in good:
             good.append(i.strip())
-    return good, missing
+    return good, malformed
+
+
+# Characters of a malformed id echoed back in `missing`.
+MISSING_ECHO = 40
+
+
+def _step(key, what, omitted, run):
+    """run(), or a note in `omitted` when the call ran out of time for it:
+    what was already read is still returned."""
+    try:
+        run()
+    except TIMEOUTS:
+        omitted.append(f"{key}: {what} (out of time; ask again)")
 
 
 def run(ctx, args):
     if not isinstance(args, dict):
         raise ValueError("arguments must be an object")
-    ids, missing = _ids(args)
+    ids, malformed = _ids(args)
     chars = arg_int(args, "max_chars_per_item", 2000, 100, 10000)
     start = arg_int(args, "start_char", 0, 0, 1_000_000)
     parents = arg_bool(args, "parents", False)
@@ -298,13 +312,12 @@ def run(ctx, args):
             if thread_ids:
                 _read_threads(conn, ctx, thread_ids, found, omitted, chars, start, scope, sort,
                               limit, offset, ctx_chars)
-    items = []
-    for i in ids:
-        if i in found:
-            items.append(found[i])
-        else:
-            kind = "comment" if i.startswith("t1_") else "thread"
-            missing.append({"id": i, "reason": f"no {kind} with this id in r/{ctx.sub}"})
+    items = [found[i] for i in ids if i in found]
+    missing = {}
+    if malformed:
+        missing["not_an_id"] = malformed
+    if any(i not in found for i in ids):
+        missing["not_found"] = [i for i in ids if i not in found]
     reply = {"items": jsonable(items)}
     if missing:
         reply["missing"] = missing
@@ -330,36 +343,38 @@ def _read_comments(conn, ctx, ids, found, omitted, v6, chars, start, parents, n_
     have = [i for i in ids if i in found]
     if not have:
         return
-    if remaining(ctx) < MIN_SECONDS:
-        omitted.append("places, parents and replies (out of time; ask again)")
-        return
-    for m in fetch_all(conn, _mentions_sql(v6), {"ids": have, "sub": ctx.sub}):
-        found[m["comment_id"]]["places"].append(_place(m, with_reading))
+    label = ", ".join(have)
+
+    def places():
+        for m in fetch_all(conn, _mentions_sql(v6), {"ids": have, "sub": ctx.sub}):
+            found[m["comment_id"]]["places"].append(_place(m, with_reading))
+
+    def chains():
+        got = {}
+        for p in fetch_all(conn, CHAIN_SQL, {"ids": have, "sub": ctx.sub,
+                                             "chars": ctx_chars + 1}):
+            got.setdefault(p["origin"], []).append(p)
+        for i in have:
+            chain = got.get(i, [])
+            found[i]["parents"] = [_context_item(p, ctx_chars) for p in chain]
+            top = chain[0]["parent_id"] if chain else found[i]["parent_id"]
+            if top.startswith("t1_"):
+                # The walk stopped at a parent that is not stored.
+                found[i]["parents_missing_above"] = top
+
+    def replies():
+        got = {}
+        for r in fetch_all(conn, REPLIES_SQL, {"ids": have, "chars": ctx_chars + 1,
+                                               "max": n_replies}):
+            got.setdefault(r["origin"], []).append(_context_item(r, ctx_chars))
+        for i in have:
+            found[i]["replies_shown"] = got.get(i, [])
+
+    _step(label, "places mentioned", omitted, places)
     if parents:
-        if remaining(ctx) < MIN_SECONDS:
-            omitted.append("parents (out of time; ask again)")
-        else:
-            chains = {}
-            for p in fetch_all(conn, CHAIN_SQL, {"ids": have, "sub": ctx.sub,
-                                                 "chars": ctx_chars + 1}):
-                chains.setdefault(p["origin"], []).append(p)
-            for i in have:
-                chain = chains.get(i, [])
-                found[i]["parents"] = [_context_item(p, ctx_chars) for p in chain]
-                top = chain[0]["parent_id"] if chain else found[i]["parent_id"]
-                if top.startswith("t1_"):
-                    # The walk stopped at a parent that is not stored.
-                    found[i]["parents_missing_above"] = top
+        _step(label, "parents", omitted, chains)
     if n_replies:
-        if remaining(ctx) < MIN_SECONDS:
-            omitted.append("replies (out of time; ask again)")
-        else:
-            got = {}
-            for r in fetch_all(conn, REPLIES_SQL, {"ids": have, "chars": ctx_chars + 1,
-                                                   "max": n_replies}):
-                got.setdefault(r["origin"], []).append(_context_item(r, ctx_chars))
-            for i in have:
-                found[i]["replies_shown"] = got.get(i, [])
+        _step(label, "replies", omitted, replies)
 
 
 def _read_threads(conn, ctx, ids, found, omitted, chars, start, scope, sort, limit, offset,
@@ -378,33 +393,36 @@ def _read_threads(conn, ctx, ids, found, omitted, chars, start, scope, sort, lim
         if (t["num_comments"] or 0) > t["stored_comments"]:
             item["reddit_comment_count"] = t["num_comments"]
         found[t["id"]] = item
-        if remaining(ctx) < MIN_SECONDS:
-            omitted.append(f"{t['id']}: places_named and comments (out of time; ask again)")
-            continue
-        named = fetch_all(conn, THREAD_PLACES_SQL, {"id": t["id"]})
-        if named:
-            item["places_named"] = {
-                "columns": ["entity_key", "name", "comments", "people"],
-                "rows": [[p["entity_key"], display_name(p["official_name"], p["entity_key"]),
-                          p["comments"], p["people"]] for p in named]}
-        if scope == "none" or not limit:
-            continue
-        rows = fetch_all(conn, _thread_comments_sql(scope, sort),
-                         {"id": t["id"], "chars": ctx_chars + 1, "limit": limit,
-                          "offset": offset})
-        listed = []
-        for c in rows:
-            entry = _context_item(c, ctx_chars)
-            entry.update({"parent_id": c["parent_id"], "depth": c["depth"],
-                          "replies": c["replies"]})
-            if c["places"]:
-                entry["places"] = sorted(c["places"])
-            listed.append(entry)
-        total = t["top_level_comments"] if scope == "top_level" else t["stored_comments"]
-        item["comments"] = {"scope": scope, "sort": sort, "total": total, "offset": offset,
-                            "items": listed}
-        if offset + len(listed) < total:
-            item["comments"]["next_offset"] = offset + len(listed)
+        _step(t["id"], "places_named", omitted, lambda: _places_named(conn, t, item))
+        if scope != "none" and limit:
+            _step(t["id"], "comments", omitted,
+                  lambda: _thread_page(conn, t, item, scope, sort, limit, offset, ctx_chars))
+
+
+def _places_named(conn, t, item):
+    named = fetch_all(conn, THREAD_PLACES_SQL, {"id": t["id"]})
+    if named:
+        item["places_named"] = {
+            "columns": ["entity_key", "name", "comments", "people"],
+            "rows": [[p["entity_key"], display_name(p["official_name"], p["entity_key"]),
+                      p["comments"], p["people"]] for p in named]}
+
+
+def _thread_page(conn, t, item, scope, sort, limit, offset, ctx_chars):
+    rows = fetch_all(conn, _thread_comments_sql(scope, sort),
+                     {"id": t["id"], "chars": ctx_chars + 1, "limit": limit, "offset": offset})
+    listed = []
+    for c in rows:
+        entry = _context_item(c, ctx_chars)
+        entry.update({"parent_id": c["parent_id"], "depth": c["depth"], "replies": c["replies"]})
+        if c["places"]:
+            entry["places"] = sorted(c["places"])
+        listed.append(entry)
+    total = t["top_level_comments"] if scope == "top_level" else t["stored_comments"]
+    item["comments"] = {"scope": scope, "sort": sort, "total": total, "offset": offset,
+                        "items": listed}
+    if offset + len(listed) < total:
+        item["comments"]["next_offset"] = offset + len(listed)
 
 
 # --- fitting -----------------------------------------------------------------
@@ -451,10 +469,20 @@ def _shorter_body(item):
 
 
 def fit(reply, budget):
-    """The read reply within `budget` characters (place.shrink): context
-    first, then the main texts, then whole items from the end."""
+    """The read reply within `budget` characters (common.shrink): context
+    first, then the main texts, then whole items from the end; and if the
+    list of missing ids alone is still too long, only its first few."""
     shrink(reply, budget, "items", lambda it: it["id"],
            [_short_context, _fewer_context, _shorter_body], (_fewer_context, _shorter_body),
            "not shown (ask for these ids in another call)",
            f"all cut to stay under max_chars={budget}; raise max_chars (up to "
            f"{HARD_MAX_CHARS}) or read fewer ids")
+    missing = reply.get("missing") or {}
+    for keep in (5, 1):
+        if size(reply) <= budget:
+            return
+        for kind, ids in missing.items():
+            if len(ids) > keep:
+                missing[kind] = ids[:keep] + [f"... and {len(ids) - keep} more"]
+                reply.setdefault("omitted", []).append(
+                    f"missing.{kind} cut to its first {keep}")

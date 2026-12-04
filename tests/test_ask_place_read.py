@@ -9,11 +9,15 @@ and a deleted comment have a known answer.
 """
 
 import json
+import re
+import threading
 import time
 import unittest
+from contextlib import contextmanager
 from datetime import timedelta
 from unittest import mock
 
+from psycopg2.errors import UndefinedTable
 from psycopg2.extras import Json
 
 import apptest
@@ -22,7 +26,7 @@ from apptest import NOW, AppCase
 
 import subreddits
 from app import queries
-from app.ask import place, read
+from app.ask import common, place, read
 
 
 class Ctx:
@@ -110,6 +114,14 @@ class Names(unittest.TestCase):
         self.board_row.return_value = {"entity_key": "brand new"}
         self.assertEqual(self.resolve("brand new"), ("brand new", None))
 
+    def test_an_exact_new_key_wins_over_near_names(self):
+        """Review 8: "thai" has close matches in the cached names, but if it is
+        a key on the board now it is that place, not a list of candidates."""
+        self.board_row.side_effect = lambda conn, sub, key, fetch_one: (
+            {"entity_key": key} if key == "thai" else None)
+        self.assertEqual(self.resolve("thai"), ("thai", None))
+        self.assertEqual(self.resolve("Thai")[1]["status"], "close_matches")
+
 
 class Arguments(unittest.TestCase):
     def test_comment_filters_are_checked(self):
@@ -144,19 +156,43 @@ class Arguments(unittest.TestCase):
 
     def test_no_time_left_is_said_rather_than_attempted(self):
         late = Ctx(seconds=-1)
-        with mock.patch.object(place, "connection", side_effect=AssertionError("connected")):
+        with mock.patch.object(common, "_pooled", side_effect=AssertionError("connected")):
             with self.assertRaises(ValueError):
                 place.run(late, {"places": ["alpha"]})
             with self.assertRaises(ValueError):
                 read.run(late, {"ids": ["t1_abc"]})
 
-    def test_read_ids_that_are_not_ids_are_reported_one_by_one(self):
+    def test_read_ids_that_are_not_ids_are_reported_clipped(self):
+        long = "t1_" + "x" * 5000
         with mock.patch.object(read, "bounded", side_effect=AssertionError("connected")):
-            got = read.run(Ctx(), {"ids": ["bogus", "T1_ABC", 7]})
+            got = read.run(Ctx(), {"ids": ["bogus", "T1_ABC", 7, long]})
         self.assertEqual(got["items"], [])
-        self.assertEqual([m["id"] for m in got["missing"]], ["bogus", "T1_ABC", "7"])
+        self.assertEqual(got["missing"]["not_an_id"][:3], ["bogus", "T1_ABC", "7"])
+        self.assertLessEqual(len(got["missing"]["not_an_id"][3]), read.MISSING_ECHO + 1)
         with self.assertRaises(ValueError):
             read.run(Ctx(), {"ids": [f"t1_{i}" for i in range(21)]})
+
+    def test_a_null_option_means_the_default(self):
+        """Review 2: a null sort crashed in mention_order."""
+        f = place.CommentFilter({k: None for k in place.COMMENT_OPTIONS})
+        self.assertEqual((f.sort, f.order, f.limit, f.offset, f.snippet_chars, f.include_deleted,
+                          f.substance_only, f.extraction, f.aspect, f.voice),
+                         ("recent", "desc", 10, 0, 300, True, False, False, None, None))
+        self.assertEqual(f.echo(), {"sort": "recent"})
+        self.assertIn("order by", "order by " + place._order(f))
+        args = {"places": ["a"], "include": None, "comments": None, "max_chars": None}
+        self.assertEqual(place._places_arg(args), ["a"])
+        self.assertEqual(place.arg_int(args, "max_chars", 6000, 1000, 30000), 6000)
+
+    def test_every_filter_set_is_echoed_even_when_falsy(self):
+        """Review 1: firsthand false and min_upvotes 0 filter, so they are said."""
+        f = place.CommentFilter({"firsthand": False, "min_upvotes": 0, "include_deleted": False,
+                                 "substance_only": False})
+        self.assertEqual(f.echo(), {"firsthand": False, "min_upvotes": 0, "include_deleted": False,
+                                    "substance_only": False, "sort": "recent"})
+        sql, params = place.comment_source("FoodNYC", "k", f)
+        self.assertIn(f"not {place.FIRSTHAND}", sql)
+        self.assertEqual(params["min_upvotes"], 0)
 
     def test_the_site_rounds_halves_up(self):
         self.assertEqual(place.site_percent(0.125), 13)      # Python's round() says 12
@@ -216,6 +252,205 @@ class Size(unittest.TestCase):
         self.assertLessEqual(place.size(reply), 3000)
         self.assertTrue(any("more_from" in it for it in reply["items"])
                         or any("not shown" in n for n in reply["omitted"]))
+
+    def test_unresolved_names_are_cut_to_fit(self):
+        """Review 4: eight ambiguous names of eight candidates each."""
+        cand = {"entity_key": "k" * 30, "name": "N" * 30, "cuisine": "C" * 10,
+                "borough": "B", "mentions": 1}
+        reply = {"places": [], "not_resolved": [
+            {"asked": f"name {i}", "status": "ambiguous", "candidates": [dict(cand)] * 8}
+            for i in range(8)]}
+        place.fit(reply, 2000)
+        self.assertLessEqual(place.size(reply), 2000)
+        self.assertTrue(any("candidates cut" in n for n in reply["omitted"]))
+        self.assertTrue(all(m["more_candidates"] > 0 for m in reply["not_resolved"]))
+
+    def test_a_long_missing_list_is_cut_to_fit(self):
+        reply = {"items": [], "missing": {"not_an_id": ["x" * 41] * 20,
+                                          "not_found": [f"t1_{i:012d}" for i in range(20)]}}
+        read.fit(reply, 1000)
+        self.assertLessEqual(place.size(reply), 1000)
+        self.assertTrue(any("missing.not_an_id" in n for n in reply["omitted"]))
+
+
+class FakeCursor:
+    def __init__(self, log):
+        self.log = log
+
+    def execute(self, sql, params=None):
+        self.log.append(sql)
+
+    def close(self):
+        pass
+
+
+class Deadline(unittest.TestCase):
+    """Review 3: the deadline holds for every statement and for the wait."""
+
+    def statements(self, ctx, *sql):
+        log = []
+        conn = mock.Mock()
+        conn.cursor.side_effect = lambda *a, **k: FakeCursor(log)
+        bc = common._Bounded(conn, ctx)
+        for s in sql:
+            with bc.cursor() as cur:
+                cur.execute(s)
+        return [int(re.match(r"set statement_timeout = (\d+); ", s)[1]) for s in log]
+
+    def test_each_statement_gets_the_time_left_then(self):
+        ctx = Ctx(seconds=5)
+        first = self.statements(ctx, "select 1")[0]
+        ctx.deadline -= 3                                      # three seconds pass
+        second = self.statements(ctx, "select 2")[0]
+        self.assertTrue(4000 < first <= 5000, first)
+        self.assertTrue(1000 < second <= 2000, second)
+        ctx.deadline -= 1.9
+        with self.assertRaises(common.OutOfTime):
+            self.statements(ctx, "select 3")
+
+    def test_no_statement_outlasts_the_pools_own_timeout(self):
+        self.assertEqual(self.statements(Ctx(seconds=600), "select 1"),
+                         [common.appdb.STATEMENT_TIMEOUT_MS])
+
+    def test_the_wait_for_a_connection_is_bounded_by_the_deadline(self):
+        waits = []
+
+        @contextmanager
+        def no_connection(wait):
+            waits.append(wait)
+            raise common.appdb.PoolTimeout()
+            yield                                              # pragma: no cover
+
+        with mock.patch.object(common, "_pooled", no_connection):
+            with self.assertRaises(ValueError) as cm:
+                with common.bounded(Ctx(seconds=1.5)):
+                    pass
+        self.assertLess(waits[0], 1.5)
+        self.assertIn("busy", str(cm.exception))
+
+    def test_a_full_pool_gives_up_at_the_wait_given(self):
+        taken = threading.BoundedSemaphore(1)
+        taken.acquire()
+        with mock.patch.object(common.appdb, "open_pool"), \
+                mock.patch.object(common.appdb, "_slots", taken):
+            start = time.monotonic()
+            with self.assertRaises(common.appdb.PoolTimeout):
+                with common._pooled(0.1):
+                    pass
+        self.assertLess(time.monotonic() - start, 1.0)
+
+
+ROW = {"official_name": None, "cuisine": None, "boroughs": [], "raw_mentions": 3,
+       "distinct_authors": 2, "firsthand_mentions": 1, "first_seen": None, "last_seen": None,
+       "is_chain": False, "closed": False, "momentum_fired": False, "location_count": 1}
+
+
+class Degrades(unittest.TestCase):
+    """place.run over a stand-in connection: what it does when the database
+    lacks something or a step runs out of time."""
+
+    def setUp(self):
+        self.conn = mock.Mock()
+
+        @contextmanager
+        def fake_bounded(ctx):
+            yield self.conn
+
+        self.v6 = True
+        for target, attr, value in (
+                (place, "bounded", fake_bounded),
+                (place, "resolve", lambda conn, sub, ref: (ref, None)),
+                (queries, "board_row", lambda *a, **k: dict(ROW)),
+                (queries, "v6_ready", lambda *a: self.v6),
+                (queries, "rating_ready", lambda *a: True),
+                (place, "fetch_all", mock.Mock(side_effect=AssertionError("queried")))):
+            p = mock.patch.object(target, attr, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_v6_sections_on_an_old_database_are_left_out_with_a_note(self):
+        """Review 5."""
+        self.v6 = False
+        got = place.run(Ctx(), {"places": ["a"], "include": ["price", "trend"]})
+        self.assertEqual(list(got["places"][0]), ["basics"])
+        self.assertIn("a: section price (this database has no v6 extraction)", got["omitted"])
+        self.assertIn("a: section trend (this database has no v6 extraction)", got["omitted"])
+
+    def test_dishes_on_an_old_database_are_the_pages_list_without_opinions(self):
+        self.v6 = False
+        with mock.patch.object(queries, "top_dishes", return_value=[{"name": "noodles", "n": 3}]):
+            got = place.run(Ctx(), {"places": ["a"], "include": ["dishes"]})
+        self.assertEqual(got["places"][0]["dishes"]["most_mentioned"], [["noodles", 3, None, None]])
+
+    def test_a_view_gone_mid_call_is_a_note_not_a_failure(self):
+        with mock.patch.object(place, "place_comments", side_effect=UndefinedTable()):
+            got = place.run(Ctx(), {"places": ["a"], "include": [], "comments": {"voice": "neg"}})
+        self.assertIn("a: comments (not available on this database)", got["omitted"])
+        self.conn.rollback.assert_called()
+
+    def test_voice_without_the_rating_views_is_refused_with_a_reason(self):
+        with mock.patch.object(queries, "rating_ready", return_value=False):
+            with self.assertRaises(ValueError) as cm:
+                place.run(Ctx(), {"places": ["a"], "include": [], "comments": {"voice": "neg"}})
+        self.assertIn("rating is not built", str(cm.exception))
+
+    def test_a_saved_set_names_the_places_it_holds_and_lacks(self):
+        """Review 6, and the columns named as the search tool's sets."""
+        def comments(conn, sub, key, f):
+            if key == "b":
+                raise common.OutOfTime()
+            return {"total": 1}
+        row = ("t1_x", 1, "a", "t3_x", "u", 4, NOW, "positive", 1)
+        ctx = Ctx()
+        with mock.patch.object(place, "place_comments", comments), \
+                mock.patch.object(place, "comment_set_rows", return_value=[row]):
+            got = place.run(ctx, {"places": ["a", "b"], "include": [],
+                                  "comments": {"save_as_set": True, "firsthand": False}})
+        s = got["set"]
+        self.assertEqual((s["places"], s["places_missing"], s["rows"]), (["a"], ["b"], 1))
+        about = ctx.sets[s["name"]].about
+        self.assertIn("(not b)", about)
+        self.assertIn('"firsthand": false', about)
+        self.assertEqual([c for c, _ in place.SET_COLUMNS][:6],
+                         ["comment_id", "mention_id", "entity_key", "thread_id", "person", "upvotes"])
+        with mock.patch.object(place, "place_comments", side_effect=common.OutOfTime()):
+            got = place.run(Ctx(), {"places": ["b"], "include": [],
+                                    "comments": {"save_as_set": True}})
+        self.assertEqual(got["set"], {"saved": False, "reason": "no place's comments could be read",
+                                      "places_missing": ["b"]})
+
+
+class Shapes(unittest.TestCase):
+    def test_a_categorys_percent_is_rounded_from_the_unrounded_share(self):
+        """Review 7: 0.124951 shows as 0.125 but the site prints 12, not 13."""
+        cat = dict(category="taste", pos=10, neg=70, neutral=0, pct_pos=0.124951, lb=0.1,
+                   rankable=True)
+        r = place._rating({"overall": None, "categories": [cat], "window_days": 365})
+        row = dict(zip(place.CATEGORY_COLUMNS, r["categories"]["taste"]))
+        self.assertEqual((row["pct_pos"], row["percent_shown"]), (0.125, 12))
+        self.assertIsNone(r["percent_shown"])
+
+    def test_trend_names_its_grain(self):
+        """Review 9: quarters, as the description says, or years past twelve."""
+        def rows(n_quarters):
+            out = []
+            for i in range(n_quarters):
+                y, q = 2023 + i // 4, i % 4 + 1
+                out.append(dict(year=y, quarter=q, mentions=2, people=2, positive=1, negative=1,
+                                neutral=0, recommendation=0, about_the_past=0, said_declined=0,
+                                said_improved=0))
+            for y in sorted({r["year"] for r in out}):
+                out.append(dict(out[0], year=y, quarter=None))
+            return out
+        for n, grain, first in ((3, "quarter", "2023-Q1"), (13, "year", "2023")):
+            with mock.patch.object(queries, "v6_ready", return_value=True), \
+                    mock.patch.object(place, "fetch_all", return_value=rows(n)), \
+                    mock.patch.object(queries, "momentum_windows", return_value=[]):
+                t = place._trend(mock.Mock(), "FoodNYC", "k")
+            self.assertEqual((t["grain"], t["rows"][0][0]), (grain, first))
+            self.assertEqual(t["columns"][0], "period")
+        self.assertIn("by quarter", place.TOOL["description"])
+        self.assertNotIn("per year", place.TOOL["description"])
 
 
 # --- database -------------------------------------------------------------------
@@ -341,7 +576,8 @@ class Tools(AppCase):
         self.assertIn("rating", p)
         dishes = dict((d[0].lower(), d[1:]) for d in p["dishes"]["most_mentioned"])
         self.assertEqual(dishes["noodles"], [3, 1, 1])        # mentions, praised, knocked
-        trend = p["trend"]["by_quarter"]
+        trend = p["trend"]
+        self.assertEqual(trend["grain"], "quarter")
         rows = [dict(zip(trend["columns"], r)) for r in trend["rows"]]
         self.assertEqual(sum(r["mentions"] for r in rows), 5)
         self.assertEqual(sum(r["said_declined"] for r in rows), 1)
@@ -422,6 +658,21 @@ class Tools(AppCase):
         self.assertEqual(len(rs.rows), 8)                      # 5 of gamma, 3 of beta
         self.assertEqual(got["set"]["rows"], 8)
         self.assertEqual({r[2] for r in rs.rows}, {"gamma", "beta"})
+        self.assertEqual(got["set"]["places"], ["gamma", "beta"])
+        gamma = {r[0]: r for r in rs.rows if r[2] == "gamma"}
+        self.assertEqual((gamma["t1_q1"][3], gamma["t1_q1"][4], gamma["t1_q1"][5]),
+                         ("t3_q", "g1", 50))                   # thread_id, person, upvotes
+
+    def test_said_reads_a_mention_as_the_rating_does(self):
+        """Review 10: common.SAID restates scoring.sql's `said`; hold the two
+        to the same answer on every mention the rating weighed."""
+        rows = self.q(f"""select r.said, {common.SAID_SQL}
+                          from rating_mentions r join mentions m on m.id = r.mention_id""")
+        self.assertTrue(rows)
+        names = {"pos": "positive", "neg": "negative", "neutral": "neutral",
+                 "endorse": "recommendation", None: None}
+        for said, mine in rows:
+            self.assertEqual(mine, names[said])
 
     def test_without_v6_storage_the_filters_that_need_it_are_refused(self):
         queries.forget_v6_ready()
@@ -486,8 +737,8 @@ class Tools(AppCase):
     def test_missing_ids_do_not_fail_the_rest(self):
         got = self.read(ids=["t1_q1", "t1_nope", "t1_other", "t3_nope", "no"])
         self.assertEqual([i["id"] for i in got["items"]], ["t1_q1"])
-        self.assertEqual(sorted(m["id"] for m in got["missing"]),
-                         ["no", "t1_nope", "t1_other", "t3_nope"])
+        self.assertEqual(got["missing"], {"not_an_id": ["no"],
+                                          "not_found": ["t1_nope", "t1_other", "t3_nope"]})
 
     def test_a_thread_and_its_comments(self):
         t = self.read(ids=["t3_q"])["items"][0]

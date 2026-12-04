@@ -5,7 +5,7 @@ Every figure comes from the function the restaurant page's route uses
 (app/routers/restaurants.py `detail`), and the rating from the same
 `ratings_for` + `build_rating` pair, so an answer can never quote a rating the
 site does not show. Nothing here recomputes a score; the few things the page
-does not have (counts by year, dish opinions, price) are plain counts of
+does not have (counts by quarter, dish opinions, price) are plain counts of
 mentions, labelled as such, never a composite.
 
 A typed name is resolved against the city's own names and spellings, and a
@@ -13,8 +13,9 @@ name that is ambiguous or unknown comes back as candidates with their keys
 rather than as a guess: the model can ask again by key at the cost of a round,
 which is cheaper than an answer about the wrong Joe's.
 
-The helpers near the top (time, size, argument checks) are shared with
-read.py, the other tool this module's author owns.
+A section the database cannot serve (an old copy without the v6 extraction
+or the rating views) is left out with a note, as the site's own routes
+degrade, rather than failing the whole call.
 """
 
 import difflib
@@ -22,169 +23,17 @@ import json
 import re
 import threading
 import time
-from contextlib import contextmanager
-from datetime import date, datetime, timedelta
-from decimal import Decimal
-
-from psycopg2.errors import QueryCanceled
+from datetime import timedelta
 
 from .. import dishes as dish_groups
 from .. import geo, queries
-from ..db import PoolTimeout, STATEMENT_TIMEOUT_MS, connection, fetch_all, fetch_one, fetch_value
+from ..db import fetch_all, fetch_one, fetch_value
 from ..models import CATEGORY_VOICE_FILTERS, RATING_CATEGORIES, VOICE_FILTERS
 from ..routers.ledger import build_rating, display_name
 from ..search import name_key
-
-# --- shared helpers (read.py imports these) ---------------------------------
-
-DEFAULT_MAX_CHARS = 6000
-HARD_MAX_CHARS = 30000
-# Below this much time left a statement is not worth starting: the loop will
-# have given up on the call before its answer arrives.
-MIN_SECONDS = 0.3
-
-
-def remaining(ctx):
-    return ctx.deadline - time.monotonic()
-
-
-@contextmanager
-def bounded(ctx):
-    """A pooled connection whose statements stop at the call's deadline.
-
-    The pool's 10s statement timeout is per statement; a tool call has one
-    deadline for all of them, so the session's timeout is lowered to what is
-    left and put back before the connection returns to the pool. If putting
-    it back fails the connection is closed instead, so a shortened timeout
-    never reaches another request."""
-    left = remaining(ctx)
-    if left < MIN_SECONDS:
-        raise ValueError("this call had no time left to read the database; ask for less, "
-                         "or ask again in a new call")
-    try:
-        with connection() as conn:
-            ms = int(min(left, STATEMENT_TIMEOUT_MS / 1000) * 1000)
-            with conn.cursor() as cur:
-                cur.execute("set statement_timeout = %s", (ms,))
-            try:
-                yield conn
-            finally:
-                try:
-                    with conn.cursor() as cur:
-                        cur.execute("reset statement_timeout")
-                except Exception:
-                    conn.close()
-    except PoolTimeout:
-        raise ValueError("the database is busy right now; try the same call again") from None
-    except QueryCanceled:
-        raise ValueError("the database took longer than this call's time allows; ask for "
-                         "less (fewer places or sections, or narrower filters)") from None
-
-
-def jsonable(v):
-    """Database values as JSON can carry them: dates as ISO text, Decimals as
-    floats, floats to four places (more digits are noise to a reader)."""
-    if isinstance(v, dict):
-        return {k: jsonable(x) for k, x in v.items()}
-    if isinstance(v, (list, tuple)):
-        return [jsonable(x) for x in v]
-    if isinstance(v, datetime):
-        return v.isoformat(timespec="seconds")
-    if isinstance(v, date):
-        return v.isoformat()
-    if isinstance(v, Decimal):
-        return round(float(v), 4)
-    if isinstance(v, float):
-        return round(v, 4)
-    return v
-
-
-def size(obj):
-    """Characters of the reply as the loop will send it."""
-    return len(json.dumps(obj, ensure_ascii=False, separators=(",", ":"), default=str))
-
-
-def day(v):
-    return v.date().isoformat() if isinstance(v, datetime) else v
-
-
-def clip(text, n):
-    """(text cut to n characters, whether it was cut). Cut at a word boundary
-    when one is near, so a snippet does not end mid-word."""
-    text = text or ""
-    if len(text) <= n:
-        return text, False
-    cut = text[:n]
-    space = cut.rfind(" ")
-    if space > n * 0.8:
-        cut = cut[:space]
-    return cut.rstrip() + "…", True
-
-
-def arg_int(args, name, default, lo, hi):
-    v = args.get(name, default)
-    if v is None:
-        return default
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != int(v):
-        raise ValueError(f"{name} must be a whole number from {lo} to {hi}")
-    v = int(v)
-    if not lo <= v <= hi:
-        raise ValueError(f"{name} must be from {lo} to {hi}, not {v}")
-    return v
-
-
-def arg_bool(args, name, default):
-    v = args.get(name, default)
-    if v is None:
-        return default
-    if not isinstance(v, bool):
-        raise ValueError(f"{name} must be true or false")
-    return v
-
-
-def arg_choice(args, name, choices, default=None):
-    v = args.get(name, default)
-    if v is None:
-        return default
-    if v not in choices:
-        raise ValueError(f"{name} must be one of {', '.join(map(str, choices))}; got {v!r}")
-    return v
-
-
-def arg_str(args, name, max_len=200):
-    v = args.get(name)
-    if v is None:
-        return None
-    if not isinstance(v, str) or not v.strip():
-        raise ValueError(f"{name} must be a non-empty string")
-    if len(v) > max_len:
-        raise ValueError(f"{name} is limited to {max_len} characters")
-    return v.strip()
-
-
-def arg_date(args, name, end=False):
-    """YYYY, YYYY-MM or YYYY-MM-DD as the first instant of that period, or the
-    first instant after it when `end`, so `until` takes in the whole day,
-    month or year it names."""
-    v = arg_str(args, name, 10)
-    if v is None:
-        return None
-    m = re.fullmatch(r"(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?", v)
-    try:
-        if not m:
-            raise ValueError
-        y, mo, d = int(m[1]), int(m[2] or 1), int(m[3] or 1)
-        start = date(y, mo, d)
-        if not end:
-            return start
-        if m[3]:
-            return start + timedelta(days=1)
-        if m[2]:
-            return date(y + (mo == 12), mo % 12 + 1, 1)
-        return date(y + 1, 1, 1)
-    except ValueError:
-        raise ValueError(f"{name} must be a date as YYYY, YYYY-MM or YYYY-MM-DD; got {v!r}") from None
-
+from .common import (DEFAULT_MAX_CHARS, HARD_MAX_CHARS, PERSON, PRICE_NAMES, READING_SQL, SAID,
+                     SAID_SQL, TIMEOUTS, arg_bool, arg_choice, arg_date, arg_int, arg_str,
+                     bounded, clip, day, jsonable, reading, shrink, size)
 
 # --- names -------------------------------------------------------------------
 
@@ -220,7 +69,7 @@ class _Names:
     def mentions(self, key):
         return self.places[key]["raw_mentions"] or 0
 
-    def _busiest(self, keys):
+    def busiest(self, keys):
         return sorted(keys, key=lambda k: (-self.mentions(k), k))
 
     def containing(self, want):
@@ -228,8 +77,8 @@ class _Names:
         if not want:
             return []
         pattern = re.compile(rf"(^| ){re.escape(want)}( |$)")
-        return self._busiest({k for name, keys in self.by_name.items()
-                              if pattern.search(name) for k in keys})
+        return self.busiest({k for name, keys in self.by_name.items()
+                             if pattern.search(name) for k in keys})
 
     def similar(self, want):
         """Keys with a name spelled nearly like `want`, busiest first. Only
@@ -238,7 +87,7 @@ class _Names:
         if len(want) < 4:
             return []
         pool = [n for n in self.by_name if abs(len(n) - len(want)) <= max(3, len(want) // 3)]
-        return self._busiest({k for name in difflib.get_close_matches(
+        return self.busiest({k for name in difflib.get_close_matches(
             want, pool, n=MAX_CANDIDATES, cutoff=0.75) for k in self.by_name[name]})
 
     def candidate(self, key):
@@ -274,9 +123,14 @@ def resolve(conn, sub, ref):
     """(entity_key, None), or (None, {"asked", "status", "candidates"}) where
     status is "ambiguous" (the name is several places', or one little-known
     place's beside a much busier one containing it), "close_matches" (no
-    place has this name; these are near it) or "unknown"."""
+    place has this name; these are near it) or "unknown".
+
+    An exact key the cached names lack is looked up on the board before any
+    name matching: the place may be newer than the cache (NAMES_TTL), and a
+    key passed back from another tool's reply must not be refused for that.
+    """
     index = names(conn, sub)
-    if ref in index.places:
+    if ref in index.places or queries.board_row(conn, sub, ref, fetch_one) is not None:
         return ref, None
     want = name_key(ref)
     exact = index.by_name.get(want, [])
@@ -286,10 +140,7 @@ def resolve(conn, sub, ref):
         if not containing or index.mentions(containing[0]) < OVERSHADOW * max(index.mentions(top), 1):
             return top, None
     near = containing + [k for k in index.similar(want) if k not in exact and k not in containing]
-    keys = (exact + index._busiest(near))[:MAX_CANDIDATES]
-    if not keys and queries.board_row(conn, sub, ref, fetch_one) is not None:
-        # On the board since the names were read (NAMES_TTL).
-        return ref, None
+    keys = (exact + index.busiest(near))[:MAX_CANDIDATES]
     status = "ambiguous" if exact else ("close_matches" if keys else "unknown")
     return None, {"asked": ref, "status": status,
                   "candidates": [index.candidate(k) for k in keys]}
@@ -303,20 +154,6 @@ DEFAULT_ONE = ("rating", "summary", "price", "location", "dishes", "descriptors"
                "trend")
 DEFAULT_MANY = ("rating", "summary")
 
-PRICE_NAMES = {-2: "very_cheap", -1: "cheap", 0: "moderate", 1: "expensive", 2: "very_expensive"}
-LEVELS = ("overall", "taste", "value", "service", "atmosphere", "wait")
-
-# How a single mention reads overall, by the rating's own tests
-# (scoring.sql, rating_mentions `said`): an avoid is negative whatever else
-# it says, a bare recommendation is not an opinion, and only a stated level
-# is positive, negative or neutral. Module literals: the caller picks a key.
-SAID = {
-    "negative": "(coalesce(m.avoid, false) or (m.opinion = 'stated' and m.overall_level < 0))",
-    "recommendation": "(not coalesce(m.avoid, false) and m.opinion = 'endorse')",
-    "positive": "(not coalesce(m.avoid, false) and m.opinion = 'stated' and m.overall_level > 0)",
-    "neutral": "(not coalesce(m.avoid, false) and m.opinion = 'stated' and m.overall_level = 0)",
-}
-SAID_SQL = "case " + " ".join(f"when {sql} then '{name}'" for name, sql in SAID.items()) + " end"
 LEVEL_SIGN = {"positive": "> 0", "negative": "< 0", "neutral": "= 0", "any": "is not null"}
 # What "with substance" means: the extractor recorded a stated opinion, an
 # avoid, a note or an opinion of a dish. What is left out is the bare
@@ -325,8 +162,10 @@ SUBSTANCE = """(m.opinion = 'stated' or coalesce(m.avoid, false)
        or (jsonb_typeof(m.notes) = 'array' and jsonb_array_length(m.notes) > 0)
        or (jsonb_typeof(m.dish_opinions) = 'array' and jsonb_array_length(m.dish_opinions) > 0))"""
 FIRSTHAND = "coalesce(m.experience = 'firsthand', m.is_firsthand, false)"
-# Each deleted account's comments are their own person, as in the rating.
-PERSON = "coalesce(nullif(c.author, '[deleted]'), c.id)"
+
+
+class Unavailable(Exception):
+    """A section this database cannot serve; the call goes on without it."""
 
 
 def site_percent(share):
@@ -335,10 +174,15 @@ def site_percent(share):
     return None if share is None else int(share * 100 + 0.5)
 
 
+CATEGORY_COLUMNS = queries.CATEGORY_RATING_COLUMNS + ("percent_shown",)
+
+
 def _rating(entry):
     """build_rating's Rating, the one the restaurant page shows, with the
     percentage the site prints beside each share (null where it prints
-    none: fewer people than the floor, or nobody for or against)."""
+    none: fewer people than the floor, or nobody for or against). Each
+    percentage is taken from the unrounded share, as the site takes it;
+    the shares themselves are shown to four places."""
     r = build_rating(entry)
     if r is None:
         return None
@@ -353,12 +197,10 @@ def _rating(entry):
     for name in RATING_CATEGORIES:
         c = cats.get(name)
         if c is not None:
-            c["percent_shown"] = site_percent(c["pct_pos"]) if c["rankable"] else None
+            raw = r.categories[name]
+            c["percent_shown"] = site_percent(raw.pct_pos) if raw.rankable else None
             d["categories"][name] = [c[k] for k in CATEGORY_COLUMNS]
     return d
-
-
-CATEGORY_COLUMNS = queries.CATEGORY_RATING_COLUMNS + ("percent_shown",)
 
 
 def _basics(key, row):
@@ -376,6 +218,11 @@ def _basics(key, row):
     if (row["location_count"] or 0) > 1:
         out["location_count"] = row["location_count"]
     return out
+
+
+def _need_v6(conn):
+    if not queries.v6_ready(conn, fetch_value):
+        raise Unavailable("this database has no v6 extraction")
 
 
 def _summary(conn, sub, key):
@@ -397,6 +244,7 @@ PRICE_SQL = f"""
 def _price(conn, sub, key):
     """How commenters described the price, as counts of mentions per level.
     The site has no price; this is what the extractor heard, not a figure."""
+    _need_v6(conn)
     rows = fetch_all(conn, PRICE_SQL, (sub, key))
     counts = {PRICE_NAMES[r["level"]]: r["n"] for r in sorted(rows, key=lambda r: r["level"])
               if r["level"] in PRICE_NAMES}
@@ -437,11 +285,14 @@ def _dishes(conn, sub, key):
     each with how many mentions praised or knocked it, and the dishes most
     knocked that are not among them. The opinions are grouped by the same
     names the page merges, so "pastrami" and "pastrami sandwich" count
-    together where the page counts them together."""
+    together where the page counts them together. Without the v6
+    extraction there are no dish opinions: the page's list alone, with the
+    opinion counts null."""
     top = queries.top_dishes(conn, sub, key, fetch_all, 10)
+    v6 = queries.v6_ready(conn, fetch_value)
     labels, dropped = dish_groups.groups(sub, key)
     tally, names_seen = {}, {}
-    for r in fetch_all(conn, DISH_OPINIONS_SQL, (sub, key)):
+    for r in fetch_all(conn, DISH_OPINIONS_SQL, (sub, key)) if v6 else []:
         f = dish_groups.fold(r["dish"])
         if not f or f in dropped:
             continue
@@ -460,7 +311,7 @@ def _dishes(conn, sub, key):
     for d in top:
         f = dish_groups.fold(d["name"])
         shown.add(f)
-        pos, neg = tally.get(f, (0, 0))
+        pos, neg = tally.get(f, (0, 0)) if v6 else (None, None)
         most.append([d["name"], d["n"], pos, neg])
     knocked = sorted(((names_seen[f], pos, neg) for f, (pos, neg) in tally.items()
                       if f not in shown and neg >= 2), key=lambda x: (-x[2], x[0]))[:5]
@@ -529,22 +380,22 @@ def _trend(conn, sub, key):
     """Then against now: each period's mentions by what they said, read with
     the rating's per-mention tests but none of its other rules (every
     mention counts, not one per person, and no time window), plus the
-    momentum ladder the site's "rising" badge is read from."""
-    if not queries.v6_ready(conn, fetch_value):
-        return None
+    momentum ladder the site's "rising" badge is read from. `grain` says
+    whether the periods are quarters ("2026-Q3") or years ("2026")."""
+    _need_v6(conn)
     rows = fetch_all(conn, TREND_SQL, (sub, key))
     quarters = [r for r in rows if r["quarter"] is not None]
-    by = "quarter" if len(quarters) <= MAX_QUARTERS else "year"
+    grain = "quarter" if len(quarters) <= MAX_QUARTERS else "year"
     out = []
-    for r in (quarters if by == "quarter" else [r for r in rows if r["quarter"] is None]):
+    for r in (quarters if grain == "quarter" else [r for r in rows if r["quarter"] is None]):
         opinions = r["positive"] + r["negative"]
-        r["period"] = f"{r['year']}-Q{r['quarter']}" if by == "quarter" else str(r["year"])
+        r["period"] = f"{r['year']}-Q{r['quarter']}" if grain == "quarter" else str(r["year"])
         r["positive_share"] = round(r["positive"] / opinions, 2) if opinions else None
         out.append([r[c] for c in TREND_COLUMNS])
     momentum = [[m["window_days"], round(m["sigma"], 1) if m["sigma"] is not None else None,
                  round(m["recent_volume"] or 0, 1), round(m["expected"] or 0, 1), m["fired"]]
                 for m in queries.momentum_windows(conn, sub, key, fetch_all)]
-    return {"by_" + by: {"columns": list(TREND_COLUMNS), "rows": out},
+    return {"grain": grain, "columns": list(TREND_COLUMNS), "rows": out,
             "momentum": {"columns": ["window_days", "sigma", "recent", "expected", "fired"],
                          "rows": momentum}}
 
@@ -575,27 +426,26 @@ SENTIMENTS = ("positive", "negative", "neutral", "recommendation", "any")
 ASPECTS = RATING_CATEGORIES
 MAX_COMMENTS = 50
 SET_ROWS = 5000
-
-READING_SQL = """, m.opinion, m.experience, m.avoid, m.overall_level, m.taste_level,
-       m.value_level, m.service_level, m.atmosphere_level, m.wait_level, m.price_level,
-       m.timeframe, m.trend, m.status, m.dish_opinions, m.notes, m.tags"""
+COMMENT_OPTIONS = ("voice", "aspect", "sentiment", "firsthand", "substance_only", "contains",
+                   "since", "until", "min_upvotes", "include_deleted", "sort", "order", "limit",
+                   "offset", "snippet_chars", "extraction", "save_as_set")
+# The options that decide which comments are counted, as opposed to how a
+# page of them is shown: every one the caller set is echoed back.
+FILTER_OPTIONS = ("voice", "aspect", "sentiment", "firsthand", "substance_only", "contains",
+                  "since", "until", "min_upvotes", "include_deleted")
 
 
 class CommentFilter:
-    """The `comments` argument, checked."""
+    """The `comments` argument, checked. A null option means not given."""
 
     def __init__(self, a):
         if not isinstance(a, dict):
             raise ValueError("comments must be an object of filters, e.g. {\"sentiment\": \"negative\"}")
-        unknown = set(a) - {"voice", "aspect", "sentiment", "firsthand", "substance_only",
-                            "contains", "since", "until", "min_upvotes", "include_deleted",
-                            "sort", "order", "limit", "offset", "snippet_chars", "extraction",
-                            "save_as_set"}
+        unknown = set(a) - set(COMMENT_OPTIONS)
         if unknown:
             raise ValueError(f"comments has no option {', '.join(sorted(unknown))}")
-        aspect = a.get("aspect")
-        if aspect == "food":
-            aspect = "taste"
+        self.given = {k for k, v in a.items() if v is not None}
+        aspect = "taste" if a.get("aspect") == "food" else a.get("aspect")
         self.aspect = arg_choice({"aspect": aspect}, "aspect", ASPECTS)
         self.voice = arg_choice(a, "voice", VOICE_FILTERS)
         self.sentiment = arg_choice(a, "sentiment", SENTIMENTS)
@@ -614,8 +464,7 @@ class CommentFilter:
         self.until = arg_date(a, "until", end=True)
         self.min_upvotes = arg_int(a, "min_upvotes", None, -1000, 100000)
         self.include_deleted = arg_bool(a, "include_deleted", True)
-        sort = a.get("sort", "recent")
-        self.sort = arg_choice({"sort": sort}, "sort", COMMENT_SORTS)
+        self.sort = arg_choice(a, "sort", COMMENT_SORTS, "recent")
         self.order = arg_choice(a, "order", ("desc", "asc"), "desc")
         self.limit = arg_int(a, "limit", 10, 0, MAX_COMMENTS)
         self.offset = arg_int(a, "offset", 0, 0, 100000)
@@ -624,15 +473,13 @@ class CommentFilter:
         self.save_as_set = arg_bool(a, "save_as_set", False)
 
     def echo(self):
-        """The filters that are set, for the reply to state what it counted."""
-        keys = ("voice", "aspect", "sentiment", "firsthand", "substance_only", "contains",
-                "since", "until", "min_upvotes", "sort")
-        out = {k: jsonable(getattr(self, k)) for k in keys
-               if getattr(self, k) not in (None, False)}
-        if self.until:
+        """Every filter the caller set, whatever its value (firsthand false and
+        min_upvotes 0 filter as surely as true and 10), with the sort, so a
+        count is never reported without what it was counted under."""
+        out = {k: jsonable(getattr(self, k)) for k in FILTER_OPTIONS if k in self.given}
+        if "until" in out:
             out["until"] = jsonable(self.until - timedelta(days=1))
-        if not self.include_deleted:
-            out["include_deleted"] = False
+        out["sort"] = self.sort
         if self.sort in queries.LEVEL_SORTS:
             out["order"] = self.order
         return out
@@ -642,11 +489,15 @@ def comment_source(sub, key, f):
     """(FROM ... WHERE ..., params) for a place's comments under `f`.
 
     Without `voice` it is every live mention of the place, through every
-    spelling that resolved to it (PLACE_MENTIONS), so `total` is what the
-    site's comment list counts. With `voice` it is exactly the one mention
-    per person the rating counted (queries.VOICE_SOURCES), so `total` is the
-    number on the card. Every name interpolated comes from a module literal
-    picked by a checked key; values are bound."""
+    spelling that resolved to it (queries.PLACE_MENTIONS), so `total` is what
+    the site's comment list counts. With `voice` it is exactly the one
+    mention per person the rating counted, picked by the same
+    queries.VOICE_SOURCES / CATEGORY_VOICE_SOURCES tests voices_page uses,
+    so `total` is the number on the card. voices_page builds its FROM and
+    WHERE inline, so the four join lines are repeated here; a
+    queries.voice_source(voice, category) returning them would remove the
+    copy. Every name interpolated comes from a module literal picked by a
+    checked key; values are bound."""
     params = {"sub": sub, "key": key}
     if f.voice:
         if f.aspect:
@@ -690,39 +541,27 @@ def comment_source(sub, key, f):
     return f"{source} where {' and '.join(where)}", params
 
 
-def reading(r):
-    """What the extractor recorded for one mention, with the empty fields
-    left out: the shape a model can read at a glance."""
-    out = {}
-    for k in ("opinion", "experience", "timeframe", "trend", "status"):
-        if r.get(k) and r[k] != "none":
-            out[k] = r[k]
-    levels = {a: r[f"{a}_level"] for a in LEVELS if r.get(f"{a}_level") is not None}
-    if levels:
-        out["levels"] = levels
-    if r.get("avoid"):
-        out["avoid"] = True
-    if r.get("price_level") in PRICE_NAMES:
-        out["price"] = PRICE_NAMES[r["price_level"]]
-    dishes = [d for d in (r.get("dish_opinions") or []) if isinstance(d, dict) and d.get("dish")]
-    if dishes:
-        out["dishes"] = [{k: d[k] for k in ("dish", "level", "avoid")
-                          if d.get(k) not in (None, False)} for d in dishes]
-    notes = [n.get("text") if isinstance(n, dict) else n for n in (r.get("notes") or [])]
-    if any(notes):
-        out["notes"] = [n for n in notes if n]
-    if r.get("tags"):
-        out["tags"] = r["tags"]
-    return out
+def _check_storage(conn, f):
+    """A ValueError the model can act on when `f` needs what this database
+    lacks: the v6 extraction for its readings, the rating views for voice."""
+    if not queries.v6_ready(conn, fetch_value) and (
+            f.extraction or f.sort in queries.LEVEL_SORTS or f.aspect or f.substance_only
+            or (f.sentiment and f.sentiment != "any") or f.voice):
+        raise ValueError("this database has no v6 extraction, so comments can only be "
+                         "listed by date or upvotes, without sentiment, aspect or voice filters")
+    if f.voice and not queries.rating_ready(conn, fetch_value):
+        raise ValueError("the rating is not built on this database, so there are no voice "
+                         "lists; drop voice and use sentiment instead")
+
+
+def _order(f):
+    return queries.mention_order("score" if f.sort == "upvotes" else f.sort, f.order)
 
 
 def place_comments(conn, sub, key, f):
     """One page of a place's comments under `f`, with the totals behind it."""
+    _check_storage(conn, f)
     v6 = queries.v6_ready(conn, fetch_value)
-    if not v6 and (f.extraction or f.sort in queries.LEVEL_SORTS or f.aspect or f.substance_only
-                   or (f.sentiment and f.sentiment != "any") or f.voice):
-        raise ValueError("this database has no v6 extraction, so comments can only be "
-                         "listed by date or upvotes, without sentiment, aspect or voice filters")
     base, params = comment_source(sub, key, f)
     counts = fetch_one(conn, f"""
         select count(*) as mentions, count(distinct c.id) as comments,
@@ -741,7 +580,7 @@ def place_comments(conn, sub, key, f):
                    left(t.title, 90) as thread_title
                    {voice_cols}{said}{READING_SQL if f.extraction else ""}
             {base}
-            order by {queries.mention_order("score" if f.sort == "upvotes" else f.sort, f.order)}, m.id
+            order by {_order(f)}, m.id
             limit %(limit)s offset %(offset)s
         """, dict(params, chars=f.snippet_chars + 1, limit=f.limit, offset=f.offset))
         items = []
@@ -763,9 +602,17 @@ def place_comments(conn, sub, key, f):
     return out
 
 
+# Named as the search tool's sets name the same things, so the model can join
+# them without guessing: person is the rating's (a deleted account's comments
+# are each their own person), upvotes the comment's score.
+SET_COLUMNS = [("comment_id", "text"), ("mention_id", "int8"), ("entity_key", "text"),
+               ("thread_id", "text"), ("person", "text"), ("upvotes", "int4"),
+               ("created_utc", "timestamptz"), ("said", "text"), ("overall_level", "int4")]
+
+
 def comment_set_rows(conn, sub, key, f):
     """Every matching mention (up to one past SET_ROWS, so truncation shows)
-    for ctx.save_set, in the list's own order."""
+    for ctx.save_set, in SET_COLUMNS' order and the list's own order."""
     base, params = comment_source(sub, key, f)
     if queries.v6_ready(conn, fetch_value):
         said, level = SAID_SQL, "m.overall_level"
@@ -773,18 +620,13 @@ def comment_set_rows(conn, sub, key, f):
         said, level = "null::text", "null::int"
     with conn.cursor() as cur:
         cur.execute(f"""
-            select m.comment_id, m.id, %(key)s::text, c.author, c.score, c.created_utc,
-                   {said}, {level}
+            select m.comment_id, m.id, %(key)s::text, c.thread_id, {PERSON}, c.score,
+                   c.created_utc, {said}, {level}
             {base}
-            order by {queries.mention_order("score" if f.sort == "upvotes" else f.sort, f.order)}, m.id
+            order by {_order(f)}, m.id
             limit %(cap)s
         """, dict(params, cap=SET_ROWS + 1))
         return cur.fetchall()
-
-
-SET_COLUMNS = [("comment_id", "text"), ("mention_id", "int8"), ("entity_key", "text"),
-               ("author", "text"), ("score", "int4"), ("created_utc", "timestamptz"),
-               ("said", "text"), ("overall_level", "int4")]
 
 
 # --- fitting -----------------------------------------------------------------
@@ -850,71 +692,32 @@ FIT_OPS = [_trim_lists, _short_snippets, _drop("aspect_scores"), _drop("spelling
            _drop("descriptors"), _drop("trend"), _drop("location"), _drop("price"),
            _drop("negatives"), _fewer_comments, _drop("dishes"), _drop("summary"),
            _drop("comments")]
-# Room first kept for the notes that say what was cut, which are part of the
-# reply too; shrink() takes more if they turn out longer.
-NOTE_ROOM = 500
 
 
-def shrink(reply, budget, key, ident, ops, repeat, gone, how):
-    """Shrink `reply` in place until it, with its notes, is within `budget`
-    characters, and say in reply["omitted"] what was cut, from which units
-    and how to get it back. Shared by both tools.
-
-    reply[key] is the list of units (places, items), ident(unit) names one.
-    Each op cuts something from one unit and returns a note, or None when it
-    has nothing left to cut there. Each runs once over the units, last first,
-    so the first one asked about keeps the most; the ops in `repeat` run
-    again until they fit or run dry. Last of all, whole units go from the
-    end, under the `gone` note. The notes cannot be measured before the cuts
-    they describe, so when they overflow, the cutting runs again with less
-    room.
-    """
-    if size(reply) <= budget:
-        return
-    before = list(reply.get("omitted", []))
-    cut = {}                     # note -> the units it applies to
-    room = budget - NOTE_ROOM
-
-    def note(what, unit):
-        names = cut.setdefault(what, [])
-        if ident(unit) not in names:
-            names.append(ident(unit))
-
-    while True:
-        changed = False
-        for op in ops:
-            progressed = True
-            while progressed and size(reply) > room:
-                progressed = False
-                for unit in reversed(reply[key]):
-                    did = op(unit)
-                    if did:
-                        progressed = changed = True
-                        note(did, unit)
-                        if size(reply) <= room:
-                            break
-                if op not in repeat:
-                    break
-            if size(reply) <= room:
-                break
-        while size(reply) > room and len(reply[key]) > 1:
-            note(gone, reply[key].pop())
-            changed = True
-        if not cut:
-            return               # nothing could be cut; the reply is as small as it gets
-        cut_size = size(reply)
-        reply["omitted"] = before + [f"{what}: {', '.join(reversed(names))}"
-                                     for what, names in cut.items()] + [how]
-        over = size(reply) - budget
-        if over <= 0 or not changed:
+def _fewer_candidates(reply, budget):
+    """Names not resolved can outweigh the places (eight names, eight
+    candidates each): cut their candidates to 3, then to 1, then to none,
+    keeping the busiest, before any place is touched."""
+    misses = reply.get("not_resolved") or []
+    for keep in (3, 1, 0):
+        if size(reply) <= budget:
             return
-        reply["omitted"] = before
-        # What the notes take is now known: cut the rest down to what they leave.
-        room = cut_size - over
+        cut = [m["asked"] for m in misses if len(m["candidates"]) > keep]
+        if not cut:
+            continue
+        for m in misses:
+            if len(m["candidates"]) > keep:
+                m["more_candidates"] = m.get("more_candidates", 0) + len(m["candidates"]) - keep
+                m["candidates"] = m["candidates"][:keep]
+        reply.setdefault("omitted", []).append(
+            f"candidates cut to {keep} for: {', '.join(cut)} (ask for one name at a time "
+            f"to see them all)")
 
 
 def fit(reply, budget):
-    """The place reply within `budget` characters (shrink)."""
+    """The place reply within `budget` characters: unresolved names'
+    candidates first, then the places (common.shrink)."""
+    _fewer_candidates(reply, budget)
     shrink(reply, budget, "places", lambda p: p["basics"]["entity_key"], FIT_OPS,
            (_fewer_comments,), "left out entirely (ask for it in another call)",
            f"all cut to stay under max_chars={budget}; raise max_chars (up to "
@@ -936,14 +739,14 @@ TOOL = {
         "again with the right key.\n\n"
         "Each place always has `basics` (name, cuisine, boroughs, mentions, people, first/"
         "last seen, chain/closed/rising flags). Sections, via `include`:\n"
-        "- rating: the site's rating, over the last legend.rating_window_days. pos/neg/neutral = "
-        "people whose latest STATED opinion was positive/negative/neutral (one voice per "
-        "person); superlative = pos who called it the best; recommenders = people whose "
-        "latest word recommends it, including bare recommendations (volume, not rating); "
-        "endorse = recommenders whose latest word was a bare name-drop; pct_pos = "
-        "pos/(pos+neg); lb = its Wilson lower bound (what the boards rank by); rankable = "
-        "enough people for the site to show a percentage; percent_shown = the percentage "
-        "the site prints (null when it prints none); busy, badge (consensus, "
+        "- rating: the site's rating, over the last legend.rating_window_days. pos/neg/"
+        "neutral = people whose latest STATED opinion was positive/negative/neutral (one "
+        "voice per person); superlative = pos who called it the best; recommenders = "
+        "people whose latest word recommends it, including bare recommendations (volume, "
+        "not rating); endorse = recommenders whose latest word was a bare name-drop; "
+        "pct_pos = pos/(pos+neg); lb = its Wilson lower bound (what the boards rank by); "
+        "rankable = enough people for the site to show a percentage; percent_shown = the "
+        "percentage the site prints (null when it prints none); busy, badge (consensus, "
         "overhyped_mixed, hidden_gem); categories = the same for taste, value, service, "
         "atmosphere and wait, one row each under legend.rating_category_columns. null = no "
         "one stated an opinion in the window. Quote these numbers as they are; never "
@@ -956,16 +759,19 @@ TOOL = {
         "- descriptors: the tags commenters' mentions carry most, with counts.\n"
         "- negatives: up to 5 recent, first-hand, harsh comments (the site's warning flag "
         "evidence).\n"
-        "- trend: then versus now: per year, mentions and people, and mentions read as "
-        "positive/negative/neutral/recommendation (every mention, not one per person), "
-        "about_the_past (verdicts on how it used to be), said_declined/said_improved, "
-        "positive_share; plus the momentum windows behind the site's rising badge.\n"
+        "- trend: then versus now, one row per period: by quarter (\"2026-Q3\"), or by year "
+        "when the place's mentions span more than 12 quarters; `grain` says which. Each "
+        "row: mentions, people, mentions read as positive/negative/neutral/recommendation "
+        "(every mention, not one per person), about_the_past (verdicts on how it used to "
+        "be), said_declined/said_improved, positive_share. Plus the momentum windows "
+        "behind the site's rising badge.\n"
         "- spellings: the typed names merged into this place, with mention counts.\n"
         "- aspect_scores: the older per-aspect scores; slow, rarely needed.\n"
         "- comments: the place's comments, filtered and sorted (see `comments`). Giving "
         "`comments` turns this on.\n"
         "Default include: for one place everything except spellings, aspect_scores and "
-        "comments; for several, rating and summary only.\n\n"
+        "comments; for several, rating and summary only. A section this database cannot "
+        "serve is left out and named in `omitted`.\n\n"
         "Comment snippets carry ids: use the read tool for full text and context. "
         "The reply is kept under max_chars; anything cut is listed in `omitted` with how "
         "to get it."
@@ -989,13 +795,14 @@ TOOL = {
                 "type": "object",
                 "description": (
                     "Return the place's comments (for several places, each its own list). "
-                    "All filters combine with AND. Without `voice` the list is every "
-                    "mention of the place; `total` counts mentions, `comments` distinct "
-                    "comments, `people` distinct authors (count people, not comments). Each "
-                    "item: id, author, upvotes, date, text (snippet; cut=true and chars when "
-                    "longer), said (how the mention reads overall: positive, negative, "
-                    "neutral, recommendation, or absent for a bare fact or question), thread "
-                    "[id, title], deleted_from_reddit when so."),
+                    "All filters combine with AND, and every filter you set is echoed in "
+                    "comment_filters. Without `voice` the list is every mention of the "
+                    "place; `total` counts mentions, `comments` distinct comments, `people` "
+                    "distinct authors (count people, not comments). Each item: id, author, "
+                    "upvotes, date, text (snippet; cut=true and chars when longer), said "
+                    "(how the mention reads overall: positive, negative, neutral, "
+                    "recommendation, or absent for a bare fact or question), thread [id, "
+                    "title], deleted_from_reddit when so."),
                 "properties": {
                     "voice": {"type": "string", "enum": list(VOICE_FILTERS),
                               "description": "Exactly the people the rating counted, one "
@@ -1062,8 +869,10 @@ TOOL = {
                                                    "5,000, all places together) as a result "
                                                    "set for the sql tool, with columns "
                                                    "comment_id, mention_id, entity_key, "
-                                                   "author, score, created_utc, said, "
-                                                   "overall_level."},
+                                                   "thread_id, person, upvotes, created_utc, "
+                                                   "said, overall_level. The reply's `set` "
+                                                   "names the places it holds and any it "
+                                                   "could not."},
                 },
             },
             "max_chars": {"type": "integer", "minimum": 1000, "maximum": HARD_MAX_CHARS,
@@ -1091,6 +900,23 @@ def _places_arg(args):
     return out
 
 
+def _guarded(conn, key, what, omitted, run):
+    """run(), or None with a note in `omitted` when the call ran out of time
+    or the database cannot serve it. A view found missing is rolled back and
+    forgotten, as queries.ratings_for does, so the next call looks again."""
+    try:
+        return run()
+    except TIMEOUTS:
+        omitted.append(f"{key}: {what} (out of time; ask for it alone)")
+    except Unavailable as e:
+        omitted.append(f"{key}: {what} ({e})")
+    except queries.RATING_MISSING:
+        conn.rollback()
+        queries.forget_rating_ready()
+        omitted.append(f"{key}: {what} (not available on this database)")
+    return None
+
+
 def run(ctx, args):
     if not isinstance(args, dict):
         raise ValueError("arguments must be an object")
@@ -1109,6 +935,7 @@ def run(ctx, args):
 
     reply = {"places": []}
     not_resolved, omitted = [], []
+    set_rows, in_set, not_in_set = [], [], []
     with bounded(ctx) as conn:
         resolved = []
         for ref in refs:
@@ -1131,7 +958,6 @@ def run(ctx, args):
                 reply["legend"] = {
                     "rating_window_days": next(iter(ratings.values()))["window_days"],
                     "rating_category_columns": list(CATEGORY_COLUMNS)}
-        set_rows, set_truncated = [], False
         for key, row, ref in resolved:
             p = {"basics": _basics(key, row)}
             if ref != key:
@@ -1141,41 +967,30 @@ def run(ctx, args):
             for section in include:
                 if section in ("rating", "comments"):
                     continue
-                if remaining(ctx) < MIN_SECONDS:
-                    omitted.append(f"{key}: section {section} (out of time; ask for it alone)")
-                    continue
-                try:
-                    got = SECTION_FUNCS[section](conn, ctx.sub, key)
-                except QueryCanceled:
-                    omitted.append(f"{key}: section {section} (timed out; ask for it alone)")
-                    continue
+                got = _guarded(conn, key, f"section {section}", omitted,
+                               lambda: SECTION_FUNCS[section](conn, ctx.sub, key))
                 if got is not None:
                     p[section] = got
             if comments is not None:
-                if remaining(ctx) < MIN_SECONDS:
-                    omitted.append(f"{key}: comments (out of time; ask again)")
-                else:
-                    try:
-                        p["comments"] = place_comments(conn, ctx.sub, key, comments)
-                        if comments.save_as_set and len(set_rows) <= SET_ROWS:
-                            rows = comment_set_rows(conn, ctx.sub, key, comments)
-                            set_rows += rows
-                    except QueryCanceled:
-                        omitted.append(f"{key}: comments (timed out; narrow the filters)")
+                got = _guarded(conn, key, "comments", omitted,
+                               lambda: place_comments(conn, ctx.sub, key, comments))
+                if got is not None:
+                    p["comments"] = got
+                if comments.save_as_set:
+                    rows = None if got is None else _guarded(
+                        conn, key, "saved set rows", omitted,
+                        lambda: comment_set_rows(conn, ctx.sub, key, comments))
+                    if rows is None:
+                        not_in_set.append(key)
+                    else:
+                        in_set.append(key)
+                        set_rows += rows
             reply["places"].append(p)
 
     if comments is not None:
         reply["comment_filters"] = comments.echo()
-    if comments is not None and comments.save_as_set and resolved:
-        if len(set_rows) > SET_ROWS:
-            set_rows, set_truncated = set_rows[:SET_ROWS], True
-        about = (f"comments of {', '.join(k for k, _, _ in resolved)} "
-                 f"filtered by {json.dumps(comments.echo())}")
-        name = ctx.save_set(SET_COLUMNS, set_rows, about[:300])
-        reply["set"] = {"name": name, "rows": len(set_rows),
-                        "columns": [f"{c} {t}" for c, t in SET_COLUMNS]}
-        if set_truncated:
-            reply["set"]["truncated_at"] = SET_ROWS
+    if comments is not None and comments.save_as_set:
+        reply["set"] = _save_set(ctx, comments, set_rows, in_set, not_in_set)
     if not_resolved:
         reply["not_resolved"] = not_resolved
     reply = jsonable(reply)
@@ -1183,3 +998,27 @@ def run(ctx, args):
         reply["omitted"] = omitted
     fit(reply, budget)
     return reply
+
+
+def _save_set(ctx, comments, rows, in_set, not_in_set):
+    """Save the places' matching mentions as one set, and say exactly which
+    places it holds: a place whose comments could not be read is named as
+    missing, in the reply and in the set's own description, never silently
+    absent from a set described as all of them."""
+    if not in_set:
+        return {"saved": False, "reason": "no place's comments could be read",
+                "places_missing": not_in_set}
+    truncated = len(rows) > SET_ROWS
+    rows = rows[:SET_ROWS]
+    about = f"comments of {', '.join(in_set)}"
+    if not_in_set:
+        about += f" (not {', '.join(not_in_set)})"
+    about += f" filtered by {json.dumps(comments.echo())}"
+    name = ctx.save_set(SET_COLUMNS, rows, about[:300])
+    out = {"name": name, "rows": len(rows), "places": in_set,
+           "columns": [f"{c} {t}" for c, t in SET_COLUMNS]}
+    if not_in_set:
+        out["places_missing"] = not_in_set
+    if truncated:
+        out["truncated_at"] = SET_ROWS
+    return out
