@@ -57,6 +57,9 @@ class Session:
     # round; one round's calls share it because they run together.
     deadline: float = field(default_factory=lambda: time.monotonic() + 30.0)
     sets: dict = field(default_factory=dict)
+    # When the request began (time.monotonic()), so the trace can place each
+    # tool call on the request's own clock.
+    started: float = field(default_factory=time.monotonic)
     # Every string a tool returned during this request. Only an id in here may
     # be cited: a comment id the model wrote from nowhere is not evidence.
     seen: set = field(default_factory=set)

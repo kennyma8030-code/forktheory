@@ -9,6 +9,7 @@ without TEST_DATABASE_URL (tests/pgtest.py).
 """
 
 import datetime as dt
+import json
 import os
 import threading
 import time
@@ -22,7 +23,7 @@ import fake_anthropic as fake
 from fakes import ROOT  # noqa: F401  (puts the repo root on sys.path)
 
 from app import main
-from app.ask import loop, prompt, session, tools
+from app.ask import flow, loop, prompt, session, tools
 from app.routers import ask as ask_routes
 
 SUB = "FoodNYC"
@@ -1012,11 +1013,12 @@ class EndpointCase(unittest.TestCase):
         for p in reversed(self.patches):
             p.stop()
 
-    def post(self, messages, script=None, sub=None):
+    def post(self, messages, script=None, sub=None, query=None):
         script = script or fake.Script(fake.turn(fake.tool_use("search")), fake.turn("Katz's [c:t1_a]."))
         with fake.FakeAnthropic(answer=script) as api, mock.patch.object(loop, "BASE_URL", api.base_url):
             self.api = api
-            url = "/api/ask" + (f"?subreddit={sub}" if sub else "")
+            params = ([f"subreddit={sub}"] if sub else []) + ([query] if query else [])
+            url = "/api/ask" + ("?" + "&".join(params) if params else "")
             return self.client.post(url, json={"messages": messages})
 
 
@@ -1218,6 +1220,246 @@ class Endpoint(EndpointCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.headers.get("content-encoding"), "gzip")
         self.assertTrue(r.json()["answer"].endswith("[c:t1_a]"))
+
+
+# --------------------------------------------------------------- the dev view's flow (app/ask/flow.py)
+class FlowEndpoint(EndpointCase):
+    def test_no_trace_unless_asked(self):
+        for query in (None, "trace=false"):
+            with self.subTest(query):
+                r = self.post(QUESTION, query=query)
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertNotIn("trace", r.json())
+
+    def test_trace_when_asked(self):
+        r = self.post(QUESTION, query="trace=true")
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        self.assertEqual(set(body), {"answer", "citations", "places", "steps", "usage", "notes", "trace"})
+        tr = body["trace"]
+        self.assertEqual([w["n"] for w in tr["waves"]], [1, 2])
+        self.assertEqual(tr["waves"][0]["calls"][0]["tool"], "search")
+        self.assertEqual(tr["waves"][0]["calls"][0]["reply"], {"comments": [{"id": "t1_a"}]})
+        self.assertEqual(tr["citations"]["kept"], [{"kind": "comment", "id": "t1_a"}])
+        self.assertEqual(tr["totals"]["outcome"], "answered")
+        self.assertEqual(tr["totals"]["stopped"], "finished")
+        # The log row is the same record it always was.
+        self.assertIn("steps", self.store.rows[-1]["trace"])
+
+    def test_nothing_sensitive(self):
+        """The prompt, the tool definitions and the key are never in it, nor
+        is anything about the caller."""
+        secret_tool = fake_tool("search", lambda c, a: {"comments": [{"id": "t1_a"}]},
+                                description="TOOL-DEFINITION-TEXT that only the model reads")
+        with mock.patch.object(tools, "_default", registry(secret_tool)):
+            r = self.post(QUESTION, query="trace=true")
+        self.assertEqual(r.status_code, 200, r.text)
+        text = json.dumps(r.json()["trace"])
+        self.assertNotIn(KEY, text)
+        self.assertNotIn("TOOL-DEFINITION-TEXT", text)
+        for chunk in (prompt.STATIC[:80], prompt.STATIC[len(prompt.STATIC) // 2:][:80],
+                      prompt.context(SUB, dt.date.today())[:60]):
+            self.assertNotIn(chunk, text)
+        self.assertNotIn("testclient", text)                 # the caller's address
+        self.assertNotIn("input_schema", text)
+
+
+class Flow(LoopCase):
+    def view(self, res):
+        return json.loads(json.dumps(flow.view(res)))
+
+    def test_waves_and_calls_in_order_on_one_clock(self):
+        def slow(ctx, args):
+            time.sleep(0.25)
+            return {"n": args["n"]}
+        script = fake.Script(
+            fake.turn("I'll look two ways at once.", fake.tool_use("slow", {"n": 1}), fake.tool_use("slow", {"n": 2})),
+            fake.turn(fake.tool_use("slow", {"n": 3})),
+            fake.turn("Done."))
+        tr = self.view(self.ask(script, registry(fake_tool("slow", slow))))
+        w1, w2, w3 = tr["waves"]
+        self.assertEqual([w["n"] for w in tr["waves"]], [1, 2, 3])
+        self.assertEqual(w1["model"]["text"], "I'll look two ways at once.")
+        self.assertEqual(w1["model"]["thinking_blocks"], 1)
+        self.assertEqual(w1["model"]["tool_calls"], 2)
+        self.assertEqual([c["args"]["n"] for c in w1["calls"]], [1, 2])
+        self.assertEqual(w3["calls"], [])
+        a, b = w1["calls"]
+        for c in (a, b):
+            self.assertEqual(c["status"], "ok")
+            self.assertGreaterEqual(c["ms"], 240)
+            self.assertGreaterEqual(c["at"], w1["model"]["at"] + w1["model"]["ms"])
+        # Run together: they overlap.
+        self.assertLess(max(a["at"], b["at"]), min(a["at"] + a["ms"], b["at"] + b["ms"]))
+        self.assertGreaterEqual(w2["model"]["at"], max(a["at"] + a["ms"], b["at"] + b["ms"]))
+        self.assertGreaterEqual(w2["calls"][0]["at"], w2["model"]["at"] + w2["model"]["ms"])
+        t = tr["totals"]
+        self.assertEqual((t["rounds"], t["tool_calls"], t["failed_calls"]), (3, 3, 0))
+        # Tool time is the wall time tools ran, not the sum of overlapping calls.
+        self.assertLess(t["tool_ms"], a["ms"] + b["ms"] + w2["calls"][0]["ms"])
+        self.assertGreaterEqual(t["tool_ms"], 2 * 240)
+        self.assertEqual(t["tokens"], {"input": 900, "cache_read": 15000, "cache_write": 0, "output": 1200,
+                                       "thinking": None})
+        self.assertAlmostEqual(t["model_usd"], sum(w["model"]["usd"] for w in tr["waves"]))
+        self.assertEqual((t["model"], t["effort"], t["thinking"]), ("claude-sonnet-5-5", "medium", "adaptive"))
+        self.assertEqual(t["daily_cap"], "shared")
+        self.assertFalse(any(w["model"]["final"] for w in tr["waves"]))
+        self.assertLessEqual(t["ms"] - t["model_ms"] - t["tool_ms"], 1000)
+
+    def test_error_timed_out_and_not_started_are_labelled(self):
+        gate = threading.Event()
+
+        def bad(ctx, args):
+            raise ValueError("unknown set s9: the sets are s1")
+
+        def stuck(ctx, args):
+            gate.wait(5)
+            return {}
+        script = fake.Script(fake.turn(fake.tool_use("bad")),
+                             fake.turn(*[fake.tool_use("stuck") for _ in range(3)]),
+                             fake.turn("ok"))
+        try:
+            res = self.ask(script, registry(fake_tool("bad", bad), fake_tool("stuck", stuck)),
+                           tool_seconds=0.4, tool_workers=2)
+        finally:
+            gate.set()
+        tr = self.view(res)
+        [err] = tr["waves"][0]["calls"]
+        self.assertEqual(err["status"], "error")
+        self.assertEqual(err["message"], "unknown set s9: the sets are s1")
+        self.assertNotIn("reply", err)
+        statuses = [c["status"] for c in tr["waves"][1]["calls"]]
+        self.assertEqual(statuses, ["timed_out", "timed_out", "not_started"])
+        self.assertIn("ran for more than 0.4 seconds", tr["waves"][1]["calls"][0]["message"])
+        self.assertEqual(tr["waves"][1]["calls"][2]["message"], loop.NOT_STARTED_TIME)
+        self.assertEqual(tr["totals"]["failed_calls"], 4)
+
+    def test_unavailable_is_labelled(self):
+        def sql(ctx, args):
+            raise tools.ToolUnavailable("views missing")
+        loop._logged_causes.clear()
+        with self.assertLogs("uvicorn.error", "WARNING"):
+            res = self.ask(fake.Script(fake.turn(fake.tool_use("sql")), fake.turn("ok")),
+                           registry(fake_tool("sql", sql)))
+        [c] = self.view(res)["waves"][0]["calls"]
+        self.assertEqual(c["status"], "unavailable")
+        self.assertEqual(c["message"], loop._unavailable("sql"))
+
+    def test_forced_final_call_is_marked(self):
+        res = self.ask(fake.Script(fake.turn(fake.tool_use("echo")), fake.turn("Here is what I found.")),
+                       registry(fake_tool("echo", lambda c, a: {"ok": 1})), max_rounds=2)
+        tr = self.view(res)
+        first, last = (w["model"] for w in tr["waves"])
+        self.assertFalse(first["final"])
+        self.assertTrue(last["final"])
+        self.assertEqual(last["final_reason"], "rounds")
+        self.assertEqual(last["text"], "Here is what I found.")
+        self.assertEqual(tr["totals"]["stopped"], "rounds")
+
+    def test_removed_citations_say_why(self):
+        store = FakeStore(comments={"t1_a": comment("t1_a")}, places={"katzs": {"name": "Katz's"}})
+        reg = registry(fake_tool("search", lambda c, a: {"ids": ["t1_a", "t1_gone"], "entity_key": "katzs"}))
+        res = self.ask(fake.Script(fake.turn(fake.tool_use("search")),
+                                   fake.turn("[p:katzs] [c:t1_a][c:t1_never][c:t1_gone][c:t1_a] [p:nowhere]")),
+                       reg, store=store)
+        check = self.view(res)["citations"]
+        self.assertEqual(check["kept"], [{"kind": "place", "id": "katzs"}, {"kind": "comment", "id": "t1_a"}])
+        self.assertEqual(check["removed"], [{"kind": "comment", "id": "t1_never", "why": "not_shown"},
+                                            {"kind": "comment", "id": "t1_gone", "why": "not_found"},
+                                            {"kind": "place", "id": "nowhere", "why": "not_shown"}])
+        self.assertFalse(check["lookup_failed"])
+        self.assertIn("Removed 2 citations", " ".join(self.view(res)["notes"]))
+
+    def test_a_failed_lookup_is_said(self):
+        class Broken(FakeStore):
+            def resolve(self, sub, comment_ids, keys):
+                raise RuntimeError("database gone")
+        with self.assertLogs("uvicorn.error", "ERROR"):
+            res = self.ask(fake.Script(fake.turn(fake.tool_use("search")), fake.turn("[c:t1_a]")),
+                           registry(fake_tool("search", lambda c, a: {"ids": ["t1_a"]})), store=Broken())
+        check = self.view(res)["citations"]
+        self.assertTrue(check["lookup_failed"])
+        self.assertEqual(check["kept"], [{"kind": "comment", "id": "t1_a"}])
+
+    def test_sets_flow_from_call_to_call(self):
+        def save(ctx, args):
+            return {"set": {"name": ctx.save_set([("comment_id", "text")], [("t1_a",), ("t1_b",)], "two")}}
+        sql_text = "select count(*) from s1 join S1 using (comment_id) where note <> 's12'"
+        script = fake.Script(fake.turn(fake.tool_use("search")),
+                             fake.turn(fake.tool_use("sql", {"sql": sql_text}), fake.tool_use("search")),
+                             fake.turn("ok"))
+        res = self.ask(script, registry(fake_tool("search", save),
+                                        fake_tool("sql", lambda c, a: {"columns": [["n", "int8"]], "rows": [[2]]})))
+        w1, w2, _ = self.view(res)["waves"]
+        [first] = w1["calls"]
+        self.assertEqual(first["saved"], [{"name": "s1", "rows": 2}])
+        self.assertEqual(first["uses"], [])
+        sql_call, second = w2["calls"]
+        self.assertEqual(sql_call["args"]["sql"], sql_text)
+        self.assertEqual(sql_call["uses"], [{"name": "s1", "by": first["id"]}])
+        self.assertEqual(second["saved"], [{"name": "s2", "rows": 2}])
+
+    def test_size_is_capped_but_arguments_and_queries_are_whole(self):
+        long_sql = "select " + ", ".join(f"c{i}" for i in range(2000)) + " from s1"
+
+        def big(ctx, args):
+            return {"columns": [["body", "text"]], "rows": [[f"row {i} " + "x" * 300] for i in range(100)],
+                    "queries": [{"id": f"m{i}", "q": "q" * 400} for i in range(6)], "notes": ["n"]}
+        calls = [fake.tool_use("big", {"sql": long_sql}) for _ in range(6)]
+        res = self.ask(fake.Script(fake.turn(*calls), fake.turn(*calls), fake.turn("ok")),
+                       registry(fake_tool("big", big)), tool_workers=6)
+        tr = self.view(res)
+        size = len(json.dumps(tr, ensure_ascii=False))
+        self.assertLessEqual(size, flow.TOTAL_CAP)
+        self.assertLess(abs(tr["size"] - size), 30)          # its own field aside
+        c = tr["waves"][0]["calls"][0]
+        self.assertEqual(c["args"]["sql"], long_sql)
+        self.assertEqual(c["reply_size"], len(json.dumps(big(None, None))))
+        self.assertTrue(c["reply_cut"])
+        self.assertLessEqual(len(json.dumps(c["reply"], ensure_ascii=False)), tr["reply_cap"])
+        self.assertLess(len(c["reply"]["rows"]), 100)
+        self.assertIn(f"rows: {len(c['reply']['rows'])} of 100 kept", c["reply_cut"])
+        self.assertEqual(c["reply"]["queries"], big(None, None)["queries"])
+        self.assertEqual(c["reply"]["columns"], [["body", "text"]])
+
+    def test_many_large_replies_share_the_total(self):
+        reply = {"rows": [["x" * 290] for _ in range(100)]}
+        trace = {"calls": [{"round": 1, "usage": {}, "ms": 10, "at": 0}],
+                 "steps": [{"round": 1, "id": f"t{i}", "tool": "sql", "args": {"sql": "select 1"},
+                            "status": "ok", "result": reply, "at": 10, "ms": 5} for i in range(40)]}
+        tr = flow.shape(trace)
+        self.assertLessEqual(len(json.dumps(tr, ensure_ascii=False)), flow.TOTAL_CAP)
+        self.assertLess(tr["reply_cap"], flow.REPLY_CAP)
+        self.assertEqual(len(tr["waves"][0]["calls"]), 40)
+
+    def test_a_small_reply_is_whole(self):
+        res = self.ask(fake.Script(fake.turn(fake.tool_use("echo")), fake.turn("ok")),
+                       registry(fake_tool("echo", lambda c, a: {"rows": [[1, "a"]]})))
+        [c] = self.view(res)["waves"][0]["calls"]
+        self.assertEqual(c["reply"], {"rows": [[1, "a"]]})
+        self.assertNotIn("reply_cut", c)
+
+    def test_fit_shortens_long_text_before_lists(self):
+        value = {"items": [{"id": "t1_a", "body": "y" * 5000}, {"id": "t1_b", "body": "short"}]}
+        out, cuts = flow.fit(value, 3000)
+        self.assertEqual(len(out["items"]), 2)
+        self.assertTrue(out["items"][0]["body"].endswith("more characters]"))
+        self.assertEqual(cuts, ["1 long text shortened"])
+        self.assertEqual(value["items"][0]["body"], "y" * 5000)      # the original is untouched
+
+    def test_left_out_tools_say_why(self):
+        quiet = types.SimpleNamespace(__name__="fake.sql", run=lambda c, a: {}, available=lambda: False,
+                                      TOOL={"name": "sql", "description": "d", "input_schema": {"type": "object"}})
+        with self.assertLogs("uvicorn.error", "WARNING"):
+            reg = registry(fake_tool("search", lambda c, a: {}), quiet)
+        tr = self.view(self.ask(fake.Script(fake.turn("ok")), reg))
+        self.assertEqual(tr["left_out"], [{"tool": "sql", "why": flow.LEFT_OUT_WHY["sql"]}])
+
+    def test_thinking_tokens_when_the_api_reports_them(self):
+        usage = dict(fake.ASK_USAGE, output_tokens_details={"thinking_tokens": 250})
+        tr = self.view(self.ask(fake.Script(fake.turn("ok", usage=usage))))
+        self.assertEqual(tr["waves"][0]["model"]["tokens"]["thinking"], 250)
+        self.assertEqual(tr["totals"]["tokens"]["thinking"], 250)
 
 
 # --------------------------------------------------------------- the real Store (needs Postgres)

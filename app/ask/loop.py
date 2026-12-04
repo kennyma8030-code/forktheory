@@ -443,7 +443,12 @@ ABANDONED = _Abandoned()
 @dataclass
 class Result:
     """Everything one Ask did. `public()` is the endpoint's body; `trace()`
-    is the whole record, for the log and for the evaluation harness."""
+    is the whole record, for the log, the evaluation harness and the dev
+    view's flow (app/ask/flow.py shapes it for a reader).
+
+    Each step and each model call carries `at`, its start in milliseconds
+    from the request's start, beside its `ms`; a step's `round` is the model
+    call that asked for it, which is what groups them into waves."""
     answer: str = ""
     citations: dict = field(default_factory=dict)
     places: dict = field(default_factory=dict)
@@ -451,9 +456,17 @@ class Result:
     calls: list = field(default_factory=list)      # one per model call
     notes: list = field(default_factory=list)
     model: str = ""
+    effort: str = ""
+    thinking: str = ""
     outcome: str = "failed"
+    # Why the loop stopped asking: "finished" (the model wrote its answer),
+    # one of FINAL_NOTES' reasons or "empty" (a final call was forced), or
+    # "no_answer" / "client_left" when it ended without one.
+    stopped: str = ""
     daily_cap: str = "unknown"                      # shared | per_process
     tools_left_out: list = field(default_factory=list)  # unavailable here (dev traces only)
+    # What the citation check did to the answer's markers (cite's report).
+    citation_check: dict = field(default_factory=dict)
     ms: int = 0
     rounds: int = 0
     input_tokens: int = 0
@@ -474,8 +487,10 @@ class Result:
                 "usage": self.usage(), "notes": self.notes}
 
     def trace(self):
-        return {"model": self.model, "outcome": self.outcome, "ms": self.ms, "steps": self.steps,
+        return {"model": self.model, "effort": self.effort, "thinking": self.thinking,
+                "outcome": self.outcome, "stopped": self.stopped, "ms": self.ms, "steps": self.steps,
                 "calls": self.calls, "daily_cap": self.daily_cap, "tools_left_out": self.tools_left_out,
+                "citation_check": self.citation_check,
                 "usage": dict(self.usage(), uncached_input_tokens=self.input_tokens,
                               cache_read_tokens=self.cache_read_tokens,
                               cache_write_tokens=self.cache_write_tokens, usd=self.usd,
@@ -818,26 +833,49 @@ def _run_one(registry, ctx, name, call, args):
 def _timed(registry, ctx, name, call, args):
     t = time.monotonic()
     status, value = _run_one(registry, ctx, name, call, args)
-    return status, value, int((time.monotonic() - t) * 1000)
+    return status, value, int((time.monotonic() - t) * 1000), t
 
 
 def _round(settings, registry, ctx, calls, deadline, round_no):
     """Run one turn's tool calls together; return (tool_result blocks, steps).
-    Results come back in the order the model asked for them."""
+    Results come back in the order the model asked for them.
+
+    Each step says how it ended (`status`): "ok"; "error", a message the
+    model can act on; "unavailable", the tool cannot run here; "timed_out",
+    it started and ran past the round's time; "not_started", it never got to
+    run. `message` is what the model was told for any but "ok", `chars` the
+    size of the reply it was sent, `saved` the sets the call kept."""
     blocks, steps = [], []
 
-    def add(b, ok, value, ms, text=None, result=None):
+    def at(t):
+        return max(0, int((t - ctx.started) * 1000))
+
+    def add(b, status, value, ms, start, call=None, text=None, result=None, cut=False):
+        ok = status == "ok"
         block = {"type": "tool_result", "tool_use_id": b.id, "content": text if ok else value}
         if not ok:
             block["is_error"] = True
         blocks.append(block)
-        steps.append({"round": round_no, "id": b.id, "tool": b.name, "args": b.input, "ms": ms,
-                      "summary": summarize(result) if ok else value[:200], "error": not ok,
-                      "result": result})
+        step = {"round": round_no, "id": b.id, "tool": b.name, "args": b.input, "ms": ms,
+                "summary": summarize(result) if ok else value[:200], "error": not ok,
+                "result": result, "status": status, "at": at(start),
+                "chars": len(text if ok else value)}
+        if not ok:
+            step["message"] = value
+        if cut:
+            step["cut"] = True                  # the model saw only the first RESULT_CEILING
+        if call is not None and call.saved:
+            sets = ctx.snapshot()
+            step["saved"] = [{"name": n, "rows": len(sets[n].rows) if n in sets else None}
+                             for n in call.saved]
+        if call is not None and call.usd:
+            step["usd"] = call.usd
+        steps.append(step)
 
     if deadline - FINAL_RESERVE - time.monotonic() < 1.0:
+        now = time.monotonic()
         for b in calls:
-            add(b, False, OUT_OF_TIME, 0)
+            add(b, "not_started", OUT_OF_TIME, 0, now)
         return blocks, steps
     wave_deadline = min(time.monotonic() + settings.tool_seconds, deadline - FINAL_RESERVE)
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=min(len(calls), settings.tool_workers),
@@ -853,8 +891,9 @@ def _round(settings, registry, ctx, calls, deadline, round_no):
                                 timeout=max(0.0, wave_deadline - time.monotonic()) + WAVE_GRACE)
         for b, call, fut in jobs:
             ms = int((time.monotonic() - started) * 1000)
+            start = started
             if fut.done() and not fut.cancelled():
-                status, value, ms = fut.result()
+                status, value, ms, start = fut.result()
             else:
                 fut.cancel()
                 if ctx.abandon(call):
@@ -876,18 +915,18 @@ def _round(settings, registry, ctx, calls, deadline, round_no):
                     if i not in ctx.seen:
                         ctx.seen.add(i)
                         ctx.seen_order.append(i)
-                add(b, True, None, ms, text=text, result=value)
+                add(b, "ok", None, ms, start, call, text=text, result=value, cut=cut)
             elif status == "error":
-                add(b, False, value, ms)
+                add(b, "error", value, ms, start, call)
             elif status == "unavailable":
                 ctx.disabled.add(value)
-                add(b, False, _unavailable(value), ms)
+                add(b, "unavailable", _unavailable(value), ms, start, call)
             elif status == "busy":
-                add(b, False, NOT_STARTED_BUSY, ms)
+                add(b, "not_started", NOT_STARTED_BUSY, ms, start, call)
             elif call.started:
-                add(b, False, _overran(settings.tool_seconds) + _survivors(call), ms)
+                add(b, "timed_out", _overran(settings.tool_seconds) + _survivors(call), ms, start, call)
             else:
-                add(b, False, NOT_STARTED_TIME, ms)
+                add(b, "not_started", NOT_STARTED_TIME, ms, start, call)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
     return blocks, steps
@@ -925,8 +964,15 @@ def _plural(n, word):
     return f"{n} {word}{'s' if n != 1 else ''}"
 
 
-def cite(answer, ctx, sub, store):
+def cite(answer, ctx, sub, store, report=None):
     """The answer with every marker checked, and (citations, places, notes).
+
+    `report`, when given, is a dict filled with what the check did, for the
+    trace: "kept" and "removed" as [{"kind": "comment" | "place", "id"}],
+    each removed one with "why" ("not_shown": the model was never shown the
+    id; "not_found": no such comment or place in this city), and
+    "lookup_failed" when the lookup itself failed and the shown markers were
+    kept unchecked.
 
     A marker counts only when its id was shown to the model in a tool result
     during this request (ctx.seen) and names a comment or place in this
@@ -980,6 +1026,16 @@ def cite(answer, ctx, sub, store):
                 "name": places[key]["name"] if key in places else None}
     dropped_c = dropped_p = 0
     out, last = [], 0
+    checked = {}
+
+    def judged(kind, i, kept):
+        if (kind, i) in checked:
+            return
+        entry = {"kind": "comment" if kind == "c" else "place", "id": i}
+        if not kept:
+            entry["why"] = "not_shown" if i not in ctx.seen else "not_found"
+        checked[(kind, i)] = (kept, entry)
+
     for m, kind, ids in marks:
         out.append(answer[last:m.start()])
         last = m.end()
@@ -988,13 +1044,17 @@ def cite(answer, ctx, sub, store):
             if kind == "c":
                 if i in citations:
                     out.append(f"[c:{i}]")
+                    judged(kind, i, True)
                 else:
                     dropped_c += 1
+                    judged(kind, i, False)
             elif i in named:
                 out.append(f"[p:{i}]")
+                judged(kind, i, True)
             else:
                 dropped_p += 1
                 out.append(_plain_name(i))
+                judged(kind, i, False)
         if len(out) == kept:
             _close_gap(out, answer[last:])
     out.append(answer[last:])
@@ -1013,6 +1073,11 @@ def cite(answer, ctx, sub, store):
     places_out = {k: {"entity_key": k, "name": v.get("name"), "cuisine": v.get("cuisine"),
                       "borough": v.get("borough"), "location": _location(sub, k)}
                   for k, v in used.items()}
+    if report is not None:
+        report.clear()
+        report.update(kept=[e for ok, e in checked.values() if ok],
+                      removed=[e for ok, e in checked.values() if not ok],
+                      lookup_failed=unchecked)
     return text, citations, places_out, notes
 
 
@@ -1088,8 +1153,9 @@ def _partial(result, ctx, sub, store, e):
         text += ("\n\nThese places came up in what it read, in the order its tools returned them. "
                  "They are not ranked and nothing here says how good they are:\n"
                  + "\n".join(f"- [p:{k}]" for k in found))
-    text, citations, places, notes = cite(text, ctx, sub, store)
+    text, citations, places, notes = cite(text, ctx, sub, store, report=result.citation_check)
     result.answer, result.citations, result.places = text, citations, places
+    result.stopped = "no_answer"
     result.notes.append("Ask stopped before it wrote an answer; what it looked at is listed in its "
                         "steps.")
 
@@ -1138,9 +1204,9 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
     started = time.monotonic()
     deadline = started + settings.seconds
     today = today or dt.datetime.now(dt.timezone.utc).date()
-    ctx = Session(sub=sub, deadline=deadline)
-    result = Result(model=settings.model, tools_left_out=list(getattr(registry, "left_out", [])),
-                    notes=list(notes or []))
+    ctx = Session(sub=sub, deadline=deadline, started=started)
+    result = Result(model=settings.model, effort=settings.effort, thinking=settings.thinking,
+                    tools_left_out=list(getattr(registry, "left_out", [])), notes=list(notes or []))
     system = prompt.system(sub, today)
     tool_defs = registry.definitions()
     convo = [{"role": m["role"], "content": m["content"]} for m in messages]
@@ -1220,10 +1286,21 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
             last_out = usage.get("output_tokens") or 0
             max_out = max(max_out, last_out)
             stop = response.stop_reason
+            content = list(response.content)
+            # What the reader of a trace may see of the turn: its words (the
+            # preamble before tool calls, or the answer) and how many
+            # thinking blocks it had. Their text is not kept: it is empty
+            # unless thinking is set to display, and it is the model's
+            # working, not what it said.
             result.calls.append({"round": result.rounds, "model": answered_by, "stop": stop,
                                  "final": reason, "ms": int((time.monotonic() - t) * 1000),
-                                 "usage": usage, "usd": cost})
-            content = list(response.content)
+                                 "at": max(0, int((t - started) * 1000)),
+                                 "effort": params["output_config"]["effort"],
+                                 "usage": usage, "usd": cost,
+                                 "text": "".join(b.text for b in content if b.type == "text"),
+                                 "thinking_blocks": sum(1 for b in content
+                                                        if b.type in ("thinking", "redacted_thinking")),
+                                 "tool_calls": sum(1 for b in content if b.type == "tool_use")})
 
             if stop == "tool_use" and reason is None:
                 calls = [b for b in content if b.type == "tool_use"]
@@ -1274,18 +1351,20 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
             result.answer = text
             break
 
+        result.stopped = reason or "finished"
         still_wanted()
         if result.outcome != "refused":
-            text, citations, places, notes = cite(result.answer, ctx, sub, store)
+            text, citations, places, notes = cite(result.answer, ctx, sub, store,
+                                                  report=result.citation_check)
             result.answer, result.citations, result.places = text, citations, places
             result.notes += notes
         return result
     except Gone:
-        result.outcome = "abandoned"
+        result.outcome, result.stopped = "abandoned", "client_left"
         raise
     except Failed as e:
         if not result.steps:
-            result.outcome = "failed"
+            result.outcome, result.stopped = "failed", "no_answer"
             raise
         # Tools ran and were paid for: say honestly that no answer was
         # written, and keep what was found, rather than a 502 that throws

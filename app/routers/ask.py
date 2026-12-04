@@ -27,12 +27,12 @@ from collections import deque
 import anyio.from_thread
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Body, HTTPException, Request
+from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from .. import auth
-from ..ask import loop
+from ..ask import flow, loop
 from ..city import Sub
 from .search import caller as ip_of
 
@@ -112,6 +112,8 @@ class AskResponse(BaseModel):
     steps: list
     usage: dict
     notes: list
+    # Only with ?trace=true (app/ask/flow.py).
+    trace: dict | None = None
 
 
 def check(messages):
@@ -160,7 +162,8 @@ def who(request: Request):
 
 
 @router.post("/api/ask", response_model=AskResponse, summary="Ask a question about restaurants")
-def ask(request: Request, sub: Sub, body: Annotated[AskBody, Body()]):
+def ask(request: Request, sub: Sub, body: Annotated[AskBody, Body()],
+        trace: Annotated[bool, Query(description="Add the request's whole flow (the dev view)")] = False):
     """A model answers the conversation's last question by calling tools over
     this city's comments, places and ratings, and cites every claim.
 
@@ -169,7 +172,13 @@ def ask(request: Request, sub: Sub, body: Annotated[AskBody, Body()]):
     `[c:<comment_id>]` citations (each in `citations`, with a null permalink
     when Reddit deleted the comment) and `[p:<entity_key>]` place references
     (each in `places`). `steps` lists the tool calls made; `notes` says what
-    the reader should know about how far to trust the answer."""
+    the reader should know about how far to trust the answer.
+
+    With `trace=true` the body also carries `trace`: every model turn and
+    tool call in order, with arguments, replies, timings and cost
+    (app/ask/flow.py). Like the rest of ?dev=1 it is open to anyone who can
+    ask: it holds what the model was shown from data the site already
+    serves, and what the question cost, never the prompt or a key."""
     try:
         settings = loop.Settings.from_env()
         if not settings.key:
@@ -208,7 +217,10 @@ def ask(request: Request, sub: Sub, body: Annotated[AskBody, Body()]):
             SLOTS.release()
     finally:
         RUNNING.end(mine)
-    return JSONResponse(result.public(), headers={"Cache-Control": "no-store"})
+    out = result.public()
+    if trace:
+        out["trace"] = flow.view(result)
+    return JSONResponse(out, headers={"Cache-Control": "no-store"})
 
 
 def client_left(request):
