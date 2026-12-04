@@ -1,5 +1,5 @@
 import type {
-  BoardId, CategoryVoice, BoardResponse, City, CommentSort, Extraction, Facets, Feed, LedgerItem, LedgerResponse, Mention, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
+  AskRequest, AskResponse, BoardId, CategoryVoice, BoardResponse, City, CommentSort, Extraction, Facets, Feed, LedgerItem, LedgerResponse, Mention, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
 } from "./types";
 import type { Filters } from "../state/filters";
 import { currentCity, withCity } from "../state/city";
@@ -86,6 +86,27 @@ async function get<T>(path: string, signal?: AbortSignal, city: string = current
   if (!res.ok) throw new ApiError(await readDetail(res), res.status);
   return (await res.json()) as T;
 }
+
+// A write of a JSON body, made the way get() reads: the city on the path,
+// the same sign-in refusal, the same error shape. Ask is the only caller.
+async function post<T>(path: string, body: unknown, signal?: AbortSignal, city: string = currentCity()): Promise<T> {
+  const res = await fetch(BASE + withCity(path, city), {
+    method: "POST", signal, body: JSON.stringify(body),
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+  });
+  if (res.status === 401) {
+    const refusal: unknown = await res.clone().json().catch(() => null);
+    if (isSignInRefusal(res.status, refusal)) return signIn(refusal);
+  }
+  if (!res.ok) throw new ApiError(await readDetail(res), res.status);
+  return (await res.json()) as T;
+}
+
+// The stand-in for /api/ask while there is no server to answer it
+// (dev/askFixture.ts). Only a dev server started with VITE_ASK_FIXTURE=1
+// uses it; in a production build import.meta.env.DEV is false, the branch
+// is dropped and the fixture's module is never bundled.
+const ASK_FIXTURE = import.meta.env.DEV && import.meta.env.VITE_ASK_FIXTURE === "1";
 
 export function ledgerParams(f: Filters, limit = 50, offset = 0): string {
   const p = new URLSearchParams({
@@ -280,6 +301,13 @@ export const api = {
     const p = new URLSearchParams({ key: place, need: String(m.need), offset: String(offset), limit: String(limit) });
     m.words.forEach((w) => p.append("words", w));
     return get<Mention[]>(`/api/search/matched?${p}`, signal);
+  },
+  /** An answer to the last of `messages`, written from what people said in
+   *  the city. Whole, not streamed, and several seconds coming: the caller
+   *  shows the wait and can abort it with `signal`. */
+  ask: (req: AskRequest, signal?: AbortSignal, city?: string): Promise<AskResponse> => {
+    if (ASK_FIXTURE) return import("../dev/askFixture").then((f) => f.fakeAsk(req, signal));
+    return post<AskResponse>("/api/ask", req, signal, city);
   },
   facets: (signal?: AbortSignal) => get<Facets>("/api/facets", signal),
   /** The cities that have a board, New York first. */

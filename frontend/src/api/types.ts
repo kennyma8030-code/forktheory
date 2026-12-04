@@ -384,3 +384,68 @@ export interface SearchResponse {
   items: SearchItem[];
   notes: string[];
 }
+
+// ---- Ask (POST /api/ask) ----
+// The shapes are the shared Ask contract's, field for field; the server's
+// loop builds them (app/routers/ask.py).
+
+export interface AskMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/** The whole conversation, resent each time: the server keeps nothing
+ *  between requests, and the last message is the reader's. */
+export interface AskRequest {
+  messages: AskMessage[];
+}
+
+/** A comment the answer cites as [c:<id>]. permalink is null when the
+ *  comment was later deleted from Reddit, and then nothing links to it. */
+export interface AskCitation {
+  id: string;
+  author: string;
+  body: string;
+  score: number;
+  created_utc: string;
+  permalink: string | null;
+  thread_id: string;
+  thread_title: string;
+  entity_key: string | null;
+  name: string | null;
+}
+
+/** A place the answer names as [p:<entity_key>]. */
+export interface AskPlace {
+  entity_key: string;
+  name: string;
+  cuisine: string | null;
+  borough: string | null;
+}
+
+/** One tool call the model made on the way to the answer. */
+export interface AskStep {
+  tool: string;
+  args: Record<string, unknown>;
+  ms: number;
+  summary: string;
+  error: boolean;
+}
+
+export interface AskUsage {
+  rounds: number;
+  input_tokens: number;
+  output_tokens: number;
+  usd: number;
+}
+
+export interface AskResponse {
+  /** Plain text in the small markup lib/askMarkup.ts reads. */
+  answer: string;
+  citations: Record<string, AskCitation>;
+  places: Record<string, AskPlace>;
+  steps: AskStep[];
+  usage: AskUsage;
+  /** Sentences for the reader, shown as they are. */
+  notes: string[];
+}

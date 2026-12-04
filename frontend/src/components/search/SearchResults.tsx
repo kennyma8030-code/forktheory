@@ -1,6 +1,7 @@
 import type { SearchFilter } from "../../api/types";
 import type { RowHover } from "../../hooks/useHoverPreview";
 import type { SearchState } from "../../hooks/useSearch";
+import { askNudge } from "../../lib/ask";
 import { plural } from "../../lib/format";
 import { countedBy } from "../../lib/results";
 import "./SearchResults.css";
@@ -21,6 +22,8 @@ interface Props {
   hover: RowHover;
   onOpen: (key: string) => void;
   onClose: () => void;
+  /** Asks the same words as a question instead (components/ask). */
+  onAsk?: () => void;
 }
 
 function Part({ f, out }: { f: SearchFilter; out?: boolean }) {
@@ -42,10 +45,15 @@ function Part({ f, out }: { f: SearchFilter; out?: boolean }) {
  * are not under the row: the row opens the restaurant, and the comments the
  * search counted for it are a button away there (MatchedComments).
  */
-export function SearchResults({ query, search, compact = false, hot, onHot, selected, hover, onOpen, onClose }: Props) {
+export function SearchResults({ query, search, compact = false, hot, onHot, selected, hover, onOpen, onClose, onAsk }: Props) {
   const { data, loading, reading, error } = search;
   const parse = data?.parse;
   const byMeaning = data?.ranked_by === "matching_people";
+  // A query that reads as a question, or that found next to nothing, is
+  // offered to Ask. Only offered: the reader decides (lib/ask.ts askNudge).
+  // The words alone decide it until the answer is final: a fast answer
+  // about to be replaced by the full reading says nothing yet about its size.
+  const nudge = onAsk ? askNudge(query, loading || reading ? null : data) : null;
 
   return (
     <div className="sr-panel">
@@ -75,6 +83,12 @@ export function SearchResults({ query, search, compact = false, hot, onHot, sele
           </p>
         )}
         {data?.notes.map((n) => <p key={n} className="sr-note">{n}</p>)}
+        {nudge && (
+          <p className="sr-ask">
+            <span>{nudge === "few" ? "Few places match these words. A question can read what people said instead." : "This reads like a question. Ask can answer it from what people said."}</span>
+            <button type="button" className="pill" onClick={onAsk}>Ask this instead</button>
+          </p>
+        )}
       </div>}
 
       {error ? (

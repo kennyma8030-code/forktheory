@@ -25,7 +25,17 @@ interface Props {
   hints?: string[];
   onPlace: (subreddit: string, key: string) => void;
   onSearch: (subreddit: string, query: string) => void;
+  /** Sends the text to Ask instead (components/ask). Without it the box
+   *  only searches and shows no switch. */
+  onAsk?: (subreddit: string, question: string) => void;
+  /** The mode the box opens in: ask while a question is on screen. */
+  initialMode?: Mode;
 }
+
+/** What Enter does with free text: search the names and comments, or ask. */
+export type Mode = "search" | "ask";
+
+const ASK_PLACEHOLDER = "Ask what people say, like where to celebrate";
 
 type Option =
   | { kind: "place"; scope: Scope; hit: NameHit }
@@ -46,9 +56,23 @@ const MAX_TERMS = 3;
  * Enter takes the highlighted row when the arrow keys have picked one, a
  * place when the text is exactly its name, and the search otherwise, so
  * "Katz's Delicatessen" opens Katz's and "date night" lists places for one.
+ *
+ * With onAsk the box has a second mode, chosen by the reader with the
+ * switch on the box and never guessed: Ask sends the text as a question to
+ * be answered from the city's comments. In that mode nothing is matched as
+ * you type, since a question names no one place; across several cities the
+ * list offers which city to ask.
  */
-export function Search({ scopes, variant, label, placeholder, hints, onPlace, onSearch }: Props) {
+export function Search({ scopes, variant, label, placeholder, hints, onPlace, onSearch, onAsk, initialMode = "search" }: Props) {
   const id = useId();
+  const [mode, setMode] = useState<Mode>(onAsk ? initialMode : "search");
+  const asking = mode === "ask";
+  // A question put on screen some other way (the keyword results' offer, a
+  // link, Back) sets the box to match it.
+  const canAsk = onAsk !== undefined;
+  useEffect(() => {
+    if (canAsk) setMode(initialMode);
+  }, [initialMode, canAsk]);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -87,6 +111,10 @@ export function Search({ scopes, variant, label, placeholder, hints, onPlace, on
   const text = q.trim();
   const { options, guessed } = useMemo(() => {
     if (!text) return { options: [] as Option[], guessed: false };
+    // A question goes to a city, not to a name: one city needs no list.
+    if (asking) {
+      return { options: scopes.length > 1 ? scopes.map((scope) => ({ kind: "query" as const, scope })) : [], guessed: false };
+    }
     const loaded = scopes.filter((s) => names[s.subreddit]);
     const found = loaded.flatMap((scope) =>
       search(names[scope.subreddit], text, MAX_HITS).map((hit) => ({ kind: "place" as const, scope, hit })));
@@ -103,7 +131,7 @@ export function Search({ scopes, variant, label, placeholder, hints, onPlace, on
     const terms = words ? matchTerms(words, text, MAX_TERMS).map((hit) => ({ kind: "term" as const, scope: scopes[0], hit })) : [];
     const queries = scopes.map((scope) => ({ kind: "query" as const, scope }));
     return { options: [...places, ...terms, ...queries] as Option[], guessed };
-  }, [text, names, vocab, scopes]);
+  }, [text, names, vocab, scopes, asking]);
 
   const places = options.filter((o): o is Extract<Option, { kind: "place" }> => o.kind === "place");
   const terms = options.filter((o): o is Extract<Option, { kind: "term" }> => o.kind === "term");
@@ -116,12 +144,14 @@ export function Search({ scopes, variant, label, placeholder, hints, onPlace, on
     setActive(-1);
     input.current?.blur();
     if (o.kind === "place") onPlace(o.scope.subreddit, o.hit.key);
+    else if (o.kind === "query" && asking && onAsk) onAsk(o.scope.subreddit, text);
     else onSearch(o.scope.subreddit, o.kind === "term" ? o.hit.label : text);
   };
 
   const submit = () => {
     if (!text) return;
     if (active >= 0 && options[active]) return choose(options[active]);
+    if (asking) return choose({ kind: "query", scope: scopes[0] });
     const exact = guessed ? undefined : places.find((p) => p.hit.exact);
     choose(exact ?? { kind: "query", scope: scopes[0] });
   };
@@ -146,25 +176,30 @@ export function Search({ scopes, variant, label, placeholder, hints, onPlace, on
     }
   };
 
-  const showList = open && text !== "";
+  const showList = open && text !== "" && (!asking || options.length > 0);
+  const flipMode = (m: Mode) => {
+    setMode(m);
+    setActive(-1);
+    input.current?.focus();
+  };
   const optionId = (i: number) => `${id}-o${i}`;
   const sub = (o: Extract<Option, { kind: "place" }>) =>
     [whereLine(o.hit.cuisine, many ? o.scope.name : o.hit.borough), o.hit.closed ? "closed" : null].filter(Boolean).join(", ");
 
   return (
     <div
-      className={`search in-${variant}`}
+      className={`search in-${variant}${onAsk ? " has-mode" : ""}${asking ? " asking" : ""}`}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
       }}
     >
-      <label className="sr" htmlFor={id}>{label}</label>
+      <label className="sr" htmlFor={id}>{asking ? "Ask a question about restaurants" : label}</label>
       <Icon name="search" size={variant === "hero" ? 22 : 16} className="search-glass" />
       <input
         id={id} ref={input} type="search" autoComplete="off" spellCheck={false} enterKeyHint="search"
         role="combobox" aria-expanded={showList} aria-controls={`${id}-list`} aria-autocomplete="list"
         aria-activedescendant={showList && active >= 0 ? optionId(active) : undefined}
-        placeholder={hints ? undefined : placeholder}
+        placeholder={asking ? ASK_PLACEHOLDER : hints ? undefined : placeholder}
         value={q}
         onFocus={() => {
           want([scopes[0].subreddit]);
@@ -178,7 +213,7 @@ export function Search({ scopes, variant, label, placeholder, hints, onPlace, on
         }}
         onKeyDown={onKey}
       />
-      {hints && q === "" && (
+      {hints && q === "" && !asking && (
         <div className="search-hints" aria-hidden="true">
           <div className="search-rot">
             {[...hints, hints[0]].map((h, i) => <div key={i}>{h}</div>)}
@@ -186,9 +221,17 @@ export function Search({ scopes, variant, label, placeholder, hints, onPlace, on
         </div>
       )}
       {variant === "hero" && (
-        <button type="button" className="search-go" aria-label="Search" onClick={submit}>
+        <button type="button" className="search-go" aria-label={asking ? "Ask" : "Search"} onClick={submit}>
           <Icon name="arrow" size={20} stroke={2.4} />
         </button>
+      )}
+      {onAsk && (
+        // Two words, the one in force filled: the reader picks what Enter
+        // does, and can see which it is before pressing it.
+        <div className="search-mode" role="group" aria-label="What the box does">
+          <button type="button" aria-pressed={!asking} onClick={() => flipMode("search")}>Search</button>
+          <button type="button" aria-pressed={asking} onClick={() => flipMode("ask")}>Ask</button>
+        </div>
       )}
 
       {showList && (
@@ -205,11 +248,11 @@ export function Search({ scopes, variant, label, placeholder, hints, onPlace, on
               <span className="search-n">{o.hit.mentions.toLocaleString()} {o.hit.mentions === 1 ? "mention" : "mentions"}</span>
             </button>
           ))}
-          {!places.length && !failed && Object.keys(names).length < scopes.length && <p className="search-note">Looking up names…</p>}
-          {failed && <p className="search-note">Names could not be loaded.</p>}
+          {!asking && !places.length && !failed && Object.keys(names).length < scopes.length && <p className="search-note">Looking up names…</p>}
+          {!asking && failed && <p className="search-note">Names could not be loaded.</p>}
           {many ? (
             <div className="search-topics">
-              <p className="search-note">Places people bring up for “{text}” in</p>
+              <p className="search-note">{asking ? "Ask people in" : `Places people bring up for “${text}” in`}</p>
               <div className="search-cities">
                 {queries.map((o, j) => {
                   const i = places.length + terms.length + j;

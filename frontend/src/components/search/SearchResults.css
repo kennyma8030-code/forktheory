@@ -12,6 +12,12 @@
 .sr-title .textlink { flex-shrink: 0 }
 .sr-sum, .sr-note { font: var(--small); color: var(--small-ink) }
 
+/* The offer to ask the query as a question: its reason in small print,
+   then the one button that does it. */
+.sr-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font: var(--small); color: var(--small-ink) }
+.sr-ask span { flex: 1 1 180px }
+.sr-ask .pill { flex-shrink: 0; min-height: 40px }
+
 /* How the query was read: what it is about, what a place must be, what is left out. */
 .sr-parts { display: flex; flex-wrap: wrap; gap: 6px }
 .sr-part {
