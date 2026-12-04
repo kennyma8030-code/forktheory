@@ -67,6 +67,7 @@ from dataclasses import dataclass, field
 import anthropic_v6
 
 from . import prompt, tools
+from .common import pooled
 from .session import Abandoned, Session
 
 log = logging.getLogger("uvicorn.error")
@@ -115,8 +116,8 @@ ASSUMED_OUTPUT = 2000
 # themselves at 30,000 (the contract); this is the backstop.
 RESULT_CEILING = 32_000
 # Tool calls running at once in this process, across every Ask request. Each
-# takes its own short database connections and the pool has ten per process;
-# this leaves the rest of the site at least half of them.
+# takes its own short database connections, within Ask's share of the pool
+# (common.DB_SLOTS, where the arithmetic is).
 TOOL_SLOT_COUNT = int(os.environ.get("ASK_TOOL_SLOTS", "4"))
 TOOL_SLOTS = threading.BoundedSemaphore(TOOL_SLOT_COUNT)
 
@@ -246,9 +247,9 @@ class Store:
     def spent_since(self, start):
         """Dollars logged since `start` across every worker, or None when
         the log cannot be read (the Ledger says so, once)."""
-        from ..db import connection, fetch_value
+        from ..db import fetch_value
         try:
-            with connection() as conn:
+            with pooled() as conn:
                 return float(fetch_value(conn, "select coalesce(sum(usd), 0)::float8 from ask_log "
                                                "where created_at >= %s", (start,), 0.0))
         except Exception as e:
@@ -259,9 +260,8 @@ class Store:
         """Insert the log row. True when it was stored."""
         from psycopg2.extras import Json
 
-        from ..db import connection
         try:
-            with connection() as conn, conn.cursor() as cur:
+            with pooled() as conn, conn.cursor() as cur:
                 cur.execute("""
                     insert into ask_log (subreddit, signed_in, question, turns, model, rounds,
                                          input_tokens, output_tokens, cache_read_tokens,
@@ -282,10 +282,10 @@ class Store:
         for the ids that exist in this city. A deleted comment's permalink is
         null (queries.permalink_sql), as everywhere on the site."""
         from .. import queries
-        from ..db import connection, fetch_all
+        from ..db import fetch_all
         from ..routers.ledger import display_name
         comments, places, mentioned = {}, {}, {}
-        with connection() as conn:
+        with pooled() as conn:
             if comment_ids:
                 for r in fetch_all(conn, f"""
                     select c.id, c.author, c.body, c.score, c.created_utc,
@@ -547,9 +547,11 @@ _TEXT_NAMES = {"body", "text", "title", "thread_title", "selftext", "snippet", "
 def _is_id_name(name):
     """Whether a field (a dict key or an SQL column) holds ids. Tools name
     their fields freely, so this goes by the names the data itself uses
-    (comments.id, thread_id, entity_key, mention ids) and their plurals."""
+    (comments.id, thread_id, entity_key, mention ids) and their plurals.
+    A list of places under a qualified name (search's neighbourhood groups
+    show top_places) holds entity keys too."""
     n = str(name).lower()
-    return n in _ID_NAMES or n.endswith(("_id", "_ids", "_key", "_keys"))
+    return n in _ID_NAMES or n.endswith(("_id", "_ids", "_key", "_keys", "_places"))
 
 
 def _column_names(columns):
@@ -570,10 +572,22 @@ def _column_names(columns):
     return out
 
 
+# Fields that pair a thread's id with its title (place's and read's
+# "thread": [id, title], search's "threads": [[id, similarity, title]]): only
+# a thread id is taken from them, so a title that is nothing but a comment
+# id does not make that comment citeable.
+_THREAD_NAMES = {"thread", "threads"}
+_THREAD_ID = re.compile(r"t3_[0-9a-z]{1,20}")
+
+
 def _kind(name):
-    """True for an id field, False for a text field, None for neither."""
-    if str(name).lower() in _TEXT_NAMES:
+    """True for an id field, False for a text field, "thread" for a field
+    whose only ids are thread ids, None for none of these."""
+    n = str(name).lower()
+    if n in _TEXT_NAMES:
         return False
+    if n in _THREAD_NAMES:
+        return "thread"
     return True if _is_id_name(name) else None
 
 
@@ -589,7 +603,10 @@ def harvest(value, out, as_id=None):
     summary ...) never yields one, so a comment that quotes t1_abc does not
     make t1_abc citeable."""
     if isinstance(value, str):
-        if as_id or (as_id is None and _REDDIT_ID.fullmatch(value)):
+        if as_id == "thread":
+            if _THREAD_ID.fullmatch(value):
+                out.add(value)
+        elif as_id or (as_id is None and _REDDIT_ID.fullmatch(value)):
             out.add(value)
     elif isinstance(value, dict):
         cols = _column_names(value.get("columns"))
@@ -619,9 +636,21 @@ def summarize(result):
             if isinstance(result.get(k), str) and result[k].strip():
                 return " ".join(result[k].split())[:200]
         parts = []
-        if isinstance(result.get("set"), str):
-            parts.append(f"saved {result['set']}")
+        saved = result.get("set")
+        if isinstance(saved, dict):
+            # search's and place's replies name their set inside an object.
+            saved = saved.get("name")
+        saved = saved or result.get("saved_set")      # the sql tool's key
+        if isinstance(saved, str):
+            parts.append(f"saved {saved}")
+        matched = result.get("matched")
+        if isinstance(matched, dict):
+            parts += [f"{v} {k}" for k, v in matched.items() if isinstance(v, int)]
+        if isinstance(result.get("row_count"), int):
+            parts.append(f"{result['row_count']} rows")
         for k, v in result.items():
+            if k in ("notes", "omitted", "filters", "columns") or (k == "rows" and "row_count" in result):
+                continue
             if isinstance(v, list):
                 parts.append(f"{len(v)} {k}")
             elif k in ("total", "count", "rows", "people", "matches") and isinstance(v, int):

@@ -240,6 +240,17 @@ test("a cited comment becomes the comment card's shape, unlinked once deleted", 
   assert.equal(citationMention({ ...base, permalink: null, created_utc: 1767225600 as unknown as string }, 3).created_utc, "2026-01-01T00:00:00.000Z");
 });
 
+test("a citation the server could not look up, every field but its id null, is still a card", () => {
+  const blank = citationMention({ id: "t1_x", author: null, body: null, score: null, created_utc: null, permalink: null,
+    thread_id: null, thread_title: null, entity_key: null, name: null }, 1);
+  assert.equal(blank.comment_id, "t1_x");
+  assert.equal(blank.body, null);
+  assert.equal(blank.author, null);
+  assert.equal(blank.created_utc, null);
+  assert.equal(blank.permalink, null);
+  assert.equal(blank.score, null);
+});
+
 test("usage reads as one line", () => {
   assert.equal(usageLine({ ...reply(""), usage: { rounds: 2, input_tokens: 14210, output_tokens: 1032, usd: 0.04123 } }), "2 rounds, 14,210 tokens in, 1,032 out, $0.0412");
 });

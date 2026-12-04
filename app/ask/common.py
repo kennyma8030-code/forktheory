@@ -1,14 +1,20 @@
-"""What Ask mode's place and read tools share: the call's deadline on every
-statement, reply sizes, argument checks, and how one mention is read.
+"""What Ask mode's tools share: Ask's share of the connection pool (every
+tool and the loop's own lookups), and for the place and read tools the
+call's deadline on every statement, reply sizes, argument checks, and how
+one mention is read.
 
-The two tools answer different questions but keep the same promises: a call
-stops at its deadline, a reply stays under its size with a note of what was
-cut, and the model's arguments are checked before anything reaches SQL. Kept
-here so the promises are written once.
+Place and read answer different questions but keep the same promises: a
+call stops at its deadline, a reply stays under its size with a note of
+what was cut, and the model's arguments are checked before anything reaches
+SQL. Kept here so the promises are written once. The search and sql tools
+keep their own versions of the size and argument rules, written to their
+own reply shapes.
 """
 
 import json
+import os
 import re
+import threading
 import time
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
@@ -17,6 +23,7 @@ from decimal import Decimal
 from psycopg2.errors import QueryCanceled
 
 from .. import db as appdb
+from .. import queries
 
 DEFAULT_MAX_CHARS = 6000
 HARD_MAX_CHARS = 30000
@@ -78,36 +85,40 @@ class _Bounded:
         return getattr(self._conn, name)
 
 
+# Pooled connections Ask may hold at once in this process, every tool and
+# the loop's own lookups together. The arithmetic, per process:
+#   - the pool is 10 (app/db.py POOL_MAX) and serves the whole site;
+#   - the loop runs at most 4 tool calls at once (loop.TOOL_SLOTS), within at
+#     most 3 Ask requests (routers/ask.py ASK_CONCURRENCY);
+#   - place and read hold 1 connection a call; search up to 2 at once
+#     (search.CONCURRENCY), and for a moment 3 when a query it stopped waiting
+#     for is still ending while it starts the next statement; sql uses its own
+#     connection as its own role, outside the pool;
+#   - the loop takes 1 at a time, between rounds, for the daily total, the
+#     citation lookup and the log row.
+# Unbounded that is 4 x 3 + 2 = 14, more than the pool. Through this
+# semaphore Ask holds at most 5, and the site keeps at least 5. Nothing
+# holds one of these while waiting for another (a search's call thread holds
+# none while its queries run), so a full semaphore means a wait, bounded by
+# the call's deadline, never a deadlock.
+DB_SLOTS = int(os.environ.get("ASK_DB_CONNECTIONS", "5"))
+_db_slots = threading.BoundedSemaphore(DB_SLOTS)
+
+
 @contextmanager
-def _pooled(wait):
-    """app/db.py's connection(), with the wait for a free connection bounded
-    by `wait` rather than the pool's own POOL_TIMEOUT (5 s), which can be
-    longer than the call has left. The same checkout, return and rollback;
-    a `timeout` argument on db.connection() would make this copy unnecessary."""
-    pool = appdb.open_pool()
-    slots = appdb._slots
-    if not slots.acquire(timeout=max(0.0, wait)):
-        raise appdb.PoolTimeout("no database connection free in the time left")
+def pooled(wait=None):
+    """A pooled connection (app/db.py connection()) within Ask's share,
+    waiting at most `wait` seconds for both (the pool's own POOL_TIMEOUT
+    when not given). PoolTimeout when none came."""
+    wait = appdb.POOL_TIMEOUT if wait is None else wait
+    start = time.monotonic()
+    if not _db_slots.acquire(timeout=max(0.0, wait)):
+        raise appdb.PoolTimeout("Ask's share of the database connections is in use")
     try:
-        conn = appdb._checkout(pool)
-    except Exception:
-        slots.release()
-        raise
-    try:
-        conn.autocommit = True
-        yield conn
-    except Exception:
-        try:
-            conn.rollback()
-        except Exception:
-            pass
-        raise
+        with appdb.connection(timeout=wait - (time.monotonic() - start)) as conn:
+            yield conn
     finally:
-        conn.returned_at = time.monotonic()
-        try:
-            pool.putconn(conn, close=bool(conn.closed))
-        finally:
-            slots.release()
+        _db_slots.release()
 
 
 @contextmanager
@@ -125,7 +136,7 @@ def bounded(ctx):
         raise ValueError("this call had no time left to read the database; ask for less, "
                          "or ask again in a new call")
     try:
-        with _pooled(min(appdb.POOL_TIMEOUT, remaining(ctx) - MIN_SECONDS)) as conn:
+        with pooled(min(appdb.POOL_TIMEOUT, remaining(ctx) - MIN_SECONDS)) as conn:
             try:
                 yield _Bounded(conn, ctx)
             finally:
@@ -322,20 +333,8 @@ def arg_date(args, name, end=False):
 PRICE_NAMES = {-2: "very_cheap", -1: "cheap", 0: "moderate", 1: "expensive", 2: "very_expensive"}
 LEVELS = ("overall", "taste", "value", "service", "atmosphere", "wait")
 
-# How a single mention reads overall, by the rating's own tests: the `said`
-# CASE of rating_mentions in scoring.sql, in the same order (an avoid is
-# negative whatever else it says, a bare recommendation is not an opinion,
-# only a stated level is positive, negative or neutral). A copy, because
-# SQL in scoring.sql cannot be imported; a constant in queries.py beside
-# VOICE_SOURCES would let scoring's tests hold both to one text.
-# Module literals: callers pick a key.
-SAID = {
-    "negative": "(coalesce(m.avoid, false) or (m.opinion = 'stated' and m.overall_level < 0))",
-    "recommendation": "(not coalesce(m.avoid, false) and m.opinion = 'endorse')",
-    "positive": "(not coalesce(m.avoid, false) and m.opinion = 'stated' and m.overall_level > 0)",
-    "neutral": "(not coalesce(m.avoid, false) and m.opinion = 'stated' and m.overall_level = 0)",
-}
-SAID_SQL = "case " + " ".join(f"when {sql} then '{name}'" for name, sql in SAID.items()) + " end"
+# How a single mention reads overall, by the rating's tests (queries.SAID).
+SAID, SAID_SQL = queries.SAID, queries.SAID_SQL
 # Each deleted account's comments are their own person, as in the rating
 # (rating_mentions.person) and the search tool's sets.
 PERSON = "coalesce(nullif(c.author, '[deleted]'), c.id)"

@@ -83,7 +83,7 @@ Notes
 - places.name, cuisine and areas come from the official list (areas are boroughs in New York), null where it has no match; name then falls back to entity_key. neighborhood is known outside New York only.
 - permalink is null when the comment was later deleted from Reddit; it can still be cited by comment_id.
 - Speed: start from entity_key, comment_id, thread_id or a saved set; those are indexed. A filter on tags or levels alone reads every mention (about 3 s); a body ilike over all comments needs a posted_at range, or use the search tool. Each call has a few seconds. Array columns must be one-dimensional; build nested data with jsonb_agg.
-- Saved sets: a result set another tool saved (s1, s2, ...) is a relation of that name with the columns its reply listed. Join it like a view: from s1 join mentions m using (comment_id).
+- Saved sets: a result set another tool saved (s1, s2, ...) is a relation of that name with the columns its reply listed. Join it like a view: from s1 join mentions m using (comment_id). A set from search or place names a comment's date created_utc (posted_at in the views).
 - Do arithmetic here (count, sum, avg, round, percentages, differences, date_trunc for trends), never in your head."""
 
 

@@ -1682,6 +1682,39 @@ VOICE_SOURCES = {
 CATEGORY_VOICE_SOURCES = {v: VOICE_SOURCES[v][1] for v in CATEGORY_VOICE_FILTERS}
 assert set(VOICE_SOURCES) == set(VOICE_FILTERS), "VOICE_SOURCES out of step with VoiceFilter"
 
+# How a single mention reads overall, by the rating's own tests: the `said`
+# CASE of rating_mentions in scoring.sql, in the same order (an avoid is
+# negative whatever else it says, a bare recommendation is not an opinion,
+# only a stated level is positive, negative or neutral). A copy, because SQL
+# in scoring.sql cannot be imported; tests/test_ask_place_read.py holds the
+# two to one reading. Conditions over a mention `m`; callers pick a key.
+SAID = {
+    "negative": "(coalesce(m.avoid, false) or (m.opinion = 'stated' and m.overall_level < 0))",
+    "recommendation": "(not coalesce(m.avoid, false) and m.opinion = 'endorse')",
+    "positive": "(not coalesce(m.avoid, false) and m.opinion = 'stated' and m.overall_level > 0)",
+    "neutral": "(not coalesce(m.avoid, false) and m.opinion = 'stated' and m.overall_level = 0)",
+}
+SAID_SQL = "case " + " ".join(f"when {sql} then '{name}'" for name, sql in SAID.items()) + " end"
+
+
+def voice_source(voice, category=None):
+    """(FROM clause, condition) for one voice list: the voices view as `pv`
+    joined to its mention `m`, comment `c` and thread `t`, and the voice's
+    test on `pv`. Shared by voices_page and Ask's place tool, so both list
+    exactly the people the rating counted. Every name comes from a module
+    literal picked by a checked key."""
+    if category is None:
+        table, voice_sql = VOICE_SOURCES[voice]
+    elif voice in CATEGORY_VOICE_SOURCES:
+        table, voice_sql = "place_category_voices", CATEGORY_VOICE_SOURCES[voice]
+    else:
+        raise ValueError(f"voice {voice!r} does not apply to a category")
+    return f"""
+        from {table} pv
+        join mentions m on m.id = pv.mention_id
+        join comments c on c.id = pv.comment_id
+        join threads  t on t.id = c.thread_id""", voice_sql
+
 
 def voices_page(conn, sub, entity_key, voice, category, sort, limit, offset,
                 fetch_all, fetch_value, order="desc", extraction=False):
@@ -1689,22 +1722,13 @@ def voices_page(conn, sub, entity_key, voice, category, sort, limit, offset,
     the count was made from, so a list's total is the number on the card.
     Permalinks of comments deleted from Reddit come back NULL (permalink_sql).
     Raises one of RATING_MISSING when the rating views are missing or stale."""
-    if category is None:
-        table, voice_sql = VOICE_SOURCES[voice]
-    elif voice in CATEGORY_VOICE_SOURCES:
-        table, voice_sql = "place_category_voices", CATEGORY_VOICE_SOURCES[voice]
-    else:
-        raise ValueError(f"voice {voice!r} does not apply to a category")
+    source, voice_sql = voice_source(voice, category)
     where = ["pv.subreddit = %s", "pv.entity_key = %s", voice_sql]
     params = [sub, entity_key]
     if category:
         where.append("pv.category = %s")
         params.append(category)
-    base = f"""
-        from {table} pv
-        join mentions m on m.id = pv.mention_id
-        join comments c on c.id = pv.comment_id
-        join threads  t on t.id = c.thread_id
+    base = f"""{source}
         where {" and ".join(where)}
     """
     select = _mention_select(conn, sort, extraction, fetch_value)

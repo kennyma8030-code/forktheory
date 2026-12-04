@@ -47,7 +47,6 @@ import logging
 import re
 import threading
 import time
-from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, wait
 from concurrent.futures import TimeoutError as FutureTimeout
 from contextlib import contextmanager
@@ -62,8 +61,9 @@ import subreddits
 
 from .. import queries
 from .. import search as site_search
-from ..db import STATEMENT_TIMEOUT_MS, PoolTimeout, connection, fetch_all, fetch_value, transaction
+from ..db import POOL_TIMEOUT, STATEMENT_TIMEOUT_MS, PoolTimeout, fetch_all, fetch_value, transaction
 from ..rankcache import RankCache
+from .common import PERSON, pooled
 
 log = logging.getLogger("uvicorn.error")
 
@@ -85,10 +85,10 @@ PER_QUERY_MAX = 1000
 THREADS_DEFAULT = 10
 THREADS_MAX = 30
 # Statements one call runs at once, each on its own pooled connection. The
-# loop runs up to four tool calls at once per process on a pool of ten
-# (app/db.py), so four searches together hold at most eight and leave two
-# for the site and the other tools. The pre-flight and finishing statements
-# run alone, before and after these.
+# pre-flight and finishing statements run alone, before and after these.
+# Every one is within Ask's share of the pool (common.DB_SLOTS, where the
+# arithmetic is), so four searches at once wait for each other there rather
+# than take the site's connections.
 CONCURRENCY = 2
 # The most rows a saved set holds (the contract's cap; the loop would cut
 # there too, but then this tool could not say what it cut).
@@ -140,7 +140,7 @@ COLUMNS = [
     ("matched", "text[]"),           # the labels of the queries that found it: m1, k2, t1
     ("stance", "text"),              # pos | endorse | neutral | neg | none; null when no place
     ("experience", "text"),          # firsthand | secondhand | none; null when no place
-    ("overall", "int4"),             # overall level -2..2 as extracted
+    ("overall_level", "int4"),       # overall level -2..2 as extracted
     ("value_level", "int4"),
     ("price_level", "int4"),
 ]
@@ -150,14 +150,17 @@ COLUMN_NAMES = [c for c, _ in COLUMNS]
 def stance_sql(v6):
     """What a mention says about its place, by the rating's rules (SPEC.md,
     "Rating and recommenders"). The knock is queries.SEARCH_KNOCK itself, so
-    "neg" here is exactly what the site's search leaves out. Without the v6
-    columns only a negation is known."""
+    "neg" here is exactly what the site's search leaves out; the rest are
+    the rating's own readings (queries.SAID), which the place tool's `said`
+    uses too. The knock takes in every avoid, so what follows it reads as
+    in the rating. Without the v6 columns only a negation is known."""
     if not v6:
         return "case when coalesce(w.is_negated, false) then 'neg' else 'none' end"
+    said = queries.SAID
     return f"""case when coalesce({queries.SEARCH_KNOCK}, false) then 'neg'
-                    when m.opinion = 'endorse' then 'endorse'
-                    when m.opinion = 'stated' and m.overall_level > 0 then 'pos'
-                    when m.opinion = 'stated' and m.overall_level = 0 then 'neutral'
+                    when {said['recommendation']} then 'endorse'
+                    when {said['positive']} then 'pos'
+                    when {said['neutral']} then 'neutral'
                     else 'none' end"""
 
 
@@ -503,8 +506,10 @@ _TRANSIENT = (PoolTimeout, psycopg2.OperationalError, psycopg2.InterfaceError)
 @contextmanager
 def _db(seconds):
     """One pooled connection in one transaction, every statement in it
-    capped at `seconds` (and never past the app's statement timeout)."""
-    with connection() as conn, transaction(conn):
+    capped at `seconds` (and never past the app's statement timeout). The
+    connection is within Ask's share of the pool (common.pooled), and the
+    wait for it is no longer than the statement would have."""
+    with pooled(min(POOL_TIMEOUT, max(0.2, seconds))) as conn, transaction(conn):
         _bounded(conn, seconds)
         yield conn
 
@@ -845,8 +850,7 @@ def forget():
     """Drop what this module keeps between calls. For tests, which build
     and drop the index under a running process."""
     _INDEX.clear()
-    with _vectors_lock:
-        _vectors.clear()
+    site_search.forget_vectors()
 
 
 def expand(conn, sub, ids, f, v6=True):
@@ -862,17 +866,17 @@ def expand(conn, sub, ids, f, v6=True):
     passes = " and ".join(_mention_passes(f, params, v6))
     passes = f"({passes}) desc," if passes else ""     # ORDER BY refuses a bare constant
     if v6:
-        cols = "m.experience, m.overall_level as overall, m.value_level, m.price_level"
+        cols = "m.experience, m.overall_level, m.value_level, m.price_level"
         stated = "(m.opinion = 'stated') desc,"
     else:
-        cols = ("null::text as experience, null::int as overall, null::int as value_level, "
+        cols = ("null::text as experience, null::int as overall_level, null::int as value_level, "
                 "null::int as price_level")
         stated = ""
     return fetch_all(conn, f"""
         select c.id as comment_id, c.thread_id,
-               coalesce(nullif(c.author, '[deleted]'), c.id) as person,
+               {PERSON} as person,
                c.score as upvotes, c.created_utc, c.was_deleted_later as deleted_later,
-               p.entity_key, p.stance, p.experience, p.overall, p.value_level, p.price_level
+               p.entity_key, p.stance, p.experience, p.overall_level, p.value_level, p.price_level
         from comments c
         left join lateral (
             select distinct on (w.entity_key) w.entity_key, {stance_sql(v6)} as stance, {cols}
@@ -930,25 +934,20 @@ class EmbedFailed:
         self.why = why
 
 
-# Query vectors kept per process, like app/search.py's _embed: a model
-# retries wordings, and a follow-up call often repeats the first call's.
-_vectors = OrderedDict()
-_vectors_lock = threading.Lock()
-VECTORS_KEPT = 512
-
-
 def embed_texts(texts):
     """{text: pgvector literal or EmbedFailed} for distinct `texts`, in one
     request for every text not already kept. Same model, instruction, cut
-    and retries as embedding.embed_query, which embeds one text a request."""
+    and retries as embedding.embed_query, which embeds one text a request.
+    Vectors are kept in app/search.py's store (peek_vector, put_vector), so
+    a wording the search box or an earlier call embedded costs nothing, and
+    a model that retries a wording does not pay for it again."""
     out, todo = {}, []
-    with _vectors_lock:
-        for t in dict.fromkeys(texts):
-            if t in _vectors:
-                _vectors.move_to_end(t)
-                out[t] = _vectors[t]
-            else:
-                todo.append(t)
+    for t in dict.fromkeys(texts):
+        vec = site_search.peek_vector(t)
+        if vec is not None:
+            out[t] = vec
+        else:
+            todo.append(t)
     if not todo:
         return out
     try:
@@ -962,10 +961,7 @@ def embed_texts(texts):
             out[t] = EmbedFailed(err)
             continue
         out[t] = embedding.to_pgvector(vec)
-        with _vectors_lock:
-            _vectors[t] = out[t]
-            while len(_vectors) > VECTORS_KEPT:
-                _vectors.popitem(last=False)
+        site_search.put_vector(t, out[t])
     return out
 
 

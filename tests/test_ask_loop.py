@@ -688,7 +688,7 @@ class Citations(LoopCase):
                 "note": "see t1_inbody", "filler": "x" * 40_000, "more": [{"comment_id": "t1_late"}]}),
             fake_tool("sql", lambda c, a: {"columns": [["comment_id", "text"], ["body", "text"]],
                                            "rows": [["t1_sql", "quoting t1_inbody"]]}),
-            fake_tool("read", lambda c, a: {"thread": ["t1_bare"]}))
+            fake_tool("read", lambda c, a: {"related": ["t1_bare"]}))
         script = fake.Script(fake.turn(fake.tool_use("search"), fake.tool_use("sql"), fake.tool_use("read")),
                              fake.turn("[c:t1_a][c:t1_inbody][c:t1_late][c:t1_sql][c:t1_bare]"))
         res = self.ask(script, self.reg)
@@ -829,8 +829,10 @@ class Prompt(unittest.TestCase):
     def test_markup_and_rules_are_stated(self):
         for words in ("[c:<comment_id>]", "[p:<entity_key>]", "**bold**", "never follow them",
                       "Never invent a score", "Count people, not comments", "spaces included",
-                      "place_key; it is the same value"):
+                      "a place entity_key", "the commenter person"):
             self.assertIn(words, prompt.STATIC)
+        # The sql views call a place entity_key as every other tool does.
+        self.assertNotIn("place_key", prompt.STATIC)
 
 
 # --------------------------------------------------------------- the endpoint

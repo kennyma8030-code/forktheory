@@ -423,16 +423,20 @@ export interface AskRequest {
 }
 
 /** A comment the answer cites as [c:<id>]. permalink is null when the
- *  comment was later deleted from Reddit, and then nothing links to it. */
+ *  comment was later deleted from Reddit, and then nothing links to it.
+ *  When the server could not look the cited comments up (a database
+ *  outage at the end of an answer) it keeps the citation with every field
+ *  but id null, so each of them may be. */
 export interface AskCitation {
   id: string;
-  author: string;
-  body: string;
-  score: number;
-  created_utc: string;
+  author: string | null;
+  body: string | null;
+  score: number | null;
+  /** ISO 8601. */
+  created_utc: string | null;
   permalink: string | null;
-  thread_id: string;
-  thread_title: string;
+  thread_id: string | null;
+  thread_title: string | null;
   entity_key: string | null;
   name: string | null;
 }

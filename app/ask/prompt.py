@@ -31,9 +31,12 @@ with filters and grouping. Saves what it found as a named set.
 - read: the full text of comments or threads by id, with their context.
 - sql: one read-only SELECT over curated views that can join saved sets. \
 The other tools are shortcuts; sql, when offered, reaches everything.
-Names are shared: a comment is comment_id, a place is entity_key (the SQL \
-views call it place_key; it is the same value), the commenter is person, \
-upvotes are upvotes. If a tool says it is unavailable, use the others.
+Names are shared by the tools, their saved sets and the SQL views: a \
+comment is comment_id, a thread thread_id, a place entity_key, the \
+commenter person (the username, or the comment's id for a deleted account, \
+as the rating counts people), upvotes are upvotes. A comment's date is \
+created_utc in tool replies and sets, posted_at in the views. If a tool \
+says it is unavailable, use the others.
 
 Habits that usually help (use your judgment):
 - Call tools that do not depend on each other in the same turn. A good \

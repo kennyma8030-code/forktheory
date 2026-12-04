@@ -59,7 +59,7 @@ class FakeCtx:
 
 
 def place(key, stance="pos", experience="firsthand", overall=1, value=None, price=None):
-    return {"entity_key": key, "stance": stance, "experience": experience, "overall": overall,
+    return {"entity_key": key, "stance": stance, "experience": experience, "overall_level": overall,
             "value_level": value, "price_level": price}
 
 
@@ -137,7 +137,7 @@ class World:
                                       "deleted_later")}
             for p in c["places"] or [None]:
                 rows.append(dict(base, **(p or {"entity_key": None, "stance": None, "experience": None,
-                                               "overall": None, "value_level": None,
+                                               "overall_level": None, "value_level": None,
                                                "price_level": None})))
         return rows
 
@@ -147,7 +147,7 @@ class World:
 
     def patch(self, case):
         @contextmanager
-        def connection():
+        def connection(wait=None):
             yield object()
 
         @contextmanager
@@ -156,7 +156,7 @@ class World:
 
         patches = [
             mock.patch.multiple(
-                S, connection=connection, transaction=transaction, _bounded=lambda conn, s: None,
+                S, pooled=connection, transaction=transaction, _bounded=lambda conn, s: None,
                 meaning_candidates=self._meaning, keyword_candidates=self._keyword,
                 thread_candidates=self._thread, expand=self._expand, known_places=self._known,
                 keyword_query_shape=lambda conn, text: "" if text == "the" else "'x'",
@@ -863,11 +863,12 @@ class DeletedLater(Case):
 
 
 class PoolUse(Case):
-    def test_four_calls_at_once_never_hold_more_than_eight_connections(self):
+    def test_four_calls_at_once_stay_within_asks_share_of_the_pool(self):
+        from app.ask import common
         held, peak, lock = [0], [0], threading.Lock()
 
         @contextmanager
-        def connection():
+        def connection(timeout=None):
             with lock:
                 held[0] += 1
                 peak[0] = max(peak[0], held[0])
@@ -879,15 +880,18 @@ class PoolUse(Case):
                     held[0] -= 1
 
         self.w.delay = {t: 0.1 for t in ("a", "b", "c", "d")}
-        with mock.patch.object(S, "connection", connection):
+        # The real common.pooled, so its semaphore is what is tested, over a
+        # pool that only counts.
+        with mock.patch.object(S, "pooled", common.pooled), \
+                mock.patch.object(common.appdb, "connection", connection):
             ts = [threading.Thread(target=S.run, args=(FakeCtx(), {"queries": ["a", "b", "c", "d"]}))
                   for _ in range(4)]
             for t in ts:
                 t.start()
             for t in ts:
                 t.join()
-        self.assertLessEqual(peak[0], 4 * S.CONCURRENCY)
-        self.assertLessEqual(4 * S.CONCURRENCY, 8)
+        self.assertLessEqual(peak[0], common.DB_SLOTS)
+        self.assertLess(common.DB_SLOTS, common.appdb.POOL_MAX)
 
 
 # --- with a database ---------------------------------------------------------

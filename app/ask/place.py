@@ -493,22 +493,12 @@ def comment_source(sub, key, f):
     the site's comment list counts. With `voice` it is exactly the one
     mention per person the rating counted, picked by the same
     queries.VOICE_SOURCES / CATEGORY_VOICE_SOURCES tests voices_page uses,
-    so `total` is the number on the card. voices_page builds its FROM and
-    WHERE inline, so the four join lines are repeated here; a
-    queries.voice_source(voice, category) returning them would remove the
-    copy. Every name interpolated comes from a module literal picked by a
-    checked key; values are bound."""
+    so `total` is the number on the card; the FROM is voices_page's own
+    (queries.voice_source). Every name interpolated comes from a module
+    literal picked by a checked key; values are bound."""
     params = {"sub": sub, "key": key}
     if f.voice:
-        if f.aspect:
-            table, voice_sql = "place_category_voices", queries.CATEGORY_VOICE_SOURCES[f.voice]
-        else:
-            table, voice_sql = queries.VOICE_SOURCES[f.voice]
-        source = f"""
-            from {table} pv
-            join mentions m on m.id = pv.mention_id
-            join comments c on c.id = pv.comment_id
-            join threads  t on t.id = c.thread_id"""
+        source, voice_sql = queries.voice_source(f.voice, f.aspect)
         where = ["pv.subreddit = %(sub)s", "pv.entity_key = %(key)s", voice_sql]
         if f.aspect:
             where.append("pv.category = %(category)s")

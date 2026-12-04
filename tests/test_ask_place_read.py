@@ -156,7 +156,7 @@ class Arguments(unittest.TestCase):
 
     def test_no_time_left_is_said_rather_than_attempted(self):
         late = Ctx(seconds=-1)
-        with mock.patch.object(common, "_pooled", side_effect=AssertionError("connected")):
+        with mock.patch.object(common, "pooled", side_effect=AssertionError("connected")):
             with self.assertRaises(ValueError):
                 place.run(late, {"places": ["alpha"]})
             with self.assertRaises(ValueError):
@@ -321,7 +321,7 @@ class Deadline(unittest.TestCase):
             raise common.appdb.PoolTimeout()
             yield                                              # pragma: no cover
 
-        with mock.patch.object(common, "_pooled", no_connection):
+        with mock.patch.object(common, "pooled", no_connection):
             with self.assertRaises(ValueError) as cm:
                 with common.bounded(Ctx(seconds=1.5)):
                     pass
@@ -335,7 +335,7 @@ class Deadline(unittest.TestCase):
                 mock.patch.object(common.appdb, "_slots", taken):
             start = time.monotonic()
             with self.assertRaises(common.appdb.PoolTimeout):
-                with common._pooled(0.1):
+                with common.pooled(0.1):
                     pass
         self.assertLess(time.monotonic() - start, 1.0)
 
