@@ -24,11 +24,16 @@ from apptest import AppCase
 
 import embedding
 import subreddits
+from app import queries
 from app import search as site_search
 from app.ask import search as S
+from app.db import PoolTimeout
 from app.search import Term, Vocabulary
 
 NOW = datetime.now(timezone.utc)
+# The real check, before any test's world replaces it.
+REAL_INDEX_READY = S.keyword_index_ready
+REAL_EMBED_TEXTS = S.embed_texts
 
 
 # --- a fake session and a fake world -----------------------------------------
@@ -58,9 +63,10 @@ def place(key, stance="pos", experience="firsthand", overall=1, value=None, pric
             "value_level": value, "price_level": price}
 
 
-def comment(cid, places=(), person=None, up=1, days=10, thread="t3_a", body=None):
+def comment(cid, places=(), person=None, up=1, days=10, thread="t3_a", body=None, deleted_later=False):
     return {"comment_id": cid, "thread_id": thread, "person": person or f"u_{cid}", "upvotes": up,
             "created_utc": NOW - timedelta(days=days), "places": list(places),
+            "deleted_later": deleted_later,
             "body": body if body is not None else f"text of {cid}"}
 
 
@@ -81,7 +87,10 @@ class World:
         self.comments = {c["comment_id"]: c for c in comments}
         self.meaning, self.keyword, self.thread = meaning or {}, keyword or {}, thread or {}
         self.indexed, self.scope = indexed, scope
+        self.v6 = True
         self.calls = []
+        self.embedded = []                 # the text lists embed_texts was called with
+        self.expanded = []                 # (filters, v6) expand was called with
         self.delay = {}
         self.hoods, self.ratings, self.titles = {}, {}, {}
         self.active = self.max_active = 0
@@ -95,31 +104,37 @@ class World:
         with self._lock:
             self.active -= 1
 
-    def _meaning(self, conn, sub, vec, k, f, exact):
+    def _meaning(self, conn, sub, vec, k, f, exact, v6=True):
         text = vec[len("vec:"):]
         self.calls.append(("meaning", text, f, exact))
         self._enter(text)
         return self.meaning.get(text, [])[:k]
 
-    def _keyword(self, conn, sub, text, k, f, exact):
+    def _keyword(self, conn, sub, text, k, f, exact, v6=True):
         self.calls.append(("keyword", text, f, exact))
         self._enter(text)
         return self.keyword.get(text, [])[:k]
 
-    def _thread(self, conn, sub, vec, n, k, f):
+    def _thread(self, conn, sub, vec, n, k, f, v6=True):
         text = vec[len("vec:"):]
         self.calls.append(("thread", text, f, None))
         self._enter(text)
         found, threads = self.thread.get(text, ([], []))
         return found[:k], threads[:n]
 
-    def _expand(self, conn, sub, ids):
+    def _embed(self, texts):
+        self.embedded.append(list(texts))
+        return {t: f"vec:{t}" for t in texts}
+
+    def _expand(self, conn, sub, ids, f, v6=True):
+        self.expanded.append((f, v6))
         rows = []
         for cid in ids:
             c = self.comments.get(cid)
             if c is None:
                 continue
-            base = {k: c[k] for k in ("comment_id", "thread_id", "person", "upvotes", "created_utc")}
+            base = {k: c[k] for k in ("comment_id", "thread_id", "person", "upvotes", "created_utc",
+                                      "deleted_later")}
             for p in c["places"] or [None]:
                 rows.append(dict(base, **(p or {"entity_key": None, "stance": None, "experience": None,
                                                "overall": None, "value_level": None,
@@ -151,8 +166,9 @@ class World:
                 thread_titles=lambda conn, ids: {i: self.titles.get(i, f"title of {i}") for i in ids},
                 place_info=lambda conn, sub, keys: {k: {"name": k.title(), "borough": None} for k in keys},
                 neighbourhoods=lambda conn, sub, keys: {k: self.hoods[k] for k in keys if k in self.hoods},
-                ratings=lambda conn, sub, keys: {k: self.ratings[k] for k in keys if k in self.ratings}),
-            mock.patch.object(site_search, "_embed", side_effect=lambda text: f"vec:{text}"),
+                ratings=lambda conn, sub, keys: {k: self.ratings[k] for k in keys if k in self.ratings},
+                embed_texts=self._embed),
+            mock.patch.object(queries, "v6_ready", side_effect=lambda conn, fv: self.v6),
             mock.patch.object(site_search, "vocabulary", return_value=vocab()),
         ]
         for p in patches:
@@ -475,7 +491,8 @@ class SavedSet(Case):
         self.assertEqual(len(kept), 2500)                          # whole comments, the closest
         self.assertIn("t1_x0", kept)
         self.assertNotIn("t1_x2599", kept)
-        self.assertIn("The set holds the 5000 rows", " ".join(out["notes"]))
+        self.assertIn("The set holds 5000 of the 5200 matched rows", " ".join(out["notes"]))
+        self.assertEqual(out["queries"][0]["in_set"], 2500)
 
 
 # --- cities, the index, failures and time ------------------------------------
@@ -490,7 +507,7 @@ class Degrading(Case):
         self.assertIn("r/FoodNYC only", q["m1"]["why"])
         self.assertIn("only the keyword queries ran", " ".join(out["notes"]))
         self.assertEqual([c[0] for c in self.w.calls], ["keyword"])
-        site_search._embed.assert_not_called()
+        self.assertEqual(self.w.embedded, [])
 
     def test_without_the_index_keywords_run_only_in_a_scope(self):
         self.w.indexed = False
@@ -509,11 +526,9 @@ class Degrading(Case):
         self.assertEqual(out["queries"][1]["status"], "ok")
 
     def test_a_failed_embedding_fails_only_its_query(self):
-        def embed(text):
-            if text == "birthday":
-                raise embedding.EmbedError("down")
-            return f"vec:{text}"
-        with mock.patch.object(site_search, "_embed", side_effect=embed):
+        def embed(texts):
+            return {t: S.EmbedFailed("down") if t == "birthday" else f"vec:{t}" for t in texts}
+        with mock.patch.object(S, "embed_texts", side_effect=embed):
             out = self.run_tool({"queries": ["birthday", "celebration"]})
         q = {x["id"]: x for x in out["queries"]}
         self.assertEqual((q["m1"]["status"], q["m2"]["status"]), ("failed", "ok"))
@@ -534,16 +549,21 @@ class Degrading(Case):
         self.assertEqual(out["queries"][0]["status"], "unavailable")
         self.assertEqual(out["queries"][1]["status"], "ok")
 
-    def test_a_bug_in_a_query_is_not_swallowed(self):
-        with mock.patch.object(S, "meaning_candidates", side_effect=psycopg2.errors.SyntaxError("x")):
-            with self.assertRaises(psycopg2.errors.SyntaxError):
+    def test_a_statement_the_database_refuses_is_logged_and_fails_its_query(self):
+        with mock.patch.object(S, "meaning_candidates", side_effect=psycopg2.errors.SyntaxError("x")),                 self.assertLogs("uvicorn.error", "ERROR"):
+            out = self.run_tool({"queries": ["celebration"], "keywords": ["birthday"]})
+        q = {x["id"]: x for x in out["queries"]}
+        self.assertEqual((q["m1"]["status"], q["k1"]["status"]), ("failed", "ok"))
+
+    def test_a_bug_in_python_is_not_swallowed(self):
+        with mock.patch.object(S, "meaning_candidates", side_effect=KeyError("x")):
+            with self.assertRaises(KeyError):
                 self.run_tool({"queries": ["celebration"]})
 
     def test_out_of_time_before_starting(self):
         out = self.run_tool({"queries": ["celebration"], "keywords": ["birthday"]}, FakeCtx(seconds=0.5))
         self.assertEqual({q["status"] for q in out["queries"]}, {"skipped"})
-        self.assertEqual(self.w.calls, [])
-        site_search._embed.assert_not_called()
+        self.assertEqual((self.w.calls, self.w.embedded), ([], []))
         self.assertIn("did not finish in the time", " ".join(out["notes"]))
         self.assertEqual(out["set"]["rows"], 0)
 
@@ -599,6 +619,277 @@ class Snippets(unittest.TestCase):
         self.assertEqual(plan.words, ["cash", "only", "cheap"])
 
 
+# --- what review asked for ---------------------------------------------------
+
+class FairTruncation(Case):
+    def test_a_cut_takes_each_query_in_turn_and_says_how_many_of_each_made_it(self):
+        # 3,000 meaning hits of two rows each, all closer than anything a
+        # keyword finds, and 500 keyword-only hits of one row. Cut by
+        # closeness the keyword hits would all be lost.
+        comments = ([comment(f"t1_m{i}", [place("lilia"), place("lucali")]) for i in range(3000)]
+                    + [comment(f"t1_k{i}") for i in range(500)])
+        World(comments, meaning={"m": [(f"t1_m{i}", 0.9 - i / 1e5) for i in range(3000)]},
+              keyword={"k": [(f"t1_k{i}", 1 - i / 1e4) for i in range(500)]}).patch(self)
+        with mock.patch.object(S, "PER_QUERY_MAX", 3000):
+            out = self.run_tool({"queries": ["m"], "keywords": ["k"], "per_query": 3000})
+        q = {x["id"]: x for x in out["queries"]}
+        self.assertTrue(out["set"]["truncated"])
+        self.assertEqual((q["m1"]["comments"], q["k1"]["comments"]), (3000, 500))
+        # Alternating: every keyword hit (one row each) and 2,250 meaning hits (two rows each).
+        self.assertEqual((q["m1"]["in_set"], q["k1"]["in_set"]), (2250, 500))
+        self.assertEqual(out["set"]["rows"], 5000)
+        kept = {r["comment_id"] for r in self.saved(out)}
+        self.assertIn("t1_m2249", kept)
+        self.assertNotIn("t1_m2250", kept)
+
+    def test_in_set_appears_only_when_the_set_was_cut(self):
+        out = self.run_tool({"queries": ["celebration"]})
+        self.assertNotIn("in_set", out["queries"][0])
+
+
+class Preflight(Case):
+    def test_a_busy_database_before_the_queries_is_a_retry_message(self):
+        for name, error in (("known_places", PoolTimeout("no connection")),
+                            ("scope_size", psycopg2.errors.QueryCanceled("statement timeout")),
+                            ("keyword_index_ready", psycopg2.OperationalError("server closed"))):
+            with self.subTest(name), mock.patch.object(S, name, side_effect=error):
+                with self.assertRaises(ValueError) as e:
+                    S.run(FakeCtx(), {"keywords": ["birthday"], "restaurants": ["lilia"]})
+                self.assertIn("try again", str(e.exception))
+
+    def test_the_preflight_statements_are_bounded_by_the_deadline(self):
+        seen = []
+        with mock.patch.object(S, "_bounded", side_effect=lambda conn, s: seen.append(s)):
+            S.run(FakeCtx(seconds=5), {"keywords": ["birthday"], "restaurants": ["lilia"]})
+        # The first statement of the call is capped at what the call has left.
+        self.assertLess(seen[0], 5 - S.FINISH_RESERVE + 0.01)
+
+    def test_a_vocabulary_still_building_fails_the_call_at_the_deadline(self):
+        def slow(sub):
+            time.sleep(3)
+            return vocab()
+        started = time.monotonic()
+        with mock.patch.object(site_search, "vocabulary", side_effect=slow):
+            with self.assertRaises(ValueError) as e:
+                S.run(FakeCtx(seconds=S.FINISH_RESERVE + 0.5), {"queries": ["x"], "cuisine": "Italian"})
+        self.assertLess(time.monotonic() - started, 2)
+        self.assertIn("still being built", str(e.exception))
+
+
+class VectorErrors(Case):
+    def test_a_missing_table_on_a_keyword_query_is_a_logged_failure_not_no_embeddings(self):
+        err = psycopg2.errors.UndefinedTable('relation "mention_weights" does not exist')
+        with mock.patch.object(S, "keyword_candidates", side_effect=err), \
+                self.assertLogs("uvicorn.error", "ERROR"):
+            out = self.run_tool({"keywords": ["birthday"]})
+        self.assertEqual(out["queries"][0]["status"], "failed")
+        self.assertNotIn("embeddings", out["queries"][0]["why"])
+
+    def test_only_an_error_naming_the_vectors_is_no_embeddings(self):
+        for message, status in (('relation "comment_embeddings" does not exist', "unavailable"),
+                                ('relation "mention_weights" does not exist', "failed")):
+            with self.subTest(message), \
+                    mock.patch.object(S, "meaning_candidates",
+                                      side_effect=psycopg2.errors.UndefinedTable(message)), \
+                    self.assertLogs("uvicorn.error"):
+                out = self.run_tool({"queries": ["celebration"]})
+            self.assertEqual(out["queries"][0]["status"], status)
+
+
+class Statements(unittest.TestCase):
+    """The SQL each path sends, captured rather than run."""
+
+    def capture(self, fn, *args):
+        sent = []
+
+        def fetch_all(conn, sql, params=()):
+            sent.append(sql)
+            return []
+
+        class Cur:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def execute(self, sql, params=None):
+                sent.append(sql)
+
+        conn = mock.Mock()
+        conn.cursor.return_value = Cur()
+        with mock.patch.object(S, "fetch_all", side_effect=fetch_all), \
+                mock.patch.object(S, "fetch_value", side_effect=lambda conn, sql, *a, **k: sent.append(sql)):
+            fn(conn, *args)
+        return "\n".join(sent)
+
+    def test_every_path_leaves_out_comments_whose_text_is_gone(self):
+        f = S.Filters()
+        for name, sql in (
+                ("meaning", self.capture(S.meaning_candidates, "FoodNYC", "[0]", 5, f, False)),
+                ("meaning exact", self.capture(S.meaning_candidates, "FoodNYC", "[0]", 5,
+                                               S.Filters(set_ids=["t1_a"]), True)),
+                ("keyword", self.capture(S.keyword_candidates, "FoodNYC", "x", 5, f, False)),
+                ("expand", self.capture(S.expand, "FoodNYC", ["t1_a"], f))):
+            with self.subTest(name):
+                self.assertIn(f"c.body not in {S.GONE}", sql)
+                # Postgres refuses a bare constant in ORDER BY (it read one as a
+                # column position); unfiltered, expand must not sort on one.
+                self.assertNotIn("(true) desc", sql)
+        # The thread path stops after its first statement when no thread is near.
+        threads = mock.Mock(side_effect=[[{"thread_id": "t3_a", "title": "x", "sim": 0.5}], []])
+        sent = []
+        with mock.patch.object(S, "fetch_all", side_effect=lambda c, sql, p=(): sent.append(sql) or threads()):
+            conn = mock.MagicMock()
+            S.thread_candidates(conn, "FoodNYC", "[0]", 1, 5, f)
+        self.assertIn(f"c.body not in {S.GONE}", sent[-1])
+
+    def test_expand_chooses_the_mention_that_passes_the_filters(self):
+        sql = self.capture(S.expand, "FoodNYC", ["t1_a"], S.Filters(firsthand=True, stances=("neg",)))
+        order = sql.split("order by w.entity_key,")[1]
+        # The same conditions the candidate lookup admits a comment by, first.
+        passes = " and ".join(S._mention_passes(S.Filters(firsthand=True, stances=("neg",)), {}, True))
+        self.assertTrue(order.strip().startswith(f"({passes}) desc"))
+        lookup = S._place_lookup(S.Filters(firsthand=True, stances=("neg",)), {}, True)[0]
+        self.assertIn(passes, lookup)
+
+    def test_without_the_v6_columns_no_statement_reads_them(self):
+        f = S.Filters()
+        sql = self.capture(S.expand, "FoodNYC", ["t1_a"], f, False)
+        for column in ("m.opinion", "m.avoid", "m.experience", "m.overall_level", "m.price_level"):
+            self.assertNotIn(column, sql)
+        self.assertIn("w.is_negated", S.stance_sql(False))
+
+    def test_the_knock_is_the_site_search_knock(self):
+        self.assertIn(queries.SEARCH_KNOCK, S.stance_sql(True))
+
+
+class NoExtraction(Case):
+    def setUp(self):
+        super().setUp()
+        self.w.v6 = False
+
+    def test_filters_that_need_it_are_refused(self):
+        for args in ({"stances": ["neg"]}, {"firsthand": True}):
+            with self.subTest(args), self.assertRaises(ValueError) as e:
+                S.run(FakeCtx(), dict(args, queries=["celebration"]))
+            self.assertIn("v6 extraction", str(e.exception))
+
+    def test_the_rest_runs_and_says_what_is_unknown(self):
+        out = self.run_tool({"queries": ["celebration"], "fields": ["snippet", "levels"]})
+        self.assertIn("no v6 extraction", " ".join(out["notes"]))
+        self.assertNotIn("levels", out["preview"]["columns"])
+        self.assertEqual(self.w.expanded[-1][1], False)
+
+
+class Fitting(Case):
+    def test_a_fixed_part_too_large_is_shortened_and_if_need_be_said(self):
+        long = [("x" * 190) + str(i) for i in range(6)]
+        out = self.run_tool({"queries": long, "keywords": long, "thread_queries": long[:3],
+                             "max_chars": 1000}, FakeCtx(sub="FoodToronto"))
+        size = len(json.dumps(out, ensure_ascii=False, default=str))
+        self.assertNotIn("q", out["queries"][0])          # the texts went; their labels stayed
+        self.assertEqual(out["queries"][0]["id"], "m1")
+        self.assertTrue(size <= 1000 or "over max_chars" in out["notes"][-1], size)
+
+    def test_shortening_stops_as_soon_as_it_fits(self):
+        out = self.run_tool({"queries": ["celebration"], "max_chars": 4000})
+        self.assertEqual(out["queries"][0]["q"], "celebration")
+
+
+class IndexCheck(Case):
+    def test_a_keyword_timeout_rechecks_the_index_at_once(self):
+        ready = mock.Mock(side_effect=[True, False])
+        with mock.patch.object(S, "keyword_index_ready", ready), \
+                mock.patch.object(S, "keyword_candidates",
+                                  side_effect=psycopg2.errors.QueryCanceled("statement timeout")):
+            out = self.run_tool({"keywords": ["birthday"]})
+        self.assertEqual(ready.call_count, 2)
+        self.assertEqual(out["queries"][0]["status"], "unavailable")
+        self.assertIn("not there", out["queries"][0]["why"])
+
+    def test_the_answer_is_kept_briefly_and_dropped_on_demand(self):
+        self.assertLessEqual(S.INDEX_TTL, 60)
+        asked = []
+        S.forget()
+        with mock.patch.object(S, "fetch_value", side_effect=lambda *a, **k: asked.append(1) or True):
+            self.assertTrue(REAL_INDEX_READY(object()))
+            self.assertTrue(REAL_INDEX_READY(object()))
+            self.assertEqual(len(asked), 1)
+            S._INDEX.discard(S.KEYWORD_INDEX)
+            REAL_INDEX_READY(object())
+            self.assertEqual(len(asked), 2)
+
+
+class Embedding(Case):
+    def test_distinct_texts_are_embedded_once_for_the_whole_call(self):
+        self.run_tool({"queries": ["celebration", "birthday"], "thread_queries": ["celebration"],
+                       "keywords": ["birthday"]})
+        self.assertEqual(self.w.embedded, [["celebration", "birthday"]])
+
+    def test_one_request_for_the_texts_not_kept(self):
+        import fakes
+        S.forget()
+        with mock.patch.object(embedding, "api_key", return_value="sk-test"), \
+                fakes.FakeOpenRouter() as api:
+            first = REAL_EMBED_TEXTS(["a b", "c d"])
+            again = REAL_EMBED_TEXTS(["a b", "e f"])
+        self.assertEqual([r["payload"]["input"] for r in api.requests],
+                         [[embedding.format_query("a b"), embedding.format_query("c d")],
+                          [embedding.format_query("e f")]])
+        self.assertEqual(first["a b"], again["a b"])
+        self.assertTrue(first["a b"].startswith("["))
+
+    def test_a_failed_request_fails_every_text_in_it(self):
+        S.forget()
+        with mock.patch.object(embedding, "embed_batch", side_effect=embedding.EmbedError("down")), \
+                self.assertLogs("uvicorn.error", "WARNING"):
+            out = REAL_EMBED_TEXTS(["a", "b"])
+        self.assertTrue(all(isinstance(v, S.EmbedFailed) for v in out.values()))
+
+
+class DeletedLater(Case):
+    def test_a_comment_deleted_later_counts_and_is_marked(self):
+        w = world()
+        w.comments["t1_a"]["deleted_later"] = True
+        w.patch(self)
+        out = self.run_tool({"queries": ["celebration"]})
+        a = [r for r in self.saved(out) if r["comment_id"] == "t1_a"][0]
+        self.assertTrue(a["deleted_later"])
+        first = self.rows_of(out)[0]
+        self.assertEqual(first["comment_id"], "t1_a")
+        self.assertTrue(first["snippet"].startswith(S.DELETED_MARK))
+        self.assertEqual(out["matched"]["comments"], 4)
+
+
+class PoolUse(Case):
+    def test_four_calls_at_once_never_hold_more_than_eight_connections(self):
+        held, peak, lock = [0], [0], threading.Lock()
+
+        @contextmanager
+        def connection():
+            with lock:
+                held[0] += 1
+                peak[0] = max(peak[0], held[0])
+            try:
+                time.sleep(0.02)
+                yield object()
+            finally:
+                with lock:
+                    held[0] -= 1
+
+        self.w.delay = {t: 0.1 for t in ("a", "b", "c", "d")}
+        with mock.patch.object(S, "connection", connection):
+            ts = [threading.Thread(target=S.run, args=(FakeCtx(), {"queries": ["a", "b", "c", "d"]}))
+                  for _ in range(4)]
+            for t in ts:
+                t.start()
+            for t in ts:
+                t.join()
+        self.assertLessEqual(peak[0], 4 * S.CONCURRENCY)
+        self.assertLessEqual(4 * S.CONCURRENCY, 8)
+
+
 # --- with a database ---------------------------------------------------------
 
 _base_seed = apptest.seed      # taken before setUpClass patches apptest.seed with seed()
@@ -628,6 +919,15 @@ def seed(conn):
         cur.execute("""insert into mentions (comment_id, restaurant_raw, entity_key, avoid, opinion,
                                              model_version, prompt_hash)
                        values ('t1_k2', 'Katz''s', 'katzs', true, 'stated', 'm', 'p')""")
+        # Two readings of one comment's mention of cellos, secondhand first.
+        cur.execute("""insert into comments (id, thread_id, parent_id, author, body, permalink,
+                                             created_utc, score, score_settled)
+                       values ('t1_k6', 't3_b', 't3_b', 'ola', 'Cellos again, went myself', %s,
+                               now() - interval '1 day', 2, true)""", (f"/r/{subreddits.HOME}/comments/b/k6/",))
+        for hash_, experience in (("p", "secondhand"), ("q", "firsthand")):
+            cur.execute("""insert into mentions (comment_id, restaurant_raw, entity_key, experience,
+                                                 model_version, prompt_hash)
+                           values ('t1_k6', 'Cellos', 'cellos', %s, 'm', %s)""", (experience, hash_))
     conn.commit()
 
 
@@ -678,7 +978,7 @@ class SearchDb(AppCase):
     def test_expand_keys_rows_by_comment_and_place(self):
         from app.db import connection
         with connection() as conn:
-            rows = S.expand(conn, subreddits.HOME, ["t1_k1", "t1_k2", "t1_k3", "t1_c1"])
+            rows = S.expand(conn, subreddits.HOME, ["t1_k1", "t1_k2", "t1_k3", "t1_c1", "t1_k4"], S.Filters())
         got = {(r["comment_id"], r["entity_key"]): r for r in rows}
         self.assertEqual(set(got), {("t1_k1", "cellos"), ("t1_k2", "katzs"), ("t1_k3", None),
                                     ("t1_c1", "cellos")})
@@ -686,6 +986,14 @@ class SearchDb(AppCase):
                          ("pos", 1))
         self.assertEqual(got[("t1_k2", "katzs")]["stance"], "neg")
         self.assertEqual(got[("t1_k3", None)]["person"], "max")
+
+    def test_expand_takes_the_mention_that_passes_the_filters(self):
+        from app.db import connection
+        with connection() as conn:
+            plain = S.expand(conn, subreddits.HOME, ["t1_k6"], S.Filters())
+            firsthand = S.expand(conn, subreddits.HOME, ["t1_k6"], S.Filters(firsthand=True))
+        self.assertEqual([r["experience"] for r in plain], ["secondhand"])
+        self.assertEqual([r["experience"] for r in firsthand], ["firsthand"])
 
     def test_a_whole_call(self):
         self.q("create index comments_body_fts_idx on comments using gin "
@@ -762,10 +1070,10 @@ class VectorsDb(SearchDb):
                                                  1, 50, S.Filters())
         self.assertEqual(threads[0][:1], ("t3_b",))
         # Only the comments in it that name a place.
-        self.assertEqual(sorted(c for c, _ in found), ["t1_k1", "t1_k2"])
+        self.assertEqual(sorted(c for c, _ in found), ["t1_k1", "t1_k2", "t1_k6"])
 
     def test_a_whole_call_by_meaning(self):
-        with mock.patch.object(site_search, "_embed", return_value=embedding.to_pgvector(unit(0))):
+        with mock.patch.object(S, "embed_texts", side_effect=lambda ts: {t: embedding.to_pgvector(unit(0)) for t in ts}):
             out = S.run(FakeCtx(), {"queries": ["birthday"], "group_by": "restaurant"})
         rows = {r[0]: r for r in out["preview"]["rows"]}
         self.assertEqual(set(rows), {"cellos", "katzs"})

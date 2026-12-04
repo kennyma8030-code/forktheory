@@ -29,10 +29,15 @@ three rows, one naming none is a single row with entity_key null. That is
 the shape the `sql` tool can group without unnesting, and it lets every
 place-level fact (stance, experience, levels) sit on its own row.
 
+Evidence follows the site's rule: a comment whose text is gone ([deleted],
+[removed]) is not evidence and never matches; one deleted from Reddit after
+it was collected keeps its text and its count, and is marked so that no
+permalink is offered for it.
+
 Nothing here invents a combined score. Similarity, keyword rank and thread
 similarity are kept apart; a sort orders by one of them and breaks ties with
 the next. Grouping by restaurant counts distinct people, and leaves out rows
-that knock the place (as the site's own search does, queries.SEARCH_KNOCK),
+that knock the place (queries.SEARCH_KNOCK, as the site's own search does),
 unless the caller asks for stances explicitly.
 """
 
@@ -40,8 +45,12 @@ import difflib
 import json
 import logging
 import re
+import threading
 import time
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import TimeoutError as FutureTimeout
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
@@ -54,16 +63,17 @@ import subreddits
 from .. import queries
 from .. import search as site_search
 from ..db import STATEMENT_TIMEOUT_MS, PoolTimeout, connection, fetch_all, fetch_value, transaction
+from ..rankcache import RankCache
 
 log = logging.getLogger("uvicorn.error")
 
 # --- bounds ------------------------------------------------------------------
 #
-# Each meaning query costs an embedding call (cached per process, about half
-# a second when not) and a vector scan (nearest 300 in 84 ms, 1,000 in 167 ms
-# on production); a keyword query with its index is one GIN lookup and a rank
-# of what it finds. Six wordings of each kind is more than any question
-# needs, and keeps a call that uses them all inside a few seconds.
+# Each meaning query costs a vector scan (nearest 300 in 84 ms, 1,000 in
+# 167 ms on production) after one embedding request for the whole call; a
+# keyword query with its index is one GIN lookup and a rank of what it finds.
+# Six wordings of each kind is more than any question needs, and keeps a call
+# that uses them all inside a few seconds.
 MAX_QUERIES = {"queries": 6, "keywords": 6, "thread_queries": 3}
 QUERY_CHARS = 200
 # Candidates per query. Past about 1,000 neighbours the similarity of a
@@ -74,11 +84,14 @@ PER_QUERY_DEFAULT = 300
 PER_QUERY_MAX = 1000
 THREADS_DEFAULT = 10
 THREADS_MAX = 30
-# Queries running at once for one call. Each holds one of the process's ten
-# pooled connections (app/db.py) while it runs, and other requests need them.
-CONCURRENCY = 3
+# Statements one call runs at once, each on its own pooled connection. The
+# loop runs up to four tool calls at once per process on a pool of ten
+# (app/db.py), so four searches together hold at most eight and leave two
+# for the site and the other tools. The pre-flight and finishing statements
+# run alone, before and after these.
+CONCURRENCY = 2
 # The most rows a saved set holds (the contract's cap; the loop would cut
-# there too, but then this tool could not say so).
+# there too, but then this tool could not say what it cut).
 MAX_ROWS = 5000
 # A place filter that leaves at most this many comments is searched exactly:
 # every comment in it is compared, no index. Measured: 40 popular places'
@@ -104,17 +117,11 @@ TS_CONFIG = "english"     # must match the index expression in ask_search_schema
 # when the statement says the key as a literal (SPEC.md, "Embeddings").
 MODEL = queries.SEARCH_MODEL
 
-# What a mention says about its place, by the rating's own rules (SPEC.md,
-# "Rating and recommenders"): an avoid or a negation is a knock whatever else
-# it says; a bare endorse is a recommendation without a stated verdict.
-STANCE_SQL = """case when coalesce(m.avoid, false) or coalesce(w.is_negated, false) then 'neg'
-                     when m.opinion = 'endorse' then 'endorse'
-                     when m.opinion = 'stated' and m.overall_level > 0 then 'pos'
-                     when m.opinion = 'stated' and m.overall_level < 0 then 'neg'
-                     when m.opinion = 'stated' and m.overall_level = 0 then 'neutral'
-                     else 'none' end"""
-STANCES = ("pos", "endorse", "neutral", "neg", "none")
+# Bodies that are not a comment any more. Such a comment is not evidence on
+# any path; a comment deleted *later* keeps its text (was_deleted_later).
+GONE = "('[deleted]', '[removed]')"
 
+STANCES = ("pos", "endorse", "neutral", "neg", "none")
 GROUPS = ("none", "restaurant", "neighbourhood", "thread")
 SORTS = ("people", "closeness", "upvotes", "recency", "matches", "rating")
 FIELDS = ("snippet", "levels", "rating")
@@ -126,6 +133,7 @@ COLUMNS = [
     ("person", "text"),              # the author, or the comment id when the account is gone
     ("upvotes", "int4"),
     ("created_utc", "timestamptz"),
+    ("deleted_later", "bool"),       # deleted from Reddit since: cite it, but it has no permalink
     ("similarity", "float8"),        # best meaning similarity; null if no meaning query found it
     ("keyword_rank", "float8"),      # best keyword rank; null if no keyword query found it
     ("thread_similarity", "float8"),  # its thread's similarity to a thread query; else null
@@ -139,6 +147,20 @@ COLUMNS = [
 COLUMN_NAMES = [c for c, _ in COLUMNS]
 
 
+def stance_sql(v6):
+    """What a mention says about its place, by the rating's rules (SPEC.md,
+    "Rating and recommenders"). The knock is queries.SEARCH_KNOCK itself, so
+    "neg" here is exactly what the site's search leaves out. Without the v6
+    columns only a negation is known."""
+    if not v6:
+        return "case when coalesce(w.is_negated, false) then 'neg' else 'none' end"
+    return f"""case when coalesce({queries.SEARCH_KNOCK}, false) then 'neg'
+                    when m.opinion = 'endorse' then 'endorse'
+                    when m.opinion = 'stated' and m.overall_level > 0 then 'pos'
+                    when m.opinion = 'stated' and m.overall_level = 0 then 'neutral'
+                    else 'none' end"""
+
+
 # --- the model's documentation -----------------------------------------------
 
 DESCRIPTION = """\
@@ -149,13 +171,15 @@ Usually your first call. Send every wording you can think of in one call: meanin
 What comes back:
 - `set`: the name of a saved result set holding every matched row (not just the preview), with its columns. One row per (comment, place): a comment naming three places is three rows; a comment naming no place is one row with entity_key null. Count comments with count(distinct comment_id) and people with count(distinct person). Join it in the sql tool by its name, filter later searches to it with within_set, open comments with read.
 - totals: comments, distinct people, distinct places matched.
-- `queries`: per query its label (m1.., k1.., t1..), how many matched comments it found, whether it hit its per_query cap (more exist), and why it did not run if it did not.
+- `queries`: per query its label (m1.., k1.., t1..), how many matched comments it found, whether it hit its per_query cap (more exist), and why it did not run if it did not. If the set had to be cut at 5,000 rows, each query's comments were kept in turn by its own rank, and `in_set` says how many of each made it.
 - `preview`: rows grouped or not as you asked, with comment ids to cite or read.
 - `notes`: anything that limits the answer (no meaning search for this city, keyword index missing, truncation).
 
 Meaning and thread search cover r/FoodNYC only; in other cities only keyword queries run, and the reply says so. Keyword queries use web-search syntax: words are ANDed, "quoted phrase" matches the phrase, `or` between words, -word excludes; words are stemmed (birthday finds birthdays).
 
 When grouping by restaurant, the count is distinct people, and comments that knock the place (stance neg: an avoid, a negation, or a stated negative verdict) are not counted toward it; they are reported as `knocks`. Pass stances to count exactly the stances you name instead.
+
+Deleted comments: a comment whose text is gone ([deleted] or [removed]) is not evidence and never matches. A comment deleted from Reddit after it was collected keeps its text and counts, as on the site; `deleted_later` marks it (its snippet says so too), and it has no link to cite.
 
 Filters narrow which rows count; all are optional and combine with AND. A narrow filter on a meaning query returns fewer than per_query when the index gives up looking (the query's status says `partial`)."""
 
@@ -196,8 +220,8 @@ INPUT_SCHEMA = {
         },
         "min_upvotes": {
             "type": "integer",
-            "description": ("Only comments with at least this score. Most restaurant comments have "
-                            "1-4 upvotes (37% have exactly 1), so a floor above 2-3 discards most of "
+            "description": ("Only comments with at least this score. Three comments in four have 4 "
+                            "upvotes or fewer (37% exactly 1), so a floor above 2-3 discards most of "
                             "the evidence; use it only to find what the subreddit agreed with."),
         },
         "months": {"type": "integer", "minimum": 1, "maximum": 240,
@@ -308,7 +332,7 @@ class Query:
     text: str
     status: str = "ok"        # ok | partial | capped | skipped | failed | unavailable | timeout
     why: str = None
-    found: dict = field(default_factory=dict)   # comment_id -> score (similarity / rank)
+    found: dict = field(default_factory=dict)   # comment_id -> score, in the query's own rank order
     threads: list = field(default_factory=list)  # thread queries: (thread_id, sim, title)
     capped: bool = False
 
@@ -382,6 +406,7 @@ class Plan:
     snippet_chars: int
     max_chars: int
     words: list            # plain keyword words, for centring snippets
+    v6: bool = True        # whether the database has the v6 extraction columns
 
 
 def parse_args(ctx, args):
@@ -436,6 +461,14 @@ def parse_args(ctx, args):
     _need(isinstance(fields, list) and all(x in FIELDS for x in fields),
           f"fields must be a list of {', '.join(FIELDS)} (or [] for ids and counts only).")
     _need("rating" not in fields or group_by == "restaurant", "fields rating needs group_by restaurant.")
+    if args.get("restaurants") is not None:
+        names = args["restaurants"]
+        _need(isinstance(names, list) and names and len(names) <= 50
+              and all(isinstance(x, str) and x.strip() for x in names),
+              "restaurants must be a list of 1 to 50 entity keys.")
+    for kind in ("cuisine", "area"):
+        v = args.get(kind)
+        _need(v is None or (isinstance(v, str) and v.strip()), f"{kind} must be a non-empty string.")
 
     words = []
     for q in qs:
@@ -458,11 +491,63 @@ def parse_args(ctx, args):
                 words=list(dict.fromkeys(words)))
 
 
-def _vocab_keys(sub, kind, value):
+# --- the pre-flight: what the database has, and what the filters name ---------
+
+BUSY = "The database was too busy to start this search; try again in a moment."
+
+# What a statement raises when the database is slow or out of reach rather
+# than wrong. QueryCanceled is an OperationalError, so it is among these.
+_TRANSIENT = (PoolTimeout, psycopg2.OperationalError, psycopg2.InterfaceError)
+
+
+@contextmanager
+def _db(seconds):
+    """One pooled connection in one transaction, every statement in it
+    capped at `seconds` (and never past the app's statement timeout)."""
+    with connection() as conn, transaction(conn):
+        _bounded(conn, seconds)
+        yield conn
+
+
+def _bounded(conn, seconds):
+    """Cap the next statements of this transaction at the time left."""
+    ms = int(max(0.2, min(STATEMENT_TIMEOUT_MS / 1000, seconds)) * 1000)
+    fetch_value(conn, "select set_config('statement_timeout', %s, true)", (str(ms),))
+
+
+def _vocabulary(sub, deadline):
+    """The site search's vocabulary for `sub`, waited for no longer than
+    `deadline`. Its first build in a process takes about 14 s (measured on
+    production) and cannot be interrupted, so it runs on its own thread and
+    is left to finish there and be cached for the next call; this call is
+    failed with a retry message instead of being answered without the
+    filter it asked for."""
+    box = {}
+
+    def load():
+        try:
+            box["v"] = site_search.vocabulary(sub)
+        except BaseException as e:      # handed to the caller below
+            box["e"] = e
+
+    t = threading.Thread(target=load, name="ask-search-vocabulary", daemon=True)
+    t.start()
+    t.join(max(0.0, deadline - time.monotonic()))
+    if t.is_alive():
+        raise ValueError(f"The site's list of cuisines, areas and place names for r/{sub} is "
+                         "still being built (about 15 s, once per server); try again in a few "
+                         "seconds, or search for the cuisine or area as a query instead of a filter.")
+    if "e" in box:
+        if isinstance(box["e"], (psycopg2.Error, PoolTimeout)):
+            raise ValueError(BUSY) from None
+        raise box["e"]
+    return box["v"]
+
+
+def _vocab_keys(vocab, kind, value):
     """The places the site's search files under a cuisine or an area, by the
     same vocabulary and rules (app/search.py), so "Italian" means here what
     it means in the search box."""
-    vocab = site_search.vocabulary(sub)
     t = vocab.lookup(site_search.fold(value), (kind,))
     if t is None:
         near = difflib.get_close_matches(site_search.fold(value), list(vocab.terms[kind]), n=5, cutoff=0.6)
@@ -472,43 +557,76 @@ def _vocab_keys(sub, kind, value):
     return t.label, t.keys
 
 
-def _resolve_places(ctx, args, f):
-    """Fold restaurants, cuisine and area into one set of allowed places.
-    Different kinds must all hold (Italian AND in Brooklyn); an empty
-    intersection is an answer, not an error."""
-    sets = []
+def _preflight(ctx, plan, args, notes):
+    """Everything to know before the queries run: whether the database has
+    the v6 columns, which places the filters name, whether a place filter
+    is narrow enough to search exactly, and whether the keyword index is
+    there. Bounded by the call's deadline; a slow or busy database fails
+    the call with a retry message rather than an unexplained error.
+
+    Returns (exact, indexed)."""
+    f = plan.filters
+    finish_by = ctx.deadline - FINISH_RESERVE
     names = args.get("restaurants")
-    if names is not None:
-        _need(isinstance(names, list) and names and len(names) <= 50
-              and all(isinstance(x, str) and x.strip() for x in names),
-              "restaurants must be a list of 1 to 50 entity keys.")
-        wanted = list(dict.fromkeys(x.strip() for x in names))
-        with connection() as conn:
-            known = known_places(conn, ctx.sub, wanted)
-        keys, missing = set(known), [k for k in wanted if k not in known]
-        if missing:
+    wanted = list(dict.fromkeys(x.strip() for x in names)) if names else []
+    wants_index = any(q.kind == "keyword" for q in plan.queries)
+    known, indexed = set(), True
+    try:
+        with _db(finish_by - time.monotonic()) as conn:
+            plan.v6 = queries.v6_ready(conn, fetch_value)
+            if wanted:
+                known = known_places(conn, ctx.sub, wanted)
+            if wants_index:
+                indexed = keyword_index_ready(conn)
+    except _TRANSIENT:
+        raise ValueError(BUSY) from None
+
+    if not plan.v6:
+        _need(f.stances is None and not f.firsthand,
+              "stances and firsthand need the v6 extraction, which this database does not have; "
+              "search without them.")
+        if "levels" in plan.fields:
+            plan.fields = tuple(x for x in plan.fields if x != "levels")
+        notes.append("This database has no v6 extraction, so stance, experience and levels are "
+                     "unknown (only negated mentions count as knocks) and the levels field is left out.")
+
+    sets = []
+    missing = [k for k in wanted if k not in known]
+    vocab = None
+    if missing or args.get("cuisine") is not None or args.get("area") is not None:
+        vocab = _vocabulary(ctx.sub, finish_by)
+    if wanted:
+        keys, still = set(known), []
+        for k in missing:
             # A name instead of a key ("Katz's"): the search box's own names.
-            vocab = site_search.vocabulary(ctx.sub)
-            still = []
-            for k in missing:
-                hit = vocab.names.get(site_search.name_key(k))
-                if hit:
-                    keys.add(hit)
-                else:
-                    still.append(k)
-            _need(not still, f"No place in r/{ctx.sub} with key or name {', '.join(map(repr, still))}. "
-                  "Use entity_key values from a search or the place tool.")
+            hit = vocab.names.get(site_search.name_key(k))
+            if hit:
+                keys.add(hit)
+            else:
+                still.append(k)
+        _need(not still, f"No place in r/{ctx.sub} with key or name {', '.join(map(repr, still))}. "
+              "Use entity_key values from a search or the place tool.")
         sets.append(keys)
         f.labels.append(f"restaurants={sorted(keys)}")
     for kind in ("cuisine", "area"):
         v = args.get(kind)
         if v is not None:
-            _need(isinstance(v, str) and v.strip(), f"{kind} must be a non-empty string.")
-            label, keys = _vocab_keys(ctx.sub, kind, v.strip())
+            label, keys = _vocab_keys(vocab, kind, v.strip())
             sets.append(set(keys))
             f.labels.append(f"{kind}={label} ({len(keys)} places)")
     if sets:
         f.keys = frozenset(set.intersection(*sets))
+        if not f.keys:
+            notes.append("No place satisfies all the place filters together, so nothing can match.")
+
+    exact = f.set_ids is not None
+    if f.keys is not None and not exact:
+        try:
+            with _db(finish_by - time.monotonic()) as conn:
+                exact = scope_size(conn, ctx.sub, f.keys) <= EXACT_SCOPE
+        except _TRANSIENT:
+            raise ValueError(BUSY) from None
+    return exact, indexed
 
 
 # --- statements --------------------------------------------------------------
@@ -516,6 +634,7 @@ def _resolve_places(ctx, args, f):
 def _comment_where(f, params, alias="c"):
     """The comment-level conditions every candidate statement shares."""
     w = [f"{alias}.subreddit = %(sub)s",
+         f"{alias}.body not in {GONE}",
          # The bot's pinned notices are not anyone's experience.
          f"{alias}.author is distinct from 'AutoModerator'"]
     if f.min_upvotes is not None:
@@ -533,7 +652,25 @@ def _comment_where(f, params, alias="c"):
     return w
 
 
-def _place_lookup(f, params, always=False):
+def _mention_passes(f, params, v6):
+    """The conditions a mention must meet for its row to count: the same
+    list for the per-candidate lookup and for choosing which of a comment's
+    mentions of a place becomes its row (expand), so a candidate admitted for
+    one mention is never then shown, and dropped, by another."""
+    cond = []
+    if f.stances is not None:
+        params["stances"] = list(f.stances)
+        cond.append(f"({stance_sql(v6)}) = any(%(stances)s)")
+    if f.firsthand:
+        cond.append("m.experience = 'firsthand'")
+    return cond
+
+
+_NOT_EXCLUDED = ("not exists (select 1 from excluded_entities x"
+                 " where x.subreddit = w.subreddit and x.entity_key = w.entity_key)")
+
+
+def _place_lookup(f, params, v6, always=False):
     """A per-comment check that some mention of a counted place passes the
     place-level filters. A scalar subquery and not EXISTS on purpose: the
     planner turns an EXISTS into a hash semi-join over all of mentions, which
@@ -541,17 +678,11 @@ def _place_lookup(f, params, always=False):
     runs once per candidate the index yields, through mentions_comment_idx."""
     if not (f.per_place or always):
         return []
-    cond = ["m.comment_id = c.id", "w.subreddit = %(sub)s",
-            "not exists (select 1 from excluded_entities x"
-            " where x.subreddit = w.subreddit and x.entity_key = w.entity_key)"]
+    cond = ["m.comment_id = c.id", "w.subreddit = %(sub)s", _NOT_EXCLUDED]
     if f.keys is not None:
         params["keys"] = list(f.keys)
         cond.append("w.entity_key = any(%(keys)s)")
-    if f.stances is not None:
-        params["stances"] = list(f.stances)
-        cond.append(f"({STANCE_SQL}) = any(%(stances)s)")
-    if f.firsthand:
-        cond.append("m.experience = 'firsthand'")
+    cond += _mention_passes(f, params, v6)
     return [f"""coalesce((select true from mentions m
                    join mention_weights w on w.mention_id = m.id
                    where {' and '.join(cond)} limit 1), false)"""]
@@ -570,13 +701,7 @@ def _scope_sql(f, params, exact):
     return None
 
 
-def _bounded(conn, seconds):
-    """Cap the next statements of this transaction at the time left."""
-    ms = int(max(0.2, min(STATEMENT_TIMEOUT_MS / 1000, seconds)) * 1000)
-    fetch_value(conn, "select set_config('statement_timeout', %s, true)", (str(ms),))
-
-
-def meaning_candidates(conn, sub, vec, k, f, exact):
+def meaning_candidates(conn, sub, vec, k, f, exact, v6=True):
     """[(comment_id, similarity)], nearest first.
 
     Exact when the search is narrowed to a saved set or a short list of
@@ -585,7 +710,7 @@ def meaning_candidates(conn, sub, vec, k, f, exact):
     statement and iterative scanning on, so the index keeps going past
     filtered-out neighbours (up to hnsw.max_scan_tuples, 20,000 by default)."""
     params = {"sub": sub, "vec": vec, "k": k}
-    where = _comment_where(f, params) + _place_lookup(f, params)
+    where = _comment_where(f, params) + _place_lookup(f, params, v6)
     scope = _scope_sql(f, params, exact)
     if scope is not None:
         sql = f"""
@@ -624,7 +749,7 @@ def keyword_query_shape(conn, text):
     return fetch_value(conn, f"select querytree(websearch_to_tsquery('{TS_CONFIG}', %s))", (text,), default="")
 
 
-def keyword_candidates(conn, sub, text, k, f, exact):
+def keyword_candidates(conn, sub, text, k, f, exact, v6=True):
     """[(comment_id, rank)], best first. ts_rank_cd with normalisation 1
     (divided by 1 + log of the comment's length), so a long rant that says
     the word once does not outrank a short reply about it. With the index,
@@ -633,8 +758,7 @@ def keyword_candidates(conn, sub, text, k, f, exact):
     params = {"sub": sub, "q": text, "k": k}
     tsq = f"websearch_to_tsquery('{TS_CONFIG}', %(q)s)"
     tsv = f"to_tsvector('{TS_CONFIG}', c.body)"
-    where = ([f"{tsv} @@ {tsq}", "c.body not in ('[deleted]', '[removed]')"]
-             + _comment_where(f, params) + _place_lookup(f, params))
+    where = [f"{tsv} @@ {tsq}"] + _comment_where(f, params) + _place_lookup(f, params, v6)
     scope = _scope_sql(f, params, exact)
     head = f"with scope as materialized ({scope})" if scope else ""
     join = "join scope s on s.comment_id = c.id" if scope else ""
@@ -651,12 +775,12 @@ def keyword_candidates(conn, sub, text, k, f, exact):
     return [(r["comment_id"], float(r["score"])) for r in rows]
 
 
-def thread_candidates(conn, sub, vec, n_threads, k, f):
+def thread_candidates(conn, sub, vec, n_threads, k, f, v6=True):
     """([(comment_id, thread_similarity)], [(thread_id, similarity, title)]):
     the comments naming a place in the threads nearest the query, nearest
     thread first and most upvoted first within it."""
     params = {"sub": sub, "vec": vec, "n": n_threads, "k": k}
-    where = _comment_where(f, params) + _place_lookup(f, params, always=True)
+    where = _comment_where(f, params) + _place_lookup(f, params, v6, always=True)
     with conn.cursor() as cur:
         cur.execute("set local hnsw.iterative_scan = relaxed_order")
     threads = fetch_all(conn, f"""
@@ -697,56 +821,68 @@ def scope_size(conn, sub, keys):
     """, (sub, list(keys)), default=0)
 
 
-_index = {"at": None, "ready": False}
-INDEX_TTL = {True: 300.0, False: 30.0}
+# Whether the keyword index is there, kept briefly: after a drop for a
+# rebuild, a worker that still believed in it would send whole-city scans to
+# the statement timeout, so the answer is short-lived either way, and a
+# keyword query that times out drops it at once (_recheck_index).
+INDEX_TTL = 30.0
+_INDEX = RankCache(INDEX_TTL, 4, 5.0, timeout_error=lambda: psycopg2.errors.QueryCanceled(
+    "waited too long for another request's check of the keyword index"))
 
 
 def keyword_index_ready(conn):
     """Whether comments_body_fts_idx exists and is valid. A concurrent build
     that failed leaves an INVALID index, which the planner ignores, so that
-    reads as missing. Kept a while, like queries.rating_ready."""
-    now = time.monotonic()
-    if _index["at"] is not None and now - _index["at"] < INDEX_TTL[_index["ready"]]:
-        return _index["ready"]
-    ready = bool(fetch_value(conn, """
+    reads as missing."""
+    return _INDEX.get(KEYWORD_INDEX, lambda: bool(fetch_value(conn, """
         select coalesce(bool_and(i.indisvalid and i.indisready), false)
         from pg_index i join pg_class x on x.oid = i.indexrelid
         where x.relname = %s
-    """, (KEYWORD_INDEX,), default=False))
-    _index.update(at=now, ready=ready)
-    return ready
+    """, (KEYWORD_INDEX,), default=False)))
 
 
 def forget():
     """Drop what this module keeps between calls. For tests, which build
     and drop the index under a running process."""
-    _index.update(at=None, ready=False)
+    _INDEX.clear()
+    with _vectors_lock:
+        _vectors.clear()
 
 
-def expand(conn, sub, ids):
-    """Every matched comment as its rows: one per place it names (the
-    resolved key, one mention per place, a stated one first), or one with no
-    place. Mentions of excluded entities are not places here."""
+def expand(conn, sub, ids, f, v6=True):
+    """Every matched comment as its rows: one per place it names, or one
+    with no place. Of several mentions of one place in a comment (two
+    spellings that resolve together) the row is the one that passes the
+    place-level filters (_mention_passes), then a stated one, then the
+    first. Mentions of excluded entities are not places here; a comment
+    whose text is gone is not here at all."""
     if not ids:
         return []
+    params = {"sub": sub, "ids": list(ids)}
+    passes = " and ".join(_mention_passes(f, params, v6))
+    passes = f"({passes}) desc," if passes else ""     # ORDER BY refuses a bare constant
+    if v6:
+        cols = "m.experience, m.overall_level as overall, m.value_level, m.price_level"
+        stated = "(m.opinion = 'stated') desc,"
+    else:
+        cols = ("null::text as experience, null::int as overall, null::int as value_level, "
+                "null::int as price_level")
+        stated = ""
     return fetch_all(conn, f"""
         select c.id as comment_id, c.thread_id,
                coalesce(nullif(c.author, '[deleted]'), c.id) as person,
-               c.score as upvotes, c.created_utc,
+               c.score as upvotes, c.created_utc, c.was_deleted_later as deleted_later,
                p.entity_key, p.stance, p.experience, p.overall, p.value_level, p.price_level
         from comments c
         left join lateral (
-            select distinct on (w.entity_key) w.entity_key, {STANCE_SQL} as stance,
-                   m.experience, m.overall_level as overall, m.value_level, m.price_level
+            select distinct on (w.entity_key) w.entity_key, {stance_sql(v6)} as stance, {cols}
             from mentions m
             join mention_weights w on w.mention_id = m.id
-            where m.comment_id = c.id and w.subreddit = %(sub)s
-              and not exists (select 1 from excluded_entities x
-                              where x.subreddit = w.subreddit and x.entity_key = w.entity_key)
-            order by w.entity_key, (m.opinion = 'stated') desc, m.id
+            where m.comment_id = c.id and w.subreddit = %(sub)s and {_NOT_EXCLUDED}
+            order by w.entity_key, {passes} {stated} m.id
         ) p on true
-        where c.id = any(%(ids)s) and c.subreddit = %(sub)s
-    """, {"sub": sub, "ids": list(ids)})
+        where c.id = any(%(ids)s) and c.subreddit = %(sub)s and c.body not in {GONE}
+    """, params)
 
 
 def bodies(conn, ids):
@@ -785,13 +921,55 @@ def ratings(conn, sub, keys):
     return queries.ratings_for(conn, sub, keys, fetch_all, fetch_value)
 
 
+# --- embedding ---------------------------------------------------------------
+
+class EmbedFailed:
+    """What embed_texts gives for a text it could not embed."""
+
+    def __init__(self, why):
+        self.why = why
+
+
+# Query vectors kept per process, like app/search.py's _embed: a model
+# retries wordings, and a follow-up call often repeats the first call's.
+_vectors = OrderedDict()
+_vectors_lock = threading.Lock()
+VECTORS_KEPT = 512
+
+
+def embed_texts(texts):
+    """{text: pgvector literal or EmbedFailed} for distinct `texts`, in one
+    request for every text not already kept. Same model, instruction, cut
+    and retries as embedding.embed_query, which embeds one text a request."""
+    out, todo = {}, []
+    with _vectors_lock:
+        for t in dict.fromkeys(texts):
+            if t in _vectors:
+                _vectors.move_to_end(t)
+                out[t] = _vectors[t]
+            else:
+                todo.append(t)
+    if not todo:
+        return out
+    try:
+        pairs = embedding.embed_batch([embedding.format_query(t) for t in todo], embedding.Budget(),
+                                      attempts=embedding.QUERY_ATTEMPTS, timeout=embedding.QUERY_TIMEOUT)
+    except (embedding.EmbedError, ValueError) as e:
+        log.warning("ask search embedding failed: %s: %s", type(e).__name__, str(e)[:200])
+        return dict(out, **{t: EmbedFailed(str(e)) for t in todo})
+    for t, (vec, err) in zip(todo, pairs):
+        if err:
+            out[t] = EmbedFailed(err)
+            continue
+        out[t] = embedding.to_pgvector(vec)
+        with _vectors_lock:
+            _vectors[t] = out[t]
+            while len(_vectors) > VECTORS_KEPT:
+                _vectors.popitem(last=False)
+    return out
+
+
 # --- running the queries -----------------------------------------------------
-
-# Missing vectors on a database without pgvector or the tables; anything
-# else from a statement is a bug and propagates.
-_NO_VECTORS = (psycopg2.errors.UndefinedTable, psycopg2.errors.UndefinedObject,
-               psycopg2.errors.UndefinedFunction, psycopg2.errors.InvalidParameterValue)
-
 
 @dataclass
 class Outcome:
@@ -804,46 +982,56 @@ class Outcome:
     threads: list = field(default_factory=list)
 
 
-def _run_one(q, sub, plan, finish_by, exact):
-    """One query from start to end. Holds no connection while it waits on
-    the embedding provider, and starts no statement once the call is out of
-    time."""
+def _names_vectors(e):
+    """Whether a database error is about the vector storage itself (a
+    database without pgvector, its tables, or its index settings), the
+    same test app/search.py makes before it says "no vectors"."""
+    said = str(e)
+    return any(s in said for s in ("comment_embeddings", "thread_embeddings", "vector", "hnsw"))
+
+
+def _run_one(q, sub, plan, finish_by, exact, vectors):
+    """One query from start to end. Waits for the call's one embedding
+    request holding no connection, and starts no statement once the call
+    is out of time."""
     f = plan.filters
-    if time.monotonic() > finish_by - MIN_START:
-        return Outcome("skipped", "no time left in this call")
     vec = None
     if q.kind in ("meaning", "thread"):
         try:
-            vec = site_search._embed(q.text)
-        except (embedding.EmbedError, ValueError) as e:
-            log.warning("ask search embedding failed: %s: %s", type(e).__name__, str(e)[:200])
+            vec = vectors.result(timeout=max(0.0, finish_by - MIN_START - time.monotonic()))[q.text]
+        except FutureTimeout:
+            return Outcome("timeout", "the embedding provider did not answer in the time this call had")
+        if isinstance(vec, EmbedFailed):
             return Outcome("failed", "the embedding provider did not answer; try again or use keywords")
-        if time.monotonic() > finish_by - MIN_START:
-            return Outcome("timeout", "the embedding took the call's remaining time")
+    if time.monotonic() > finish_by - MIN_START:
+        return Outcome("skipped", "no time left in this call")
     out = Outcome()
     try:
-        with connection() as conn, transaction(conn):
-            _bounded(conn, finish_by - time.monotonic())
+        with _db(finish_by - time.monotonic()) as conn:
             if q.kind == "meaning":
-                out.found = meaning_candidates(conn, sub, vec, plan.per_query, f, exact)
+                out.found = meaning_candidates(conn, sub, vec, plan.per_query, f, exact, plan.v6)
             elif q.kind == "thread":
                 out.found, out.threads = thread_candidates(conn, sub, vec, plan.threads_per_query,
-                                                           plan.per_query, f)
+                                                           plan.per_query, f, plan.v6)
             else:
                 shape = keyword_query_shape(conn, q.text)
                 if shape in ("", "T"):
                     return Outcome("skipped", "only stop words" if shape == "" else
                                    "nothing in it to look for: every word is excluded, or an `or` "
                                    "joins a -word; give at least one plain word")
-                out.found = keyword_candidates(conn, sub, q.text, plan.per_query, f, exact)
+                out.found = keyword_candidates(conn, sub, q.text, plan.per_query, f, exact, plan.v6)
     except psycopg2.errors.QueryCanceled:
         return Outcome("timeout", "the statement ran out of time; narrow it with filters or fewer queries")
-    except _NO_VECTORS as e:
-        log.warning("ask search has no vectors to read: %s", type(e).__name__)
-        return Outcome("unavailable", "this database has no embeddings")
-    except (PoolTimeout, psycopg2.OperationalError, psycopg2.InterfaceError) as e:
+    except _TRANSIENT as e:
         log.warning("ask search query lost its connection: %s: %s", type(e).__name__, str(e)[:200])
         return Outcome("failed", "the database was busy or unreachable; try again")
+    except psycopg2.Error as e:
+        if q.kind != "keyword" and _names_vectors(e):
+            log.warning("ask search has no vectors to read: %s", type(e).__name__)
+            return Outcome("unavailable", "this database has no embeddings")
+        log.error("ask search %s query failed: %s: %s", q.kind, type(e).__name__, str(e)[:300],
+                  exc_info=True)
+        return Outcome("failed", "the database refused this query (logged); try again later")
     if len(out.found) >= plan.per_query:
         out.status = "capped"
     elif q.kind == "meaning" and not exact and (f.per_place or f.min_upvotes or f.since or f.until):
@@ -854,21 +1042,16 @@ def _run_one(q, sub, plan, finish_by, exact):
     return out
 
 
-def _run_queries(ctx, plan, notes):
+TIME_NOTE = ("Some queries did not finish in the time this call had; send them again in another "
+             "call, or with fewer queries or a smaller per_query.")
+
+
+def _run_queries(ctx, plan, notes, exact, indexed):
     """Run every query that can run here, CONCURRENCY at a time, and mark
-    the rest with why not."""
-    f = plan.filters
+    the rest with why not. Keyword queries go first: they need no
+    embedding, so they run while the one embedding request is out."""
     finish_by = ctx.deadline - FINISH_RESERVE
-    exact = f.set_ids is not None
     home = ctx.sub == subreddits.HOME
-    wants_index = any(q.kind == "keyword" for q in plan.queries)
-    indexed = True
-    if (f.keys is not None and not exact) or wants_index:
-        with connection() as conn:
-            if f.keys is not None and not exact:
-                exact = scope_size(conn, ctx.sub, f.keys) <= EXACT_SCOPE
-            if wants_index:
-                indexed = keyword_index_ready(conn)
     runnable = []
     for q in plan.queries:
         if q.kind in ("meaning", "thread") and not home:
@@ -890,18 +1073,22 @@ def _run_queries(ctx, plan, notes):
     if time.monotonic() > finish_by - MIN_START:
         for q in runnable:
             q.status, q.why = "skipped", "no time left in this call"
-        notes.append("Some queries did not finish in the time this call had; send them again in "
-                     "another call, or with fewer queries or a smaller per_query.")
+        notes.append(TIME_NOTE)
         return
 
+    runnable.sort(key=lambda q: q.kind != "keyword")
+    texts = list(dict.fromkeys(q.text for q in runnable if q.kind != "keyword"))
+    embedder = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ask-search-embed")
     pool = ThreadPoolExecutor(max_workers=CONCURRENCY, thread_name_prefix="ask-search")
-    futures = {pool.submit(_run_one, q, ctx.sub, plan, finish_by, exact): q for q in runnable}
+    vectors = embedder.submit(embed_texts, texts) if texts else None
+    futures = {pool.submit(_run_one, q, ctx.sub, plan, finish_by, exact, vectors): q for q in runnable}
     try:
         done, pending = wait(futures, timeout=max(0.0, finish_by - time.monotonic()))
     finally:
         # Running ones finish on their own, under their statement timeout;
         # nothing waits for them.
         pool.shutdown(wait=False, cancel_futures=True)
+        embedder.shutdown(wait=False)
     for fut in pending:
         q = futures[fut]
         q.status, q.why = "timeout", "did not finish in the time this call had"
@@ -911,8 +1098,28 @@ def _run_queries(ctx, plan, notes):
         q.found = dict(out.found)
         q.capped = out.status == "capped"
     if any(q.status in ("timeout", "skipped") and q.why and "time" in q.why for q in plan.queries):
-        notes.append("Some queries did not finish in the time this call had; send them again in "
-                     "another call, or with fewer queries or a smaller per_query.")
+        notes.append(TIME_NOTE)
+    if not exact and any(q.kind == "keyword" and q.status == "timeout" for q in plan.queries):
+        _recheck_index(ctx, plan, notes)
+
+
+def _recheck_index(ctx, plan, notes):
+    """A whole-city keyword query that timed out may have run without its
+    index (dropped for a rebuild since it was last seen): ask again now,
+    rather than let every call for the next INDEX_TTL seconds do the same."""
+    _INDEX.discard(KEYWORD_INDEX)
+    try:
+        with _db(min(2.0, max(0.2, ctx.deadline - time.monotonic()))) as conn:
+            ready = keyword_index_ready(conn)
+    except _TRANSIENT:
+        return
+    if not ready:
+        for q in plan.queries:
+            if q.kind == "keyword" and q.status == "timeout":
+                q.status = "unavailable"
+                q.why = f"the index {KEYWORD_INDEX} is not there (being rebuilt?); try again later"
+        notes.append("Keyword search's index is missing just now, so whole-city keyword queries "
+                     "cannot run; narrowed by restaurants or a saved set they still do.")
 
 
 # --- merging, filtering, grouping --------------------------------------------
@@ -988,19 +1195,55 @@ def _comment_key(sort):
 
 
 def comments_of(rows):
-    """One entry per comment, its places in a list, for plain previews and
-    for truncation (which keeps whole comments, best first)."""
+    """One entry per comment, its places in a list."""
     by = {}
     for r in rows:
         c = by.get(r["comment_id"])
         if c is None:
             c = by[r["comment_id"]] = {k: r[k] for k in (
-                "comment_id", "thread_id", "person", "upvotes", "created_utc", "similarity",
-                "keyword_rank", "thread_similarity", "matched")}
+                "comment_id", "thread_id", "person", "upvotes", "created_utc", "deleted_later",
+                "similarity", "keyword_rank", "thread_similarity", "matched")}
             c["places"] = []
         if r["entity_key"] is not None:
             c["places"].append(r)
     return list(by.values())
+
+
+def fair_order(plan, rows):
+    """The matched comments in turns: each query's best remaining comment in
+    rank order, one query after another, so a cut keeps the top of every
+    query. Ordering by closeness instead would put every meaning hit before
+    any keyword-only or thread-only one and cut those kinds out wholesale."""
+    alive = {r["comment_id"] for r in rows}
+    streams = [iter([c for c in q.found if c in alive]) for q in plan.queries if q.found]
+    order, seen = [], set()
+    while streams:
+        still = []
+        for s in streams:
+            for c in s:
+                if c not in seen:
+                    seen.add(c)
+                    order.append(c)
+                    still.append(s)
+                    break
+        streams = still
+    return order
+
+
+def truncate(rows, order):
+    """At most MAX_ROWS rows, whole comments only, taken in `order`: a
+    comment's places are kept together or not at all. Rows come back in
+    that order."""
+    by = {}
+    for r in rows:
+        by.setdefault(r["comment_id"], []).append(r)
+    kept = []
+    for cid in order:
+        block = sorted(by.get(cid, []), key=lambda r: r["entity_key"] or "")
+        if len(kept) + len(block) > MAX_ROWS:
+            break
+        kept += block
+    return kept
 
 
 def _counted(row, f):
@@ -1037,7 +1280,6 @@ def group(rows, plan, hood_of=None):
     out = []
     for g in by.values():
         cs = sorted(g["comments"].values(), key=_comment_key("closeness"))
-        best = cs[0] if cs else {}
         g.update(n_people=len(g["people"]), n_comments=len(cs),
                  n_knocks=len(g["knocks"] - g["people"]) if plan.group_by != "thread" else 0,
                  similarity=max((c["similarity"] for c in cs if c["similarity"] is not None), default=None),
@@ -1048,7 +1290,7 @@ def group(rows, plan, hood_of=None):
                  upvotes=sum(c["upvotes"] or 0 for c in cs),
                  latest=max((c["created_utc"] for c in cs), default=None),
                  ids=[c["comment_id"] for c in cs],
-                 best=best)
+                 deleted={c["comment_id"] for c in cs if c["deleted_later"]})
         out.append(g)
     return out
 
@@ -1074,12 +1316,17 @@ def _group_key(sort, rating_of):
 
 # --- the reply ---------------------------------------------------------------
 
-def snippet(body, words, n):
+DELETED_MARK = "[deleted on Reddit since; no link] "
+
+
+def snippet(body, words, n, deleted_later=False):
     """`n` characters of a comment, around the first keyword hit if any, so
-    the preview shows why a keyword query matched."""
+    the preview shows why a keyword query matched. A comment deleted from
+    Reddit since says so first, so it is not cited as if it could be linked."""
     text = " ".join((body or "").split())
+    mark = DELETED_MARK if deleted_later else ""
     if len(text) <= n:
-        return text
+        return mark + text
     low, at = text.lower(), -1
     for w in words:
         i = low.find(w)
@@ -1087,7 +1334,7 @@ def snippet(body, words, n):
             at = i
     start = 0 if at < n // 3 else min(at - n // 3, len(text) - n)
     cut = text[start:start + n]
-    return ("…" if start else "") + cut + ("…" if start + n < len(text) else "")
+    return mark + ("…" if start else "") + cut + ("…" if start + n < len(text) else "")
 
 
 def _r(v, places=3):
@@ -1103,14 +1350,14 @@ def _mean(values):
     return [round(sum(vs) / len(vs), 2), len(vs)] if vs else None
 
 
-def _plain_preview(plan, rows):
+def _plain_preview(plan, rows, ctx):
     """One preview row per comment, its places with their stances."""
     fields = plan.fields
     items = sorted(comments_of(rows), key=_comment_key(plan.sort))
     shown = items[plan.offset:plan.offset + plan.limit]
     text = {}
     if "snippet" in fields and shown:
-        with connection() as conn:
+        with _db(ctx.deadline - time.monotonic() + 1) as conn:
             text = bodies(conn, [c["comment_id"] for c in shown])
     cols = ["comment_id", "places", "upvotes", "date", "similarity", "keyword_rank",
             "thread_similarity", "matched"]
@@ -1124,7 +1371,8 @@ def _plain_preview(plan, rows):
         if "levels" in fields:
             row.append([[p["entity_key"], p["price_level"], p["value_level"]] for p in c["places"]])
         if "snippet" in fields:
-            row.append(snippet(text.get(c["comment_id"]), plan.words, plan.snippet_chars))
+            row.append(snippet(text.get(c["comment_id"]), plan.words, plan.snippet_chars,
+                               c["deleted_later"]))
         out.append(row)
     return cols, out, len(items)
 
@@ -1135,8 +1383,7 @@ def _grouped_preview(plan, rows, ctx, notes):
     neighbourhoods and a rating sort need every group's places."""
     f, fields, by = plan.filters, plan.fields, plan.group_by
     hood_of, rating_of = None, {}
-    with connection() as conn, transaction(conn):
-        _bounded(conn, ctx.deadline - time.monotonic() + 1)
+    with _db(ctx.deadline - time.monotonic() + 1) as conn:
         if by == "neighbourhood":
             counted = sorted({r["entity_key"] for r in rows if r["entity_key"] and _counted(r, f)})
             hood_of = neighbourhoods(conn, ctx.sub, counted)
@@ -1196,7 +1443,8 @@ def _grouped_preview(plan, rows, ctx, notes):
                 "pct_pos": _r(o["pct_pos"], 2), "pos": o["pos"], "neg": o["neg"],
                 "rankable": o["rankable"], "badge": o["badge"]})
         if "snippet" in fields:
-            row.append(snippet(text.get(g["ids"][0]) if g["ids"] else None, plan.words, plan.snippet_chars))
+            first = g["ids"][0] if g["ids"] else None
+            row.append(snippet(text.get(first), plan.words, plan.snippet_chars, first in g["deleted"]))
         out.append(row)
     return cols, out, len(groups)
 
@@ -1205,18 +1453,22 @@ def preview(plan, rows, ctx, notes):
     """(columns, rows, total) of the preview."""
     if not rows:
         return [], [], 0
-    if plan.group_by == "none":
-        return _plain_preview(plan, rows)
     try:
+        if plan.group_by == "none":
+            return _plain_preview(plan, rows, ctx)
         return _grouped_preview(plan, rows, ctx, notes)
     except psycopg2.errors.QueryCanceled:
-        raise ValueError("Grouping ran out of time (neighbourhoods of many places are slow to "
+        raise ValueError("The preview ran out of time (neighbourhoods of many places are slow to "
                          "look up); narrow the search, or group the saved set with sql.") from None
+    except _TRANSIENT:
+        raise ValueError(BUSY) from None
 
 
-def _query_line(q, comments_by_label):
+def _query_line(q, comments_by_label, in_set):
     out = {"id": q.label, "type": q.kind, "q": q.text, "status": q.status,
            "comments": comments_by_label.get(q.label, 0)}
+    if in_set is not None:
+        out["in_set"] = in_set.get(q.label, 0)
     if q.capped:
         out["capped"] = True
     if q.why:
@@ -1231,9 +1483,11 @@ def _size(reply):
 
 
 def _fit(reply, max_chars):
-    """Drop preview rows from the end until the reply fits, and say so. The
-    rest of a reply is bounded by the argument limits (at most 15 queries of
-    200 characters), so the rows are the only thing that can overflow."""
+    """Make the reply fit max_chars. Preview rows go first, from the end;
+    then the fixed part shrinks: thread titles, the query texts (their
+    labels stay, and the model sent the texts), long reasons and notes, the
+    columns' types. If even that is too large it is sent anyway, saying so,
+    since an answer without its set name would be worse than a long one."""
     rows = reply["preview"]["rows"]
     total = len(rows)
     while rows and _size(reply) > max_chars:
@@ -1244,40 +1498,35 @@ def _fit(reply, max_chars):
             "max_chars, page with offset, drop fields, or query the set with sql.")
         while rows and _size(reply) > max_chars:      # room for the note itself
             rows.pop()
-    if _size(reply) > max_chars:
+            reply["notes"][-1] = (f"Preview cut to {len(rows)} of {total} rows to fit {max_chars} "
+                                  "characters; raise max_chars, page with offset, or query the set with sql.")
+    for step in range(5):
+        if _size(reply) <= max_chars:
+            return reply
         for q in reply["queries"]:
-            q.pop("threads", None)
+            if step == 0:
+                q.pop("threads", None)
+            elif step == 1:
+                q.pop("q", None)
+            elif step == 2 and q.get("why"):
+                q["why"] = q["why"][:60]
+        if step == 3:
+            reply["notes"] = [n[:100] for n in reply["notes"]]
+        elif step == 4:
+            reply["set"]["columns"] = [c.split(" ")[0] for c in reply["set"]["columns"]]
+    if _size(reply) > max_chars:
+        reply["notes"].append(f"This reply is over max_chars ({max_chars}) even without its preview; "
+                              "raise max_chars or send fewer queries.")
     return reply
-
-
-def _truncate(rows):
-    """At most MAX_ROWS rows, whole comments only, best first: a comment's
-    places are kept together or not at all."""
-    if len(rows) <= MAX_ROWS:
-        return rows
-    kept, n, current, block = [], 0, None, []
-    for r in rows + [None]:
-        if r is None or r["comment_id"] != current:
-            if n + len(block) > MAX_ROWS:
-                break
-            kept += block
-            n += len(block)
-            if r is None:
-                break
-            current, block = r["comment_id"], []
-        block.append(r)
-    return kept
 
 
 def run(ctx, args):
     """Run the search, save every matched row as a set, and reply."""
     plan = parse_args(ctx, args)
     notes = []
-    _resolve_places(ctx, args, plan.filters)
+    exact, indexed = _preflight(ctx, plan, args, notes)
     f = plan.filters
-    if f.keys is not None and not f.keys:
-        notes.append("No place satisfies all the place filters together, so nothing can match.")
-    _run_queries(ctx, plan, notes)
+    _run_queries(ctx, plan, notes, exact, indexed)
 
     ids = set()
     for q in plan.queries:
@@ -1285,27 +1534,30 @@ def run(ctx, args):
     expanded = []
     if ids:
         try:
-            with connection() as conn, transaction(conn):
-                _bounded(conn, ctx.deadline - time.monotonic() + 1)
-                expanded = expand(conn, ctx.sub, ids)
+            with _db(ctx.deadline - time.monotonic() + 1) as conn:
+                expanded = expand(conn, ctx.sub, ids, f, plan.v6)
         except psycopg2.errors.QueryCanceled:
             raise ValueError("The search ran out of time turning its matches into rows; "
                              "use fewer queries or a smaller per_query.") from None
+        except _TRANSIENT:
+            raise ValueError(BUSY) from None
     rows = _rows(plan, plan.queries, expanded)
 
-    # Closest comments first, so a truncated set keeps the best of them.
-    ordered = sorted(comments_of(rows), key=_comment_key("closeness"))
-    rank = {c["comment_id"]: i for i, c in enumerate(ordered)}
-    rows.sort(key=lambda r: (rank[r["comment_id"]], r["entity_key"] or ""))
-    saved = _truncate(rows)
-    if len(saved) < len(rows):
-        notes.append(f"The set holds the {len(saved)} rows of the closest comments, not all "
-                     f"{len(rows)}; the counts here are over all of them. Narrow with filters or a "
-                     "smaller per_query to keep everything.")
+    saved = truncate(rows, fair_order(plan, rows))
+    cut = len(saved) < len(rows)
+    in_set = None
+    if cut:
+        kept = {r["comment_id"] for r in saved}
+        in_set = {q.label: sum(1 for c in q.found if c in kept) for q in plan.queries}
+        notes.append(f"The set holds {len(saved)} of the {len(rows)} matched rows: each query's "
+                     "comments were taken in turn, best first, until 5,000 (in_set per query). The "
+                     "counts here are over all of them. Narrow with filters or a smaller per_query "
+                     "to keep everything.")
     name = ctx.save_set(COLUMNS, [tuple(r[c] for c in COLUMN_NAMES) for r in saved], _about(plan))
 
+    comments = comments_of(rows)
     by_label = {}
-    for c in ordered:
+    for c in comments:
         for label in c["matched"]:
             by_label[label] = by_label.get(label, 0) + 1
     if not rows:
@@ -1314,13 +1566,13 @@ def run(ctx, args):
 
     cols, prow, total = preview(plan, rows, ctx, notes)
     reply = {
-        "set": {"name": name, "rows": len(saved), "truncated": len(saved) < len(rows),
+        "set": {"name": name, "rows": len(saved), "truncated": cut,
                 "row_is": "one (comment, place); entity_key null when the comment names no place",
                 "columns": [f"{c} {t}" for c, t in COLUMNS]},
-        "matched": {"comments": len(ordered),
+        "matched": {"comments": len(comments),
                     "people": len({r["person"] for r in rows}),
                     "places": len({r["entity_key"] for r in rows if r["entity_key"]})},
-        "queries": [_query_line(q, by_label) for q in plan.queries],
+        "queries": [_query_line(q, by_label, in_set) for q in plan.queries],
         "filters": _filter_lines(f),
         "preview": {"group_by": plan.group_by, "sort": plan.sort, "total": total,
                     "offset": plan.offset, "columns": cols, "rows": prow},
