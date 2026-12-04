@@ -7,8 +7,11 @@ requests, which matters with two uvicorn workers that never share memory.
 
 The tool modules see only the surface the shared contract names (`sub`,
 `deadline`, `sets`, `save_set`, and a ResultSet's `name`, `columns`, `rows`,
-`about`). Everything else here is the loop's own bookkeeping and no tool may
-rely on it.
+`about`), plus `spend` and `spent`, through which a tool that pays for
+something outside the database (search's embedding) reports it. `sets` is a
+snapshot taken under the lock, since other calls of the round save sets
+while a tool reads them. Everything else here is the loop's own bookkeeping
+and no tool may rely on it.
 
 Several tool calls of one round run at once on the same session, so naming
 a set takes a lock: two searches saving together must not both become "s1".
@@ -57,14 +60,47 @@ class Session:
     # Every string a tool returned during this request. Only an id in here may
     # be cited: a comment id the model wrote from nowhere is not evidence.
     seen: set = field(default_factory=set)
+    # The same ids in the order they were first shown, for an unfinished
+    # answer that lists the places found (loop._partial).
+    seen_order: list = field(default_factory=list)
     # Tools that said they cannot run here; not called again this request.
     disabled: set = field(default_factory=set)
+    # Passing faults per tool this request (loop.TRANSIENT_LIMIT).
+    transient: dict = field(default_factory=dict)
+    # Dollars tools spent outside the model this request, in all and by kind.
+    tool_usd: float = 0.0
+    spent_by: dict = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _n: int = 0
 
     def call(self, deadline):
         """The ctx one tool call is given (Call)."""
         return Call(self, deadline)
+
+    def spend(self, usd, what):
+        """Dollars a tool spent outside the model (search's embedding), for
+        the loop to add to the request's cost and the daily total."""
+        usd = max(0.0, float(usd))
+        with self._lock:
+            self.tool_usd += usd
+            self.spent_by[what] = self.spent_by.get(what, 0.0) + usd
+
+    def spent(self, what):
+        with self._lock:
+            return self.spent_by.get(what, 0.0)
+
+    def note_transient(self, tool):
+        """Count a passing fault of `tool` in this request; the count so far."""
+        with self._lock:
+            self.transient[tool] = self.transient.get(tool, 0) + 1
+            return self.transient[tool]
+
+    def snapshot(self):
+        """The saved sets as they are now, in a dict of their own. Other
+        calls of the same round save sets while a tool reads them; a copy
+        taken under the naming lock is what lets a tool iterate safely."""
+        with self._lock:
+            return dict(self.sets)
 
     def abandon(self, call):
         """The loop has reported `call` as not finished in time. From now on
@@ -121,6 +157,8 @@ class Session:
             name = f"s{self._n}"
             self.sets[name] = ResultSet(name=name, columns=cols, rows=kept, about=" ".join(about.split())[:300],
                                         truncated=total > MAX_ROWS, total_rows=total)
+            if _call is not None:
+                _call.saved.append(name)
         return name
 
 
@@ -146,6 +184,10 @@ class Call:
         self.started = False
         self.finished = False
         self.abandoned = False
+        # Sets this call saved, so a call stopped after saving can say so.
+        self.saved = []
+        # Dollars this call spent outside the database (search's embedding).
+        self.usd = 0.0
 
     @property
     def sub(self):
@@ -153,10 +195,25 @@ class Call:
 
     @property
     def sets(self):
-        return self._session.sets
+        """A snapshot (Session.snapshot): `ctx.sets[name]`, `.get` and
+        iteration all work, and a set saved meanwhile by another call of the
+        round cannot change it under the tool. A set this call saves is in
+        the next snapshot."""
+        return self._session.snapshot()
 
     def save_set(self, columns, rows, about):
         return self._session.save_set(columns, rows, about, _call=self)
+
+    def spend(self, usd, what):
+        """Report dollars this call spent outside the database (`what` names
+        it, e.g. "embedding"). Counted even after the loop gave up on the
+        call: the money was spent either way."""
+        self.usd += max(0.0, float(usd))
+        self._session.spend(usd, what)
+
+    def spent(self, what):
+        """What the whole request has spent on `what` so far."""
+        return self._session.spent(what)
 
 
 def _columns(columns):

@@ -25,10 +25,11 @@ import psycopg2
 import psycopg2.errors
 
 from fakes import ROOT
-from app.ask import schema_doc
+from app.ask import schema_doc, tools
 from app.ask import sql as tool
 
 DDL = os.path.join(ROOT, "ask_views_schema.sql")
+ROLE_DDL = os.path.join(ROOT, "ask_role_schema.sql")
 
 
 class RS:
@@ -514,14 +515,30 @@ class DocMatchesDDL(unittest.TestCase):
 
     def test_nothing_revoked_from_public(self):
         # A revoke from PUBLIC reaches every role the pipeline may run as.
-        text = re.sub(r"--[^\n]*", "", open(DDL, encoding="utf-8").read()).lower()
-        self.assertNotIn("revoke execute", text)
-        self.assertNotIn("advisory", text)
-        self.assertEqual(re.findall(r"revoke[^;]*", text), ["revoke all on schema ask from public"])
+        views = re.sub(r"--[^\n]*", "", open(DDL, encoding="utf-8").read()).lower()
+        role = re.sub(r"--[^\n]*", "", open(ROLE_DDL, encoding="utf-8").read()).lower()
+        for text in (views, role):
+            self.assertNotIn("revoke execute", text)
+            self.assertNotIn("advisory", text)
+        self.assertEqual(re.findall(r"revoke[^;]*", views), [])
+        self.assertEqual(re.findall(r"revoke[^;]*", role), ["revoke all on schema ask from public"])
+
+    def test_only_the_hand_applied_file_makes_the_schema_and_the_role(self):
+        """The boot rebuilds the views file; it must create nothing else."""
+        views = re.sub(r"--[^\n]*", "", open(DDL, encoding="utf-8").read()).lower()
+        role = re.sub(r"--[^\n]*", "", open(ROLE_DDL, encoding="utf-8").read()).lower()
+        for word in ("create schema", "create role", "alter role", "alter default privileges"):
+            self.assertNotIn(word, views)
+        self.assertIn("create schema if not exists ask", role)
+        self.assertIn("create role nyceats_ask login", role)
+        self.assertNotIn("create view", role)
 
     def test_refresh_reapplies_it_after_the_scoring_files(self):
         import refresh
-        self.assertEqual(refresh.SQL_FILES[-1], "ask_views_schema.sql")
+        self.assertEqual(refresh.ASK_VIEWS_FILE, "ask_views_schema.sql")
+        # Never with the scoring files, and the role file never at all.
+        self.assertNotIn("ask_views_schema.sql", refresh.SQL_FILES)
+        self.assertNotIn("ask_role_schema.sql", refresh.SQL_FILES + (refresh.ASK_VIEWS_FILE,))
         with open(DDL, encoding="utf-8") as f:
             self.assertEqual(refresh.created_views(f.read()),
                              [f"ask.{name}" for name in schema_doc.VIEW_NAMES])
@@ -791,7 +808,10 @@ class RunFake(unittest.TestCase):
             (pg_error("57014", "canceling statement due to statement timeout"), ValueError, "ran out of time"),
             (pg_error(None, "terminating connection due to transaction timeout"), ValueError, "ran out of time"),
             (pg_error("53300", "too many connections"), ValueError, "busy"),
-            (pg_error("42P01", 'relation "pg_roles" does not exist'), RuntimeError, "missing"),
+            # The deployment: the tool is out for the request.
+            (pg_error("42P01", 'relation "pg_roles" does not exist'), tools.ToolUnavailable, "missing"),
+            (pg_error("42501", "permission denied for schema ask"), tools.ToolUnavailable, "misconfigured"),
+            # Passing: a plain RuntimeError, which the model may retry once.
             (pg_error(None, "server closed the connection unexpectedly"), RuntimeError, "database error"),
             (pg_error("XX000", "something internal"), RuntimeError, "database error"),
         ]
@@ -799,8 +819,10 @@ class RunFake(unittest.TestCase):
             with self.subTest(exc=str(exc)):
                 conn = self.setup_failing(exc)
                 with mock.patch.object(tool, "_connect", return_value=conn):
-                    with self.assertRaisesRegex(kind, fragment):
+                    with self.assertRaisesRegex(kind, fragment) as caught:
                         tool.run(Ctx(), {"sql": "select 1 as a"})
+                self.assertEqual(isinstance(caught.exception, tools.ToolUnavailable),
+                                 kind is tools.ToolUnavailable)
                 self.assertTrue(conn.closed)
 
     def test_fatal_without_sqlstate_during_fetch_is_a_timeout_not_raw_text(self):
@@ -814,13 +836,17 @@ class RunFake(unittest.TestCase):
         for message, kind, fragment in (
                 ('FATAL:  too many connections for role "nyceats_ask"', ValueError, "busy"),
                 ("FATAL:  sorry, too many clients already", ValueError, "busy"),
-                ('FATAL:  password authentication failed for user "nyceats_ask"', RuntimeError,
-                 "connection failed")):
+                ('FATAL:  password authentication failed for user "nyceats_ask"', tools.ToolUnavailable,
+                 "cannot log in"),
+                ('FATAL:  role "nyceats_ask" does not exist', tools.ToolUnavailable, "cannot log in"),
+                ("could not connect to server: Connection refused", RuntimeError, "connection failed")):
             with self.subTest(message=message), \
                     mock.patch.object(tool.psycopg2, "connect",
                                       side_effect=psycopg2.OperationalError(message)):
-                with self.assertRaisesRegex(kind, fragment):
+                with self.assertRaisesRegex(kind, fragment) as caught:
                     tool.run(Ctx(), {"sql": "select 1 as a"})
+                self.assertEqual(isinstance(caught.exception, tools.ToolUnavailable),
+                                 kind is tools.ToolUnavailable)
 
     def test_failed_set_session_closes_the_connection(self):
         conn = mock.Mock(closed=False)
@@ -1035,10 +1061,28 @@ class AskDatabase(AppCase):
                 cur.execute("drop materialized view entity_rating cascade")   # takes ask.places too
             self.conn.commit()
             self.assertIsNone(self.q("select to_regclass('ask.places')")[0][0])
-            self.assertEqual(refresh.apply_sql(self.conn), ["scoring.sql", "scoring_v2.sql",
-                                                            "resolve.sql", "ask_views_schema.sql"])
+            self.assertEqual(refresh.apply_sql(self.conn), ["scoring.sql", "scoring_v2.sql", "resolve.sql"])
             refresh.refresh_views(self.conn, verbose=False)
+        # Rebuilt after them, in its own step, with the role's grant back.
+        self.assertIsNotNone(self.q("select to_regclass('ask.places')")[0][0])
         self.assertEqual(self.ask("select count(*) as n from places")["row_count"], 1)
+
+    def test_an_extensions_public_grant_does_not_refuse_the_role_but_the_apps_tables_do(self):
+        """pg_stat_statements, postgis and the like grant their own relations
+        to PUBLIC; that must not make a restricted role look privileged. A
+        grant on one of the app's own tables must."""
+        self.q("create table ext_owned (x int); alter extension plpgsql add table ext_owned; "
+               "grant select on ext_owned to public; select 1")
+        try:
+            self.assertEqual(self.ask("select 1 as a")["rows"], [[1]])
+            self.q("grant select on search_log to public; select 1")
+            try:
+                with self.assertRaisesRegex(tools.ToolUnavailable, "restricted role"):
+                    self.ask("select 1 as a")
+            finally:
+                self.q("revoke select on search_log from public; select 1")
+        finally:
+            self.q("alter extension plpgsql drop table ext_owned; drop table ext_owned; select 1")
 
     def test_superuser_url_refused(self):
         with mock.patch.dict(os.environ, {tool.DATABASE_URL_ENV: os.environ.get("TEST_DATABASE_URL", "")}):

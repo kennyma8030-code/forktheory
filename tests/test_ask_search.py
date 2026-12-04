@@ -122,7 +122,7 @@ class World:
         found, threads = self.thread.get(text, ([], []))
         return found[:k], threads[:n]
 
-    def _embed(self, texts):
+    def _embed(self, texts, budget=None):
         self.embedded.append(list(texts))
         return {t: f"vec:{t}" for t in texts}
 
@@ -526,7 +526,7 @@ class Degrading(Case):
         self.assertEqual(out["queries"][1]["status"], "ok")
 
     def test_a_failed_embedding_fails_only_its_query(self):
-        def embed(texts):
+        def embed(texts, budget=None):
             return {t: S.EmbedFailed("down") if t == "birthday" else f"vec:{t}" for t in texts}
         with mock.patch.object(S, "embed_texts", side_effect=embed):
             out = self.run_tool({"queries": ["birthday", "celebration"]})

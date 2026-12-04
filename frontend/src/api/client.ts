@@ -101,8 +101,16 @@ async function request<T>(path: string, init: RequestInit, city: string): Promis
 
 const get = <T,>(path: string, signal?: AbortSignal, city: string = currentCity()) => request<T>(path, { signal }, city);
 
-const post = <T,>(path: string, body: unknown, signal?: AbortSignal, city: string = currentCity()) =>
-  request<T>(path, { method: "POST", signal, body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }, city);
+// This tab's name to the server, so a question asked again supersedes the
+// one still running from here (app/routers/ask.py Running) without touching
+// another tab's, or another reader's behind the same address.
+const ASK_SESSION: string = (() => {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return Math.random().toString(36).slice(2) + Date.now().toString(36);
+  }
+})();
 
 // The stand-in for /api/ask while there is no server to answer it
 // (dev/askFixture.ts). Only a dev server started with VITE_ASK_FIXTURE set
@@ -317,7 +325,10 @@ export const api = {
    *  shows the wait and can abort it with `signal`. */
   ask: (req: AskRequest, signal?: AbortSignal, city?: string): Promise<AskResponse> => {
     if (ASK_FIXTURE) return import("../dev/askFixture").then((f) => f.fakeAsk(req, signal));
-    return post<AskResponse>("/api/ask", req, signal, city);
+    return request<AskResponse>("/api/ask", {
+      method: "POST", signal, body: JSON.stringify(req),
+      headers: { "Content-Type": "application/json", "X-Ask-Session": ASK_SESSION },
+    }, city ?? currentCity());
   },
   /** Whether Ask is switched on: the switch, the offer and the asking are
    *  shown only when it says so. Asked once for the whole site. */

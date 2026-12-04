@@ -21,7 +21,10 @@ import os
 import logging
 import threading
 import time
+import types
 from collections import deque
+
+import anyio.from_thread
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, HTTPException, Request
@@ -37,13 +40,20 @@ log = logging.getLogger("uvicorn.error")
 
 router = APIRouter()
 
-# A conversation the client resends whole. Questions are short; earlier
-# answers can be long, but the frontend is the only writer of those and a
-# cap keeps a hostile client from buying a huge prompt with our key.     TUNE
+# A conversation the client resends whole. Questions are short. An earlier
+# answer is accepted at any length the loop could have written (ASK_MAX_TOKENS
+# of 8,000 is at most about 32,000 characters). Past MAX_MESSAGES or
+# MAX_TOTAL the conversation is not refused but trimmed (trim): the first
+# question and the latest turns are sent, and the reader is told. The
+# frontend trims by the same rule (frontend/src/lib/ask.ts trimHistory), so
+# these numbers are in both places.                                      TUNE
 MAX_MESSAGES = 21
 MAX_QUESTION = 1000
-MAX_ANSWER = 8000
-MAX_TOTAL = 40_000
+MAX_ANSWER = 36_000
+MAX_TOTAL = 48_000
+# What a request body may hold at all, before trimming: a bound on what a
+# hostile client can make the server parse, far past any real conversation.
+MAX_SENT = 101
 
 class Rate:
     """At most `limit` questions per `seconds` for each caller, for every
@@ -92,7 +102,7 @@ class Message(BaseModel):
 
 
 class AskBody(BaseModel):
-    messages: list[Message] = Field(min_length=1, max_length=MAX_MESSAGES)
+    messages: list[Message] = Field(min_length=1, max_length=MAX_SENT)
 
 
 class AskResponse(BaseModel):
@@ -115,9 +125,28 @@ def check(messages):
             return "A message is empty."
         if m.role == "user" and len(m.content) > MAX_QUESTION:
             return f"A question can be at most {MAX_QUESTION} characters."
-    if sum(len(m.content) for m in messages) > MAX_TOTAL:
-        return "This conversation is too long to continue. Start a new one."
     return None
+
+
+def trim(messages):
+    """(the messages to send, how many earlier turns were left out). A
+    conversation past MAX_MESSAGES or MAX_TOTAL keeps its first question and
+    its most recent turns: earlier answer-and-question pairs go from the
+    middle, oldest first, so the turns still alternate and end on the
+    question being asked. check() has made sure they alternate."""
+    out = list(messages)
+    dropped = 0
+    while len(out) >= 5 and (len(out) > MAX_MESSAGES
+                             or sum(len(m["content"]) for m in out) > MAX_TOTAL):
+        del out[1:3]
+        dropped += 1
+    return out, dropped
+
+
+def trimmed_note(dropped):
+    return (f"This conversation is long, so its {dropped} earliest follow-up"
+            f"{'s were' if dropped != 1 else ' was'} not sent with this question: Ask saw the first "
+            "question and the most recent turns.")
 
 
 def who(request: Request):
@@ -150,23 +179,92 @@ def ask(request: Request, sub: Sub, body: Annotated[AskBody, Body()]):
     problem = check(body.messages)
     if problem:
         raise HTTPException(status_code=422, detail=problem)
+    messages, dropped = trim([m.model_dump() for m in body.messages])
     key, signed_in = who(request)
-    if not SLOTS.acquire(timeout=SLOT_WAIT):
-        raise HTTPException(status_code=429, headers={"Retry-After": "10"},
-                            detail="Ask is busy answering other questions. Try again in a few seconds.")
+    mine = RUNNING.begin(caller_key(key, request))
     try:
-        # Counted only now that the question has somewhere to run.
-        if not RATE.take(key):
-            raise HTTPException(status_code=429, headers={"Retry-After": "60"},
-                                detail="You have asked a lot of questions in a short time. "
-                                       "Wait a minute and try again.")
-        result = loop.ask(sub, [m.model_dump() for m in body.messages], settings=settings,
-                          signed_in=signed_in)
-    except loop.AskError as e:
-        raise _refusal(e) from None
+        if not mine.ready:
+            raise HTTPException(status_code=429, headers={"Retry-After": "5"},
+                                detail="Your previous question is still finishing. Ask again in a few "
+                                       "seconds.")
+        if not SLOTS.acquire(timeout=SLOT_WAIT):
+            raise HTTPException(status_code=429, headers={"Retry-After": "10"},
+                                detail="Ask is busy answering other questions. Try again in a few seconds.")
+        try:
+            # Counted only now that the question has somewhere to run.
+            if not RATE.take(key):
+                raise HTTPException(status_code=429, headers={"Retry-After": "60"},
+                                    detail="You have asked a lot of questions in a short time. "
+                                           "Wait a minute and try again.")
+            result = loop.ask(sub, messages, settings=settings, signed_in=signed_in,
+                              client_gone=lambda: mine.stop.is_set() or client_left(request),
+                              notes=[trimmed_note(dropped)] if dropped else None)
+        except loop.Gone:
+            # Nobody is waiting for this response; it is logged as abandoned.
+            return JSONResponse({"detail": "The question was stopped."}, status_code=499)
+        except loop.AskError as e:
+            raise _refusal(e) from None
+        finally:
+            SLOTS.release()
     finally:
-        SLOTS.release()
+        RUNNING.end(mine)
     return JSONResponse(result.public(), headers={"Cache-Control": "no-store"})
+
+
+def client_left(request):
+    """Whether the client has closed the connection: the reader pressed Stop
+    or left. Asked from the route's worker thread through anyio, as
+    request.is_disconnected is a coroutine. Checked with uvicorn (h11 and
+    httptools) and this app's middleware on 2026-12-03: noticed within a
+    second of the socket closing. A proxy that keeps the upstream connection
+    open after its client goes would hide it; then the question runs to the
+    end as before."""
+    try:
+        return anyio.from_thread.run(request.is_disconnected)
+    except Exception:
+        return False
+
+
+def caller_key(key, request):
+    """One running question per caller: the rate-limit key, and the tab's own
+    id (X-Ask-Session, frontend/src/api/client.ts) when sent, so people
+    behind one shared address do not stop each other's questions."""
+    tab = (request.headers.get("x-ask-session") or "")[:64]
+    return f"{key}|{tab}"
+
+
+class Running:
+    """The question each caller has running in this process. A new question
+    from the same caller supersedes the old one: the old one is told to stop
+    (it does so before its next model call or after its current round of
+    tools, logged as abandoned), and the new one waits up to SUPERSEDE_WAIT
+    for it to end, so one caller never holds two of the process's slots.
+    Pressing Stop and asking again is the usual way this happens."""
+
+    SUPERSEDE_WAIT = 20.0
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._by = {}
+
+    def begin(self, key):
+        mine = types.SimpleNamespace(key=key, stop=threading.Event(), done=threading.Event(), ready=True)
+        with self._lock:
+            before = self._by.get(key)
+            self._by[key] = mine
+        if before is not None:
+            before.stop.set()
+            mine.ready = before.done.wait(self.SUPERSEDE_WAIT)
+        return mine
+
+    def end(self, mine):
+        mine.done.set()
+        with self._lock:
+            if self._by.get(mine.key) is mine:
+                del self._by[mine.key]
+
+
+RUNNING = Running()
 
 
 def _refusal(e):

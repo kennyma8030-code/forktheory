@@ -98,8 +98,16 @@ EFFORTS = ("low", "medium", "high", "xhigh", "max")
 THINKING = ("adaptive", "between_tools")
 
 # Seconds kept at the end of a request for the final model call: no other
-# call, and no round of tools, may run into them.
-FINAL_RESERVE = 30.0
+# call, and no round of tools, may run into them. Sized for the brief final
+# call the clock forces (_params): at effort "low", with at most
+# FINAL_MAX_TOKENS of thinking and answer, which at Sonnet's 60-100 output
+# tokens a second is 25-40 s in the worst case and much less in the usual
+# one, plus a few seconds to read the conversation uncached. Not measured
+# (that is a paid call); the ASK_SECONDS budget and this are the levers if
+# the logs show final calls timing out. If it still fails, the request ends
+# with what was found (_partial), not a 502.
+FINAL_RESERVE = 35.0
+FINAL_MAX_TOKENS = 2500
 # No model call starts with less time than this; a call cut off sooner than
 # the model can answer would be paid for and thrown away.
 MIN_CALL = 10.0
@@ -453,6 +461,7 @@ class Result:
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
     usd: float = 0.0
+    tool_usd: float = 0.0                           # of usd: what tools spent (embedding)
 
     def usage(self):
         return {"rounds": self.rounds,
@@ -469,7 +478,8 @@ class Result:
                 "calls": self.calls, "daily_cap": self.daily_cap, "tools_left_out": self.tools_left_out,
                 "usage": dict(self.usage(), uncached_input_tokens=self.input_tokens,
                               cache_read_tokens=self.cache_read_tokens,
-                              cache_write_tokens=self.cache_write_tokens, usd=self.usd)}
+                              cache_write_tokens=self.cache_write_tokens, usd=self.usd,
+                              tool_usd=self.tool_usd)}
 
 
 # --------------------------------------------------------------- the client
@@ -522,11 +532,29 @@ def _send(settings, params, deadline, reserve):
 RETRY_WAIT = 1.0
 
 
-def _params(settings, system, tool_defs, convo, final):
-    p = {"model": settings.model, "max_tokens": settings.max_tokens, "system": system,
-         "tools": tool_defs, "messages": convo,
+def _params(settings, system, tool_defs, convo, final, brief=False):
+    """The request. `brief` is the final call the clock forced: it must fit
+    in FINAL_RESERVE, so it asks for a short answer (prompt.FINAL["time"])
+    with a smaller max_tokens and, where the thinking mode allows a change,
+    effort "low", which is what shortens the thinking before the answer.
+
+    The lower effort is set on the request itself. It restarts the cache of
+    the conversation for this one call (the tools and system prompt stay
+    cached), costing it the conversation at the uncached rate, which the
+    spend estimate already assumes. The per-message form of an effort change
+    would keep the cache, but it takes effect only after a user turn with new
+    input, and this call follows a turn of tool results, so it would not
+    apply here. Thinking itself stays on: Sonnet 5.5 refuses "disabled", and
+    "between_tools" cannot be switched on mid-conversation with a change of
+    effort."""
+    effort = settings.effort
+    if brief and settings.thinking == "adaptive" and EFFORTS.index(effort) > 0:
+        effort = "low"
+    p = {"model": settings.model,
+         "max_tokens": min(settings.max_tokens, FINAL_MAX_TOKENS) if brief else settings.max_tokens,
+         "system": system, "tools": tool_defs, "messages": convo,
          "thinking": {"type": settings.thinking},
-         "output_config": {"effort": settings.effort},
+         "output_config": {"effort": effort},
          "cache_control": {"type": "ephemeral"}}
     if settings.fallbacks:
         p["betas"] = [FALLBACK_BETA]
@@ -589,6 +617,13 @@ def _kind(name):
     if n in _THREAD_NAMES:
         return "thread"
     return True if _is_id_name(name) else None
+
+
+class _Ordered(dict):
+    """A set that remembers the order ids were shown in (harvest calls add)."""
+
+    def add(self, x):
+        self.setdefault(x, None)
 
 
 def harvest(value, out, as_id=None):
@@ -669,28 +704,61 @@ NOT_STARTED_TIME = ("Not run: this round's time ran out before the call could st
 OUT_OF_TIME = "Not run: this question is out of time. Answer with what you have."
 
 
+def _survivors(call):
+    """For a call stopped after it saved a set: the set is in the session
+    and usable, though its reply never came."""
+    if not call.saved:
+        return ""
+    names = ", ".join(call.saved)
+    return (f" Before it was stopped it saved {names}, which holds its full results: use "
+            f"{names} with the sql tool or within_set.")
+
+
 def _overran(seconds):
     return (f"Stopped: it ran for more than {seconds:g} seconds. Narrow it (fewer queries, "
             "tighter filters, a smaller limit) before trying again.")
 
 
-_warned_tools = set()
-_warned_lock = threading.Lock()
+# Each distinct cause of a tool fault is logged at most once per this many
+# seconds: a missing view would otherwise be logged by every question, and a
+# once-per-process rule would hide a second, different fault behind it.
+LOG_CAUSE_EVERY = 600.0
+_logged_causes = {}
+_logged_lock = threading.Lock()
 
 
-def _warn_unavailable(name, e):
-    """Once per tool per process: the condition lasts until someone fixes
-    the deployment, and every question would otherwise repeat it."""
-    with _warned_lock:
-        if name in _warned_tools:
+def _cause(name, e):
+    """A fault's cause without its particulars (numbers, quoted names), so
+    one condition is one cause however often it recurs."""
+    first = (str(e).strip().splitlines() or [""])[0]
+    return (name, type(e).__name__, re.sub(r"\d+|'[^']*'|\"[^\"]*\"", "#", first)[:200])
+
+
+def _log_fault(name, e, level=logging.WARNING, what="unavailable"):
+    key = _cause(name, e)
+    now = time.monotonic()
+    with _logged_lock:
+        if now - _logged_causes.get(key, float("-inf")) < LOG_CAUSE_EVERY:
             return
-        _warned_tools.add(name)
-    log.warning("ask: the %s tool is unavailable: %s", name, str(e)[:300])
+        _logged_causes[key] = now
+        if len(_logged_causes) > 1000:
+            _logged_causes.clear()
+    log.log(level, "ask: the %s tool is %s: %s", name, what, str(e)[:300])
 
 
 def _unavailable(name):
     return (f"The {name} tool is unavailable on this site right now. Do not call it again for "
             "this question; use the other tools.")
+
+
+def _passing(name):
+    return (f"The {name} tool failed on our side (the database connection, most likely). "
+            "This is not something you did; the same call may work if you try it once more.")
+
+
+# A tool that fails for a passing reason this many times in one question is
+# then treated as unavailable for the rest of it: one retry, as promised.
+TRANSIENT_LIMIT = 2
 
 
 def _run_one(registry, ctx, name, call, args):
@@ -719,12 +787,21 @@ def _run_one(registry, ctx, name, call, args):
         except (NotImplementedError, RecursionError):
             log.exception("ask: tool %s failed", name)
             return "error", GENERIC_FAILURE
-        except RuntimeError as e:
+        except tools.ToolUnavailable as e:
             # The tools' word for "cannot run here" (the sql tool's views are
             # missing, or its role is not the restricted one): a fact about
             # the deployment, so the model is told not to try again.
-            _warn_unavailable(module.TOOL["name"], e)
+            _log_fault(module.TOOL["name"], e)
             return "unavailable", module.TOOL["name"]
+        except RuntimeError as e:
+            # A passing fault (a dropped connection, a driver error nobody
+            # mapped). The model may try once more; a second one in the
+            # same question takes the tool out for the rest of it.
+            tool = module.TOOL["name"]
+            _log_fault(tool, e, logging.ERROR, "failing")
+            if ctx.note_transient(tool) >= TRANSIENT_LIMIT:
+                return "unavailable", tool
+            return "error", _passing(tool)
         except Exception:
             log.exception("ask: tool %s failed", name)
             return "error", GENERIC_FAILURE
@@ -790,12 +867,15 @@ def _round(settings, registry, ctx, calls, deadline, round_no):
                 if cut:
                     text = (text[:RESULT_CEILING] + f"\n[The loop cut this reply at {RESULT_CEILING:,} "
                             "characters; ask for less with the tool's limit or offset.]")
-                found = set()
+                found = _Ordered()
                 harvest(value, found)
                 if cut:
                     # Only what the model was shown: an id past the cut was never seen.
-                    found = {i for i in found if json.dumps(i, ensure_ascii=False) in text}
-                ctx.seen |= found
+                    found = [i for i in found if json.dumps(i, ensure_ascii=False) in text]
+                for i in found:
+                    if i not in ctx.seen:
+                        ctx.seen.add(i)
+                        ctx.seen_order.append(i)
                 add(b, True, None, ms, text=text, result=value)
             elif status == "error":
                 add(b, False, value, ms)
@@ -805,7 +885,7 @@ def _round(settings, registry, ctx, calls, deadline, round_no):
             elif status == "busy":
                 add(b, False, NOT_STARTED_BUSY, ms)
             elif call.started:
-                add(b, False, _overran(settings.tool_seconds), ms)
+                add(b, False, _overran(settings.tool_seconds) + _survivors(call), ms)
             else:
                 add(b, False, NOT_STARTED_TIME, ms)
     finally:
@@ -817,11 +897,22 @@ def _round(settings, registry, ctx, calls, deadline, round_no):
 MARK = re.compile(r"\[(c|p):([^\[\]\n]{1,300})\]")
 
 
-def _clean_text(text):
-    text = re.sub(r"[ \t]+([.,;:!?)])", r"\1", text)
-    text = re.sub(r"[ \t]{2,}", " ", text)
-    text = re.sub(r"[ \t]+\n", "\n", text)
-    return text.strip()
+_GAP_AFTER = re.compile(r"(?:$|[\s.,;:!?)])")
+
+
+def _close_gap(out, after):
+    """A marker was removed and nothing took its place: the spaces before
+    it go too when what follows is punctuation, a space or the end, so "a
+    claim [c:x], then" reads "a claim, then". Only there: the rest of the
+    answer is the model's, spacing included (lib/askMarkup.ts closeGap does
+    the same for a citation the frontend cannot show)."""
+    if not _GAP_AFTER.match(after):
+        return
+    i = len(out) - 1
+    while i > 0 and out[i] == "":       # past markers removed just before this one
+        i -= 1
+    if i >= 0:
+        out[i] = out[i].rstrip(" \t")
 
 
 def _plain_name(key):
@@ -892,6 +983,7 @@ def cite(answer, ctx, sub, store):
     for m, kind, ids in marks:
         out.append(answer[last:m.start()])
         last = m.end()
+        kept = len(out)
         for i in ids:
             if kind == "c":
                 if i in citations:
@@ -903,8 +995,10 @@ def cite(answer, ctx, sub, store):
             else:
                 dropped_p += 1
                 out.append(_plain_name(i))
+        if len(out) == kept:
+            _close_gap(out, answer[last:])
     out.append(answer[last:])
-    text = _clean_text("".join(out))
+    text = "".join(out).strip()
     if dropped_c:
         notes.append(f"Removed {_plural(dropped_c, 'citation')} that did not match a comment read "
                      "while answering.")
@@ -975,13 +1069,53 @@ def _add_notice(convo, settings, reason):
         last["content"] = [{"type": "text", "text": last["content"]}, {"type": "text", "text": notice}]
 
 
+def _partial(result, ctx, sub, store, e):
+    """What an Ask that ran its tools but wrote no answer returns: a sentence
+    saying so, the steps it took, and the places its tools turned up first
+    (in the order they were shown, which for a grouped search is its own
+    order), never presented as a ranking or an answer."""
+    result.outcome = "incomplete"
+    keys = [i for i in ctx.seen_order if not _REDDIT_ID.fullmatch(i)][:40]
+    found = []
+    if keys:
+        try:
+            _, places, _ = store.resolve(sub, [], keys)
+            found = [k for k in keys if k in places][:PARTIAL_PLACES]
+        except Exception:
+            log.exception("ask: places for an unfinished answer not resolved")
+    text = e.public if e.public else OUT_OF_TIME_ANSWER
+    if found:
+        text += ("\n\nThese places came up in what it read, in the order its tools returned them. "
+                 "They are not ranked and nothing here says how good they are:\n"
+                 + "\n".join(f"- [p:{k}]" for k in found))
+    text, citations, places, notes = cite(text, ctx, sub, store)
+    result.answer, result.citations, result.places = text, citations, places
+    result.notes.append("Ask stopped before it wrote an answer; what it looked at is listed in its "
+                        "steps.")
+
+
+PARTIAL_PLACES = 8
+
+
+class Gone(AskError):
+    """The client stopped waiting (pressed Stop, left the page). Nobody will
+    read the answer, so nothing more is spent on it."""
+    status = 499
+
+
 def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
-        signed_in=False, write_log=True, today=None):
+        signed_in=False, write_log=True, today=None, client_gone=None, notes=None):
     """Answer the last user message of `messages` ([{"role", "content"}]).
 
-    Returns a Result; raises Unavailable, Limited or Failed. Everything is
-    injectable so the evaluation harness and the tests can run it with their
-    own tools, store and limits; the endpoint passes none of them.
+    Returns a Result; raises Unavailable, Limited, Failed or Gone. Everything
+    is injectable so the evaluation harness and the tests can run it with
+    their own tools, store and limits. `client_gone`, when given, is asked
+    before every model call and after every round of tools; when it says
+    True the request stops there and is logged as abandoned.
+
+    A model call that fails after tools have run does not fail the request:
+    the reply says no answer was written and keeps the steps and the places
+    found (_partial), since that work was paid for.
     """
     settings = settings or Settings.from_env()
     store = store or STORE
@@ -1005,7 +1139,8 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
     deadline = started + settings.seconds
     today = today or dt.datetime.now(dt.timezone.utc).date()
     ctx = Session(sub=sub, deadline=deadline)
-    result = Result(model=settings.model, tools_left_out=list(getattr(registry, "left_out", [])))
+    result = Result(model=settings.model, tools_left_out=list(getattr(registry, "left_out", [])),
+                    notes=list(notes or []))
     system = prompt.system(sub, today)
     tool_defs = registry.definitions()
     convo = [{"role": m["role"], "content": m["content"]} for m in messages]
@@ -1014,8 +1149,26 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
     new_chars = _chars(system) + _chars(tool_defs) + _chars(convo)
     reason = None
     asked_again = False
+    counted = [0.0]
+
+    def tool_spend():
+        """Fold what the tools spent (search's embedding, ctx.spend) into
+        the request's dollars and the daily total."""
+        now = ctx.tool_usd
+        if now > counted[0]:
+            result.usd += now - counted[0]
+            result.tool_usd += now - counted[0]
+            counted[0] = now
+            ledger.update(token, result.usd)
+
+    def still_wanted():
+        """Stop paying for an answer nobody will read: the client has gone."""
+        if client_gone is not None and client_gone():
+            raise Gone("the client went away")
+
     try:
         while True:
+            still_wanted()
             # The last call is one the cap or the clock leaves room for, or
             # the last allowed round; it is sent without tools.
             daily_left = settings.daily_usd - ledger.spent(store)
@@ -1030,7 +1183,8 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
                     reason = "time"
                 if reason:
                     _add_notice(convo, settings, reason)
-            params = _params(settings, system, tool_defs, convo, final=reason is not None)
+            params = _params(settings, system, tool_defs, convo, final=reason is not None,
+                             brief=reason == "time")
             t = time.monotonic()
             try:
                 # Every call but the final one leaves FINAL_RESERVE untouched.
@@ -1076,6 +1230,7 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
                 convo.append({"role": "assistant", "content": content})
                 blocks, steps = _round(settings, registry, ctx, calls, deadline, result.rounds)
                 result.steps += steps
+                tool_spend()
                 convo.append({"role": "user", "content": blocks})
                 new_chars = _chars(blocks)
                 continue
@@ -1119,10 +1274,24 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
             result.answer = text
             break
 
+        still_wanted()
         if result.outcome != "refused":
             text, citations, places, notes = cite(result.answer, ctx, sub, store)
             result.answer, result.citations, result.places = text, citations, places
             result.notes += notes
+        return result
+    except Gone:
+        result.outcome = "abandoned"
+        raise
+    except Failed as e:
+        if not result.steps:
+            result.outcome = "failed"
+            raise
+        # Tools ran and were paid for: say honestly that no answer was
+        # written, and keep what was found, rather than a 502 that throws
+        # it all away.
+        log.warning("ask: no answer written, returning what was found: %s", e.detail)
+        _partial(result, ctx, sub, store, e)
         return result
     except AskError:
         result.outcome = "failed"
@@ -1132,6 +1301,7 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
         log.exception("ask: failed")
         raise
     finally:
+        tool_spend()
         result.ms = int((time.monotonic() - started) * 1000)
         result.daily_cap = {True: "shared", False: "per_process"}.get(ledger.shared, "unknown")
         logged = False

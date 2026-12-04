@@ -32,6 +32,14 @@ REQUIRED = ("search", "place", "read")
 REQUIRED_KEYS = ("name", "description", "input_schema")
 
 
+class ToolUnavailable(RuntimeError):
+    """A tool cannot run on this deployment at all: its views are missing,
+    its role is the wrong kind, its credentials are refused. The loop stops
+    offering it for the rest of the request. Any other RuntimeError from a
+    tool is taken as passing (a dropped connection, an unmapped driver
+    error): an error the model may retry once."""
+
+
 class Registry:
     def __init__(self, modules):
         self.modules = list(modules)

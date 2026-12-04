@@ -88,7 +88,8 @@ def system(sub, today):
 FINAL = {
     "rounds": "This is the last round for this question.",
     "spend": "This question has reached its spending limit.",
-    "time": "This question has reached its time limit.",
+    "time": "This question has reached its time limit. Be brief: a few sentences, the best "
+            "supported places first.",
     "empty": "Your last reply had no answer text.",
 }
 

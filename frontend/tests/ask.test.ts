@@ -3,9 +3,9 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AskResponse, SearchResponse } from "../src/api/types.ts";
+import type { AskMessage, AskResponse, SearchResponse } from "../src/api/types.ts";
 import {
-  arrival, askNudge, citationMention, failureOf, isReply, loadTurns, messagesFor, placeLabel, saveTurns, storeKey, usageLine, type Turn,
+  arrival, askNudge, citationMention, failureOf, isReply, loadTurns, MAX_MESSAGES, messagesFor, placeLabel, saveTurns, storeKey, trimHistory, trimmedNote, usageLine, type Turn,
 } from "../src/lib/ask.ts";
 import { citationOrder, glue, inline, parseAnswer, resolve } from "../src/lib/askMarkup.ts";
 import { applyPatch, formatRoute, HOME_ROUTE, parseRoute, type Route } from "../src/state/route.ts";
@@ -249,6 +249,23 @@ test("a citation the server could not look up, every field but its id null, is s
   assert.equal(blank.created_utc, null);
   assert.equal(blank.permalink, null);
   assert.equal(blank.score, null);
+});
+
+test("a long conversation keeps its first question and its latest turns, as the server does", () => {
+  const sent: AskMessage[] = [];
+  for (let i = 0; i < 15; i++) {
+    sent.push({ role: "user", content: `q${i}` }, { role: "assistant", content: `a${i} ` + "x".repeat(i === 3 || i === 4 ? 20_000 : 10) });
+  }
+  sent.push({ role: "user", content: "q15" });
+  const { messages, dropped } = trimHistory(sent);
+  assert.equal(dropped, 5);
+  assert.equal(messages.length, MAX_MESSAGES);
+  assert.equal(messages[0].content, "q0");
+  assert.deepEqual(messages.slice(-3).map((m) => m.content.slice(0, 3)), ["q14", "a14", "q15"]);
+  assert.deepEqual(messages.map((m) => m.role), messages.map((_, i) => (i % 2 ? "assistant" : "user")));
+  assert.match(trimmedNote(dropped), /5 earliest follow-ups were not sent/);
+  // A short one goes as it is.
+  assert.deepEqual(trimHistory(sent.slice(0, 5)), { messages: sent.slice(0, 5), dropped: 0 });
 });
 
 test("usage reads as one line", () => {

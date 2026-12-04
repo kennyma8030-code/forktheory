@@ -41,6 +41,35 @@ export function messagesFor(turns: Turn[], index: number): AskMessage[] {
   return out;
 }
 
+// How much of a conversation is sent: the server's own limits
+// (app/routers/ask.py MAX_MESSAGES, MAX_TOTAL), so both trim the same way and
+// the server never has to refuse a long conversation.
+export const MAX_MESSAGES = 21;
+export const MAX_TOTAL = 48_000;
+
+/**
+ * The conversation as it is sent: past MAX_MESSAGES messages or MAX_TOTAL
+ * characters, the first question and the most recent turns, with earlier
+ * answer-and-question pairs left out from the middle, oldest first, so the
+ * turns still alternate and end on the new question. `dropped` is how many
+ * pairs went, for the reader to be told.
+ */
+export function trimHistory(messages: AskMessage[]): { messages: AskMessage[]; dropped: number } {
+  const out = [...messages];
+  let dropped = 0;
+  const size = () => out.reduce((n, m) => n + m.content.length, 0);
+  while (out.length >= 5 && (out.length > MAX_MESSAGES || size() > MAX_TOTAL)) {
+    out.splice(1, 2);
+    dropped++;
+  }
+  return { messages: out, dropped };
+}
+
+/** What the reader is told when earlier turns were not sent. */
+export const trimmedNote = (dropped: number) =>
+  `This conversation is long, so its ${dropped} earliest follow-up${dropped === 1 ? " was" : "s were"} not sent ` +
+  "with this question: Ask saw the first question and the most recent turns.";
+
 /** What the reader is told when asking fails. status 0 is no answer at all:
  *  the network, or a server that closed the connection. `unreadable` is an
  *  answer that came but could not be read (api/client.ts UNREADABLE). */

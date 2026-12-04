@@ -84,6 +84,15 @@ PER_QUERY_DEFAULT = 300
 PER_QUERY_MAX = 1000
 THREADS_DEFAULT = 10
 THREADS_MAX = 30
+# The most comments one thread gives a thread query, its most upvoted. Of
+# r/FoodNYC's 11,110 threads with a place-naming comment (2026-12-03) the
+# median has 7 and the 90th percentile 36, but the 1,427 with more than 30
+# hold 54% of all such comments and the largest 1,229: without a cap the
+# nearest thread, often a generic "my list for a visit" one, took the whole
+# per_query before the next thread was read. No similarity floor: the only
+# vectors that can be measured without an embedding call are documents', and
+# their similarities to each other say nothing about where a query's fall.
+PER_THREAD = 30
 # Statements one call runs at once, each on its own pooled connection. The
 # pre-flight and finishing statements run alone, before and after these.
 # Every one is within Ask's share of the pool (common.DB_SLOTS, where the
@@ -102,6 +111,21 @@ EXACT_SCOPE = 20000
 # into rows and the preview, and the least a query must have left to start.
 FINISH_RESERVE = 1.5
 MIN_START = 0.5
+# The finishing statements stop this far inside the call's deadline, so a
+# reply that is coming arrives before the loop stops waiting for it.
+FINISH_MARGIN = 0.15
+
+
+def _finishing(ctx):
+    """Seconds a finishing statement (expand, the previews) may run: to the
+    call's deadline less FINISH_MARGIN, never past it. Out of time already,
+    the call is answered with that rather than a statement that cannot
+    finish."""
+    left = ctx.deadline - FINISH_MARGIN - time.monotonic()
+    if left < 0.2:
+        raise ValueError("The search ran out of time before it could finish; use fewer queries "
+                         "or a smaller per_query.")
+    return left
 
 DEFAULT_MAX_CHARS = 6000
 MAX_CHARS = 30000
@@ -207,9 +231,15 @@ INPUT_SCHEMA = {
         "thread_queries": {
             "type": "array", "items": {"type": "string"}, "maxItems": MAX_QUERIES["thread_queries"],
             "description": ("Meaning queries over thread titles and posts. The comments that name a "
-                            "place in the nearest threads are included: replies to \"best spot for a "
+                            "place in the nearest threads are included (at most "
+                            f"{PER_THREAD} per thread, most upvoted): replies to \"best spot for a "
                             "birthday dinner?\" answer that question even when their own words do "
-                            f"not. Up to {MAX_QUERIES['thread_queries']}. r/FoodNYC only."),
+                            "not. Helps with broad where-should-I-go questions people post about. "
+                            "Adds noise for narrow or specific ones (budget omakase, one dish, one "
+                            "place): a generic list thread can be nearest, and every place in it "
+                            "comes in, whatever it is. Check `threads` in the reply, and filter "
+                            "the set to rows a meaning or keyword query also matched (matched) "
+                            f"when in doubt. Up to {MAX_QUERIES['thread_queries']}. r/FoodNYC only."),
         },
         "per_query": {
             "type": "integer", "minimum": 1, "maximum": PER_QUERY_MAX,
@@ -799,12 +829,18 @@ def thread_candidates(conn, sub, vec, n_threads, k, f, v6=True):
         return [], []
     params["tids"] = [t["thread_id"] for t in threads]
     params["sims"] = [float(t["sim"]) for t in threads]
+    params["per_thread"] = PER_THREAD
     rows = fetch_all(conn, f"""
-        with th as (select unnest(%(tids)s::text[]) as thread_id, unnest(%(sims)s::float8[]) as sim)
-        select c.id as comment_id, th.sim as score
-        from th join comments c on c.thread_id = th.thread_id
-        where {' and '.join(where)}
-        order by th.sim desc, c.score desc nulls last, c.id
+        with th as (select unnest(%(tids)s::text[]) as thread_id, unnest(%(sims)s::float8[]) as sim),
+        ranked as (
+            select c.id as comment_id, th.sim as score, c.score as up,
+                   row_number() over (partition by th.thread_id
+                                      order by c.score desc nulls last, c.id) as n
+            from th join comments c on c.thread_id = th.thread_id
+            where {' and '.join(where)})
+        select comment_id, score from ranked
+        where n <= %(per_thread)s
+        order by score desc, up desc nulls last, comment_id
         limit %(k)s""", params)
     return ([(r["comment_id"], float(r["score"])) for r in rows],
             [(t["thread_id"], float(t["sim"]), t["title"]) for t in threads])
@@ -934,13 +970,38 @@ class EmbedFailed:
         self.why = why
 
 
-def embed_texts(texts):
+# The most one question may spend on embedding its wordings. At $0.01 per
+# million tokens (embedding.PRICE_PER_TOKEN) a wording costs about $0.0000005,
+# so this is a few thousand wordings: a bound on a runaway, never reached by
+# a real question. Two searches in one round can each reserve what is left,
+# so the cap can be passed by at most one more call's estimate.
+EMBED_USD_PER_REQUEST = 0.001
+
+
+def _embed_for(ctx, texts):
+    """embed_texts under this question's embedding cap, with what it cost
+    reported to the loop (ctx.spend), so it reaches usage.usd, the log row
+    and the daily total. A ctx without spend (a test's) is not capped by
+    the question, only by EMBED_USD_PER_REQUEST."""
+    spent = getattr(ctx, "spent", None)
+    room = EMBED_USD_PER_REQUEST - (spent("embedding") if callable(spent) else 0.0)
+    budget = embedding.Budget(max(0.0, room))
+    try:
+        return embed_texts(texts, budget)
+    finally:
+        spend = getattr(ctx, "spend", None)
+        if callable(spend) and budget.spent:
+            spend(budget.spent, "embedding")
+
+
+def embed_texts(texts, budget=None):
     """{text: pgvector literal or EmbedFailed} for distinct `texts`, in one
     request for every text not already kept. Same model, instruction, cut
     and retries as embedding.embed_query, which embeds one text a request.
     Vectors are kept in app/search.py's store (peek_vector, put_vector), so
     a wording the search box or an earlier call embedded costs nothing, and
-    a model that retries a wording does not pay for it again."""
+    a model that retries a wording does not pay for it again. `budget`
+    (embedding.Budget) caps and records the spend."""
     out, todo = {}, []
     for t in dict.fromkeys(texts):
         vec = site_search.peek_vector(t)
@@ -951,8 +1012,12 @@ def embed_texts(texts):
     if not todo:
         return out
     try:
-        pairs = embedding.embed_batch([embedding.format_query(t) for t in todo], embedding.Budget(),
+        pairs = embedding.embed_batch([embedding.format_query(t) for t in todo],
+                                      budget or embedding.Budget(EMBED_USD_PER_REQUEST),
                                       attempts=embedding.QUERY_ATTEMPTS, timeout=embedding.QUERY_TIMEOUT)
+    except embedding.BudgetExceeded as e:
+        log.warning("ask search embedding cap reached: %s", e)
+        return dict(out, **{t: EmbedFailed("this question's embedding budget is used up") for t in todo})
     except (embedding.EmbedError, ValueError) as e:
         log.warning("ask search embedding failed: %s: %s", type(e).__name__, str(e)[:200])
         return dict(out, **{t: EmbedFailed(str(e)) for t in todo})
@@ -1076,7 +1141,7 @@ def _run_queries(ctx, plan, notes, exact, indexed):
     texts = list(dict.fromkeys(q.text for q in runnable if q.kind != "keyword"))
     embedder = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ask-search-embed")
     pool = ThreadPoolExecutor(max_workers=CONCURRENCY, thread_name_prefix="ask-search")
-    vectors = embedder.submit(embed_texts, texts) if texts else None
+    vectors = embedder.submit(_embed_for, ctx, texts) if texts else None
     futures = {pool.submit(_run_one, q, ctx.sub, plan, finish_by, exact, vectors): q for q in runnable}
     try:
         done, pending = wait(futures, timeout=max(0.0, finish_by - time.monotonic()))
@@ -1353,7 +1418,7 @@ def _plain_preview(plan, rows, ctx):
     shown = items[plan.offset:plan.offset + plan.limit]
     text = {}
     if "snippet" in fields and shown:
-        with _db(ctx.deadline - time.monotonic() + 1) as conn:
+        with _db(_finishing(ctx)) as conn:
             text = bodies(conn, [c["comment_id"] for c in shown])
     cols = ["comment_id", "places", "upvotes", "date", "similarity", "keyword_rank",
             "thread_similarity", "matched"]
@@ -1379,7 +1444,7 @@ def _grouped_preview(plan, rows, ctx, notes):
     neighbourhoods and a rating sort need every group's places."""
     f, fields, by = plan.filters, plan.fields, plan.group_by
     hood_of, rating_of = None, {}
-    with _db(ctx.deadline - time.monotonic() + 1) as conn:
+    with _db(_finishing(ctx)) as conn:
         if by == "neighbourhood":
             counted = sorted({r["entity_key"] for r in rows if r["entity_key"] and _counted(r, f)})
             hood_of = neighbourhoods(conn, ctx.sub, counted)
@@ -1530,7 +1595,7 @@ def run(ctx, args):
     expanded = []
     if ids:
         try:
-            with _db(ctx.deadline - time.monotonic() + 1) as conn:
+            with _db(_finishing(ctx)) as conn:
                 expanded = expand(conn, ctx.sub, ids, f, plan.v6)
         except psycopg2.errors.QueryCanceled:
             raise ValueError("The search ran out of time turning its matches into rows; "
@@ -1549,7 +1614,6 @@ def run(ctx, args):
                      "comments were taken in turn, best first, until 5,000 (in_set per query). The "
                      "counts here are over all of them. Narrow with filters or a smaller per_query "
                      "to keep everything.")
-    name = ctx.save_set(COLUMNS, [tuple(r[c] for c in COLUMN_NAMES) for r in saved], _about(plan))
 
     comments = comments_of(rows)
     by_label = {}
@@ -1561,6 +1625,11 @@ def run(ctx, args):
         notes.append("Nothing matched." if ran else "No query could run, so nothing matched.")
 
     cols, prow, total = preview(plan, rows, ctx, notes)
+    # Saved last, with no statement left to run: a set is kept only when the
+    # reply that names it is about to be returned. A call the loop already
+    # gave up on is refused here (session.Abandoned), so its set never
+    # lingers in the session unnamed.
+    name = ctx.save_set(COLUMNS, [tuple(r[c] for c in COLUMN_NAMES) for r in saved], _about(plan))
     reply = {
         "set": {"name": name, "rows": len(saved), "truncated": cut,
                 "row_is": "one (comment, place); entity_key null when the comment names no place",

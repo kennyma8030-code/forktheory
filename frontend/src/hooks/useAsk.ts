@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { AskStatus } from "../api/types";
-import { arrival, failureOf, isReply, messagesFor, saveTurns, storeKey, type Turn } from "../lib/ask";
+import { arrival, failureOf, isReply, messagesFor, saveTurns, storeKey, trimHistory, trimmedNote, type Turn } from "../lib/ask";
 import { useFetch } from "./useFetch";
 
 const sessionStore = (): Storage | null => {
@@ -75,9 +75,12 @@ export function useAsk(city: string, question: string | null) {
       put({ id: key, turns: next });
       if (t.state === "done") saveTurns(sessionStore(), key, next);
     };
-    api.ask({ messages: messagesFor(turns, index) }, c.signal, where).then(
+    // Trimmed as the server would trim it, and the reader told when it was.
+    const { messages, dropped } = trimHistory(messagesFor(turns, index));
+    api.ask({ messages }, c.signal, where).then(
       (reply) => settle(isReply(reply)
-        ? { question: q, state: "done", reply }
+        ? { question: q, state: "done",
+            reply: dropped ? { ...reply, notes: [trimmedNote(dropped), ...(reply.notes ?? [])] } : reply }
         : { question: q, state: "failed", failure: failureOf(200, null, true) }),
       (e: unknown) => {
         if (c.signal.aborted) return;

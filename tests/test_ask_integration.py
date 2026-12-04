@@ -75,9 +75,11 @@ class Wiring(unittest.TestCase):
                 mock.patch.object(tools, "_default", None):
             self.assertTrue(loop.enabled())
 
-    def test_a_sql_configuration_fault_makes_the_tool_unavailable_not_a_crash(self):
-        """The real sql module, pointed at a closed port: its RuntimeError is
-        the loop's "unavailable", said once, and the question is answered."""
+    def test_a_sql_connection_fault_is_an_error_the_model_may_retry_not_a_crash(self):
+        """The real sql module, pointed at a closed port: a refused connection
+        is a passing fault (the model may try once more), and the question is
+        still answered. Refused credentials would be ToolUnavailable
+        (test_ask_sql)."""
         with mock.patch.dict(os.environ, {sql.DATABASE_URL_ENV: "postgresql://nyceats_ask@127.0.0.1:9/x"}):
             reg = tools.load()
             script = fake.Script(fake.turn(fake.tool_use("sql", {"sql": "select 1 as one"})),
@@ -87,7 +89,8 @@ class Wiring(unittest.TestCase):
                                store=NoStore(), ledger=loop.Ledger(), write_log=False)
         [step] = res.steps
         self.assertTrue(step["error"])
-        self.assertEqual(step["summary"], loop._unavailable("sql"))
+        self.assertEqual(step["summary"], loop._passing("sql"))
+        self.assertEqual(res.outcome, "answered")
 
 
 class NoStore:
@@ -110,7 +113,7 @@ class CallCtx(unittest.TestCase):
         sess = new_session()
         call = sess.call(123.0)
         self.assertEqual((call.sub, call.deadline), (subreddits.HOME, 123.0))
-        self.assertIs(call.sets, sess.sets)
+        self.assertEqual(call.sets, sess.sets)
 
     def test_save_set_names_caps_and_shares_its_sets(self):
         sess = new_session()
@@ -379,7 +382,7 @@ class EndToEnd(AppCase):
         no_vectors = {t: S.EmbedFailed("no paid calls in tests") for t in ("birthday dinner",
                                                                            "somewhere to celebrate")}
         with mock.patch.dict(os.environ, {sql.DATABASE_URL_ENV: self.ask_url}), \
-                mock.patch.object(S, "embed_texts", side_effect=lambda ts: {t: no_vectors[t] for t in ts}):
+                mock.patch.object(S, "embed_texts", side_effect=lambda ts, budget=None: {t: no_vectors[t] for t in ts}):
             reg = tools.load()
             self.assertEqual(reg.names(), ["search", "place", "read", "sql"])
             with fake.FakeAnthropic(answer=script) as api, mock.patch.object(loop, "BASE_URL", api.base_url), \

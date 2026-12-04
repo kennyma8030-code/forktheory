@@ -6,7 +6,7 @@ what it can do is bounded in layers, the strongest first:
 
   1. Who runs it. A login role of its own (nyceats_ask, ASK_DATABASE_URL)
      with SELECT on schema `ask` and nothing else, member of no role, so
-     no `set role` can lead anywhere (ask_views_schema.sql). Every new
+     no `set role` can lead anywhere (ask_role_schema.sql). Every new
      connection is checked to be that kind of role before the query is
      sent: a URL that names a superuser, or a role that can read any table
      in `public`, is refused. The app's own connections (a superuser) are
@@ -60,6 +60,7 @@ from decimal import Decimal, InvalidOperation
 import psycopg2
 
 from app.ask import schema_doc
+from app.ask.tools import ToolUnavailable
 
 DATABASE_URL_ENV = "ASK_DATABASE_URL"
 ROLE_HINT = "nyceats_ask"
@@ -723,9 +724,11 @@ def _first_line(exc):
 def _infrastructure_error(exc):
     """The exception to raise for a database error that is not about the
     model's SQL (connecting, the per-call settings, a dropped connection):
-    a ValueError the model can act on when it is time, load or a refresh,
-    else a RuntimeError, which the loop reads as "the tool is unavailable
-    for this request". Never the raw driver text to the model."""
+    a ValueError the model can act on when it is time, load or a refresh; a
+    ToolUnavailable when the deployment is wrong (views missing, grants or
+    credentials refused), which the loop reads as "not for this request";
+    else a RuntimeError, a passing fault the model may retry once. Never
+    the raw driver text to the model."""
     code = getattr(exc, "pgcode", None)
     text = str(exc).lower()
     if code in TIMEOUT_CODES or (code is None and "timeout" in text):
@@ -735,8 +738,22 @@ def _infrastructure_error(exc):
     if code == "55P03":
         return ValueError("The views are being rebuilt by a data refresh. Try again in a minute.")
     if code == "42P01":
-        return RuntimeError("the ask views are missing: apply ask_views_schema.sql")
+        return ToolUnavailable("the ask views are missing: apply ask_views_schema.sql")
+    if code in CONFIG_CODES or _config_fault(text):
+        return ToolUnavailable(f"ask sql is misconfigured: {_first_line(exc)}")
     return RuntimeError(f"ask sql database error: {_first_line(exc)}")
+
+
+# SQLSTATEs that mean the deployment, not the moment: privileges, a role or
+# database that does not exist, refused credentials.
+CONFIG_CODES = ("42501", "28000", "28P01", "3D000", "42704")
+
+
+def _config_fault(text):
+    """Whether a connection failure's text says the setup is wrong (it has
+    no SQLSTATE before the session exists)."""
+    return any(s in text for s in ("password authentication failed", "no password supplied",
+                                   "does not exist", "permission denied", "pg_hba.conf"))
 
 
 def _raise_sql_error(exc, sql, offset, set_names):
@@ -753,8 +770,8 @@ def _raise_sql_error(exc, sql, offset, set_names):
                          getattr(diag, "statement_position", None),
                          sql, offset, set_names)
     if text is None:
-        raise RuntimeError("the ask views are missing: apply ask_views_schema.sql "
-                           "(scoring.sql or resolve.sql was re-applied after it)") from exc
+        raise ToolUnavailable("the ask views are missing: apply ask_views_schema.sql "
+                              "(scoring.sql or resolve.sql was re-applied after it)") from exc
     raise ValueError(text) from exc
 
 
@@ -763,7 +780,15 @@ def _raise_sql_error(exc, sql, offset, set_names):
 # ---------------------------------------------------------------------------
 
 # Run on every new connection before anything the model wrote: the role the
-# URL names must be unable to do anything but read `ask`.
+# URL names must be unable to do anything but read `ask`. It must not be a
+# superuser or able to make roles or databases, must not be a member of any
+# role, and must be unable to read any column of the app's own relations in
+# `public`. Relations an extension installed are left out of that last test:
+# pg_stat_statements' views, or postgis's spatial_ref_sys, are granted to
+# PUBLIC by their extension, and counting them would refuse a correctly
+# restricted role for good. (On production on 2026-12-03 nothing outside the
+# catalogs was granted to PUBLIC; the extensions were btree_gin, fuzzystrmatch,
+# pg_trgm and vector, none with a relation in `public`.)
 IDENTITY_SQL = """
     select r.rolsuper or r.rolbypassrls or r.rolcreaterole or r.rolcreatedb
            or session_user <> current_user
@@ -771,7 +796,10 @@ IDENTITY_SQL = """
            or exists (select 1 from pg_class c
                       where c.relnamespace = 'public'::regnamespace
                         and c.relkind in ('r', 'v', 'm', 'p', 'f')
-                        and has_table_privilege(c.oid, 'select'))
+                        and not exists (select 1 from pg_depend d
+                                        where d.classid = 'pg_class'::regclass
+                                          and d.objid = c.oid and d.deptype = 'e')
+                        and has_any_column_privilege(c.oid, 'select'))
     from pg_roles r where r.rolname = current_user
 """
 
@@ -810,6 +838,8 @@ def _connect(url, stop):
         if "timeout expired" in text:
             raise ValueError("The database did not answer in the time left for this query. "
                              "Try again, or use another tool.") from exc
+        if _config_fault(text):
+            raise ToolUnavailable(f"ask sql cannot log in: {_first_line(exc)}") from exc
         raise RuntimeError(f"ask sql connection failed: {_first_line(exc)}") from exc
     try:
         conn.set_session(readonly=True, autocommit=False)
@@ -842,8 +872,8 @@ def _setup(cur, sub, stop):
         + IDENTITY_SQL, (_remaining_ms(stop), sub)).decode())
     row = cur.fetchone()
     if row is None or row[0]:
-        raise RuntimeError(f"{DATABASE_URL_ENV} must name a restricted role like {ROLE_HINT} "
-                           "(see ask_views_schema.sql); refusing to run model SQL as this one")
+        raise ToolUnavailable(f"{DATABASE_URL_ENV} must name a restricted role like {ROLE_HINT} "
+                              "(see ask_role_schema.sql); refusing to run model SQL as this one")
 
 
 def _execute(cur, text, sql, offset, set_names):
@@ -887,8 +917,11 @@ def run(ctx, args):
     sub = getattr(ctx, "sub", None)
     if not isinstance(sub, str) or not SUB_RE.match(sub):
         raise RuntimeError(f"ctx.sub is not a subreddit name: {sub!r}")
-    sets = referenced_sets(getattr(ctx, "sets", None), toks)
-    set_names = [str(getattr(rs, "name", "")) for rs in (getattr(ctx, "sets", None) or {}).values()]
+    # One read of ctx.sets, a snapshot the loop takes under its lock: other
+    # calls of this round may be saving sets meanwhile.
+    saved = dict(getattr(ctx, "sets", None) or {})
+    sets = referenced_sets(saved, toks)
+    set_names = [str(getattr(rs, "name", "")) for rs in saved.values()]
     cte_text, cte_params = set_ctes(sets)
     probe_text, probe_params = set_ctes(sets, empty=True)
 
