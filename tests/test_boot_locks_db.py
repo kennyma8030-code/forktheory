@@ -122,10 +122,11 @@ class ApplySql(pgtest.PgCase):
         # resolve.sql's view lost its marker (rebuilt by an older worker):
         # only that file runs.
         self.q("comment on materialized view mention_resolution is null; select 1")
-        self.assertEqual(quiet(refresh.apply_sql, self.conn), ["resolve.sql"])
+        self.assertEqual(quiet(refresh.apply_sql, self.conn), ["resolve.sql", "ask_views_schema.sql"])
         # scoring_v2's views dropped by a CASCADE: it and every file after it.
         self.q("drop materialized view mention_v2 cascade; select 1")
-        self.assertEqual(quiet(refresh.apply_sql, self.conn), ["scoring_v2.sql", "resolve.sql"])
+        self.assertEqual(quiet(refresh.apply_sql, self.conn),
+                         ["scoring_v2.sql", "resolve.sql", "ask_views_schema.sql"])
         self.assertIsNotNone(self.oid("entity_leaderboard_v2"))
 
     def test_a_changed_file_reruns_it_and_everything_after(self):
@@ -148,8 +149,9 @@ class ApplySql(pgtest.PgCase):
             with open(os.path.join(ROOT, name), encoding="utf-8") as f:
                 views = refresh.created_views(f.read())
             self.assertTrue(views, name)
-            rows = self.q("select relname, obj_description(oid, 'pg_class') from pg_class "
-                          "where relname = any(%s)", views)
+            # to_regclass, not relname: ask_views_schema.sql's names are ask.x.
+            rows = self.q("select v, obj_description(to_regclass(v), 'pg_class') "
+                          "from unnest(%s::text[]) v where to_regclass(v) is not null", views)
             self.assertEqual(len(rows), len(views), name)
             self.assertTrue(all(d and d.startswith(f"nyceats {name} sha256:") for _, d in rows))
 

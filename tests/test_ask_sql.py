@@ -59,7 +59,7 @@ class Ctx:
 class Accepts(unittest.TestCase):
     OK = [
         "select 1",
-        "SELECT place_key FROM places LIMIT 5",
+        "SELECT entity_key FROM places LIMIT 5",
         "select 1;",
         "select 1 ;  -- trailing comment",
         "select 1; /* and a block */",
@@ -76,7 +76,7 @@ class Accepts(unittest.TestCase):
         "select 'back\\slash' as b",          # literal backslash: standard strings
         "select x'1f', b'101', n'national'",
         "select * from mentions where 'omakase' = any(tags) and overall_level >= 1",
-        "select d->>'dish' from mentions, jsonb_array_elements(dishes) d where place_key = 'x'",
+        "select d->>'dish' from mentions, jsonb_array_elements(dish_opinions) d where entity_key = 'x'",
         "select substring(body from 1 for 20) from comments",
         "select (array[1,2,3])[2:3], 1.5e3, .5, 3::text",
         "select count(*) filter (where voice = 'pos') from place_voices",
@@ -86,6 +86,12 @@ class Accepts(unittest.TestCase):
         "select 1 fetch first 1 rows only",
         "select 'café' as naïve",
         "select 1 as x², '٣' as y",
+        # Names the old check refused although nothing was wrong with them.
+        "select 1 as lo_bound, 2 as set, 3 as returning_customers",
+        "select pg_typeof(1), pg_size_pretty(10::bigint)",
+        "select json_value('{\"a\": 1}', '$.a' returning int)",
+        "select m.pg_like_column from (select 1 as x) m",
+        "select setval_count from s1",
     ]
 
     def test_accepted(self):
@@ -144,18 +150,6 @@ class Refuses(unittest.TestCase):
         ("vacuum", "single SELECT"),
         ("-- only a comment", "only comments"),
         ("", "non-empty"),
-        # Writes and statements inside a query.
-        ("with d as (delete from comments returning *) select * from d", "DELETE"),
-        ("with u as (update comments set score = 0 returning id) select 1", "UPDATE"),
-        ("with i as (insert into t values (1) returning 1) select 1", "INSERT"),
-        ("select * into t from comments", "INTO"),
-        ("select * from comments for update", "UPDATE"),
-        ("select * from comments for share", "Row locking"),
-        ("select * from comments for no key update", "Row locking"),
-        ("select * from comments for key share", "Row locking"),
-        ("select 1 from (explain select 1) x", "EXPLAIN"),
-        ("select 1 where exists (select 1 from comments) and (select set_config('a', 'b', false)) is not null",
-         "set_config"),
         # Functions with side effects or that reach outside.
         ("select set_config('role', 'postgres', false)", "set_config"),
         ('select "set_config"(\'role\', \'postgres\', false)', "set_config"),
@@ -179,6 +173,9 @@ class Refuses(unittest.TestCase):
         ("select ts_stat('select 1')", "ts_stat"),
         ("select ts_rewrite('a'::tsquery, 'select 1')", "ts_rewrite"),
         ("select brin_summarize_new_values('x')", "brin_summarize_new_values"),
+        ("select 1 where (select set_config('a', 'b', false)) is not null", "set_config"),
+        ("select pg_catalog.set_config('role', 'postgres', false)", "pg_catalog"),
+        ("select 1 as pg_alias", "system catalog"),
         # Outside the curated views.
         ("select * from pg_catalog.pg_class", "pg_catalog"),
         ("select * from pg_class", "pg_class"),
@@ -199,6 +196,35 @@ class Refuses(unittest.TestCase):
                 with self.assertRaises(ValueError) as caught:
                     tool.check(sql)
                 self.assertIn(fragment.lower(), str(caught.exception).lower())
+
+    # Left to the database on purpose: inside the wrapper each is an error
+    # Postgres raises itself (checked against production, read-only, and
+    # in AskDatabase.test_wrapper_refuses_what_the_text_lets_through).
+    LEFT_TO_DATABASE = [
+        "with d as (delete from comments returning *) select * from d",
+        "with u as (update comments set upvotes = 0 returning comment_id) select 1",
+        "with i as (insert into t values (1) returning 1) select 1",
+        "select * into t from comments",
+        "select * from comments for update",
+        "select * from comments for share",
+        "select 1 from (explain select 1) x",
+    ]
+
+    def test_writes_inside_a_query_pass_the_text_check(self):
+        for sql in self.LEFT_TO_DATABASE:
+            with self.subTest(sql=sql):
+                tool.check(sql)
+
+    def test_refusals_name_the_problem(self):
+        cases = {
+            "select pg_advisory_lock(7960503021893743464)": "pg_advisory_lock() is not allowed",
+            "select * from public.comments": "public.… is outside",
+            "select * from pg_stat_activity": "names a system catalog",
+            "select 1; select 2": "one statement",
+        }
+        for sql, fragment in cases.items():
+            with self.subTest(sql=sql), self.assertRaisesRegex(ValueError, re.escape(fragment)):
+                tool.check(sql)
 
     def test_non_string(self):
         for value in (None, 1, ["select 1"], {"sql": "select 1"}):
@@ -303,21 +329,21 @@ class SetBinding(unittest.TestCase):
 
 class Shape(unittest.TestCase):
     def test_rows_as_arrays_with_types(self):
-        r = tool.shape(["a", "b"], ["int8", "text"], [(1, "x"), (2, None)], False, 50, 6000, 300)
+        r = tool.shape(["a", "b"], ["int8", "text"], [(1, "x"), (2, None)], 50, 6000, 300)
         self.assertEqual(r["columns"], [["a", "int8"], ["b", "text"]])
         self.assertEqual(r["rows"], [[1, "x"], [2, None]])
         self.assertEqual((r["row_count"], r["more_rows"], r["cells_trimmed"], r["notes"]), (2, False, 0, []))
 
     def test_row_cap(self):
         rows = [(i,) for i in range(51)]
-        r = tool.shape(["n"], ["int4"], rows, False, 50, 30000, 300)
+        r = tool.shape(["n"], ["int4"], rows, 50, 30000, 300)
         self.assertEqual(r["row_count"], 50)
         self.assertTrue(r["more_rows"])
         self.assertIn("LIMIT/OFFSET", r["notes"][0])
 
     def test_size_cap(self):
         rows = [("x" * 250,) for _ in range(100)]
-        r = tool.shape(["body"], ["text"], rows, False, 100, 6000, 300)
+        r = tool.shape(["body"], ["text"], rows, 100, 6000, 300)
         import json
         self.assertLessEqual(len(json.dumps(r)), 6000)
         self.assertLess(r["row_count"], 100)
@@ -326,7 +352,7 @@ class Shape(unittest.TestCase):
 
     def test_cells_trimmed_and_counted(self):
         r = tool.shape(["body", "tags"], ["text", "text[]"],
-                       [("y" * 301, ["z" * 400] + ["t"] * 60)], False, 50, 30000, 300)
+                       [("y" * 301, ["z" * 400] + ["t"] * 60)], 50, 30000, 300)
         body, tags = r["rows"][0]
         self.assertEqual(len(body), 301)
         self.assertTrue(body.endswith("…"))
@@ -339,11 +365,46 @@ class Shape(unittest.TestCase):
         from decimal import Decimal
         r = tool.shape(["f", "t", "j", "n", "d"], ["float8", "timestamptz", "jsonb", "numeric", "numeric"],
                        [(0.6693818727664532, WHEN, '{"a": [1, 2]}', "0.51", Decimal("1.5"))],
-                       False, 50, 6000, 300)
+                       50, 6000, 300)
         self.assertEqual(r["rows"][0], [0.669382, "2026-11-30T15:09:18Z", {"a": [1, 2]}, 0.51, 1.5])
 
+    def test_numbers_exact_where_integral(self):
+        # A large sum, an epoch, a count: never rounded to significant digits.
+        r = tool.shape(["a", "b", "c", "d", "e", "f", "g"],
+                       ["float8", "float8", "numeric", "numeric", "numeric", "numeric", "float8"],
+                       [(1764518400.0, 12345678.123456789, "123456789012345678901234567890",
+                         "10.000", "2.50000000", "0.1234567890123", float("nan"))], 50, 6000, 300)
+        a, b, c, d, e, f, g = r["rows"][0]
+        self.assertEqual(a, 1764518400.0)
+        self.assertEqual(b, 12345678.123457)
+        self.assertEqual(c, 123456789012345678901234567890)
+        self.assertIsInstance(c, int)
+        self.assertEqual((d, e, f, g), (10, 2.5, 0.123457, "nan"))
+
+    def test_overlong_numeric_shown_cut_not_misread(self):
+        r = tool.shape(["n"], ["numeric"], [("1" * 70,)], 50, 6000, 300)
+        self.assertTrue(r["rows"][0][0].endswith("…"))
+        self.assertEqual(r["cells_trimmed"], 1)
+
+    def test_all_rows_shown_is_not_more(self):
+        # Exactly max_rows rows: the cursor ran dry, so nothing is beyond.
+        r = tool.shape(["n"], ["int4"], [(i,) for i in range(50)], 50, 30000, 300)
+        self.assertFalse(r["more_rows"])
+        self.assertEqual(r["notes"], [])
+
+    def test_advice_never_suggests_a_limit_already_at_its_ceiling(self):
+        r = tool.shape(["n"], ["int4"], [(i,) for i in range(501)], 500, 30000, 300)
+        self.assertTrue(r["more_rows"])
+        self.assertNotIn("raise max_rows", r["notes"][0])
+        r = tool.shape(["b"], ["text"], [("x" * 290,) for _ in range(200)], 500, 30000, 300)
+        self.assertTrue(r["more_rows"])
+        self.assertNotIn("raise max_chars", r["notes"][0])
+        self.assertIn("LIMIT/OFFSET", r["notes"][0])
+        r = tool.shape(["b"], ["text"], [("x" * 290,) for _ in range(200)], 500, 6000, 300)
+        self.assertIn("raise max_chars", r["notes"][0])
+
     def test_one_row_too_big(self):
-        r = tool.shape(["a", "b"], ["text", "text"], [("x" * 300, "y" * 300)], False, 50, 500, 300)
+        r = tool.shape(["a", "b"], ["text", "text"], [("x" * 300, "y" * 300)], 50, 500, 300)
         self.assertEqual(r["row_count"], 0)
         self.assertIn("One row is larger", r["notes"][0])
 
@@ -375,6 +436,23 @@ class Errors(unittest.TestCase):
         self.assertIsNone(tool.error_message("42P01", 'relation "mentions" does not exist', None, None,
                                              "", 0, []))
 
+    def test_data_values_redacted(self):
+        msg = tool.error_message("22P02", 'invalid input syntax for type integer: "Katz\'s secret"',
+                                 "a hint quoting 'data'", None, "", 0, [])
+        self.assertIn("invalid input syntax for type integer", msg)
+        self.assertNotIn("Katz", msg)
+        self.assertNotIn("Hint", msg)
+        # Naming errors keep their quotes: they are the model's own names.
+        msg = tool.error_message("42703", 'column "bodyy" does not exist', None, None, "", 0, [])
+        self.assertIn('"bodyy"', msg)
+
+    def test_data_modifying_with_and_locking_explained(self):
+        self.assertIn("only reads", tool.error_message(
+            "0A000", "WITH clause containing a data-modifying statement must be at the top level",
+            None, None, "", 0, []))
+        self.assertIn("FOR UPDATE", tool.error_message(
+            "25006", "cannot execute SELECT FOR UPDATE in a read-only transaction", None, None, "", 0, []))
+
     def test_internal_names_cleaned(self):
         msg = tool.error_message("42883", "operator does not exist: public.halfvec = text", None, None,
                                  "", 0, [])
@@ -390,7 +468,8 @@ class DocMatchesDDL(unittest.TestCase):
     def ddl_views(self):
         text = open(DDL, encoding="utf-8").read()
         views = {}
-        for name, body in re.findall(r"^create view ask\.(\w+) as\n(.*?)^from ", text, re.S | re.M):
+        for name, body in re.findall(r"^create view ask\.(\w+)(?: with \(security_barrier\))? as\n(.*?)^from ",
+                                     text, re.S | re.M):
             views[name] = re.findall(r" as (\w+),?\s*$", body, re.M)
         return views
 
@@ -406,7 +485,8 @@ class DocMatchesDDL(unittest.TestCase):
         text = open(DDL, encoding="utf-8").read()
         for name in schema_doc.VIEW_NAMES:
             with self.subTest(view=name):
-                body = re.search(rf"create view ask\.{name} as\n(.*?);", text, re.S).group(1)
+                body = re.search(rf"create view ask\.{name}(?: with \(security_barrier\))? as\n(.*?);",
+                                 text, re.S).group(1)
                 self.assertIn("= current_setting('ask.sub')", body)
                 self.assertIn(f"drop view if exists ask.{name};", text)
 
@@ -418,11 +498,37 @@ class DocMatchesDDL(unittest.TestCase):
 
     def test_no_bookkeeping_exposed(self):
         text = re.sub(r"--[^\n]*", "", open(DDL, encoding="utf-8").read())
-        views = " ".join(re.findall(r"create view ask\.\w+ as\n(.*?);", text, re.S))
+        views = " ".join(re.findall(r"create view ask\.\w+(?: with \(security_barrier\))? as\n(.*?);",
+                                    text, re.S))
         for word in ("extraction_key", "extraction_settings", "search_log", "cost_usd", "usage",
                      "prompt_hash", "embedding", "extract_error", "raw", "seen_comment_ids",
                      "model", "error"):
             self.assertNotRegex(views, rf"\b{word}\b")
+
+    def test_barriers_except_the_two_that_must_join_fast(self):
+        text = open(DDL, encoding="utf-8").read()
+        for name in schema_doc.VIEW_NAMES:
+            barrier = f"create view ask.{name} with (security_barrier) as" in text
+            with self.subTest(view=name):
+                self.assertEqual(barrier, name not in ("comments", "mentions"))
+
+    def test_nothing_revoked_from_public(self):
+        # A revoke from PUBLIC reaches every role the pipeline may run as.
+        text = re.sub(r"--[^\n]*", "", open(DDL, encoding="utf-8").read()).lower()
+        self.assertNotIn("revoke execute", text)
+        self.assertNotIn("advisory", text)
+        self.assertEqual(re.findall(r"revoke[^;]*", text), ["revoke all on schema ask from public"])
+
+    def test_refresh_reapplies_it_after_the_scoring_files(self):
+        import refresh
+        self.assertEqual(refresh.SQL_FILES[-1], "ask_views_schema.sql")
+        with open(DDL, encoding="utf-8") as f:
+            self.assertEqual(refresh.created_views(f.read()),
+                             [f"ask.{name}" for name in schema_doc.VIEW_NAMES])
+        with open(os.path.join(ROOT, "scoring.sql"), encoding="utf-8") as f:
+            created = refresh.created_views(f.read())
+        self.assertIn("entity_rating", created)
+        self.assertFalse([v for v in created if "." in v])
 
     def test_doc_size_and_city_free(self):
         # About 2,000 tokens, cached: every word should earn its place.
@@ -540,7 +646,7 @@ class RunFake(unittest.TestCase):
         self.assertIn("left(q.c0::text, 41)", declare)
         self.assertIn("array(select left(e, 41) from unnest(q.c1)", declare)
         self.assertIn("left(q.c2::text, 41)", declare)
-        self.assertIn("left(q.c3::text, 64)", declare)
+        self.assertIn("left(q.c3::text, 65)", declare)
         self.assertIn("left(q.c4::text, 41)", declare)
 
     def test_fetch_stops_at_character_budget(self):
@@ -580,9 +686,22 @@ class RunFake(unittest.TestCase):
         self.assertIn("Near: select >>>bodyy from comments", str(caught.exception))
         self.assertTrue(conn.closed)
 
-    def test_no_time_left(self):
-        with self.assertRaisesRegex(ValueError, "No time"):
-            self.go({"sql": "select 1 as a"}, ctx=Ctx(seconds=0.05))
+    def test_too_little_time_is_not_started(self):
+        # libpq waits at least 2 s for a connection, so a late call that
+        # could not keep its deadline never opens one.
+        with mock.patch.object(tool, "_connect") as connect:
+            with self.assertRaisesRegex(ValueError, "Too little time"):
+                tool.run(Ctx(seconds=2.0), {"sql": "select 1 as a"})
+        connect.assert_not_called()
+
+    def test_connect_bounded_by_the_deadline(self):
+        for seconds, expected in ((3.0, 2), (4.9, 4), (30.0, 5)):
+            with self.subTest(seconds=seconds), \
+                    mock.patch.object(tool.psycopg2, "connect", side_effect=psycopg2.OperationalError(
+                        "connection to server failed: timeout expired")) as connect:
+                with self.assertRaisesRegex(ValueError, "did not answer"):
+                    tool._connect("postgresql://x", time.monotonic() + seconds)
+                self.assertEqual(connect.call_args.kwargs["connect_timeout"], expected)
 
     def test_unconfigured(self):
         with mock.patch.dict(os.environ, {tool.DATABASE_URL_ENV: ""}):
@@ -624,6 +743,93 @@ class RunFake(unittest.TestCase):
         self.assertEqual(rs.rows, [("t1_a", 1.5), ("t1_b", None)])
         self.assertEqual(rs.about, "recent ids")
 
+    def test_set_data_sent_once_probe_binds_empty_arrays(self):
+        ctx = Ctx(sets={"s1": RS("s1", ALL_TYPES, ROWS)})
+        _, conn = self.go({"sql": "select comment_id from s1"}, ctx=ctx,
+                          description=(Col("comment_id", 25),), rows=[("t1_a",)])
+        sent = "\n".join(conn.sent)
+        self.assertEqual(sent.count("t1_a"), 1)
+        probe, declare = conn.sent[1], conn.sent[2]
+        self.assertNotIn("t1_a", probe)
+        self.assertIn("[]::text[]", probe)
+        self.assertIn("[]::timestamptz[]", probe)
+        self.assertIn("t1_a", declare)
+
+    def test_multidimensional_array_refused_not_flattened(self):
+        ctx = Ctx()
+        with self.assertRaisesRegex(ValueError, "multi-dimensional.*jsonb_agg"):
+            self.go({"sql": "select a from x", "save": "arrays"}, ctx=ctx,
+                    description=(Col("a", 1007),), rows=[(None, True)])
+        self.assertEqual(ctx.saved, [])
+        reply, conn = self.go({"sql": "select a from x"}, description=(Col("a", 1007),),
+                              rows=[([1, 2], False)])
+        self.assertEqual(reply["rows"], [[[1, 2]]])
+        self.assertIn("array_ndims(q.c0) > 1", conn.sent[2])
+
+    def test_number_heavy_rows_all_fetched(self):
+        rows = [(i, i * 1.5, 1764518400 + i) for i in range(500)]
+        reply, _ = self.go({"sql": "select a, b, c from x", "max_rows": 500, "max_chars": 30000},
+                           description=(Col("a", 23), Col("b", 701), Col("c", 20)), rows=rows)
+        self.assertEqual(reply["row_count"], 500)
+        self.assertFalse(reply["more_rows"])
+        self.assertEqual(reply["notes"], [])
+
+    # Every path through connecting and setting up: mapped, and closed.
+    def setup_failing(self, exc):
+        conn = FakeConn((Col("a", 23),), [])
+        cur = conn.cursor()
+
+        def execute(text):
+            conn.sent.append(text)
+            raise exc
+        cur.execute = execute
+        conn.cursor = lambda: cur
+        return conn
+
+    def test_setup_errors_mapped_and_closed(self):
+        cases = [
+            (pg_error("57014", "canceling statement due to statement timeout"), ValueError, "ran out of time"),
+            (pg_error(None, "terminating connection due to transaction timeout"), ValueError, "ran out of time"),
+            (pg_error("53300", "too many connections"), ValueError, "busy"),
+            (pg_error("42P01", 'relation "pg_roles" does not exist'), RuntimeError, "missing"),
+            (pg_error(None, "server closed the connection unexpectedly"), RuntimeError, "database error"),
+            (pg_error("XX000", "something internal"), RuntimeError, "database error"),
+        ]
+        for exc, kind, fragment in cases:
+            with self.subTest(exc=str(exc)):
+                conn = self.setup_failing(exc)
+                with mock.patch.object(tool, "_connect", return_value=conn):
+                    with self.assertRaisesRegex(kind, fragment):
+                        tool.run(Ctx(), {"sql": "select 1 as a"})
+                self.assertTrue(conn.closed)
+
+    def test_fatal_without_sqlstate_during_fetch_is_a_timeout_not_raw_text(self):
+        err = pg_error(None, "FATAL:  terminating connection due to transaction timeout")
+        with self.assertRaises(ValueError) as caught:
+            self.go({"sql": "select 1 as a"}, fail_on=("fetch forward", err), rows=[(1,)])
+        self.assertNotIn("FATAL", str(caught.exception))
+        self.assertIn("ran out of time", str(caught.exception))
+
+    def test_connect_errors(self):
+        for message, kind, fragment in (
+                ('FATAL:  too many connections for role "nyceats_ask"', ValueError, "busy"),
+                ("FATAL:  sorry, too many clients already", ValueError, "busy"),
+                ('FATAL:  password authentication failed for user "nyceats_ask"', RuntimeError,
+                 "connection failed")):
+            with self.subTest(message=message), \
+                    mock.patch.object(tool.psycopg2, "connect",
+                                      side_effect=psycopg2.OperationalError(message)):
+                with self.assertRaisesRegex(kind, fragment):
+                    tool.run(Ctx(), {"sql": "select 1 as a"})
+
+    def test_failed_set_session_closes_the_connection(self):
+        conn = mock.Mock(closed=False)
+        conn.set_session.side_effect = psycopg2.OperationalError("server closed the connection")
+        with mock.patch.object(tool.psycopg2, "connect", return_value=conn):
+            with self.assertRaises(RuntimeError):
+                tool._connect("postgresql://x", time.monotonic() + 5)
+        conn.close.assert_called_once()
+
     def test_save_refused_for_unnamed_columns(self):
         ctx = Ctx()
         reply, _ = self.go({"sql": "select count(*), count(*) from x", "save": "counts"}, ctx=ctx,
@@ -656,7 +862,7 @@ class AskDatabase(AppCase):
             raise unittest.SkipTest("apptest unavailable")
         super().setUpClass()
         with cls.conn.cursor() as cur:
-            cur.execute(open(DDL, encoding="utf-8").read())
+            # AppCase's build_views already applied it, through refresh.
             cur.execute(f"alter role nyceats_ask password '{TEST_PASSWORD}'")
             # Another city's thread and comment, which r/FoodNYC must not see.
             cur.execute("""insert into threads (id, subreddit, title, created_utc)
@@ -731,7 +937,7 @@ class AskDatabase(AppCase):
         self.assertTrue(rows and all(r[0] is None for r in rows))
 
     def test_mentions_keyed_by_resolved_place(self):
-        rows = self.ask("select place_key, count(distinct author) as people from mentions "
+        rows = self.ask("select entity_key, count(distinct person) as people from mentions "
                         "group by 1 order by 1")["rows"]
         self.assertIn(["katzs", 2], rows)
 
@@ -746,15 +952,15 @@ class AskDatabase(AppCase):
         self.assertEqual(c[:6], ["t1_c", 3, 4, "nan", False, "2026-01-01T00:00:00Z"])
         self.assertEqual(c[6:], [[], 0])
         ctx.sets["s2"] = RS("s2", [("comment_id", "text")], [("t1_c1",), ("t1_la",)])
-        joined = self.ask("select m.place_key from s2 join mentions m using (comment_id)", ctx)
+        joined = self.ask("select m.entity_key from s2 join mentions m using (comment_id)", ctx)
         self.assertEqual(joined["rows"], [["cellos"]])
 
     def test_save_then_query(self):
         ctx = Ctx()
-        reply = self.ask("select comment_id, author from comments order by comment_id", ctx,
+        reply = self.ask("select comment_id, person from comments order by comment_id", ctx,
                          save="every comment", max_rows=2)
         self.assertEqual((reply["saved_set"], reply["saved_rows"], reply["row_count"]), ("s1", 8, 2))
-        again = self.ask("select count(distinct author) as people from s1", ctx)
+        again = self.ask("select count(distinct person) as people from s1", ctx)
         self.assertEqual(again["rows"], [[8]])
 
     def test_caps(self):
@@ -766,7 +972,7 @@ class AskDatabase(AppCase):
 
     def test_timeout(self):
         with self.assertRaisesRegex(ValueError, "ran out of time"):
-            self.ask("select count(*) from generate_series(1, 2000000000) g", Ctx(seconds=1.0))
+            self.ask("select count(*) from generate_series(1, 2000000000) g", Ctx(seconds=3.0))
 
     def test_sql_error_is_value_error(self):
         with self.assertRaisesRegex(ValueError, 'column "bodyy" does not exist.*Near: select >>>bodyy'):
@@ -781,8 +987,6 @@ class AskDatabase(AppCase):
             "select * from public.search_log",
             "select set_config('role', 'postgres', false)",
             "set role postgres",
-            "select pg_advisory_lock(1)",
-            "select pg_try_advisory_lock(7960503021893743464)",
             "insert into public.comments (id) values ('x')",
             "create temp table t (a int)",
             "create table ask.t (a int)",
@@ -791,6 +995,50 @@ class AskDatabase(AppCase):
         for sql in denied:
             with self.subTest(sql=sql), self.assertRaises(psycopg2.Error):
                 self.as_role(sql)
+
+    def test_wrapper_refuses_what_the_text_lets_through(self):
+        for sql in Refuses.LEFT_TO_DATABASE:
+            with self.subTest(sql=sql), self.assertRaises(ValueError):
+                self.ask(sql)
+
+    def test_advisory_locks_left_to_the_text_check(self):
+        # Not revoked from PUBLIC (that would reach every role): the role
+        # can take one if the text check is bypassed, held at most until
+        # its connection closes at the end of the call.
+        self.assertEqual(self.as_role("select pg_try_advisory_lock(1)"), [(True,)])
+        with self.assertRaisesRegex(ValueError, "pg_try_advisory_lock"):
+            self.ask("select pg_try_advisory_lock(1)")
+
+    def test_barrier_view_errors_carry_no_hidden_value(self):
+        with self.assertRaises(ValueError) as caught:
+            self.ask("select * from places where name::int = 1")
+        self.assertNotIn("katz", str(caught.exception).lower())
+        self.assertNotIn("cellos", str(caught.exception).lower())
+
+    def test_multidimensional_array_refused(self):
+        with self.assertRaisesRegex(ValueError, "multi-dimensional"):
+            self.ask("select array[[1, 2], [3, 4]] as a")
+        self.assertEqual(self.ask("select to_jsonb(array[[1, 2], [3, 4]]) as a")["rows"], [[[[1, 2], [3, 4]]]])
+
+    def test_large_integers_exact(self):
+        row = self.ask("select sum(x) as s, 1764518400::float8 as epoch, 2.5::numeric as f "
+                       "from (values (9007199254740993::numeric), (1)) v(x)")["rows"][0]
+        self.assertEqual(row, [9007199254740994, 1764518400.0, 2.5])
+
+    def test_refresh_rebuilds_the_views_with_the_scoring_files(self):
+        import refresh
+        import io
+        from contextlib import redirect_stdout
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(refresh.apply_sql(self.conn), [])        # nothing changed
+            with self.conn.cursor() as cur:
+                cur.execute("drop materialized view entity_rating cascade")   # takes ask.places too
+            self.conn.commit()
+            self.assertIsNone(self.q("select to_regclass('ask.places')")[0][0])
+            self.assertEqual(refresh.apply_sql(self.conn), ["scoring.sql", "scoring_v2.sql",
+                                                            "resolve.sql", "ask_views_schema.sql"])
+            refresh.refresh_views(self.conn, verbose=False)
+        self.assertEqual(self.ask("select count(*) as n from places")["row_count"], 1)
 
     def test_superuser_url_refused(self):
         with mock.patch.dict(os.environ, {tool.DATABASE_URL_ENV: os.environ.get("TEST_DATABASE_URL", "")}):
