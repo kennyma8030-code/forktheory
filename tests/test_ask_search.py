@@ -422,7 +422,7 @@ class Grouping(Case):
         out = self.run_tool(dict(self.ARGS, group_by="restaurant", sort="rating", fields=["rating"]))
         rows = self.rows_of(out)
         self.assertEqual([r["entity_key"] for r in rows], ["via carota", "lilia"])
-        self.assertEqual(rows[0]["rating"]["badge"], "hidden_gem")
+        self.assertEqual(rows[0]["rating"]["badge"], "Hidden gem")       # as the site words it
         out = self.run_tool(dict(self.ARGS, group_by="restaurant", min_people=2))
         self.assertEqual([r["entity_key"] for r in self.rows_of(out)], ["lilia"])
         self.assertIn("fewer than 2 counted people", " ".join(out["notes"]))

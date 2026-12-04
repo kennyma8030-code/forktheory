@@ -32,7 +32,7 @@ from ..models import CATEGORY_VOICE_FILTERS, RATING_CATEGORIES, VOICE_FILTERS
 from ..routers.ledger import build_rating, display_name
 from ..search import name_key
 from .common import (DEFAULT_MAX_CHARS, HARD_MAX_CHARS, PERSON, PRICE_NAMES, READING_SQL, SAID,
-                     SAID_SQL, TIMEOUTS, arg_bool, arg_choice, arg_date, arg_int, arg_str,
+                     SAID_SQL, TIMEOUTS, VOICE_WORDING, arg_bool, badge_wording, arg_choice, arg_date, arg_int, arg_str,
                      bounded, clip, day, jsonable, reading, shrink, size)
 
 # --- names -------------------------------------------------------------------
@@ -189,6 +189,7 @@ def _rating(entry):
     d = jsonable(r.model_dump())
     d.pop("neg_share", None)          # 1 - pct_pos, kept by the API for old clients
     d.pop("window_days")              # the same for every place: stated once, in `legend`
+    d["badge"] = badge_wording(d.get("badge"))   # as the page words it, never its id
     d["percent_shown"] = site_percent(r.pct_pos) if r.rankable else None
     # Rows under columns named once in `legend`, rather than an object per
     # category: a comparison of eight places then fits the default size.
@@ -581,7 +582,7 @@ def place_comments(conn, sub, key, f):
             if r.get("said"):
                 item["said"] = r["said"]
             if f.voice:
-                item["voice"], item["level"] = r["voice"], r["level"]
+                item["voice"], item["level"] = VOICE_WORDING.get(r["voice"], r["voice"]), r["level"]
             item["thread"] = [r["thread_id"], r["thread_title"]]
             if f.extraction:
                 item["reading"] = reading(r)
@@ -736,13 +737,13 @@ TOOL = {
         "not rating); endorse = recommenders whose latest word was a bare name-drop; "
         "pct_pos = pos/(pos+neg); lb = its Wilson lower bound (what the boards rank by); "
         "rankable = enough people for the site to show a percentage; percent_shown = the "
-        "percentage the site prints (null when it prints none); busy, badge (consensus, "
-        "overhyped_mixed, hidden_gem); categories = the same for taste, value, service, "
+        "percentage the site prints (null when it prints none); busy, badge (as the page "
+        "words it: Consensus pick, Hidden gem or Overhyped / mixed); categories = the same for taste, value, service, "
         "atmosphere and wait, one row each under legend.rating_category_columns. null = no "
         "one stated an opinion in the window. Quote these numbers as they are; never "
         "compute your own score.\n"
         "- summary: the stored AI-written description, if the place has one (most do not).\n"
-        "- price: mentions per price level the extractor heard (very_cheap..very_expensive).\n"
+        "- price: mentions per price level the extractor heard (very cheap .. very expensive).\n"
         "- location: map locations with addresses, and neighbourhoods commenters named.\n"
         "- dishes: most-mentioned dishes with how many mentions praised or knocked each, "
         "and other dishes knocked at least twice.\n"

@@ -63,7 +63,7 @@ from .. import queries
 from .. import search as site_search
 from ..db import POOL_TIMEOUT, STATEMENT_TIMEOUT_MS, PoolTimeout, fetch_all, fetch_value, transaction
 from ..rankcache import RankCache
-from .common import PERSON, pooled
+from .common import PERSON, badge_wording, pooled
 
 log = logging.getLogger("uvicorn.error")
 
@@ -1561,7 +1561,7 @@ def _grouped_preview(plan, rows, ctx, notes):
             o = (rating_of.get(g["key"]) or {}).get("overall")
             row.append(None if o is None else {
                 "pct_pos": _r(o["pct_pos"], 2), "pos": o["pos"], "neg": o["neg"],
-                "rankable": o["rankable"], "badge": o["badge"]})
+                "rankable": o["rankable"], "badge": badge_wording(o["badge"])})
         if "snippet" in fields:
             first = g["ids"][0] if g["ids"] else None
             row.append(snippet(text.get(first), plan.words, plan.snippet_chars, first in g["deleted"]))
