@@ -238,13 +238,26 @@ class Rating(AppCase):
         self.assertEqual([i["entity_key"] for i in taste["items"]], ["alpha"])
 
     def test_the_map_is_given_a_boards_places_in_the_boards_order(self):
+        # alpha on the city's list with a cuisine, which its pin's icon is
+        # picked by; beta on no list, so no cuisine.
+        self.q("""insert into restaurants (name, name_key, cuisine, boroughs)
+                  values ('Alpha', 'alpha', 'Pizza', '{Manhattan}');
+                  refresh materialized view entity_leaderboard; select 1""")
+        self.addCleanup(self.q, "delete from restaurants where name_key = 'alpha'; "
+                                "refresh materialized view entity_leaderboard; select 1")
         top = self.client.get("/api/boards?board=top").json()["items"]
         self.assertEqual([i["entity_key"] for i in top], ["beta", "alpha"])
         where = {"alpha": [[40.72, -73.99, "1 A ST", "Manhattan"]], "beta": [[40.68, -73.95, "", ""]]}
         with mock.patch.dict(geo._LOCATIONS, {subreddits.HOME: where}):
+            # [position, key, name, lat, lng, percent, cuisine]: percent is the
+            # rating's percent positive where it is rankable (beta's three
+            # voices are too few), cuisine the place's label or null.
             self.assertEqual(self.client.get("/api/boards/pins?board=top").json(),
-                             [[1, "beta", top[0]["name"], 40.68, -73.95],
-                              [2, "alpha", top[1]["name"], 40.72, -73.99]])
+                             [[1, "beta", top[0]["name"], 40.68, -73.95, None, None],
+                              [2, "alpha", top[1]["name"], 40.72, -73.99,
+                               round(top[1]["rating"]["pct_pos"] * 100), "Pizza"]])
+            self.assertFalse(top[0]["rating"]["rankable"])
+            self.assertTrue(top[1]["rating"]["rankable"])
             # A board's own places only, and a filter that empties it empties the map.
             self.assertEqual([p[1] for p in self.client.get("/api/boards/pins?board=taste").json()],
                              ["alpha"])
@@ -270,7 +283,9 @@ class Rating(AppCase):
             area_pins = self.client.get("/api/boards/pins?board=top&bbox=-74.1,40.6,-73.9,40.8").json()
             city_pins = self.client.get("/api/boards/pins?board=top").json()
             none_pins = self.client.get("/api/boards/pins?board=top&bbox=-1,-1,1,1").json()
-        self.assertEqual(area_pins, [[1, "alpha", area["items"][0]["name"], 40.7, -74.0]])
+        alpha = area["items"][0]
+        self.assertEqual(area_pins, [[1, "alpha", alpha["name"], 40.7, -74.0,
+                                      round(alpha["rating"]["pct_pos"] * 100), None]])
         self.assertEqual([p[:2] for p in city_pins], [[1, "beta"], [2, "alpha"]])
         self.assertEqual(none_pins, [])
         self.assertIsNone(self.client.get("/api/boards/pins?board=top").headers.get("cache-control"))
