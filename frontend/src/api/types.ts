@@ -481,8 +481,11 @@ export interface AskResponse {
   usage: AskUsage;
   /** Sentences for the reader, shown as they are. */
   notes: string[];
-  /** The request's whole flow, only when asked for (?dev=1; app/ask/flow.py). */
-  trace?: AskTrace;
+  /** The request's whole flow, only when asked for (?dev=1; app/ask/flow.py).
+   *  Read it through lib/askFlow.ts asTrace, which checks its shape. */
+  trace?: unknown;
+  /** Said instead of a trace when the server could not build one. */
+  trace_error?: string;
 }
 
 // ---- The flow of one Ask (POST /api/ask?trace=true, app/ask/flow.py) ----
@@ -531,8 +534,8 @@ export interface AskTraceSet {
 export interface AskTraceCall {
   id: string;
   tool: string;
-  /** Exactly as the model sent them. */
-  args: Record<string, unknown>;
+  /** Exactly as the model sent them: usually an object, but any JSON value. */
+  args: unknown;
   at: number;
   ms: number;
   status: AskCallStatus;
@@ -546,8 +549,8 @@ export interface AskTraceCall {
   /** Dollars spent outside the model (embedding). */
   usd?: number;
   saved: AskTraceSet[];
-  /** Sets saved by earlier calls that this one names, and the call that made each. */
-  uses: { name: string; by: string }[];
+  /** Sets this call read, as the server saw it read them, and the call that saved each. */
+  uses: { name: string; by: string | null }[];
   /** The tool's reply, shortened to the trace's cap when it was larger. */
   reply?: unknown;
   reply_size?: number;
@@ -597,6 +600,12 @@ export interface AskTrace {
   };
   notes: string[];
   left_out: { tool: string; why: string }[];
-  reply_cap: number;
+  limits: {
+    /** Where the loop cuts a reply to the model (app/ask/loop.py RESULT_CEILING). */
+    result_ceiling: number | null;
+    /** Where this trace cut each reply, and its whole size limit. */
+    reply_cap: number | null;
+    total_cap: number | null;
+  };
   size: number;
 }

@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AskResponse, Mention } from "../../api/types";
 import type { AskState } from "../../hooks/useAsk";
 import { citationMention, placeLabel, type Turn } from "../../lib/ask";
@@ -6,9 +6,6 @@ import { citationOrder, glue, parseAnswer, resolve, type Glued, type Inline } fr
 import { Icon } from "../Icon";
 import { CommentCard } from "../place/Comments";
 import "./Ask.css";
-
-// ?dev=1's flow view, in a chunk of its own that only the dev view loads.
-const AskFlow = lazy(() => import("./AskFlow"));
 
 interface Props {
   /** The city's subreddit, said over the conversation. */
@@ -276,7 +273,7 @@ function Answer({ reply, dev, placeHref, onOpen, onAgain }: AnswerProps) {
   const steps = reply.steps ?? [];
   // ?dev=1 shows the request's whole flow in place of the list, when the
   // reply carries it (a turn kept across a reload does not).
-  const flow = dev ? reply.trace : undefined;
+  const flow = dev && reply.trace != null;
   return (
     <div className="ask-answer">
       {blocks.map((b, i) => (b.t === "p" ? (
@@ -308,9 +305,7 @@ function Answer({ reply, dev, placeHref, onOpen, onAgain }: AnswerProps) {
             {onAgain && <button type="button" className="ask-how-btn" onClick={onAgain}>Ask again</button>}
           </div>
           {how && (flow ? (
-            <Suspense fallback={<p className="sr-note">Loading the flow…</p>}>
-              <AskFlow trace={flow} />
-            </Suspense>
+            <FlowPanel trace={reply.trace} />
           ) : (
             <>
               <ol className="ask-steps">
@@ -324,11 +319,56 @@ function Answer({ reply, dev, placeHref, onOpen, onAgain }: AnswerProps) {
                   </li>
                 ))}
               </ol>
-              {dev && <p className="sr-note">This answer has no flow to show: ask it again to see one.</p>}
+              {dev && (
+                <p className="sr-note">
+                  {reply.trace_error ?? "This answer has no flow to show: ask it again to see one."}
+                </p>
+              )}
             </>
           ))}
         </div>
       )}
     </div>
   );
+}
+
+const loadFlow = () => import("./AskFlow");
+
+/** The flow view, loaded on demand and fenced off: a chunk that will not
+ *  load (a tab open across a deploy) or anything the view throws while
+ *  drawing is one line with a way to try again, and the answer above it
+ *  stays as it is. Trying again loads the chunk afresh, since React keeps a
+ *  lazy component's failure. */
+function FlowPanel({ trace }: { trace: unknown }) {
+  const [attempt, setAttempt] = useState(0);
+  const Flow = useMemo(() => lazy(loadFlow), [attempt]);
+  return (
+    <FlowBoundary key={attempt} onRetry={() => setAttempt((n) => n + 1)}>
+      <Suspense fallback={<p className="sr-note">Loading the flow…</p>}>
+        <Flow trace={trace} />
+      </Suspense>
+    </FlowBoundary>
+  );
+}
+
+class FlowBoundary extends Component<{ children: ReactNode; onRetry: () => void }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error("ask: the flow view failed", error);
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <p className="sr-note" role="alert">
+        The flow could not be shown.{" "}
+        <button type="button" className="textlink" onClick={this.props.onRetry}>Try again</button>
+      </p>
+    );
+  }
 }

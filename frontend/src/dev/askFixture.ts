@@ -18,7 +18,12 @@
 //   #slow     a twenty-second wait, for trying the waiting state and Stop
 //   #thin     an answer with little behind it and a dropped citation
 //
-// With ?dev=1 every reply carries a four-wave trace (fakeTrace) for the flow view.
+// With ?dev=1 every reply carries a four-wave trace (fakeTrace) for the flow
+// view, and three more tags try its edges:
+//
+//   #odd        a call whose arguments are null, not an object
+//   #flowcrash  a trace that throws while the view draws it (the error boundary)
+//   #notrace    the server's note that the trace could not be built
 import { ApiError, UNREADABLE } from "../api/client";
 import type {
   AskCitation, AskPlace, AskRequest, AskResponse, AskStatus, AskTrace, AskTraceCall, AskTraceTurn, AskTraceWave,
@@ -185,17 +190,24 @@ const SQL_REPLY = {
 const PLACE_REPLY = {
   places: [
     {
-      basics: { entity_key: "4 charles prime rib", name: "4 Charles Prime Rib", cuisine: "Steakhouse", boroughs: ["Manhattan"], mentions: 212 },
-      rating: { overall: { pct_pos: 0.86, pos: 43, neg: 7, rankable: true, badge: "loved" } },
+      basics: { entity_key: "4 charles prime rib", name: "4 Charles Prime Rib", cuisine: "Steakhouse", boroughs: ["Manhattan"], mentions: 212, people: 171, first_seen: "2019-03-02" },
+      rating: {
+        pos: 43, neg: 7, neutral: 4, endorse: 9, superlative: 6, recommenders: 50, pct_pos: 0.86, lb: 0.7391, rankable: true, busy: true,
+        badge: "Consensus pick", percent_shown: 86,
+        categories: { taste: [30, 2, 1, 0.9375, 0.7985, true, 94], atmosphere: [21, 1, 0, 0.9545, 0.7820, true, 95] },
+      },
       summary: { text: "People go for the prime rib and the room: small, dark and full of people marking an occasion. The complaint is the booking, which opens three weeks out and goes in minutes.", ai_written_from_comments: 40 },
     },
     {
-      basics: { entity_key: "le bernardin", name: "Le Bernardin", cuisine: "Seafood", boroughs: ["Manhattan"], mentions: 388 },
-      rating: { overall: { pct_pos: 0.91, pos: 62, neg: 6, rankable: true, badge: "loved" } },
+      basics: { entity_key: "le bernardin", name: "Le Bernardin", cuisine: "Seafood", boroughs: ["Manhattan"], mentions: 388, people: 301, first_seen: "2018-11-20" },
+      rating: {
+        pos: 62, neg: 6, neutral: 3, endorse: 14, superlative: 11, recommenders: 74, pct_pos: 0.9118, lb: 0.8213, rankable: true, busy: true,
+        badge: "Consensus pick", percent_shown: 91, categories: { service: [24, 1, 0, 0.96, 0.8046, true, 96] },
+      },
       summary: { text: "Named again and again for a once-in-a-while dinner, with service people describe as warm rather than stiff.", ai_written_from_comments: 40 },
     },
   ],
-  legend: { rating_window_days: 365, rating_category_columns: ["taste", "value", "service", "atmosphere", "wait"] },
+  legend: { rating_window_days: 365, rating_category_columns: ["pos", "neg", "neutral", "pct_pos", "lb", "rankable", "percent_shown"] },
 };
 
 const READ_REPLY = {
@@ -215,7 +227,7 @@ function call(c: Partial<AskTraceCall> & Pick<AskTraceCall, "id" | "tool" | "arg
   };
 }
 
-function fakeTrace(answer: string): AskTrace {
+function fakeTrace(answer: string, odd = false, crash = false): AskTrace {
   const w1 = turn(0, 3850, "tool_use", [120, 0, 9800, 410], "I'll search for celebration, anniversary and birthday dinners a few ways at once, first-hand comments from the last three years.", 1);
   const w2 = turn(5110, 4420, "tool_use", [2380, 9920, 0, 520], "", 3);
   const w3 = turn(10190, 3100, "tool_use", [1810, 12300, 0, 260], "Reading the comments I mean to cite.", 1);
@@ -282,10 +294,23 @@ function fakeTrace(answer: string): AskTrace {
     },
     notes: ["Search by meaning covers New York only; other cities are matched by the words used.", "Removed 1 citation that did not match a comment read while answering."],
     left_out: [],
-    reply_cap: 12000,
+    limits: { result_ceiling: 32_000, reply_cap: 12_000, total_cap: 300_000 },
     size: 0,
   };
+  if (odd) {
+    // The model sent input that is not an object; the loop answered with an error.
+    waves[2].calls.push(call({
+      id: "toolu_06", tool: "read", at: 13302, ms: 0, status: "error", args: null,
+      message: "Tool input must be a JSON object.", summary: "Tool input must be a JSON object.",
+    }));
+    trace.totals.tool_calls += 1;
+    trace.totals.failed_calls += 1;
+  }
   trace.size = JSON.stringify(trace).length;
+  if (crash) {
+    // A trace the view throws on while drawing, for its error boundary.
+    Object.defineProperty(trace, "waves", { get() { throw new Error("an injected failure in the flow view"); } });
+  }
   return trace;
 }
 
@@ -305,5 +330,7 @@ export async function fakeAsk(req: AskRequest, signal?: AbortSignal, trace = fal
   if (once("#network")) throw new TypeError("Failed to fetch");
   if (once("#bad")) throw new ApiError(UNREADABLE, 200, true);
   const r = reply(req, has("#thin"));
-  return trace ? { ...r, trace: fakeTrace(r.answer) } : r;
+  if (!trace) return r;
+  if (has("#notrace")) return { ...r, trace_error: "The flow of this answer could not be built." };
+  return { ...r, trace: fakeTrace(r.answer, has("#odd"), has("#flowcrash")) };
 }

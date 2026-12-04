@@ -1,9 +1,9 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AskTrace, AskTraceCall, AskTraceTurn, AskTraceWave } from "../../api/types";
 import {
-  callAnchor, callLabel, cellText, clip, facts, finalWords, fmtInt, fmtMs, fmtTick, fmtUsd, formatSql, objectsTable, placeRequest, plural, prettyJson, readRequest,
-  removedWhy, replySet, searchFilters, searchGrouping, searchQueries, setLinks, sqlResult, STATUS_WORDS, stopWords, tableOf,
-  timeline, tokenLine, toolSpan, usersOf, type Table,
+  asTrace, callAnchor, callLabel, callName, cellText, clip, facts, finalWords, fmtInt, fmtMs, fmtTick, fmtUsd, formatSql, isCount, isObj,
+  objectsTable, otherArgs, placeRequest, plural, prettyJson, readRequest, removedWhy, replySet, searchFilters, searchGrouping, searchQueries,
+  setLinks, sqlResult, STATUS_WORDS, stopWords, tableOf, timeline, tokenLine, toolSpan, usersOf, type Table,
 } from "../../lib/askFlow";
 import { Icon } from "../Icon";
 import "./AskFlow.css";
@@ -15,23 +15,42 @@ import "./AskFlow.css";
  * did. Everything is drawn from elements: replies hold Reddit text, which is
  * never handed to the page as markup.
  *
- * Loaded only when the dev view is on (AskView imports it lazily), so a
- * reader's page never fetches it.
+ * Loaded only when the dev view is on (AskView imports it lazily, inside an
+ * error boundary), so a reader's page never fetches it. `trace` is the
+ * server's JSON as it came; a shape this view cannot read is shown raw.
  */
-export default function AskFlow({ trace }: { trace: AskTrace }) {
+export default function AskFlow({ trace: raw }: { trace: unknown }) {
+  const trace = useMemo(() => asTrace(raw), [raw]);
+  if (!trace) return <RawTrace raw={raw} />;
+  return <Flow trace={trace} />;
+}
+
+function RawTrace({ raw }: { raw: unknown }) {
+  return (
+    <div className="flow">
+      <p className="flow-quiet">This trace is not in a shape this view can draw, so here it is as it came.</p>
+      <div className="flow-raw-row"><CopyButton text={() => prettyJson(raw)} label="Copy all as JSON" /></div>
+      <pre className="flow-code">{prettyJson(raw)}</pre>
+    </div>
+  );
+}
+
+function Flow({ trace }: { trace: AskTrace }) {
   const [open, setOpen] = useState<Set<string>>(() => new Set());
-  const toggle = (id: string) => setOpen((s) => {
+  // Stable, so a call whose own state did not change is not drawn again
+  // when another one opens (CallView is memoised).
+  const toggle = useCallback((id: string) => setOpen((s) => {
     const next = new Set(s);
     if (next.has(id)) next.delete(id);
     else next.add(id);
     return next;
-  });
+  }), []);
   // Opens a call and brings it into view, once it is drawn open.
   const [goTo, setGoTo] = useState<string | null>(null);
-  const jump = (id: string) => {
-    setOpen((s) => (s.has(id) ? s : new Set(s).add(id)));
+  const jump = useCallback((id: string) => {
+    if (!id.startsWith("wave-")) setOpen((s) => (s.has(id) ? s : new Set(s).add(id)));
     setGoTo(id);
-  };
+  }, []);
   useEffect(() => {
     if (!goTo) return;
     const el = document.getElementById(goTo.startsWith("wave-") ? `ask-flow-${goTo}` : callAnchor(goTo));
@@ -160,7 +179,7 @@ function WaveView({ trace, wave, open, onToggle, onJump }: WaveProps) {
       {wave.calls.length > 0 && (
         <ol className="flow-calls">
           {wave.calls.map((c) => (
-            <CallView key={c.id} trace={trace} call={c} open={open.has(c.id)} onToggle={() => onToggle(c.id)} onJump={onJump} />
+            <CallView key={c.id} trace={trace} call={c} open={open.has(c.id)} onToggle={onToggle} onJump={onJump} />
           ))}
         </ol>
       )}
@@ -200,23 +219,29 @@ interface CallProps {
   trace: AskTrace;
   call: AskTraceCall;
   open: boolean;
-  onToggle: () => void;
+  onToggle: (id: string) => void;
   onJump: (id: string) => void;
 }
 
+/** The model's SQL, when the call is sql and its arguments hold it. */
+const sqlOf = (c: AskTraceCall) => (isObj(c.args) && typeof c.args.sql === "string" ? c.args.sql : null);
+
 function headline(c: AskTraceCall): string {
   if (c.status !== "ok") return c.message ?? "";
-  if (c.tool === "sql" && typeof c.args.sql === "string") return c.args.sql;
+  if (c.tool === "sql" && sqlOf(c)) return sqlOf(c)!;
   return c.summary ?? "";
 }
 
-function CallView({ trace, call: c, open, onToggle, onJump }: CallProps) {
+// Memoised: every prop is stable while this call's own state is unchanged
+// (the trace, the call, its open flag and the two callbacks), so opening
+// another call does not draw this one, nor any table it has open, again.
+const CallView = memo(function CallView({ trace, call: c, open, onToggle, onJump }: CallProps) {
   const bad = c.status !== "ok";
   const uses = setLinks(trace, c);
   return (
     <li id={callAnchor(c.id)} className={bad ? "flow-call bad" : "flow-call"}>
-      <button type="button" className="flow-call-head" aria-expanded={open} onClick={onToggle}>
-        <span className="flow-chip">{callLabel(trace, c.id).replace(/ in wave \d+$/, "")}</span>
+      <button type="button" className="flow-call-head" aria-expanded={open} onClick={() => onToggle(c.id)}>
+        <span className="flow-chip">{callName(trace, c.id)}</span>
         <span className="flow-call-sum">
           {bad && <b className="flow-bad-word">{STATUS_WORDS[c.status]}: </b>}
           {clip(headline(c).replace(/\s+/g, " "), 140).head}
@@ -229,10 +254,10 @@ function CallView({ trace, call: c, open, onToggle, onJump }: CallProps) {
           {uses.map((u) => (
             <span key={`u${u.name}`}>
               Uses <b>{u.name}</b>
-              {u.tool && (
+              {u.tool && u.by && (
                 <>
                   {" "}from{" "}
-                  <button type="button" className="flow-link" onClick={() => onJump(u.by)}>{callLabel(trace, u.by)}</button>
+                  <button type="button" className="flow-link" onClick={() => onJump(u.by!)}>{callLabel(trace, u.by)}</button>
                 </>
               )}
             </span>
@@ -258,12 +283,12 @@ function CallView({ trace, call: c, open, onToggle, onJump }: CallProps) {
           })}
         </p>
       )}
-      {open && <CallDetail call={c} />}
+      {open && <CallDetail call={c} ceiling={trace.limits.result_ceiling} />}
     </li>
   );
-}
+});
 
-function CallDetail({ call: c }: { call: AskTraceCall }) {
+function CallDetail({ call: c, ceiling }: { call: AskTraceCall; ceiling: number | null }) {
   const [raw, setRaw] = useState(false);
   return (
     <div className="flow-detail">
@@ -280,7 +305,7 @@ function CallDetail({ call: c }: { call: AskTraceCall }) {
         : <Request lines={[]} reply={c.reply} />}
       <p className="flow-quiet">
         {c.chars !== null && `${fmtInt(c.chars)} characters sent to the model`}
-        {c.cut_for_model && "; cut at 32,000 by the loop"}
+        {c.cut_for_model && (ceiling ? `; cut at ${fmtInt(ceiling)} by the loop` : "; cut by the loop")}
         {c.usd ? `; ${fmtUsd(c.usd)} embedding` : ""}
         {`; started at ${fmtMs(c.at)}`}
       </p>
@@ -298,7 +323,7 @@ function CallDetail({ call: c }: { call: AskTraceCall }) {
       {raw && (
         <>
           <p className="flow-label">Arguments</p>
-          <pre className="flow-code">{prettyJson(c.args)}</pre>
+          <pre className="flow-code">{c.args === undefined ? "none" : prettyJson(c.args)}</pre>
           <p className="flow-label">Reply</p>
           <pre className="flow-code">{c.reply === undefined ? "none" : prettyJson(c.reply)}</pre>
         </>
@@ -307,26 +332,22 @@ function CallDetail({ call: c }: { call: AskTraceCall }) {
   );
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-
 function SearchDetail({ call: c }: { call: AskTraceCall }) {
-  const queries = searchQueries(c);
   const reply = isObj(c.reply) ? c.reply : null;
   const filters = searchFilters(c.args);
   const set = replySet(reply);
   const matched = reply && isObj(reply.matched) ? reply.matched : null;
   const preview = reply && isObj(reply.preview) ? reply.preview : null;
-  const table = tableOf(preview);
+  const queries = useMemo<Table>(() => ({
+    columns: ["", "kind", "words", "hits", "in set", "status"],
+    rows: searchQueries(c).map((q) => [q.id, q.kind, q.text, q.hits, q.inSet, q.note ? `${q.status}, ${q.note}` : q.status]),
+  }), [c]);
+  const table = useMemo(() => tableOf(preview), [preview]);
   const notes = reply && Array.isArray(reply.notes) ? reply.notes.filter((n): n is string => typeof n === "string") : [];
   return (
     <>
-      <DataTable
-        table={{
-          columns: ["", "kind", "words", "hits", "in set", "status"],
-          rows: queries.map((q) => [q.id, q.kind, q.text, q.hits, q.inSet, q.note ? `${q.status}, ${q.note}` : q.status]),
-        }}
-        numeric={[3, 4]}
-      />
+      {!isObj(c.args) && <Request lines={otherArgs(c.args, [])} reply={undefined} />}
+      <DataTable table={queries} />
       <dl className="flow-kv">
         <div className="flow-kv-row">
           <dt>Filters</dt>
@@ -370,13 +391,13 @@ function SearchDetail({ call: c }: { call: AskTraceCall }) {
 }
 
 function SqlDetail({ call: c }: { call: AskTraceCall }) {
-  const r = sqlResult(c.reply);
-  const sql = typeof c.args.sql === "string" ? c.args.sql : "";
-  const rest = Object.entries(c.args).filter(([k]) => k !== "sql");
+  const r = useMemo(() => sqlResult(c.reply), [c.reply]);
+  const sql = sqlOf(c);
+  const rest = otherArgs(c.args, ["sql"]);
   return (
     <>
-      <pre className="flow-code flow-sql">{formatSql(sql)}</pre>
-      {rest.length > 0 && <p className="flow-quiet">{rest.map(([k, v]) => `${k.replace(/_/g, " ")}: ${cellText(v)}`).join("; ")}</p>}
+      {sql !== null && <pre className="flow-code flow-sql">{formatSql(sql)}</pre>}
+      {rest.length > 0 && <p className="flow-quiet">{rest.join("; ")}</p>}
       {c.reply !== undefined && (
         <>
           <p className="flow-label">
@@ -413,10 +434,10 @@ function Request({ lines, reply }: { lines: string[]; reply: unknown }) {
 /** Any reply as tidy keys and values: objects as a list of fields, a list
  *  of like objects or an SQL-shaped part as a table, text clipped. Past a
  *  few levels it is compact JSON, which Raw shows whole. */
-function Value({ v, depth }: { v: unknown; depth: number }): ReactNode {
-  if (v === null || typeof v !== "object") {
+function Value({ v, depth, name }: { v: unknown; depth: number; name?: string }): ReactNode {
+  if (v === null || v === undefined || typeof v !== "object") {
     if (typeof v === "string") return <LongText text={v} limit={280} />;
-    return <span className={v === null ? "flow-null" : "flow-num"}>{cellText(v)}</span>;
+    return <span className={v === null || v === undefined ? "flow-null" : "flow-num"}>{cellText(v, name)}</span>;
   }
   if (depth >= 6) return <code className="flow-inline">{clip(JSON.stringify(v), 200).head}</code>;
   if (Array.isArray(v)) {
@@ -440,7 +461,7 @@ function Value({ v, depth }: { v: unknown; depth: number }): ReactNode {
         {entries.map(([k, x]) => (
           <Fragment key={k}>
             <p className="flow-label">{k.replace(/_/g, " ")}</p>
-            <Value v={x} depth={depth + 1} />
+            <Value v={x} depth={depth + 1} name={k} />
           </Fragment>
         ))}
       </div>
@@ -454,7 +475,7 @@ function Value({ v, depth }: { v: unknown; depth: number }): ReactNode {
           {entries.map(([k, x]) => (
             <div key={k} className="flow-kv-row">
               <dt>{k.replace(/_/g, " ")}</dt>
-              <dd><Value v={x} depth={depth + 1} /></dd>
+              <dd><Value v={x} depth={depth + 1} name={k} /></dd>
             </div>
           ))}
         </dl>
@@ -463,20 +484,23 @@ function Value({ v, depth }: { v: unknown; depth: number }): ReactNode {
   );
 }
 
-function DataTable({ table, numeric = [] }: { table: Table; numeric?: number[] }) {
-  const isNum = (i: number) => numeric.includes(i) || table.rows.every((r) => r[i] === null || r[i] === undefined || typeof r[i] === "number");
+// Memoised, and its numeric columns found once per table, not per cell: an
+// sql result may have hundreds of rows.
+const DataTable = memo(function DataTable({ table }: { table: Table }) {
+  const numeric = useMemo(() => table.columns.map((name, i) =>
+    isCount(name) || table.rows.every((r) => r[i] === null || r[i] === undefined || typeof r[i] === "number")), [table]);
   return (
     <div className="flow-table-wrap">
       <table className="flow-table">
         <thead>
-          <tr>{table.columns.map((c, i) => <th key={i} className={isNum(i) ? "n" : undefined}>{c}</th>)}</tr>
+          <tr>{table.columns.map((c, i) => <th key={i} className={numeric[i] ? "n" : undefined}>{c}</th>)}</tr>
         </thead>
         <tbody>
           {table.rows.map((r, i) => (
             <tr key={i}>
-              {table.columns.map((_, j) => (
-                <td key={j} className={isNum(j) ? "n" : r[j] === null || r[j] === undefined ? "flow-null" : undefined}>
-                  {r[j] === null || r[j] === undefined ? "null" : <LongText text={cellText(r[j])} limit={160} />}
+              {table.columns.map((name, j) => (
+                <td key={j} className={numeric[j] ? "n" : r[j] === null || r[j] === undefined ? "flow-null" : undefined}>
+                  {r[j] === null || r[j] === undefined ? "null" : <LongText text={cellText(r[j], name)} limit={160} />}
                 </td>
               ))}
             </tr>
@@ -485,7 +509,7 @@ function DataTable({ table, numeric = [] }: { table: Table; numeric?: number[] }
       </table>
     </div>
   );
-}
+});
 
 function Notes({ notes }: { notes: string[] }) {
   if (!notes.length) return null;

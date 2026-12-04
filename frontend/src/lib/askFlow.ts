@@ -3,7 +3,84 @@
 // query is broken into lines, which earlier call made a set a call uses, and
 // each tool's request in plain words. Pure, so they are tested on their own
 // (frontend/tests/askFlow.test.ts).
-import type { AskCallStatus, AskTrace, AskTraceCall, AskTraceWave } from "../api/types";
+import type { AskCallStatus, AskTokens, AskTrace, AskTraceCall, AskTraceTurn, AskTraceWave } from "../api/types";
+
+// ---- Reading a trace safely ----
+// The trace comes from the server as JSON, and the view must never throw on
+// it: a field missing or of another type than expected becomes an empty
+// value of the right type here, so every part below can rely on the types.
+
+const STATUSES: AskCallStatus[] = ["ok", "error", "unavailable", "timed_out", "not_started"];
+const n0 = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+const nOrNull = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const sOrNull = (v: unknown) => (typeof v === "string" ? v : null);
+const objOr = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {});
+const listOf = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x) => typeof x === "object" && x !== null && !Array.isArray(x)) as Record<string, unknown>[] : []);
+
+function asTokens(v: unknown): AskTokens {
+  const k = objOr(v);
+  return { input: n0(k.input), cache_read: n0(k.cache_read), cache_write: n0(k.cache_write), output: n0(k.output), thinking: nOrNull(k.thinking) };
+}
+
+function asTurn(v: unknown): AskTraceTurn {
+  const m = objOr(v);
+  const text = typeof m.text === "string" ? m.text : "";
+  return {
+    at: n0(m.at), ms: n0(m.ms), stop: sOrNull(m.stop), tokens: asTokens(m.tokens), usd: n0(m.usd), final: m.final === true,
+    final_reason: sOrNull(m.final_reason), effort: sOrNull(m.effort), thinking_blocks: n0(m.thinking_blocks), tool_calls: n0(m.tool_calls),
+    text, text_chars: n0(m.text_chars) || text.length, ...(typeof m.answered_by === "string" ? { answered_by: m.answered_by } : {}),
+  };
+}
+
+function asCall(c: Record<string, unknown>, i: number): AskTraceCall {
+  const status = STATUSES.includes(c.status as AskCallStatus) ? (c.status as AskCallStatus) : "error";
+  const out: AskTraceCall = {
+    id: typeof c.id === "string" && c.id ? c.id : `call-${i}`,
+    tool: typeof c.tool === "string" && c.tool ? c.tool : "unknown",
+    args: c.args, at: n0(c.at), ms: n0(c.ms), status, summary: sOrNull(c.summary), chars: nOrNull(c.chars),
+    saved: listOf(c.saved).filter((s) => typeof s.name === "string").map((s) => ({ name: s.name as string, rows: nOrNull(s.rows) })),
+    uses: listOf(c.uses).filter((u) => typeof u.name === "string").map((u) => ({ name: u.name as string, by: sOrNull(u.by) })),
+  };
+  if (typeof c.message === "string") out.message = c.message;
+  if (c.cut_for_model === true) out.cut_for_model = true;
+  if (typeof c.usd === "number") out.usd = c.usd;
+  if ("reply" in c) out.reply = c.reply;
+  if (typeof c.reply_size === "number") out.reply_size = c.reply_size;
+  if (Array.isArray(c.reply_cut)) out.reply_cut = c.reply_cut.map(String);
+  return out;
+}
+
+/** The trace with every field of the type the view expects, or null when
+ *  it is not a trace this view can read at all (no list of waves, or a
+ *  later version): the view then shows it as raw JSON. */
+export function asTrace(v: unknown): AskTrace | null {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
+  const t = v as Record<string, unknown>;
+  if (!Array.isArray(t.waves) || (t.version !== undefined && t.version !== 1)) return null;
+  const s = objOr(t.totals);
+  const c = objOr(t.citations);
+  const l = objOr(t.limits);
+  let i = 0;
+  const refs = (x: unknown) => listOf(x).filter((r) => typeof r.id === "string")
+    .map((r) => ({ kind: r.kind === "place" ? "place" as const : "comment" as const, id: r.id as string, why: String(r.why ?? "") }));
+  return {
+    version: 1,
+    totals: {
+      ms: n0(s.ms), model_ms: n0(s.model_ms), tool_ms: n0(s.tool_ms), rounds: n0(s.rounds), tool_calls: n0(s.tool_calls),
+      failed_calls: n0(s.failed_calls), usd: n0(s.usd), model_usd: n0(s.model_usd), embedding_usd: n0(s.embedding_usd),
+      tokens: asTokens(s.tokens), model: sOrNull(s.model),
+      answered_by: Array.isArray(s.answered_by) ? s.answered_by.filter((x): x is string => typeof x === "string") : [],
+      effort: sOrNull(s.effort), thinking: sOrNull(s.thinking), outcome: sOrNull(s.outcome), stopped: sOrNull(s.stopped),
+      daily_cap: sOrNull(s.daily_cap),
+    },
+    waves: listOf(t.waves).map((w, k) => ({ n: n0(w.n) || k + 1, model: asTurn(w.model), calls: listOf(w.calls).map((x) => asCall(x, i++)) })),
+    citations: { kept: refs(c.kept).map(({ kind, id }) => ({ kind, id })), removed: refs(c.removed), lookup_failed: c.lookup_failed === true },
+    notes: Array.isArray(t.notes) ? t.notes.map(String) : [],
+    left_out: listOf(t.left_out).map((x) => ({ tool: String(x.tool ?? ""), why: String(x.why ?? "") })),
+    limits: { result_ceiling: nOrNull(l.result_ceiling), reply_cap: nOrNull(l.reply_cap), total_cap: nOrNull(l.total_cap) },
+    size: n0(t.size),
+  };
+}
 
 // ---- Numbers ----
 
@@ -185,7 +262,7 @@ export function timeline(t: AskTrace): Timeline {
           ms: w.model.ms, usd: w.model.usd, status: null, callId: null, bar: barOf(w.model.at, w.model.ms, axis),
         },
         ...w.calls.map((c) => ({
-          key: c.id, kind: "tool" as const, label: callLabel(t, c.id).replace(/ in wave \d+$/, ""), at: c.at, ms: c.ms, usd: null, status: c.status,
+          key: c.id, kind: "tool" as const, label: callName(t, c.id), at: c.at, ms: c.ms, usd: null, status: c.status,
           callId: c.id, bar: barOf(c.at, c.ms, axis),
         })),
       ],
@@ -279,24 +356,29 @@ export function callsById(t: AskTrace): Map<string, Located> {
   return m;
 }
 
-/** How a link names a call: its tool and wave, and its place in the wave
- *  when the wave has two calls of that tool ("sql 2 in wave 2"). */
-export function callLabel(t: AskTrace, id: string): string {
+/** A call's short name: its tool, and its place among the wave's calls of
+ *  that tool when there are two or more ("sql 2"). */
+export function callName(t: AskTrace, id: string): string {
   for (const w of t.waves) {
-    const i = w.calls.findIndex((c) => c.id === id);
-    if (i < 0) continue;
-    const tool = w.calls[i].tool;
-    const same = w.calls.filter((c) => c.tool === tool);
-    return same.length > 1 ? `${tool} ${same.indexOf(w.calls[i]) + 1} in wave ${w.n}` : `${tool} in wave ${w.n}`;
+    const c = w.calls.find((x) => x.id === id);
+    if (!c) continue;
+    const same = w.calls.filter((x) => x.tool === c.tool);
+    return same.length > 1 ? `${c.tool} ${same.indexOf(c) + 1}` : c.tool;
   }
   return id;
+}
+
+/** How a link names a call: its short name and its wave ("sql 2 in wave 2"). */
+export function callLabel(t: AskTrace, id: string): string {
+  const w = t.waves.find((x) => x.calls.some((c) => c.id === id));
+  return w ? `${callName(t, id)} in wave ${w.n}` : id;
 }
 
 /** A set a call reads, with the earlier call that saved it. */
 export interface SetLink {
   name: string;
-  /** The id of the call that saved it. */
-  by: string;
+  /** The id of the call that saved it, when the trace knows it. */
+  by: string | null;
   tool: string | null;
   wave: number | null;
   rows: number | null;
@@ -307,7 +389,7 @@ export interface SetLink {
 export function setLinks(t: AskTrace, call: AskTraceCall): SetLink[] {
   const all = callsById(t);
   return (call.uses ?? []).map((u) => {
-    const maker = all.get(u.by);
+    const maker = u.by ? all.get(u.by) : undefined;
     const saved = maker?.call.saved.find((s) => s.name === u.name);
     return { name: u.name, by: u.by, tool: maker?.call.tool ?? null, wave: maker?.wave ?? null, rows: saved?.rows ?? null };
   });
@@ -322,7 +404,11 @@ export function usersOf(t: AskTrace, name: string): Located[] {
 
 // ---- Each tool's request and reply ----
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+/** Whether a value is a plain object (not an array, not null). */
+export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+/** A call's arguments as an object: the model sends any JSON value, and
+ *  one that is not an object has no fields to read. */
+const fields = (v: unknown): Record<string, unknown> => (isObj(v) ? v : {});
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -343,7 +429,7 @@ const KINDS: [string, string, string][] = [["queries", "meaning", "m"], ["keywor
  *  and how much of it is in the saved set. From the reply where there is
  *  one; from the arguments alone, counts unknown, where the call failed. */
 export function searchQueries(call: AskTraceCall): QueryLine[] {
-  const args = call.args ?? {};
+  const args = fields(call.args);
   const texts = new Map<string, [string, string]>();
   for (const [field, kind, prefix] of KINDS) strings(args[field]).forEach((q, i) => texts.set(`${prefix}${i + 1}`, [kind, q]));
   const reply = isObj(call.reply) ? call.reply : null;
@@ -373,7 +459,8 @@ const humanize = (k: string) => k.replace(/_/g, " ");
 const listWords = (v: unknown) => (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(", ") : String(v));
 
 /** search's filters, each in plain words. */
-export function searchFilters(args: Record<string, unknown>): string[] {
+export function searchFilters(given: unknown): string[] {
+  const args = fields(given);
   const out: string[] = [];
   if (num(args.months) !== null) out.push(`the last ${plural(num(args.months)!, "month")}`);
   if (str(args.since)) out.push(`since ${args.since}`);
@@ -387,7 +474,8 @@ export function searchFilters(args: Record<string, unknown>): string[] {
 }
 
 /** How search was asked to group and page its preview, in words. */
-export function searchGrouping(args: Record<string, unknown>): string {
+export function searchGrouping(given: unknown): string {
+  const args = fields(given);
   const parts: string[] = [];
   const by = str(args.group_by);
   parts.push(by && by !== "none" ? `grouped by ${by}` : "not grouped");
@@ -447,14 +535,23 @@ export function objectsTable(v: unknown, most = 10): Table | null {
   return { columns, rows: (v as Record<string, unknown>[]).map((o) => columns.map((c) => o[c])) };
 }
 
-/** A value as one line of text for a cell: scalars as they are, a list of
- *  scalars joined, anything else as compact JSON. */
-export function cellText(v: unknown): string {
+// The names of fields that count things. Only these get thousands
+// separators: a year, an epoch, an id or a level printed as "2,024" reads
+// wrong, and is wrong when copied back into a query.
+const COUNT = /(?:^|[_ ])(?:count|counts|n|num|people|persons|rows|upvotes|score|comments|mentions|tokens|hits|set|total|knocks|places|threads|votes|pos|neg|items|matches|chars|size|ms)$/i;
+
+/** Whether a field's name says it holds a count. */
+export const isCount = (name: string | undefined) => !!name && COUNT.test(name.trim());
+
+/** A value as one line of text for a cell: scalars as they are (a whole
+ *  number in a count `column`, by its name, with thousands separators), a
+ *  list of scalars joined, anything else as compact JSON. */
+export function cellText(v: unknown, column?: string): string {
   if (v === null || v === undefined) return "null";
-  if (typeof v === "number") return Number.isInteger(v) ? fmtInt(v) : String(Math.round(v * 1000) / 1000);
+  if (typeof v === "number") return Number.isInteger(v) && isCount(column) ? fmtInt(v) : String(v);
   if (typeof v === "string") return v;
   if (typeof v === "boolean") return v ? "true" : "false";
-  if (Array.isArray(v) && v.every((x) => x === null || ["string", "number", "boolean"].includes(typeof x))) return v.map(cellText).join(", ");
+  if (Array.isArray(v) && v.every((x) => x === null || ["string", "number", "boolean"].includes(typeof x))) return v.map((x) => cellText(x)).join(", ");
   return JSON.stringify(v);
 }
 
@@ -474,14 +571,17 @@ export function sqlResult(reply: unknown): { table: Table | null; rowCount: numb
 
 /** The other arguments of a call, as "name: value" in plain words, leaving
  *  out the ones the view already shows. */
-export function otherArgs(args: Record<string, unknown>, shown: string[]): string[] {
-  return Object.entries(args ?? {})
+export function otherArgs(given: unknown, shown: string[]): string[] {
+  if (!isObj(given)) return given === undefined ? [] : [`Arguments: ${JSON.stringify(given)}, not an object`];
+  return Object.entries(given)
     .filter(([k]) => !shown.includes(k))
     .map(([k, v]) => `${humanize(k)}: ${isObj(v) ? JSON.stringify(v) : listWords(v)}`);
 }
 
 /** place's request in words: which places, which sections, which comments. */
-export function placeRequest(args: Record<string, unknown>): string[] {
+export function placeRequest(given: unknown): string[] {
+  if (!isObj(given)) return otherArgs(given, []);
+  const args = given;
   const out = [`Places: ${listWords(args.places ?? [])}`];
   if (Array.isArray(args.include)) out.push(`Sections: ${listWords(args.include)}`);
   if (isObj(args.comments)) out.push(`Comments: ${otherArgs(args.comments, []).join("; ") || "the defaults"}`);
@@ -489,7 +589,9 @@ export function placeRequest(args: Record<string, unknown>): string[] {
 }
 
 /** read's request in words: how many of which ids, and how. */
-export function readRequest(args: Record<string, unknown>): string[] {
+export function readRequest(given: unknown): string[] {
+  if (!isObj(given)) return otherArgs(given, []);
+  const args = given;
   const ids = strings(args.ids);
   const comments = ids.filter((i) => i.startsWith("t1_")).length;
   const threads = ids.filter((i) => i.startsWith("t3_")).length;
