@@ -1,11 +1,14 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AskResponse, Mention } from "../../api/types";
 import type { AskState } from "../../hooks/useAsk";
-import { citationMention, placeLabel, usageLine, type Turn } from "../../lib/ask";
+import { citationMention, placeLabel, type Turn } from "../../lib/ask";
 import { citationOrder, glue, parseAnswer, resolve, type Glued, type Inline } from "../../lib/askMarkup";
 import { Icon } from "../Icon";
 import { CommentCard } from "../place/Comments";
 import "./Ask.css";
+
+// ?dev=1's flow view, in a chunk of its own that only the dev view loads.
+const AskFlow = lazy(() => import("./AskFlow"));
 
 interface Props {
   /** The city's subreddit, said over the conversation. */
@@ -13,7 +16,7 @@ interface Props {
   ask: AskState;
   /** Whether Ask is switched on (hooks/useAsk.ts useAskEnabled); null until known. */
   enabled: boolean | null;
-  /** ?dev=1: each step's arguments and timing, and what the request cost. */
+  /** ?dev=1: the request's whole flow under "How this was found" (AskFlow). */
   dev: boolean;
   /** A place's own link, for a [p:] marker to point at. */
   placeHref: (key: string) => string;
@@ -271,7 +274,9 @@ function Answer({ reply, dev, placeHref, onOpen, onAgain }: AnswerProps) {
   };
 
   const steps = reply.steps ?? [];
-  const usage = dev ? usageLine(reply) : "";
+  // ?dev=1 shows the request's whole flow in place of the list, when the
+  // reply carries it (a turn kept across a reload does not).
+  const flow = dev ? reply.trace : undefined;
   return (
     <div className="ask-answer">
       {blocks.map((b, i) => (b.t === "p" ? (
@@ -291,10 +296,10 @@ function Answer({ reply, dev, placeHref, onOpen, onAgain }: AnswerProps) {
       )))}
       {blocks.length === 0 && <p className="ask-p">No answer came back.</p>}
       {(reply.notes ?? []).map((n, i) => <p key={i} className="sr-note">{n}</p>)}
-      {(steps.length > 0 || usage || onAgain) && (
+      {(steps.length > 0 || flow || onAgain) && (
         <div className="ask-how">
           <div className="ask-how-row">
-            {(steps.length > 0 || usage) && (
+            {(steps.length > 0 || flow) && (
               <button type="button" className="ask-how-btn" aria-expanded={how} onClick={() => setHow((v) => !v)}>
                 How this was found
                 <Icon name="right" size={12} stroke={2.4} className="chip-go" />
@@ -302,7 +307,11 @@ function Answer({ reply, dev, placeHref, onOpen, onAgain }: AnswerProps) {
             )}
             {onAgain && <button type="button" className="ask-how-btn" onClick={onAgain}>Ask again</button>}
           </div>
-          {how && (
+          {how && (flow ? (
+            <Suspense fallback={<p className="sr-note">Loading the flow…</p>}>
+              <AskFlow trace={flow} />
+            </Suspense>
+          ) : (
             <>
               <ol className="ask-steps">
                 {steps.map((s, i) => (
@@ -312,18 +321,12 @@ function Answer({ reply, dev, placeHref, onOpen, onAgain }: AnswerProps) {
                       {s.error && <b>Failed: </b>}
                       {s.summary}
                     </span>
-                    {dev && (
-                      <>
-                        {typeof s.ms === "number" && <span className="ask-ms">{s.ms.toLocaleString()} ms</span>}
-                        <pre className="ask-args">{JSON.stringify(s.args, null, 2)}</pre>
-                      </>
-                    )}
                   </li>
                 ))}
               </ol>
-              {usage && <p className="sr-note">{usage}</p>}
+              {dev && <p className="sr-note">This answer has no flow to show: ask it again to see one.</p>}
             </>
-          )}
+          ))}
         </div>
       )}
     </div>

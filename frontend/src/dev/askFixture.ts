@@ -17,8 +17,12 @@
 //   #422      a body the server refuses
 //   #slow     a twenty-second wait, for trying the waiting state and Stop
 //   #thin     an answer with little behind it and a dropped citation
+//
+// With ?dev=1 every reply carries a four-wave trace (fakeTrace) for the flow view.
 import { ApiError, UNREADABLE } from "../api/client";
-import type { AskCitation, AskPlace, AskRequest, AskResponse, AskStatus } from "../api/types";
+import type {
+  AskCitation, AskPlace, AskRequest, AskResponse, AskStatus, AskTrace, AskTraceCall, AskTraceTurn, AskTraceWave,
+} from "../api/types";
 
 const tried = new Set<string>();
 
@@ -125,7 +129,167 @@ export async function fakeStatus(mode: string): Promise<AskStatus> {
   return { enabled: mode === "1" };
 }
 
-export async function fakeAsk(req: AskRequest, signal?: AbortSignal): Promise<AskResponse> {
+// ---- The flow, for ?dev=1 (api.ask's trace flag) ----
+// Four waves as the server would record them (app/ask/flow.py): a search of
+// several queries that saves s1; sql over s1 beside a place lookup and a
+// second sql that fails; a read of the comments to cite; the answer, with
+// one citation the check removes and one place it could not find.
+
+const PRICE = { in: 2e-6, out: 10e-6, cache_write: 2.5e-6, cache_read: 0.1e-6 };
+
+function turn(at: number, ms: number, stop: string, k: [number, number, number, number], text = "", calls = 0): AskTraceTurn {
+  const [input, cache_read, cache_write, output] = k;
+  return {
+    at, ms, stop, text, text_chars: text.length, tool_calls: calls, thinking_blocks: 1, final: false, final_reason: null,
+    effort: "medium", tokens: { input, cache_read, cache_write, output, thinking: null },
+    usd: input * PRICE.in + cache_read * PRICE.cache_read + cache_write * PRICE.cache_write + output * PRICE.out,
+  };
+}
+
+const SEARCH_REPLY = {
+  set: {
+    name: "s1", rows: 412, truncated: false, row_is: "one (comment, place); entity_key null when the comment names no place",
+    columns: ["comment_id text", "entity_key text", "person text", "similarity float8", "keyword_rank float8", "upvotes int4", "created_utc timestamptz", "matched text[]"],
+  },
+  matched: { comments: 214, people: 171, places: 61 },
+  queries: [
+    { id: "m1", type: "meaning", q: "celebration dinner", status: "ok", comments: 120 },
+    { id: "m2", type: "meaning", q: "anniversary restaurant", status: "ok", comments: 96 },
+    { id: "m3", type: "meaning", q: "birthday dinner with parents", status: "ok", comments: 88 },
+    { id: "k1", type: "keyword", q: "anniversary", status: "capped", comments: 150, capped: true, why: "stopped at per_query=150" },
+    { id: "k2", type: "keyword", q: "birthday", status: "ok", comments: 0, why: "no comment in the last 36 months uses this word first-hand" },
+  ],
+  filters: ["since=2023-12-04", "firsthand"],
+  preview: {
+    group_by: "restaurant", sort: "people", total: 61, offset: 0,
+    columns: ["entity_key", "name", "people", "comments", "knocks", "similarity", "keyword_rank", "upvotes", "latest", "matched", "ids"],
+    rows: [
+      ["4 charles prime rib", "4 Charles Prime Rib", 23, 31, 1, 0.71, 0.0612, 512, "2026-11-02", ["m1", "m2", "k1"], ["t1_pa811pu", "t1_pe4k8zz"]],
+      ["le bernardin", "Le Bernardin", 17, 22, 0, 0.69, 0.0544, 301, "2026-10-14", ["m1", "m3", "k1"], ["t1_pb22q9x"]],
+      ["dhamaka", "Dhamaka", 12, 14, 2, 0.66, 0.0401, 187, "2026-10-28", ["m1", "k1"], ["t1_pd0r5nn"]],
+      ["peter luger steak house", "Peter Luger Steak House", 9, 19, 6, 0.64, 0.0388, 244, "2026-09-30", ["m2", "k1"], ["t1_pc7m3ka"]],
+      ["gramercy tavern", "Gramercy Tavern", 8, 9, 0, 0.63, 0.0352, 120, "2026-08-21", ["m1", "m2"], ["t1_pf1aa2b"]],
+    ],
+  },
+  notes: ["Meaning search covers New York only."],
+};
+
+const SQL_OK = "select s1.entity_key, count(distinct s1.person) as people, count(distinct s1.comment_id) as comments from s1 where s1.entity_key is not null and s1.upvotes >= 2 group by s1.entity_key order by people desc limit 6";
+
+const SQL_REPLY = {
+  columns: [["entity_key", "text"], ["people", "int8"], ["comments", "int8"]],
+  rows: [["4 charles prime rib", 21, 27], ["le bernardin", 16, 20], ["dhamaka", 11, 13], ["peter luger steak house", 8, 15], ["gramercy tavern", 7, 8], ["carbone", 6, 6]],
+  row_count: 6, more_rows: false, cells_trimmed: 0, notes: [], ms: 61,
+};
+
+const PLACE_REPLY = {
+  places: [
+    {
+      basics: { entity_key: "4 charles prime rib", name: "4 Charles Prime Rib", cuisine: "Steakhouse", boroughs: ["Manhattan"], mentions: 212 },
+      rating: { overall: { pct_pos: 0.86, pos: 43, neg: 7, rankable: true, badge: "loved" } },
+      summary: { text: "People go for the prime rib and the room: small, dark and full of people marking an occasion. The complaint is the booking, which opens three weeks out and goes in minutes.", ai_written_from_comments: 40 },
+    },
+    {
+      basics: { entity_key: "le bernardin", name: "Le Bernardin", cuisine: "Seafood", boroughs: ["Manhattan"], mentions: 388 },
+      rating: { overall: { pct_pos: 0.91, pos: 62, neg: 6, rankable: true, badge: "loved" } },
+      summary: { text: "Named again and again for a once-in-a-while dinner, with service people describe as warm rather than stiff.", ai_written_from_comments: 40 },
+    },
+  ],
+  legend: { rating_window_days: 365, rating_category_columns: ["taste", "value", "service", "atmosphere", "wait"] },
+};
+
+const READ_REPLY = {
+  items: Object.values(CITATIONS).map((c) => ({
+    id: c.id, type: "comment", author: c.author, upvotes: c.score, created_utc: c.created_utc, text: c.body,
+    thread: [c.thread_id, c.thread_title], parent_id: c.thread_id,
+  })),
+};
+
+function call(c: Partial<AskTraceCall> & Pick<AskTraceCall, "id" | "tool" | "args" | "at" | "ms">): AskTraceCall {
+  const reply = c.reply;
+  return {
+    status: "ok", summary: null, saved: [], uses: [],
+    chars: reply === undefined ? (c.message ?? "").length : JSON.stringify(reply).length,
+    reply_size: reply === undefined ? undefined : JSON.stringify(reply).length,
+    ...c,
+  };
+}
+
+function fakeTrace(answer: string): AskTrace {
+  const w1 = turn(0, 3850, "tool_use", [120, 0, 9800, 410], "I'll search for celebration, anniversary and birthday dinners a few ways at once, first-hand comments from the last three years.", 1);
+  const w2 = turn(5110, 4420, "tool_use", [2380, 9920, 0, 520], "", 3);
+  const w3 = turn(10190, 3100, "tool_use", [1810, 12300, 0, 260], "Reading the comments I mean to cite.", 1);
+  const w4 = turn(13450, 9800, "end_turn", [1490, 14110, 0, 1150], answer, 0);
+  const waves: AskTraceWave[] = [
+    {
+      n: 1, model: w1, calls: [call({
+        id: "toolu_01", tool: "search", at: 3862, ms: 1240, usd: 0.00004, summary: "saved s1, 214 comments, 171 people, 61 places",
+        args: {
+          queries: ["celebration dinner", "anniversary restaurant", "birthday dinner with parents"], keywords: ["anniversary", "birthday"],
+          months: 36, firsthand: true, group_by: "restaurant", sort: "people", limit: 5,
+        },
+        reply: SEARCH_REPLY, saved: [{ name: "s1", rows: 412 }],
+      })],
+    },
+    {
+      n: 2, model: w2, calls: [
+        call({ id: "toolu_02", tool: "sql", at: 9541, ms: 88, args: { sql: SQL_OK, max_rows: 10 }, reply: SQL_REPLY, summary: "6 rows", uses: [{ name: "s1", by: "toolu_01" }] }),
+        call({
+          id: "toolu_03", tool: "place", at: 9540, ms: 640, summary: "2 places",
+          args: { places: ["4 charles prime rib", "le bernardin"], include: ["rating", "summary"] }, reply: PLACE_REPLY,
+        }),
+        call({
+          id: "toolu_04", tool: "sql", at: 9542, ms: 31, status: "error", uses: [{ name: "s1", by: "toolu_01" }],
+          args: { sql: "select entity_key, count(distinct author) from s1 join comments using (comment_id) group by 1" },
+          message: 'column reference "author" is ambiguous (line 1). Qualify it with its relation, as s1.person or comments.author.',
+          summary: 'column reference "author" is ambiguous (line 1).',
+        }),
+      ],
+    },
+    {
+      n: 3, model: w3, calls: [call({
+        id: "toolu_05", tool: "read", at: 13301, ms: 140, summary: "5 items", args: { ids: Object.keys(CITATIONS), parents: false }, reply: READ_REPLY,
+      })],
+    },
+    { n: 4, model: w4, calls: [] },
+  ];
+  const turns = waves.map((w) => w.model);
+  const sum = (f: (t: AskTraceTurn) => number) => turns.reduce((n, t) => n + f(t), 0);
+  const model_usd = sum((t) => t.usd);
+  const trace: AskTrace = {
+    version: 1,
+    totals: {
+      ms: 23310, model_ms: sum((t) => t.ms), tool_ms: 1240 + 641 + 140, rounds: 4, tool_calls: 5, failed_calls: 1,
+      usd: model_usd + 0.00004, model_usd, embedding_usd: 0.00004,
+      tokens: {
+        input: sum((t) => t.tokens.input), cache_read: sum((t) => t.tokens.cache_read), cache_write: sum((t) => t.tokens.cache_write),
+        output: sum((t) => t.tokens.output), thinking: null,
+      },
+      model: "claude-sonnet-5-5", answered_by: [], effort: "medium", thinking: "adaptive", outcome: "answered", stopped: "finished",
+      daily_cap: "per_process",
+    },
+    waves,
+    citations: {
+      kept: [
+        ...["4 charles prime rib", "le bernardin", "dhamaka", "peter luger steak house"].map((id) => ({ kind: "place" as const, id })),
+        ...Object.keys(CITATIONS).map((id) => ({ kind: "comment" as const, id })),
+      ],
+      removed: [
+        { kind: "place", id: "katzs delicatessen", why: "not_shown" },
+        { kind: "comment", id: "t1_unknown", why: "not_shown" },
+      ],
+      lookup_failed: false,
+    },
+    notes: ["Search by meaning covers New York only; other cities are matched by the words used.", "Removed 1 citation that did not match a comment read while answering."],
+    left_out: [],
+    reply_cap: 12000,
+    size: 0,
+  };
+  trace.size = JSON.stringify(trace).length;
+  return trace;
+}
+
+export async function fakeAsk(req: AskRequest, signal?: AbortSignal, trace = false): Promise<AskResponse> {
   // Counted, so a check in the browser can see how many requests were made
   // (window.__askCalls): arriving at a question must make none.
   const w = window as unknown as { __askCalls?: number };
@@ -140,5 +304,6 @@ export async function fakeAsk(req: AskRequest, signal?: AbortSignal): Promise<As
   if (once("#502")) throw new ApiError("The model call failed.", 502);
   if (once("#network")) throw new TypeError("Failed to fetch");
   if (once("#bad")) throw new ApiError(UNREADABLE, 200, true);
-  return reply(req, has("#thin"));
+  const r = reply(req, has("#thin"));
+  return trace ? { ...r, trace: fakeTrace(r.answer) } : r;
 }

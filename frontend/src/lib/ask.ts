@@ -179,7 +179,9 @@ export const storeKey = (city: string, question: string) => `${PREFIX}${city}|${
 
 export function saveTurns(store: Storage | null, key: string, turns: Turn[]): void {
   if (!store) return;
-  const done = turns.filter((t) => t.state === "done");
+  // Without the dev view's trace: it can be hundreds of kilobytes, and the
+  // store holds a few conversations for readers, not their flows.
+  const done = turns.flatMap((t) => (t.state !== "done" ? [] : t.reply.trace ? [{ ...t, reply: { ...t.reply, trace: undefined } }] : [t]));
   if (!done.length) return;
   try {
     store.setItem(key, JSON.stringify(done));

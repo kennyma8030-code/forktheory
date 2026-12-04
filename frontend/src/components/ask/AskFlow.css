@@ -1,0 +1,162 @@
+/* ?dev=1's flow of one Ask (AskFlow.tsx). Read top to bottom: the request's
+   numbers, a timeline, each wave, the citation check. Sections are set apart
+   by space, never by rules. Model turns are drawn solid in the ink and tool
+   calls hollow, so the two read apart without a second colour; the accent
+   marks only what went wrong and what is forced. */
+.flow {
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  display: flex; flex-direction: column; gap: 26px; padding-top: 6px;
+  font-size: 14px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere;
+}
+.flow b { font-weight: 700; color: var(--ink) }
+.flow-quiet { font-size: 12.5px; font-weight: 500; color: var(--muted) }
+.flow-num { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink-2); white-space: nowrap }
+.flow-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px }
+.flow-h { font-size: 15px; font-weight: 700; color: var(--ink) }
+.flow-label { font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted) }
+.flow-bad-word { color: var(--accent-text); font-weight: 700 }
+.flow-null { font-family: var(--mono); font-size: 12px; color: var(--muted) }
+.flow-text { white-space: pre-wrap }
+
+/* ---- The summary strip ---- */
+.flow-sum { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--r-item); background: var(--wash) }
+.flow-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 16px 20px; margin: 0 }
+.flow-fact { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.flow-fact dt { font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted) }
+.flow-fact dd { margin: 0 }
+.flow-fact-v { font-size: 18px; font-weight: 700; line-height: 1.25; color: var(--ink); font-variant-numeric: tabular-nums }
+.flow-fact-s { font-size: 12.5px; font-weight: 500; color: var(--muted) }
+.flow-pct { font-weight: 700; color: var(--ink) }
+.flow-sum-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px }
+
+/* Small pill buttons: Raw, copy. Pressed reads as the comment cards' toggle does. */
+.flow-small {
+  min-height: 32px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--r-pill);
+  background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 700;
+}
+.flow-small:hover { background: var(--raise) }
+.flow-small[aria-pressed="true"] { border-color: transparent; background: var(--ink); color: var(--surface) }
+
+/* ---- The timeline ---- */
+.flow-tl { display: flex; flex-direction: column; gap: 4px }
+.flow-tl > .flow-head { margin-bottom: 6px }
+.flow-legend { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; font-weight: 500; color: var(--muted) }
+.flow-key { display: inline-block; width: 18px; height: 9px; margin-right: 6px; border-radius: var(--r-pill); vertical-align: -1px }
+
+.flow-axis, .flow-tl-row {
+  display: grid; grid-template-columns: minmax(118px, 38%) minmax(0, 1fr); align-items: center; gap: 12px;
+}
+.flow-axis-track { position: relative; height: 18px }
+.flow-tick {
+  position: absolute; top: 0; transform: translateX(-50%); font-size: 11px; font-weight: 600; color: var(--muted);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.flow-tick:first-child { transform: none }
+
+.flow-tl-wave { display: flex; flex-direction: column }
+.flow-tl-label { margin: 10px 0 2px; font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted) }
+.flow-tl-row {
+  width: 100%; min-height: 30px; padding: 3px 6px; margin: 0 -6px; box-sizing: content-box;
+  border: 0; border-radius: 8px; background: none; text-align: left; color: inherit;
+}
+.flow-tl-row:hover { background: var(--wash) }
+.flow-tl-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 12.5px; white-space: nowrap }
+.flow-tl-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: var(--ink) }
+.flow-tl-who.model { color: var(--ink-2) }
+.flow-tl-track { position: relative; height: 12px; border-radius: var(--r-pill); background: var(--wash) }
+.flow-bar { position: absolute; top: 0; bottom: 0; min-width: 4px; border-radius: var(--r-pill) }
+.flow-bar.model, .flow-key.model { background: var(--ink-2) }
+.flow-bar.tool, .flow-key.tool { background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink-2) }
+.flow-bar.bad, .flow-key.bad { box-shadow: inset 0 0 0 2px var(--accent) }
+
+/* ---- A wave ---- */
+.flow-wave { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: 8px }
+.flow-chip {
+  flex-shrink: 0; padding: 2px 8px; border-radius: var(--r-pill); box-shadow: inset 0 0 0 1.5px var(--line-2);
+  font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap;
+}
+.flow-chip.model { box-shadow: none; background: var(--ink-2); color: var(--surface) }
+
+.flow-turn { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--r-item); background: var(--wash) }
+.flow-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px }
+.flow-grow { flex: 1 1 160px; min-width: 0; color: var(--ink) }
+.flow-flag { color: var(--accent-text); font-weight: 700 }
+.flow-said { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--surface); color: var(--ink) }
+
+.flow-calls { display: flex; flex-direction: column; gap: 6px }
+.flow-call { border-radius: var(--r-item); background: var(--wash); scroll-margin-top: 8px }
+/* A call that did not succeed: a stroke of the accent down its edge. */
+.flow-call.bad { box-shadow: inset 3px 0 0 var(--accent) }
+.flow-call-head {
+  width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px;
+  min-height: 42px; padding: 8px 12px; border: 0; border-radius: var(--r-item); background: none; text-align: left; color: inherit;
+}
+.flow-call-head:hover .flow-call-sum { color: var(--ink) }
+.flow-call-sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; color: var(--ink-2) }
+.flow-chev { color: var(--muted); transition: transform .2s var(--ease) }
+.flow-call-head[aria-expanded="true"] .flow-chev { transform: rotate(90deg) }
+.flow-links { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 0 12px 10px; margin-top: -2px; font-size: 12.5px; color: var(--muted) }
+.flow-link {
+  padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--accent-text);
+  text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px;
+}
+.flow-link:hover { text-decoration-color: var(--accent) }
+
+.flow-detail { display: flex; flex-direction: column; gap: 12px; padding: 2px 12px 14px }
+.flow-error { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--surface); color: var(--ink) }
+.flow-raw-row { display: flex; flex-wrap: wrap; gap: 8px }
+.flow-more { padding: 0; border: 0; background: none; font-size: 12px; font-weight: 700; color: var(--accent-text) }
+.flow-more:hover { color: var(--ink) }
+
+/* Code and wide tables scroll sideways in their own box; nothing scrolls up and down. */
+.flow-code {
+  margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface); color: var(--ink);
+  font: 500 12px/1.55 var(--mono); white-space: pre; overflow-x: auto; tab-size: 2;
+}
+.flow-inline { font: 500 12px/1.45 var(--mono); color: var(--ink-2) }
+.flow-table-wrap { overflow-x: auto; border-radius: 10px; background: var(--surface) }
+.flow-table { border-collapse: collapse; min-width: 100%; font-size: 12.5px; line-height: 1.4 }
+.flow-table th {
+  padding: 7px 10px; text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--muted);
+  white-space: nowrap;
+}
+.flow-table td { padding: 6px 10px; vertical-align: top; min-width: 48px; max-width: 360px; color: var(--ink) }
+.flow-table tbody tr:nth-child(odd) { background: var(--wash) }
+.flow-table .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
+
+.flow-kv { display: flex; flex-direction: column; gap: 5px; margin: 0 }
+.flow-kv-row { display: grid; grid-template-columns: 108px minmax(0, 1fr); column-gap: 12px; align-items: baseline }
+.flow-kv dt { font-size: 12px; font-weight: 600; color: var(--muted) }
+.flow-kv dd { margin: 0; min-width: 0; color: var(--ink) }
+.flow-kv .flow-kv-row .flow-kv-row { grid-template-columns: 92px minmax(0, 1fr) }
+.flow-items { display: flex; flex-direction: column; gap: 8px }
+.flow-items > li { padding: 8px 10px; border-radius: 10px; background: var(--surface) }
+.flow-reply { display: flex; flex-direction: column; gap: 10px }
+
+.flow-notes, .flow-req { display: flex; flex-direction: column; gap: 4px; padding-left: 18px; list-style: disc; color: var(--ink-2) }
+.flow-req { color: var(--ink) }
+
+/* ---- After the waves ---- */
+.flow-after { display: flex; flex-direction: column; gap: 10px }
+.flow-after .flow-h:not(:first-child) { margin-top: 8px }
+.flow-ids { display: flex; flex-wrap: wrap; gap: 6px }
+.flow-id {
+  padding: 2px 9px; border-radius: var(--r-pill); background: var(--wash);
+  font: 500 12px/1.5 var(--mono); color: var(--ink);
+}
+.flow-id.bad { background: none; box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent-text) }
+.flow-removed { display: flex; flex-direction: column; gap: 6px }
+
+@media (max-width: 720px) {
+  /* On a phone each timeline row is its name over its bar. */
+  .flow-axis, .flow-tl-row { grid-template-columns: minmax(0, 1fr); gap: 3px }
+  .flow-axis > :first-child { display: none }
+  .flow-tl-row { min-height: 0; padding: 5px 6px }
+  .flow-kv-row { grid-template-columns: 84px minmax(0, 1fr) }
+  .flow-call-head { grid-template-columns: auto minmax(0, 1fr) auto }
+  .flow-call-head .flow-chev { display: none }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-chev { transition: none }
+}

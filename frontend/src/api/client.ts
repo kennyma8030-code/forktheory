@@ -322,10 +322,11 @@ export const api = {
   },
   /** An answer to the last of `messages`, written from what people said in
    *  the city. Whole, not streamed, and several seconds coming: the caller
-   *  shows the wait and can abort it with `signal`. */
-  ask: (req: AskRequest, signal?: AbortSignal, city?: string): Promise<AskResponse> => {
-    if (ASK_FIXTURE) return import("../dev/askFixture").then((f) => f.fakeAsk(req, signal));
-    return request<AskResponse>("/api/ask", {
+   *  shows the wait and can abort it with `signal`. `trace` (?dev=1) asks
+   *  for the request's whole flow as well (AskResponse.trace). */
+  ask: (req: AskRequest, signal?: AbortSignal, city?: string, trace = false): Promise<AskResponse> => {
+    if (ASK_FIXTURE) return import("../dev/askFixture").then((f) => f.fakeAsk(req, signal, trace));
+    return request<AskResponse>(trace ? "/api/ask?trace=true" : "/api/ask", {
       method: "POST", signal, body: JSON.stringify(req),
       headers: { "Content-Type": "application/json", "X-Ask-Session": ASK_SESSION },
     }, city ?? currentCity());

@@ -48,14 +48,19 @@ const NONE: Conversation = { id: null, turns: [] };
  * One request at a time. Each sends the whole conversation answered so far
  * (lib/ask.ts messagesFor), because the server keeps nothing between them.
  * Stopping aborts it; so does leaving the question for another, or Ask.
+ *
+ * `dev` (?dev=1) asks each request for its whole flow too (AskResponse.trace).
  */
-export function useAsk(city: string, question: string | null) {
+export function useAsk(city: string, question: string | null, dev = false) {
   const id = question ? storeKey(city, question) : null;
   const [conv, setConv] = useState<Conversation>(NONE);
   // The conversation as last set, read by the handlers and the effect
   // without waiting for a render, and written only through `put`.
   const now = useRef<Conversation>(NONE);
   const ctl = useRef<AbortController | null>(null);
+  // Read when a request starts, so the handlers need not change with it.
+  const traced = useRef(dev);
+  traced.current = dev;
 
   const put = useCallback((c: Conversation) => {
     now.current = c;
@@ -77,7 +82,7 @@ export function useAsk(city: string, question: string | null) {
     };
     // Trimmed as the server would trim it, and the reader told when it was.
     const { messages, dropped } = trimHistory(messagesFor(turns, index));
-    api.ask({ messages }, c.signal, where).then(
+    api.ask({ messages }, c.signal, where, traced.current).then(
       (reply) => settle(isReply(reply)
         ? { question: q, state: "done",
             reply: dropped ? { ...reply, notes: [trimmedNote(dropped), ...(reply.notes ?? [])] } : reply }

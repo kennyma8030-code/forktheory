@@ -121,7 +121,7 @@ export default function App() {
   // is switched on.
   const askOn = useAskEnabled();
   const asking = inCity && route.ask !== "";
-  const ask = useAsk(route.city, asking ? route.ask : null);
+  const ask = useAsk(route.city, asking ? route.ask : null, route.dev);
   const startAsk = ask.ask;
   const askFrom = useCallback((city: string, question: string) => {
     // The request first, so the conversation is already this question's
