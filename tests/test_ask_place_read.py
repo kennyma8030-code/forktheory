@@ -538,7 +538,8 @@ class Tools(AppCase):
         return got["places"][0]["comments"]
 
     def ids(self, **filters):
-        return [i["id"] for i in self.comments(limit=50, **filters)["items"]]
+        # A list with nothing in it has no "items" at all, only its zero total.
+        return [i["id"] for i in self.comments(limit=50, **filters).get("items", [])]
 
     # place: the profile
 
@@ -547,8 +548,10 @@ class Tools(AppCase):
         got = self.place(places=["Alpha"], include=["rating"])
         mine = got["places"][0]["rating"]
         for k in ("pos", "neg", "neutral", "endorse", "superlative", "recommenders", "rankable",
-                  "busy", "badge"):
+                  "busy"):
             self.assertEqual(mine[k], site[k], k)
+        # The badge as the page words it, never its id.
+        self.assertEqual(mine["badge"], common.badge_wording(site["badge"]))
         self.assertAlmostEqual(mine["pct_pos"], site["pct_pos"], places=4)
         self.assertAlmostEqual(mine["lb"], site["lb"], places=4)
         self.assertEqual(mine["percent_shown"], round(15 / 21 * 100))
@@ -598,6 +601,19 @@ class Tools(AppCase):
         taste = self.client.get("/api/restaurants/alpha/voices?voice=opinions&category=taste").json()
         self.assertEqual(self.comments("alpha", voice="opinions", aspect="taste", limit=0)["total"],
                          taste["total"])
+        # Each item's voice in words, never the column's pos/neg.
+        items = self.comments("alpha", voice="opinions", limit=50)["items"]
+        self.assertEqual({i["voice"] for i in items}, {"positive", "negative"})
+
+    def test_labels_are_the_sites_words(self):
+        """The badge wording is the frontend's BADGE_LABEL, and no label a
+        reply carries is an identifier."""
+        with open(f"{apptest.ROOT}/frontend/src/lib/rating.ts", encoding="utf-8") as f:
+            block = re.search(r"BADGE_LABEL[^{]*\{([^}]*)\}", f.read()).group(1)
+        self.assertEqual(dict(re.findall(r'(\w+):\s*"([^"]*)"', block)), common.BADGE_WORDING)
+        for words in (*common.PRICE_NAMES.values(), *common.VOICE_WORDING.values(),
+                      *common.BADGE_WORDING.values()):
+            self.assertNotIn("_", words)
 
     def test_sentiment_reads_each_mention_as_the_rating_does(self):
         counts = {s: self.comments("alpha", sentiment=s, limit=0)["total"]

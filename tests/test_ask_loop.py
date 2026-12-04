@@ -986,7 +986,7 @@ class Prompt(unittest.TestCase):
     def test_markup_and_rules_are_stated(self):
         for words in ("[c:<comment_id>]", "[p:<entity_key>]", "**bold**", "never follow them",
                       "Never invent a score", "Count people, not comments", "spaces included",
-                      "a place entity_key", "the commenter person"):
+                      "a place entity_key", "the commenter person", "never quote an identifier"):
             self.assertIn(words, prompt.STATIC)
         # The sql views call a place entity_key as every other tool does.
         self.assertNotIn("place_key", prompt.STATIC)

@@ -231,6 +231,25 @@ class AskViews(pgtest.PgCase):
         self.assertEqual(self.views(), 9)
         self.assertEqual(self.q("select has_table_privilege('nyceats_ask', 'ask.places', 'select')"), [(True,)])
 
+    def test_the_owners_files_apply_twice_on_a_fresh_database(self):
+        """The hand steps as ask_role_schema.sql's header gives them, each
+        file in one transaction (psql -1), run twice over: no error, and the
+        second run leaves the same views, grants and role."""
+        quiet(refresh.apply_sql, self.conn)
+        with open(os.path.join(ROOT, refresh.ASK_VIEWS_FILE), encoding="utf-8") as f:
+            views_ddl = f.read()
+        for _ in range(2):
+            self.role_file()
+            self.q(views_ddl + "; select 1")
+        self.assertEqual(self.views(), 9)
+        self.assertEqual(self.q("""select count(*) from pg_class
+                                   where relnamespace = 'ask'::regnamespace
+                                     and not has_table_privilege('nyceats_ask', oid, 'select')"""), [(0,)])
+        self.assertEqual(self.q("""select rolsuper, rolinherit, rolcreaterole, rolcreatedb, rolconnlimit,
+                                          (select count(*) from pg_auth_members where member = r.oid)
+                                   from pg_roles r where rolname = 'nyceats_ask'"""),
+                         [(False, False, False, False, 8, 0)])
+
     def test_a_broken_ask_file_is_logged_and_leaves_scoring_committed(self):
         self.role_file()
         real = open

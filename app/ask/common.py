@@ -330,8 +330,23 @@ def arg_date(args, name, end=False):
 
 # --- one mention, read ---------------------------------------------------------------
 
-PRICE_NAMES = {-2: "very_cheap", -1: "cheap", 0: "moderate", 1: "expensive", 2: "very_expensive"}
+# Words, not identifiers, wherever a reply hands the model a label it may
+# repeat to a reader: a model quotes what it was given, and "overhyped_mixed"
+# or "neg" in an answer is the site's plumbing showing.
+PRICE_NAMES = {-2: "very cheap", -1: "cheap", 0: "moderate", 1: "expensive", 2: "very expensive"}
 LEVELS = ("overall", "taste", "value", "service", "atmosphere", "wait")
+
+# The rating's badge as the site prints it (frontend/src/lib/rating.ts
+# BADGE_LABEL; tests/test_ask_place_read.py holds the two together).
+BADGE_WORDING = {"consensus": "Consensus pick", "hidden_gem": "Hidden gem",
+                 "overhyped_mixed": "Overhyped / mixed"}
+# A voice list's verdict per person (place_voices.voice, place_recommenders).
+VOICE_WORDING = {"pos": "positive", "neg": "negative", "neutral": "neutral",
+                 "endorse": "recommended"}
+
+
+def badge_wording(badge):
+    return None if badge is None else BADGE_WORDING.get(badge, badge.replace("_", " "))
 
 # How a single mention reads overall, by the rating's tests (queries.SAID).
 SAID, SAID_SQL = queries.SAID, queries.SAID_SQL

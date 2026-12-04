@@ -258,7 +258,17 @@ class ServiceError(EmbedError):
 
     A run stops on this instead of stamping every remaining row with the
     same error; the rows stay to-do for the next run.
+
+    `refused` is true when the service said no outright (no key, 401, 402,
+    403, 404): asking again soon gets the same answer, so a caller that
+    embeds often (Ask's search) can stop asking for a while. False for
+    retries exhausted and for anything that may pass on its own.
     """
+    refused = False
+
+    def __init__(self, message, refused=False):
+        super().__init__(message)
+        self.refused = refused
 
 
 _tls = threading.local()
@@ -268,7 +278,7 @@ def api_key():
     for var in KEY_VARS:
         if os.environ.get(var):
             return os.environ[var]
-    raise ServiceError(f"no OpenRouter key: set {' or '.join(KEY_VARS)}")
+    raise ServiceError(f"no OpenRouter key: set {' or '.join(KEY_VARS)}", refused=True)
 
 
 def api_key_var():
@@ -390,7 +400,7 @@ def embed_batch(texts, budget, *, attempts=ATTEMPTS, timeout=TIMEOUT, sleep=None
             if a.rejected:
                 raise InputRejected(a.error)
             if not a.retry:
-                raise ServiceError(a.error)
+                raise ServiceError(a.error, refused=True)
         else:
             raise ServiceError(f"failed after {attempts} attempts: {last}")
     finally:
