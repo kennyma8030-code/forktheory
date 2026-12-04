@@ -89,10 +89,11 @@ _default = None
 _default_lock = threading.Lock()
 
 
-def load(names=MODULES):
-    """The registry over app.ask.<name> for each name. Raises on any import
-    or shape failure."""
-    return Registry([importlib.import_module(f"app.ask.{n}") for n in names])
+def load(names=None):
+    """The registry over app.ask.<name> for each name (MODULES unless
+    given). Raises on any import or shape failure. MODULES is read when
+    called, not bound as a default, so a test that swaps it is obeyed."""
+    return Registry([importlib.import_module(f"app.ask.{n}") for n in (MODULES if names is None else names)])
 
 
 def default():
