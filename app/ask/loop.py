@@ -844,7 +844,8 @@ def _round(settings, registry, ctx, calls, deadline, round_no):
     model can act on; "unavailable", the tool cannot run here; "timed_out",
     it started and ran past the round's time; "not_started", it never got to
     run. `message` is what the model was told for any but "ok", `chars` the
-    size of the reply it was sent, `saved` the sets the call kept."""
+    size of the reply it was sent, `saved` the sets the call kept, `read`
+    the sets it read (session.Call.note_read)."""
     blocks, steps = [], []
 
     def at(t):
@@ -868,6 +869,8 @@ def _round(settings, registry, ctx, calls, deadline, round_no):
             sets = ctx.snapshot()
             step["saved"] = [{"name": n, "rows": len(sets[n].rows) if n in sets else None}
                              for n in call.saved]
+        if call is not None and call.read:
+            step["read"] = list(call.read)
         if call is not None and call.usd:
             step["usd"] = call.usd
         steps.append(step)

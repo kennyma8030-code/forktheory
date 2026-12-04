@@ -882,6 +882,34 @@ class StoppedCalls(LoopCase):
 
 # --------------------------------------------------------------- session and registry
 class Sessions(unittest.TestCase):
+    def test_a_call_notes_the_sets_it_reads(self):
+        ctx = session.Session(sub=SUB)
+        ctx.save_set([("comment_id", "text")], [("a",)], "one")
+        ctx.save_set([("comment_id", "text")], [("b",)], "two")
+        call = ctx.call(time.monotonic() + 5)
+        sets = call.sets
+        self.assertTrue("s1" in sets and "s9" not in sets)    # asking is not reading
+        self.assertEqual(sorted(dict(sets)), ["s1", "s2"])     # nor is copying
+        self.assertIsNone(sets.get("s9"))
+        self.assertEqual(call.read, [])
+        self.assertEqual(sets.get("s2").about, "two")
+        self.assertEqual(sets["s1"].about, "one")
+        call.note_read(["s2", "s1"])
+        self.assertEqual(call.read, ["s2", "s1"])
+
+    def test_the_sql_tool_notes_the_sets_its_query_binds(self):
+        from app.ask import sql
+        ctx = session.Session(sub=SUB)
+        ctx.save_set([("comment_id", "text")], [("a",)], "one")
+        ctx.save_set([("comment_id", "text")], [("b",)], "two")
+        for text, read in (("select comment_id from s2", ["s2"]), ("select 1 from comments c", [])):
+            call = ctx.call(time.monotonic() + 30)
+            with mock.patch.dict(os.environ, {sql.DATABASE_URL_ENV: "postgresql://nowhere/x"}), \
+                    mock.patch.object(sql, "_connect", side_effect=ValueError("stopped here")):
+                with self.assertRaises(ValueError):
+                    sql.run(call, {"sql": text})
+            self.assertEqual(call.read, read, text)
+
     def test_names_and_cap(self):
         ctx = session.Session(sub=SUB)
         self.assertEqual(ctx.save_set([("comment_id", "text")], [("a",)], "one"), "s1")
@@ -1246,6 +1274,24 @@ class FlowEndpoint(EndpointCase):
         # The log row is the same record it always was.
         self.assertIn("steps", self.store.rows[-1]["trace"])
 
+    def test_a_nan_in_a_reply_still_answers_with_a_trace(self):
+        nan_tool = fake_tool("search", lambda c, a: {"comments": [{"id": "t1_a"}], "similarity": float("nan")})
+        with mock.patch.object(tools, "_default", registry(nan_tool)):
+            r = self.post(QUESTION, query="trace=true")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["trace"]["waves"][0]["calls"][0]["reply"]["similarity"], "NaN")
+
+    def test_a_trace_that_cannot_be_built_leaves_the_answer(self):
+        with mock.patch.object(flow, "view", side_effect=RuntimeError("boom")), \
+                self.assertLogs("uvicorn.error", "ERROR") as logs:
+            r = self.post(QUESTION, query="trace=true")
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        self.assertEqual(body["answer"], "Katz's [c:t1_a].")
+        self.assertNotIn("trace", body)
+        self.assertEqual(body["trace_error"], ask_routes.TRACE_FAILED)
+        self.assertIn("trace could not be built", "\n".join(logs.output))
+
     def test_nothing_sensitive(self):
         """The prompt, the tool definitions and the key are never in it, nor
         is anything about the caller."""
@@ -1381,23 +1427,40 @@ class Flow(LoopCase):
         self.assertTrue(check["lookup_failed"])
         self.assertEqual(check["kept"], [{"kind": "comment", "id": "t1_a"}])
 
-    def test_sets_flow_from_call_to_call(self):
+    def test_sets_flow_from_call_to_call_as_the_tools_read_them(self):
+        """A set counts as used only when the tool read it: taken by name
+        from ctx.sets, or reported with note_read as the sql tool does. A
+        word like s1 in the arguments is not a read."""
         def save(ctx, args):
+            if args.get("within_set"):
+                ctx.sets.get(args["within_set"])               # search's within_set
             return {"set": {"name": ctx.save_set([("comment_id", "text")], [("t1_a",), ("t1_b",)], "two")}}
-        sql_text = "select count(*) from s1 join S1 using (comment_id) where note <> 's12'"
-        script = fake.Script(fake.turn(fake.tool_use("search")),
-                             fake.turn(fake.tool_use("sql", {"sql": sql_text}), fake.tool_use("search")),
-                             fake.turn("ok"))
-        res = self.ask(script, registry(fake_tool("search", save),
-                                        fake_tool("sql", lambda c, a: {"columns": [["n", "int8"]], "rows": [[2]]})))
+
+        def sql(ctx, args):
+            sets = dict(ctx.sets)                              # a copy notes nothing, as in sql.run
+            ctx.note_read([n for n in sets if n in args.get("bind", [])])
+            return {"columns": [["n", "int8"]], "rows": [[2]]}
+
+        def place(ctx, args):
+            "s1" in ctx.sets                                    # asking is not reading
+            return {"places": []}
+        alias = "select count(*) from comments s1 where body ilike '%S2%'"
+        script = fake.Script(
+            fake.turn(fake.tool_use("search", {"queries": ["birthday S1 dinner"]})),
+            fake.turn(fake.tool_use("sql", {"sql": alias}), fake.tool_use("sql", {"sql": "select 1", "bind": ["s1"]}),
+                      fake.tool_use("search", {"within_set": "s1"}), fake.tool_use("place", {"places": ["s1"]})),
+            fake.turn("ok"))
+        res = self.ask(script, registry(fake_tool("search", save), fake_tool("sql", sql), fake_tool("place", place)))
         w1, w2, _ = self.view(res)["waves"]
         [first] = w1["calls"]
         self.assertEqual(first["saved"], [{"name": "s1", "rows": 2}])
         self.assertEqual(first["uses"], [])
-        sql_call, second = w2["calls"]
-        self.assertEqual(sql_call["args"]["sql"], sql_text)
-        self.assertEqual(sql_call["uses"], [{"name": "s1", "by": first["id"]}])
-        self.assertEqual(second["saved"], [{"name": "s2", "rows": 2}])
+        aliased, bound, within, named = w2["calls"]
+        self.assertEqual(aliased["uses"], [])                  # an alias s1 is not set s1
+        self.assertEqual(bound["uses"], [{"name": "s1", "by": first["id"]}])
+        self.assertEqual(within["uses"], [{"name": "s1", "by": first["id"]}])
+        self.assertEqual(within["saved"], [{"name": "s2", "rows": 2}])
+        self.assertEqual(named["uses"], [])
 
     def test_size_is_capped_but_arguments_and_queries_are_whole(self):
         long_sql = "select " + ", ".join(f"c{i}" for i in range(2000)) + " from s1"
@@ -1416,7 +1479,8 @@ class Flow(LoopCase):
         self.assertEqual(c["args"]["sql"], long_sql)
         self.assertEqual(c["reply_size"], len(json.dumps(big(None, None))))
         self.assertTrue(c["reply_cut"])
-        self.assertLessEqual(len(json.dumps(c["reply"], ensure_ascii=False)), tr["reply_cap"])
+        self.assertLessEqual(len(json.dumps(c["reply"], ensure_ascii=False)), tr["limits"]["reply_cap"])
+        self.assertEqual(tr["limits"]["result_ceiling"], loop.RESULT_CEILING)
         self.assertLess(len(c["reply"]["rows"]), 100)
         self.assertIn(f"rows: {len(c['reply']['rows'])} of 100 kept", c["reply_cut"])
         self.assertEqual(c["reply"]["queries"], big(None, None)["queries"])
@@ -1429,8 +1493,81 @@ class Flow(LoopCase):
                             "status": "ok", "result": reply, "at": 10, "ms": 5} for i in range(40)]}
         tr = flow.shape(trace)
         self.assertLessEqual(len(json.dumps(tr, ensure_ascii=False)), flow.TOTAL_CAP)
-        self.assertLess(tr["reply_cap"], flow.REPLY_CAP)
+        self.assertLess(tr["limits"]["reply_cap"], flow.REPLY_CAP)
         self.assertEqual(len(tr["waves"][0]["calls"]), 40)
+
+    def worst(self, n=60):
+        """A trace as large as Ask allows and then some: n calls each with an
+        18,000-character reply made of many small lists, a query list
+        and long texts."""
+        def reply(i):
+            return {"queries": [{"id": f"m{j}", "type": "meaning", "q": f"query {j}", "status": "ok",
+                                 "comments": j} for j in range(6)],
+                    "columns": [["a", "int8"], ["b", "text"]],
+                    "rows": [[k, [[k, "w" * 20]] * 3] for k in range(140)],
+                    "groups": [{"ids": [f"t1_{k}{m}" for m in range(8)], "body": "z" * 40} for k in range(30)],
+                    "notes": [f"note {i}"]}
+        steps = [{"round": 1 + i // 10, "id": f"toolu_{i}", "tool": "search", "args": {"queries": [f"q{i}"]},
+                  "status": "ok", "result": reply(i), "at": 10 * i, "ms": 5} for i in range(n)]
+        calls = [{"round": r, "usage": {}, "ms": 10, "at": 0} for r in range(1, n // 10 + 2)]
+        return {"calls": calls, "steps": steps}
+
+    def test_the_worst_case_fits_and_is_quick(self):
+        trace = self.worst()
+        self.assertGreater(len(json.dumps(trace)), 1_000_000)
+        t = time.monotonic()
+        tr = flow.shape(trace)
+        took = time.monotonic() - t
+        self.assertLess(took, 0.5, f"shaping took {took:.2f}s")
+        self.assertLessEqual(len(json.dumps(tr, ensure_ascii=False, allow_nan=False)), flow.TOTAL_CAP)
+        cap = tr["limits"]["reply_cap"]
+        for w in tr["waves"]:
+            for c in w["calls"]:
+                self.assertLessEqual(len(json.dumps(c["reply"], ensure_ascii=False)), cap)
+                self.assertEqual(len(c["reply"]["queries"]), 6)            # protected, whole
+
+    def test_fit_stays_within_the_cap_and_keeps_protected_parts_when_lists_are_not_enough(self):
+        # One huge text-free object with no list to cut: only the fallback can fit it.
+        value = {"queries": [{"id": "m1", "q": "date night"}], "columns": [["n", "int8"]], "notes": ["kept"],
+                 "blob": {f"k{i}": i for i in range(2000)}, "more": "q\"uote" * 100}
+        for cap in (200, 400, 1000, 5000):
+            out, cuts = flow.fit(value, cap)
+            self.assertLessEqual(len(json.dumps(out, ensure_ascii=False)), cap, cap)
+            self.assertIn("trace_note", out)
+            self.assertTrue(cuts)
+        out, _ = flow.fit(value, 1000)
+        self.assertEqual(out["queries"], value["queries"])
+        self.assertEqual(out["notes"], ["kept"])
+        self.assertIn("blob", out["trace_note"])
+
+    def test_cuts_are_true_of_the_reply_returned(self):
+        """A list cut and then dropped with the item that held it is not
+        reported; one still there is, with its true length."""
+        value = {"rows": [{"tags": [f"tag{j}" for j in range(40)], "body": "b" * 50} for _ in range(30)]}
+        out, cuts = flow.fit(value, 3000)
+        self.assertLessEqual(len(json.dumps(out, ensure_ascii=False)), 3000)
+        self.assertIn(f"rows: {len(out['rows'])} of 30 kept", cuts)
+        for line in cuts:
+            if line.startswith("rows["):
+                path, rest = line.split(": ")
+                i = int(path[5:path.index("]")])
+                self.assertLess(i, len(out["rows"]))
+                self.assertEqual(int(rest.split(" ")[0]), len(out["rows"][i]["tags"]))
+
+    def test_non_json_values_become_plain_json(self):
+        reply = {"similarity": float("nan"), "top": float("inf"), "low": float("-inf"),
+                 "when": dt.datetime(2026, 1, 2, 3, 4, tzinfo=dt.timezone.utc), "day": dt.date(2026, 1, 2),
+                 "price": __import__("decimal").Decimal("12.50"), "blob": b"\x00\x01", "tags": {"a"},
+                 "pair": (1, 2)}
+        trace = {"calls": [{"round": 1, "usage": {}, "ms": 1, "at": 0}],
+                 "steps": [{"round": 1, "id": "t", "tool": "sql", "args": {"x": float("nan")}, "status": "ok",
+                            "result": reply, "at": 1, "ms": 1}]}
+        tr = flow.shape(trace)
+        json.dumps(tr, allow_nan=False)
+        r = tr["waves"][0]["calls"][0]["reply"]
+        self.assertEqual((r["similarity"], r["top"], r["low"]), ("NaN", "Infinity", "-Infinity"))
+        self.assertEqual((r["when"], r["day"], r["price"]), ("2026-01-02T03:04:00+00:00", "2026-01-02", 12.5))
+        self.assertEqual((r["blob"], r["tags"], r["pair"]), ("<2 bytes>", ["a"], [1, 2]))
 
     def test_a_small_reply_is_whole(self):
         res = self.ask(fake.Script(fake.turn(fake.tool_use("echo")), fake.turn("ok")),

@@ -933,6 +933,11 @@ def run(ctx, args):
         raise ValueError("Too little time is left in this round to run a query; answer with what "
                          "you have, or run it next round.")
 
+    # The sets the query binds are what this call reads, for the trace's
+    # data flow (the loop's Call.note_read; a test's plain ctx has none).
+    noted = getattr(ctx, "note_read", None)
+    if callable(noted) and sets:
+        noted([str(getattr(rs, "name", "")) for rs in sets])
     conn = _connect(url, stop)
     try:
         cur = conn.cursor()

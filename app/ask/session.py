@@ -8,7 +8,9 @@ requests, which matters with two uvicorn workers that never share memory.
 The tool modules see only the surface the shared contract names (`sub`,
 `deadline`, `sets`, `save_set`, and a ResultSet's `name`, `columns`, `rows`,
 `about`), plus `spend` and `spent`, through which a tool that pays for
-something outside the database (search's embedding) reports it. `sets` is a
+something outside the database (search's embedding) reports it, and
+`note_read`, through which a tool that reads sets without taking them by
+name from `sets` (sql) says which it read, for the trace. `sets` is a
 snapshot taken under the lock, since other calls of the round save sets
 while a tool reads them. Everything else here is the loop's own bookkeeping
 and no tool may rely on it.
@@ -189,6 +191,9 @@ class Call:
         self.abandoned = False
         # Sets this call saved, so a call stopped after saving can say so.
         self.saved = []
+        # Sets this call read, in the order it first read them: what the
+        # trace shows as data flowing from the call that saved each.
+        self.read = []
         # Dollars this call spent outside the database (search's embedding).
         self.usd = 0.0
 
@@ -201,8 +206,18 @@ class Call:
         """A snapshot (Session.snapshot): `ctx.sets[name]`, `.get` and
         iteration all work, and a set saved meanwhile by another call of the
         round cannot change it under the tool. A set this call saves is in
-        the next snapshot."""
-        return self._session.snapshot()
+        the next snapshot. Taking one by name (`[name]`, `.get`) counts as
+        reading it (note_read); asking whether it is there does not."""
+        return _Reading(self._session.snapshot(), self)
+
+    def note_read(self, names):
+        """Record that this call read the sets `names`. The sql tool, which
+        copies the snapshot whole and binds only the sets its query names,
+        says which it bound through this."""
+        for n in names:
+            n = str(n)
+            if n not in self.read:
+                self.read.append(n)
 
     def save_set(self, columns, rows, about):
         return self._session.save_set(columns, rows, about, _call=self)
@@ -217,6 +232,26 @@ class Call:
     def spent(self, what):
         """What the whole request has spent on `what` so far."""
         return self._session.spent(what)
+
+
+class _Reading(dict):
+    """A snapshot of the sets that notes each set taken from it by name on
+    the call that took it. A copy (dict(...)) is a plain dict and notes
+    nothing; that is why the sql tool reports its own reads."""
+
+    def __init__(self, sets, call):
+        super().__init__(sets)
+        self._call = call
+
+    def __getitem__(self, name):
+        rs = super().__getitem__(name)
+        self._call.note_read([name])
+        return rs
+
+    def get(self, name, default=None):
+        if name in self:
+            return self[name]
+        return default
 
 
 def _columns(columns):

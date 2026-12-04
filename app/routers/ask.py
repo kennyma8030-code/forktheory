@@ -17,6 +17,7 @@ honest than the address of a shared network; the log row records only
 whether the caller was signed in.
 """
 
+import json
 import os
 import logging
 import threading
@@ -112,8 +113,9 @@ class AskResponse(BaseModel):
     steps: list
     usage: dict
     notes: list
-    # Only with ?trace=true (app/ask/flow.py).
+    # Only with ?trace=true (app/ask/flow.py); trace_error when it failed.
     trace: dict | None = None
+    trace_error: str | None = None
 
 
 def check(messages):
@@ -219,8 +221,26 @@ def ask(request: Request, sub: Sub, body: Annotated[AskBody, Body()],
         RUNNING.end(mine)
     out = result.public()
     if trace:
-        out["trace"] = flow.view(result)
+        out.update(traced(result))
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
+
+
+TRACE_FAILED = "The flow of this answer could not be built."
+
+
+def traced(result):
+    """{"trace": ...} for the dev view, or {"trace_error": ...} when it
+    cannot be built. By now the answer is written, paid for and logged, so
+    nothing about the trace may cost the reader it: a failure is logged and
+    said in one line, and the answer goes out as usual. The trace is
+    checked as the response will serialise it, which refuses NaN."""
+    try:
+        t = flow.view(result)
+        json.dumps(t, ensure_ascii=False, allow_nan=False)
+        return {"trace": t}
+    except Exception:
+        log.exception("ask: the trace could not be built")
+        return {"trace_error": TRACE_FAILED}
 
 
 def client_left(request):
