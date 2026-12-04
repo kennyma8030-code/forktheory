@@ -382,7 +382,7 @@ class EndToEnd(AppCase):
         no_vectors = {t: S.EmbedFailed("no paid calls in tests") for t in ("birthday dinner",
                                                                            "somewhere to celebrate")}
         with mock.patch.dict(os.environ, {sql.DATABASE_URL_ENV: self.ask_url}), \
-                mock.patch.object(S, "embed_texts", side_effect=lambda ts, budget=None: {t: no_vectors[t] for t in ts}):
+                mock.patch.object(S, "embed_texts", side_effect=lambda ts, budget=None, seconds=None: {t: no_vectors[t] for t in ts}):
             reg = tools.load()
             self.assertEqual(reg.names(), ["search", "place", "read", "sql"])
             with fake.FakeAnthropic(answer=script) as api, mock.patch.object(loop, "BASE_URL", api.base_url), \

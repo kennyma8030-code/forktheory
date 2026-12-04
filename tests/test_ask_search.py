@@ -123,7 +123,7 @@ class World:
         found, threads = self.thread.get(text, ([], []))
         return found[:k], threads[:n]
 
-    def _embed(self, texts, budget=None):
+    def _embed(self, texts, budget=None, seconds=None):
         self.embedded.append(list(texts))
         return {t: f"vec:{t}" for t in texts}
 
@@ -527,7 +527,7 @@ class Degrading(Case):
         self.assertEqual(out["queries"][1]["status"], "ok")
 
     def test_a_failed_embedding_fails_only_its_query(self):
-        def embed(texts, budget=None):
+        def embed(texts, budget=None, seconds=None):
             return {t: S.EmbedFailed("down") if t == "birthday" else f"vec:{t}" for t in texts}
         with mock.patch.object(S, "embed_texts", side_effect=embed):
             out = self.run_tool({"queries": ["birthday", "celebration"]})
@@ -848,6 +848,64 @@ class Embedding(Case):
             out = REAL_EMBED_TEXTS(["a", "b"])
         self.assertTrue(all(isinstance(v, S.EmbedFailed) for v in out.values()))
 
+    def through_openrouter(self, handler, args, sleep=None):
+        """A whole call with the real embed_texts and embed_batch against the
+        fake provider; (reply, requests made, seconds taken)."""
+        import fakes
+        with mock.patch.object(S, "embed_texts", REAL_EMBED_TEXTS), \
+                mock.patch.object(embedding, "api_key", return_value="sk-test"), \
+                mock.patch.object(S.time, "sleep", sleep or (lambda s: None)), \
+                fakes.FakeOpenRouter(handler) as api, mock.patch.object(S.log, "warning"):
+            start = time.monotonic()
+            out = self.run_tool(args)
+            took = time.monotonic() - start
+        return out, api.requests, took
+
+    def test_a_refusal_fails_at_once_is_said_and_is_remembered(self):
+        import fakes
+        S.forget()
+        refuse = lambda p: fakes.FakeResponse(401, text='{"error":{"message":"User not found.","code":401}}')
+        args = {"queries": ["celebration", "birthday"], "thread_queries": ["where to celebrate"],
+                "keywords": ["birthday"]}
+        out, requests, took = self.through_openrouter(refuse, args)
+        self.assertEqual(len(requests), 1)                     # one request, no retry
+        self.assertLess(took, 1.0)
+        q = {x["id"]: x for x in out["queries"]}
+        for label in ("m1", "m2", "t1"):
+            self.assertEqual(q[label]["status"], "unavailable")
+            self.assertIn("embedding service refused", q[label]["why"])
+        self.assertEqual(q["k1"]["status"], "ok")              # keywords still ran
+        self.assertGreater(out["matched"]["comments"], 0)
+        self.assertIn(S.REFUSED_NOTE, out["notes"])
+        # The next call in the same minute does not ask again.
+        out, requests, _ = self.through_openrouter(refuse, {"queries": ["date night"], "keywords": ["pastrami"]})
+        self.assertEqual(requests, [])
+        self.assertEqual([x["status"] for x in out["queries"]], ["unavailable", "ok"])
+        # After it, it does.
+        with mock.patch.object(S.time, "monotonic", return_value=time.monotonic() + S.REFUSED_FOR + 1):
+            self.assertIsNone(S._refused_now())
+
+    def test_a_server_error_is_retried_within_bounds_and_not_remembered(self):
+        import fakes
+        S.forget()
+        paused = []
+        out, requests, _ = self.through_openrouter(lambda p: fakes.FakeResponse(503, text="busy"),
+                                                   {"queries": ["celebration"], "keywords": ["birthday"]},
+                                                   sleep=paused.append)
+        self.assertEqual(len(requests), S.EMBED_ATTEMPTS)
+        self.assertTrue(all(r["timeout"] <= S.EMBED_TIMEOUT for r in requests))
+        self.assertTrue(all(s <= S.EMBED_PAUSE for s in paused))
+        q = {x["id"]: x for x in out["queries"]}
+        self.assertEqual((q["m1"]["status"], q["k1"]["status"]), ("failed", "ok"))
+        self.assertNotIn(S.REFUSED_NOTE, out["notes"])
+        self.assertIsNone(S._refused_now())
+        # A call with little time left gives each attempt only its share.
+        with mock.patch.object(embedding, "api_key", return_value="sk-test"), \
+                fakes.FakeOpenRouter(lambda p: fakes.FakeResponse(503, text="busy")) as api, \
+                mock.patch.object(S.time, "sleep", lambda s: None), self.assertLogs("uvicorn.error", "WARNING"):
+            REAL_EMBED_TEXTS(["x"], seconds=3.0)
+        self.assertEqual([r["timeout"] for r in api.requests], [1.25, 1.25])
+
 
 class DeletedLater(Case):
     def test_a_comment_deleted_later_counts_and_is_marked(self):
@@ -1092,7 +1150,7 @@ class VectorsDb(SearchDb):
         self.assertEqual(sorted(c for c, _ in found), ["t1_k1", "t1_k2", "t1_k6"])
 
     def test_a_whole_call_by_meaning(self):
-        with mock.patch.object(S, "embed_texts", side_effect=lambda ts, budget=None: {t: embedding.to_pgvector(unit(0)) for t in ts}):
+        with mock.patch.object(S, "embed_texts", side_effect=lambda ts, budget=None, seconds=None: {t: embedding.to_pgvector(unit(0)) for t in ts}):
             out = S.run(FakeCtx(), {"queries": ["birthday"], "group_by": "restaurant"})
         rows = {r[0]: r for r in out["preview"]["rows"]}
         self.assertEqual(set(rows), {"cellos", "katzs"})
