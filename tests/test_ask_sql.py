@@ -997,8 +997,38 @@ class AskDatabase(AppCase):
         self.assertEqual(len(reply["rows"][0][1]), 51)
 
     def test_timeout(self):
+        # A cross join of small series: a billion rows of CPU and no temp
+        # files. One big generate_series would spill its tuplestore and hit
+        # temp_file_limit first (test_temp_file_cap).
         with self.assertRaisesRegex(ValueError, "ran out of time"):
-            self.ask("select count(*) from generate_series(1, 2000000000) g", Ctx(seconds=3.0))
+            self.ask("select count(*) from generate_series(1, 1000) a, generate_series(1, 1000) b, "
+                     "generate_series(1, 1000) c", Ctx(seconds=3.0))
+
+    def test_temp_file_cap(self):
+        with self.assertRaisesRegex(ValueError, "too much memory or temporary space"):
+            self.ask("select count(*) from generate_series(1, 2000000000) g")
+
+    def test_role_defaults_bind_any_session(self):
+        """ask_role_schema.sql's session defaults hold for a connection made
+        with the role's credentials outside the tool, which sets none."""
+        got = self.as_role("select current_setting('default_transaction_read_only'), "
+                           "current_setting('statement_timeout'), current_setting('lock_timeout'), "
+                           "current_setting('idle_in_transaction_session_timeout'), "
+                           "current_setting('transaction_timeout'), current_setting('temp_file_limit'), "
+                           "current_setting('search_path')")
+        self.assertEqual(got, [("on", "8s", "1s", "10s", "12s", "256MB", "ask, pg_catalog")])
+
+    def test_connection_limit(self):
+        held = []
+        try:
+            for _ in range(8):
+                held.append(psycopg2.connect(self.ask_url))
+            with self.assertRaisesRegex(ValueError, "busy with other Ask queries"):
+                self.ask("select 1 as a")
+        finally:
+            for conn in held:
+                conn.close()
+        self.assertEqual(self.ask("select 1 as a")["rows"], [[1]])
 
     def test_sql_error_is_value_error(self):
         with self.assertRaisesRegex(ValueError, 'column "bodyy" does not exist.*Near: select >>>bodyy'):
