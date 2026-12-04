@@ -481,4 +481,122 @@ export interface AskResponse {
   usage: AskUsage;
   /** Sentences for the reader, shown as they are. */
   notes: string[];
+  /** The request's whole flow, only when asked for (?dev=1; app/ask/flow.py). */
+  trace?: AskTrace;
+}
+
+// ---- The flow of one Ask (POST /api/ask?trace=true, app/ask/flow.py) ----
+// Every time is in milliseconds; `at` is from the start of the request.
+
+export interface AskTokens {
+  /** Input read at the full rate. */
+  input: number;
+  cache_read: number;
+  cache_write: number;
+  output: number;
+  /** The part of the output spent thinking, when the API says; else null. */
+  thinking: number | null;
+}
+
+/** How a tool call ended. */
+export type AskCallStatus = "ok" | "error" | "unavailable" | "timed_out" | "not_started";
+
+/** One model call. */
+export interface AskTraceTurn {
+  at: number;
+  ms: number;
+  stop: string | null;
+  tokens: AskTokens;
+  usd: number;
+  /** Sent without tools, to make the model answer now. */
+  final: boolean;
+  /** Why: "rounds", "spend", "time" or "empty". */
+  final_reason: string | null;
+  effort: string | null;
+  thinking_blocks: number;
+  tool_calls: number;
+  /** What the model wrote in words this turn: a preamble, or the answer. */
+  text: string;
+  text_chars: number;
+  /** Set when another model than the request's answered (a fallback). */
+  answered_by?: string;
+}
+
+export interface AskTraceSet {
+  name: string;
+  rows: number | null;
+}
+
+/** One tool call. */
+export interface AskTraceCall {
+  id: string;
+  tool: string;
+  /** Exactly as the model sent them. */
+  args: Record<string, unknown>;
+  at: number;
+  ms: number;
+  status: AskCallStatus;
+  summary: string | null;
+  /** The size of what the model was sent, in characters. */
+  chars: number | null;
+  /** What the model was told, for any status but ok. */
+  message?: string;
+  /** The model saw only the first 32,000 characters. */
+  cut_for_model?: boolean;
+  /** Dollars spent outside the model (embedding). */
+  usd?: number;
+  saved: AskTraceSet[];
+  /** Sets saved by earlier calls that this one names, and the call that made each. */
+  uses: { name: string; by: string }[];
+  /** The tool's reply, shortened to the trace's cap when it was larger. */
+  reply?: unknown;
+  reply_size?: number;
+  /** What was shortened, as lines. */
+  reply_cut?: string[];
+}
+
+export interface AskTraceWave {
+  n: number;
+  model: AskTraceTurn;
+  calls: AskTraceCall[];
+}
+
+export interface AskCiteRef {
+  kind: "comment" | "place";
+  id: string;
+}
+
+export interface AskTrace {
+  version: number;
+  totals: {
+    ms: number;
+    model_ms: number;
+    /** Wall time with at least one tool running. */
+    tool_ms: number;
+    rounds: number;
+    tool_calls: number;
+    failed_calls: number;
+    usd: number;
+    model_usd: number;
+    embedding_usd: number;
+    tokens: AskTokens;
+    model: string | null;
+    /** Other models that answered a call (server-side fallback). */
+    answered_by: string[];
+    effort: string | null;
+    thinking: string | null;
+    outcome: string | null;
+    stopped: string | null;
+    daily_cap: string | null;
+  };
+  waves: AskTraceWave[];
+  citations: {
+    kept: AskCiteRef[];
+    removed: (AskCiteRef & { why: "not_shown" | "not_found" | string })[];
+    lookup_failed: boolean;
+  };
+  notes: string[];
+  left_out: { tool: string; why: string }[];
+  reply_cap: number;
+  size: number;
 }
