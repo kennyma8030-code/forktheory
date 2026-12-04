@@ -122,11 +122,11 @@ class ApplySql(pgtest.PgCase):
         # resolve.sql's view lost its marker (rebuilt by an older worker):
         # only that file runs.
         self.q("comment on materialized view mention_resolution is null; select 1")
-        self.assertEqual(quiet(refresh.apply_sql, self.conn), ["resolve.sql", "ask_views_schema.sql"])
+        self.assertEqual(quiet(refresh.apply_sql, self.conn), ["resolve.sql"])
         # scoring_v2's views dropped by a CASCADE: it and every file after it.
         self.q("drop materialized view mention_v2 cascade; select 1")
         self.assertEqual(quiet(refresh.apply_sql, self.conn),
-                         ["scoring_v2.sql", "resolve.sql", "ask_views_schema.sql"])
+                         ["scoring_v2.sql", "resolve.sql"])
         self.assertIsNotNone(self.oid("entity_leaderboard_v2"))
 
     def test_a_changed_file_reruns_it_and_everything_after(self):
@@ -196,6 +196,55 @@ class ApplySql(pgtest.PgCase):
                                        waits=(0.3, 0.3, 0.3)), list(refresh.SQL_FILES))
         finally:
             holder.close()
+
+
+class AskViews(pgtest.PgCase):
+    """Ask's views on a boot: built only where the owner made schema `ask`
+    (ask_role_schema.sql, by hand), after the scoring files, and never at the
+    cost of the boot."""
+
+    def setUp(self):
+        super().setUp()
+        self.q("drop schema if exists ask cascade; select 1")
+
+    def views(self):
+        return self.q("select count(*) from pg_class where relnamespace = to_regnamespace('ask')")[0][0] \
+            if self.q("select to_regnamespace('ask') is not null")[0][0] else None
+
+    def role_file(self):
+        with open(os.path.join(ROOT, "ask_role_schema.sql"), encoding="utf-8") as f:
+            self.q(f.read() + "; select 1")
+
+    def test_without_the_schema_a_boot_creates_nothing(self):
+        self.assertEqual(quiet(refresh.apply_sql, self.conn), list(refresh.SQL_FILES))
+        self.assertIsNone(self.views())                       # no schema, so nothing made
+        self.assertFalse(quiet(refresh.apply_ask_views, self.conn))
+
+    def test_with_the_schema_the_views_are_built_granted_and_rebuilt_after_a_cascade(self):
+        self.role_file()
+        quiet(refresh.apply_sql, self.conn)
+        self.assertEqual(self.views(), 9)
+        self.assertEqual(self.q("select has_table_privilege('nyceats_ask', 'ask.places', 'select')"), [(True,)])
+        self.assertFalse(quiet(refresh.apply_ask_views, self.conn))     # current: skipped
+        self.q("drop materialized view entity_rating cascade; select 1")   # takes ask.places
+        self.assertEqual(quiet(refresh.apply_sql, self.conn), list(refresh.SQL_FILES))
+        self.assertEqual(self.views(), 9)
+        self.assertEqual(self.q("select has_table_privilege('nyceats_ask', 'ask.places', 'select')"), [(True,)])
+
+    def test_a_broken_ask_file_is_logged_and_leaves_scoring_committed(self):
+        self.role_file()
+        real = open
+
+        def broken(path, *a, **k):
+            if os.path.basename(str(path)) == refresh.ASK_VIEWS_FILE:
+                return io.StringIO("create view ask.threads as select nope from nowhere;")
+            return real(path, *a, **k)
+        err = io.StringIO()
+        with mock.patch("builtins.open", broken), mock.patch("sys.stderr", err):
+            self.assertEqual(quiet(refresh.apply_sql, self.conn), list(refresh.SQL_FILES))
+        self.assertIn("ERROR: ask_views_schema.sql not applied", err.getvalue())
+        self.assertIsNotNone(self.q("select to_regclass('entity_leaderboard_v2')")[0][0])
+        self.assertEqual(self.views(), 0)
 
 
 # The view as it was at fa26141, kept here as the oracle for the rewrite.

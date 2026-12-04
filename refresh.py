@@ -27,6 +27,7 @@ import argparse
 import hashlib
 import os
 import re
+import sys
 import time
 
 import db
@@ -36,9 +37,19 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # Applied in order: resolve.sql's view reads restaurants, scoring.sql's views
 # read each other, and scoring_v2.sql reads scoring.sql's -- which drop with
 # CASCADE and take v2 along, so v2 must be re-applied after them every time.
-# ask_views_schema.sql is last for the same reason: Ask mode's views read
-# the scoring views, go with them in the CASCADE, and are rebuilt after.
-SQL_FILES = ("scoring.sql", "scoring_v2.sql", "resolve.sql", "ask_views_schema.sql")
+SQL_FILES = ("scoring.sql", "scoring_v2.sql", "resolve.sql")
+
+# Ask mode's views read the scoring views and go with them in the CASCADE,
+# so they are rebuilt after them -- but not with them. They are an optional
+# feature on a schema the owner creates by hand (ask_role_schema.sql), so
+# apply_ask_views runs only where schema `ask` exists, in a transaction of
+# its own after the scoring files have committed, and a failure there is
+# logged without failing the boot or undoing the scoring rebuild.
+ASK_VIEWS_FILE = "ask_views_schema.sql"
+ASK_SCHEMA = "ask"
+# Lock waits for the ask views: shorter than the scoring files' retries, as
+# nothing else waits on them.
+ASK_LOCK_WAITS = (5, 15)
 
 # (name, can_refresh_concurrently). CONCURRENTLY needs a unique index and
 # keeps the view readable while it rebuilds; momentum_windows has no unique
@@ -132,18 +143,14 @@ def apply_sql(conn, verbose=True, force=False, waits=db.LOCK_RETRY_WAITS):
     if not todo:
         if verbose:
             print(f"  scoring SQL unchanged ({', '.join(SQL_FILES)}); nothing rebuilt", flush=True)
+        apply_ask_views(conn, verbose)
         return []
 
     def run(cur):
         for name, sql in todo:
             began = time.time()
             cur.execute(sql)
-            cur.execute(f"""select v, c.relkind from unnest(%s::text[]) as v
-                            join pg_class c on c.oid = to_regclass({_QUALIFIED})""",
-                        (created_views(sql),))
-            for view, kind in cur.fetchall():
-                what = "materialized view" if kind == "m" else "view"
-                cur.execute(f"comment on {what} {view} is %s", (marker(name, sql),))
+            _write_markers(cur, name, sql)
             if verbose:
                 print(f"  applied {name} ({time.time() - began:.1f}s)", flush=True)
 
@@ -151,7 +158,58 @@ def apply_sql(conn, verbose=True, force=False, waits=db.LOCK_RETRY_WAITS):
     db.with_lock_retry(conn, "apply scoring SQL", run, waits)
     if verbose:
         print(f"  committed {len(todo)} scoring file(s) ({time.time() - began:.1f}s)", flush=True)
+    apply_ask_views(conn, verbose)
     return [name for name, _ in todo]
+
+
+def _write_markers(cur, name, sql):
+    cur.execute(f"""select v, c.relkind from unnest(%s::text[]) as v
+                    join pg_class c on c.oid = to_regclass({_QUALIFIED})""",
+                (created_views(sql),))
+    for view, kind in cur.fetchall():
+        what = "materialized view" if kind == "m" else "view"
+        cur.execute(f"comment on {what} {view} is %s", (marker(name, sql),))
+
+
+def apply_ask_views(conn, verbose=True, force=False, waits=ASK_LOCK_WAITS):
+    """Rebuild Ask mode's views when they are missing or out of date, and
+    only where schema `ask` exists. Returns True when it rebuilt them.
+
+    Never raises: the views serve an optional feature, and a boot must not
+    fail, nor a scoring rebuild roll back, over them. Any failure is rolled
+    back and written to stderr as an ERROR line, and the sql tool says it is
+    unavailable until the next boot puts them back."""
+    try:
+        exists = db._read(conn, "select to_regnamespace(%s) is not null", (ASK_SCHEMA,))[0][0]
+        conn.rollback()
+        if not exists:
+            if verbose:
+                print(f"  ask views skipped: schema {ASK_SCHEMA} does not exist "
+                      "(apply ask_role_schema.sql by hand to turn them on)", flush=True)
+            return False
+        with open(os.path.join(HERE, ASK_VIEWS_FILE), encoding="utf-8") as f:
+            sql = f.read()
+        if not force and _current(conn, ASK_VIEWS_FILE, sql):
+            conn.rollback()
+            return False
+        began = time.time()
+
+        def run(cur):
+            cur.execute(sql)
+            _write_markers(cur, ASK_VIEWS_FILE, sql)
+
+        db.with_lock_retry(conn, "apply ask views", run, waits)
+        if verbose:
+            print(f"  applied {ASK_VIEWS_FILE} ({time.time() - began:.1f}s)", flush=True)
+        return True
+    except Exception as e:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        print(f"ERROR: {ASK_VIEWS_FILE} not applied, Ask's sql tool stays unavailable: "
+              f"{type(e).__name__}: {str(e).strip()[:300]}", file=sys.stderr, flush=True)
+        return False
 
 
 def refresh_views(conn, verbose=True):

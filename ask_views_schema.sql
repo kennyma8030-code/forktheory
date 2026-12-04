@@ -1,46 +1,24 @@
 -- ===========================================================================
--- Ask mode's SQL tool (app/ask/sql.py): the only data it can read, and the
--- only role it reads it as.
+-- Ask mode's SQL tool (app/ask/sql.py), step two: the curated views, the
+-- only data it can read. Step one, ask_role_schema.sql, makes schema `ask`
+-- and role `nyceats_ask`; it is applied by hand, and this file needs it.
 --
--- The tool runs one SELECT a model wrote, and that model reads Reddit
--- comments, any of which may try to steer it. So what the query can touch is
--- decided here, by the database, not by inspecting its text:
+-- Each view is one city's rows (current_setting('ask.sub'), set by the tool
+-- per call from the validated city), leaves out pipeline bookkeeping, costs,
+-- logs, keys and embeddings, and nulls the permalink of a comment deleted
+-- from Reddit (queries.permalink_sql's rule).
 --
---   * schema `ask` holds curated views and nothing else. Each one is one
---     city's rows (current_setting('ask.sub'), set by the tool per call from
---     the validated city), leaves out pipeline bookkeeping, costs, logs,
---     keys and embeddings, and nulls the permalink of a comment deleted from
---     Reddit (queries.permalink_sql's rule).
---   * role `nyceats_ask` logs in on a connection of its own (ASK_DATABASE_URL)
---     and can read that schema and nothing else: no grant on any table in
---     `public`, no membership in any role (so SET ROLE has nowhere to go),
---     read-only transactions, short timeouts and a temp-file cap by default.
---     The views run with their owner's rights, which is how the role reads
---     tables it has no grant on, and only through them.
---
--- What the role can still do that no grant controls: call the functions
--- PUBLIC may call. The tool's text check refuses the ones with effects
--- outside the query (advisory locks, set_config, sleeping, signalling); the
--- role's own limits bound the rest. Nothing is revoked from PUBLIC, which
--- would reach every role the pipeline might run as.
---
--- The role has no password here: a secret never goes in a file. After
--- applying this file, set one by hand and put the connection string in the
--- web service's ASK_DATABASE_URL (the tool reports itself unavailable
--- without it, and refuses a URL whose role is a superuser or can read
--- anything in `public`):
---   psql "$DATABASE_URL" -c '\password nyceats_ask'
---   ASK_DATABASE_URL=postgresql://nyceats_ask:<password>@<host>:<port>/<db>
---
--- Applied by refresh.apply_sql, last in refresh.SQL_FILES: scoring.sql and
--- resolve.sql drop their materialized views with CASCADE, which takes every
--- view here that reads them along, so this file runs again whenever they
--- do. Each view here carries refresh's marker, so a boot with nothing
+-- Rebuilt by the poller's boot (refresh.apply_ask_views), but only once
+-- schema `ask` exists: a database where the owner has not applied step one
+-- is left exactly as it is. scoring.sql and resolve.sql drop their
+-- materialized views with CASCADE, which takes these along, so the boot
+-- rebuilds them after the scoring files have committed, in a transaction of
+-- its own: a failure here is logged and leaves the scoring rebuild and the
+-- boot alone. Each view carries refresh's marker, so a boot with nothing
 -- changed skips it. Every statement is idempotent; by hand:
---   psql "$DATABASE_URL" -1 -f ask_views_schema.sql
--- Creating and altering the role needs a superuser (temp_file_limit is a
--- superuser setting). Without one the role is left as it is, with a notice,
--- and the views are still built: a laptop's boot must not fail for Ask.
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f ask_views_schema.sql
+-- It creates no schema and no role, and touches nothing outside `ask`
+-- except to grant the role select on these views when the role exists.
 --
 -- app/ask/schema_doc.py describes these views to the model, column by
 -- column; tests/test_ask_sql.py fails if the two disagree. Each output
@@ -52,53 +30,6 @@
 -- lock on each view, and must not queue the tool's reads behind them for
 -- long. Transaction-local, and only if the caller set no cap of its own.
 select set_config('lock_timeout', '5s', true) where current_setting('lock_timeout') = '0';
-
-create schema if not exists ask;
-comment on schema ask is
-  'Curated, read-only views for Ask mode''s SQL tool (ask_views_schema.sql). Nothing else belongs here.';
-revoke all on schema ask from public;
-
--- The role. NOINHERIT and no memberships: with nothing to switch to, a
--- `set role` or set_config('role', ...) smuggled into a query has no target.
--- The connection limit keeps a burst of tool calls from using the
--- database's connections up: two web processes run at most four tools at a
--- time each, one connection per call. Attributes are re-asserted on every
--- run, so an accidental grant of one is undone here.
---
--- The session defaults bound a connection made some other way with these
--- credentials too (psql, a misconfigured client), under the per-call
--- settings the tool makes itself:
---   read-only       a second line behind the missing write grants
---   timeouts        no statement past 8 s, no transaction past 12 s, no lock
---                   wait past 1 s (a refresh's drop must not stall it), no
---                   idle transaction past 10 s: whatever a session holds,
---                   an advisory lock included, is gone within seconds even
---                   if the web process dies mid-call
---   temp_file_limit a sort or hash that spills cannot fill the volume
---   search_path     the curated views first, the catalog only after them
--- transaction_timeout is Postgres 17's; production is 18.
-do $$
-begin
-  if not exists (select 1 from pg_roles where rolname = 'nyceats_ask') then
-    create role nyceats_ask login;
-  end if;
-  alter role nyceats_ask login nosuperuser nocreatedb nocreaterole noinherit noreplication
-    nobypassrls connection limit 8;
-  alter role nyceats_ask set default_transaction_read_only = on;
-  alter role nyceats_ask set statement_timeout = '8s';
-  alter role nyceats_ask set lock_timeout = '1s';
-  alter role nyceats_ask set idle_in_transaction_session_timeout = '10s';
-  alter role nyceats_ask set temp_file_limit = '256MB';
-  alter role nyceats_ask set work_mem = '32MB';
-  alter role nyceats_ask set search_path = ask, pg_catalog;
-  alter role nyceats_ask set standard_conforming_strings = on;
-  if current_setting('server_version_num')::int >= 170000 then
-    execute 'alter role nyceats_ask set transaction_timeout = ''12s''';
-  end if;
-exception when insufficient_privilege then
-  raise notice 'nyceats_ask not created or updated (%): the ask views are built, the sql tool has no role to run as', sqlerrm;
-end $$;
-
 
 -- ---------------------------------------------------------------------------
 -- The views. Dropped and recreated rather than replaced, so a column can be
@@ -308,14 +239,13 @@ where p.subreddit = current_setting('ask.sub');
 
 -- ---------------------------------------------------------------------------
 -- Grants. Re-made on every run: dropping a view drops its grants with it.
--- The default privilege covers a view added here later by the same owner.
--- Skipped, like the role, where the role could not be made.
+-- Skipped where the role does not exist (ask_role_schema.sql not applied):
+-- this file never makes it.
 -- ---------------------------------------------------------------------------
 do $$
 begin
   if exists (select 1 from pg_roles where rolname = 'nyceats_ask') then
     grant usage on schema ask to nyceats_ask;
     grant select on all tables in schema ask to nyceats_ask;
-    alter default privileges in schema ask grant select on tables to nyceats_ask;
   end if;
 end $$;
