@@ -17,6 +17,7 @@ import { usePrefetch } from "./hooks/usePrefetch";
 import { useRanking } from "./hooks/useRanking";
 import { useRestaurant } from "./hooks/useRestaurant";
 import { useRoute } from "./hooks/useRoute";
+import { useAsk, useAskEnabled } from "./hooks/useAsk";
 import { useSearch } from "./hooks/useSearch";
 import { useTheme } from "./hooks/useTheme";
 import { useViewport } from "./hooks/useViewport";
@@ -91,7 +92,7 @@ export default function App() {
   // answer and moves the map to the city, gives the whole city back. A
   // restaurant opened from inside it keeps it, so closing the restaurant
   // goes back to the same rows and the same part of the map. ----
-  const listing = inCity && !route.q;
+  const listing = inCity && !route.q && !route.ask;
   const [zoneState, setZone] = useState<Zone | null>(null);
   const zone = listing && zoneState?.city === route.city ? zoneState : null;
   useEffect(() => setZone(null), [listing, route.city]);
@@ -113,6 +114,37 @@ export default function App() {
   const searching = inCity && route.q !== "";
   const search = useSearch(route.city, searching ? route.q : null);
   const hits = (searching && search.data?.items) || NO_HITS;
+  // A question takes the list's place the same way, and the map pins the
+  // places its latest answer names. The conversation is held here, not in
+  // the panel, because a phone takes the panel down while a restaurant is
+  // open (hooks/useAsk.ts). Ask shows anywhere only once the server says it
+  // is switched on.
+  const askOn = useAskEnabled();
+  const asking = inCity && route.ask !== "";
+  const ask = useAsk(route.city, asking ? route.ask : null);
+  const startAsk = ask.ask;
+  const askFrom = useCallback((city: string, question: string) => {
+    // The request first, so the conversation is already this question's
+    // when the route arrives at it and nothing restores over it.
+    startAsk(city, question);
+    go({ city, ask: question });
+  }, [startAsk, go]);
+  const answered = useMemo(() => {
+    for (let i = ask.turns.length - 1; i >= 0; i--) {
+      const t = ask.turns[i];
+      if (t.state === "done") return t.reply;
+    }
+    return null;
+  }, [ask.turns]);
+  const askHits = useMemo(
+    () => Object.values(answered?.places ?? {}).flatMap((p) => {
+      const at = Array.isArray(p.location) ? p.location : null;
+      return at && Number.isFinite(at[0]) && Number.isFinite(at[1])
+        ? [{ entity_key: p.entity_key, name: p.name, cuisine: p.cuisine, location: { lat: at[0], lng: at[1] } }]
+        : [];
+    }),
+    [answered],
+  );
   const [hot, setHot] = useState<string | null>(null);
   const [peek, setPeek] = useState(false);
 
@@ -208,7 +240,10 @@ export default function App() {
       return `${rank}. ${i.name}, ${m.big} ${m.small}`;
     };
     // A search's answer is short enough to pin whole, in its own order.
-    const out: MapPin[] = searching
+    // An answer's places, unnumbered: it ranks nothing.
+    const out: MapPin[] = asking
+      ? askHits.map((p) => ({ key: p.entity_key, rank: null, name: p.name, lat: p.location.lat, lng: p.location.lng, label: p.name, pct: null, icon: cuisineKind(p.cuisine) }))
+      : searching
       ? hits.flatMap((i, n) => (i.location
         ? [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: `${n + 1}. ${i.name}, ${plural(i.people, "person", "people")}` }]
         : []))
@@ -232,7 +267,7 @@ export default function App() {
       out.push({ key: item.entity_key, rank: null, name: item.name, lat: item.location.lat, lng: item.location.lng, label: item.name, pct: shade(item), icon: cuisineKind(item.cuisine) });
     }
     return out;
-  }, [inCity, cities.data, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, route.sort, item]);
+  }, [inCity, cities.data, asking, askHits, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, route.sort, item]);
 
   const dots = useMemo(
     () => (key && detail.data?.locations && detail.data.locations.length > 1 ? detail.data.locations.slice(1) : NO_DOTS),
@@ -247,11 +282,11 @@ export default function App() {
   // zone is measured against (`base` below), so the zone's line is the view
   // the map actually fits.
   const frame = useMemo(() => {
-    const framed: { entity_key: string; location?: LedgerItem["location"] }[] = searching ? hits : ranking.lead;
-    const bounds = pinBounds(framed.flatMap((i) => (i.location ? [i.location] : [])), searching);
+    const framed: { entity_key: string; location?: { lat: number; lng: number } | null }[] = asking ? askHits : searching ? hits : ranking.lead;
+    const bounds = pinBounds(framed.flatMap((i) => (i.location ? [i.location] : [])), searching || asking);
     const view: DefaultView = bounds ? { bounds, maxZoom: LIST_MAX_ZOOM } : cityView(route.city);
     return { view, id: bounds ? `list|${route.city}|${framed.map((i) => i.entity_key).join("\n")}` : `city|${route.city}` };
-  }, [searching, hits, ranking.lead, route.city]);
+  }, [asking, askHits, searching, hits, ranking.lead, route.city]);
   // The whole list's rows are on screen: its default view is known, and kept
   // for while the rows are only an area's.
   if (listing && ranking.current && !ranking.areaRows && !ranking.error) defaults.current.note(ranking.list, frame.view);
@@ -399,7 +434,7 @@ export default function App() {
       <div className="map-stage" style={averages as CSSProperties}>
         <MapView
           target={target} padding={padding} pins={pins} extra={pointedPin} dots={dots} hot={lit} selected={key} live={inCity}
-          thin={inCity && !searching} theme={theme} cover={cover} onLook={listing && !key ? onLook : undefined}
+          thin={inCity && !searching && !asking} theme={theme} cover={cover} onLook={listing && !key ? onLook : undefined}
           onHot={hotPin} onPick={pickPin}
         />
       </div>
@@ -407,6 +442,7 @@ export default function App() {
       <Home
         cities={cities.data} pool={wall.pool} citiesError={cities.error} active={preview} onActive={setPreview}
         onOpen={openCity} onPlace={(city, place) => go({ city, place })} onSearch={(city, q) => go({ city, q })}
+        onAsk={askOn ? askFrom : undefined}
         hidden={inCity} theme={theme} onTheme={flipTheme}
       />
 
@@ -417,7 +453,7 @@ export default function App() {
             <aside className={`panel board-panel${key ? " away" : ""}${peek ? " peek" : ""}`} aria-label={scope.name}>
               {grab}
               <Leaderboard
-                route={route} go={go} scope={scope} facets={facets.current ? facets.data : null} ranking={ranking} search={search}
+                route={route} go={go} scope={scope} facets={facets.current ? facets.data : null} ranking={ranking} search={search} ask={ask} askOn={askOn} onAsk={askFrom}
                 inZone={zone !== null} onWholeCity={wholeCity}
                 hot={lit} onHot={setHot} onOpen={openPlace} selected={null} hover={hover} theme={theme} onTheme={flipTheme}
               />

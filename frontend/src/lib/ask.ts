@@ -1,0 +1,195 @@
+// The parts of Ask mode that are rules rather than drawing: what is sent,
+// what a failure says, when the keyword results offer to ask instead, and
+// how a cited comment becomes the site's own comment card. Pure, so they
+// are tested on their own (frontend/tests/ask.test.ts).
+import type { AskCitation, AskMessage, AskResponse, Mention, SearchResponse } from "../api/types";
+import { capwords } from "./format.ts";
+
+/** One question and what became of it. idle is a question on screen that
+ *  nobody has asked in this tab yet (a link, a reload, Back to one that was
+ *  never answered): it waits for the reader's Ask, since every request costs. */
+export type Turn =
+  | { question: string; state: "idle" }
+  | { question: string; state: "waiting"; started: number }
+  | { question: string; state: "done"; reply: AskResponse }
+  | { question: string; state: "failed"; failure: AskFailure }
+  | { question: string; state: "stopped" };
+
+/** A failure as the reader is told it. `detail` is the server's own
+ *  sentence where it has one worth showing. */
+export interface AskFailure {
+  status: number;
+  message: string;
+  detail: string | null;
+  /** Whether asking the same thing again could go differently. */
+  retry: boolean;
+}
+
+/**
+ * The messages for the turn at `index`: every answered turn before it as a
+ * question and its answer, then its own question. A turn that failed or was
+ * stopped had no answer, so it is left out rather than sent half-asked; the
+ * server sees the conversation the reader can see answered.
+ */
+export function messagesFor(turns: Turn[], index: number): AskMessage[] {
+  const out: AskMessage[] = [];
+  for (const t of turns.slice(0, index)) {
+    if (t.state !== "done") continue;
+    out.push({ role: "user", content: t.question }, { role: "assistant", content: t.reply.answer });
+  }
+  out.push({ role: "user", content: turns[index].question });
+  return out;
+}
+
+/** What the reader is told when asking fails. status 0 is no answer at all:
+ *  the network, or a server that closed the connection. `unreadable` is an
+ *  answer that came but could not be read (api/client.ts UNREADABLE). */
+export function failureOf(status: number, detail: string | null, unreadable = false): AskFailure {
+  if (unreadable) {
+    return { status, message: "The server's answer could not be read. Try again.", detail: null, retry: true };
+  }
+  const said = detail && !/^\d{3}\b/.test(detail) ? detail : null;
+  switch (status) {
+    case 429:
+      // The server's sentence says which limit and when it lifts.
+      return { status, message: said ?? "Ask has reached its limit for now. Try again later.", detail: null, retry: true };
+    case 503:
+      return { status, message: "Ask is not switched on yet.", detail: null, retry: true };
+    case 502:
+      return { status, message: "The answer could not be written just now. Try again.", detail: null, retry: true };
+    case 0:
+      return { status, message: "The site could not be reached. Check the connection and try again.", detail: null, retry: true };
+    case 422:
+      return { status, message: "This question could not be sent.", detail: said, retry: false };
+    default:
+      return { status, message: "Something went wrong while answering. Try again.", detail: said, retry: true };
+  }
+}
+
+const QUESTION_WORDS = new Set([
+  "what", "whats", "what's", "where", "wheres", "where's", "which", "who", "whos", "how", "hows", "why", "when",
+  "is", "are", "was", "were", "has", "have", "does", "do", "did", "should", "can", "could", "would", "will",
+  "any", "anyone", "anybody", "recommend", "recommendations", "suggestions", "suggest", "help", "need", "looking",
+]);
+
+/**
+ * Whether the keyword results offer "Ask this instead", and why: the query
+ * reads as a question or a sentence, or the search found next to nothing.
+ * The server's parse saying the query was "hard" (no single search could
+ * answer it) counts as a question. Only an offer: the box never switches
+ * by itself.
+ */
+export function askNudge(query: string, data: SearchResponse | null): "question" | "few" | null {
+  const q = query.trim();
+  if (!q) return null;
+  if (data?.parse?.hard) return "question";
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (q.endsWith("?") && words.length >= 2) return "question";
+  if (words.length >= 3 && QUESTION_WORDS.has(words[0].replace(/[^a-z']/g, ""))) return "question";
+  if (words.length >= 7) return "question";
+  if (data && data.items.length <= 2) return "few";
+  return null;
+}
+
+/** Whether a reply is the shape the page can draw at all: a 200 with some
+ *  other JSON in it is as unreadable as one with none. */
+export const isReply = (r: unknown): r is AskResponse =>
+  typeof r === "object" && r !== null && typeof (r as AskResponse).answer === "string";
+
+/** A place the answer names but the reply has no entry for: its key, in
+ *  capitals as the site shows a key with no stored name (lib/search.ts).
+ *  Plain text, not a link, so the sentence keeps its subject. */
+export const placeLabel = (key: string) => capwords(key);
+
+/** A cited comment in the shape the site's comment card draws, so a comment
+ *  looks the same wherever it appears. It links to Reddit only while
+ *  permalink is set: the server nulls it for a comment deleted since. */
+export function citationMention(c: AskCitation, n: number): Mention {
+  return {
+    mention_id: n,
+    comment_id: c.id,
+    author: c.author ?? null,
+    score: typeof c.score === "number" ? c.score : null,
+    created_utc: isoTime(c.created_utc),
+    body: c.body ?? null,
+    permalink: c.permalink ?? null,
+    was_deleted_later: !c.permalink,
+    thread_title: c.thread_title ?? null,
+    is_negated: false,
+    is_firsthand: null,
+    aspects: null,
+  };
+}
+
+// The contract does not say how created_utc is written; an ISO string is
+// what the rest of the API sends, and epoch seconds are taken too.
+function isoTime(v: unknown): string | null {
+  if (typeof v === "number" && Number.isFinite(v)) return new Date(v * 1000).toISOString();
+  return typeof v === "string" && v ? v : null;
+}
+
+/** "2 rounds, 14,210 tokens in, 1,032 out, $0.0412": a request's cost, for ?dev=1. */
+export function usageLine(r: AskResponse): string {
+  const u = r.usage;
+  if (!u) return "";
+  const n = (x: unknown) => (typeof x === "number" ? x : 0);
+  return `${n(u.rounds)} ${n(u.rounds) === 1 ? "round" : "rounds"}, ${n(u.input_tokens).toLocaleString("en-US")} tokens in, `
+    + `${n(u.output_tokens).toLocaleString("en-US")} out, $${n(u.usd).toFixed(4)}`;
+}
+
+// ---- Keeping a conversation across a reload ----
+// Only the opening question is in the URL. The turns that answered it are
+// kept for the tab's session under the city and that question, so a reload,
+// or Back to a question asked earlier, shows the conversation as it was
+// without asking (and paying for) it again. Only answered turns are kept.
+
+const PREFIX = "nyceats.ask.v1|";
+const KEEP = 8;
+
+export const storeKey = (city: string, question: string) => `${PREFIX}${city}|${question}`;
+
+export function saveTurns(store: Storage | null, key: string, turns: Turn[]): void {
+  if (!store) return;
+  const done = turns.filter((t) => t.state === "done");
+  if (!done.length) return;
+  try {
+    store.setItem(key, JSON.stringify(done));
+    // The most recent few only: an answer with its comments is tens of kilobytes.
+    const order = readOrder(store).filter((k) => k !== key);
+    order.push(key);
+    while (order.length > KEEP) store.removeItem(order.shift() as string);
+    store.setItem(`${PREFIX}order`, JSON.stringify(order));
+  } catch {
+    /* full or blocked: the conversation just will not survive a reload */
+  }
+}
+
+export function loadTurns(store: Storage | null, key: string): Turn[] | null {
+  if (!store) return null;
+  try {
+    const raw = store.getItem(key);
+    if (!raw) return null;
+    const turns: unknown = JSON.parse(raw);
+    if (!Array.isArray(turns) || !turns.length) return null;
+    const ok = turns.every((t) => t && typeof t.question === "string" && t.state === "done" && t.reply && typeof t.reply.answer === "string");
+    return ok ? (turns as Turn[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What a question shows when the page arrives at it without the reader
+ *  asking it here: the answered turns this tab kept, or the question alone,
+ *  idle. Never a request: that waits for the reader (hooks/useAsk.ts). */
+export function arrival(store: Storage | null, city: string, question: string): Turn[] {
+  return loadTurns(store, storeKey(city, question)) ?? [{ question, state: "idle" }];
+}
+
+function readOrder(store: Storage): string[] {
+  try {
+    const v: unknown = JSON.parse(store.getItem(`${PREFIX}order`) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}

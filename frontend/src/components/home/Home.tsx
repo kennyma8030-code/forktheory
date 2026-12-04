@@ -25,6 +25,8 @@ interface Props {
   onOpen: (subreddit: string) => void;
   onPlace: (subreddit: string, key: string) => void;
   onSearch: (subreddit: string, query: string) => void;
+  /** Absent while Ask is switched off: the box then only searches. */
+  onAsk?: (subreddit: string, question: string) => void;
   /** True while a city is open: the page fades out and stops taking part. */
   hidden: boolean;
   theme: Theme;
@@ -62,7 +64,7 @@ const SWIPE_PX = 40;
  * board: a city the API does not list is named, and choosing it says it is
  * coming soon instead of opening a board that is not there.
  */
-export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPlace, onSearch, hidden, theme, onTheme }: Props) {
+export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPlace, onSearch, onAsk, hidden, theme, onTheme }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLElement>(null);
   const list = useRef<HTMLElement>(null);
@@ -308,7 +310,7 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
             {scopes.length > 0 && (
               <Search
                 scopes={scopes} variant="hero" label="Search a restaurant, dish or neighborhood" hints={HINTS}
-                onPlace={onPlace} onSearch={onSearch}
+                onPlace={onPlace} onSearch={onSearch} onAsk={onAsk}
               />
             )}
           </div>

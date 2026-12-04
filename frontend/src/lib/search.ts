@@ -1,5 +1,6 @@
 import { api } from "../api/client";
 import type { NameRow } from "../api/types";
+import { capwords } from "./format";
 
 /**
  * Restaurant search, entirely in the browser.
@@ -49,7 +50,6 @@ export function normalize(raw: string): string {
   return s.trim();
 }
 
-const capwords = (k: string) => k.split(" ").map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w)).join(" ");
 
 const indexes = new Map<string, Promise<Entry[]>>();
 

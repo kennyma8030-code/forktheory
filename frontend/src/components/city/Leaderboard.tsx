@@ -4,13 +4,15 @@ import { Brand } from "../Brand";
 import type { RowHover } from "../../hooks/useHoverPreview";
 import type { Ranking } from "../../hooks/useRanking";
 import type { SearchState } from "../../hooks/useSearch";
+import type { AskState } from "../../hooks/useAsk";
+import { AskView } from "../ask/AskView";
 import { PIN_LIMIT, RANKING_PAGE } from "../../lib/paging";
 import { SORTS, rowMetric, sortOf } from "../../lib/sorts";
 import { quality } from "../../lib/rating";
 import { areaWords } from "../../state/city";
 import type { Theme } from "../../lib/theme";
 import { NEEDS, WINDOWS, windowOf } from "../../state/filters";
-import { filterCount, isLedgerSort, needLabel, toggle, type Route, type SortId } from "../../state/route";
+import { filterCount, formatRoute, isLedgerSort, needLabel, toggle, type Route, type SortId } from "../../state/route";
 import { Icon } from "../Icon";
 import { Search, type Scope } from "../Search";
 import { SearchResults } from "../search/SearchResults";
@@ -24,6 +26,12 @@ interface Props {
   ranking: Ranking;
   /** The answer to route.q, which takes the ranking's place while there is one. */
   search: SearchState;
+  /** The conversation route.ask opens, which takes the ranking's place in the same way. */
+  ask: AskState;
+  /** Whether Ask is switched on; null until the server has said. */
+  askOn: boolean | null;
+  /** The reader asks a question in a city (App.tsx: the request, then the route). */
+  onAsk: (city: string, question: string) => void;
   /** A zone is in force: the list asked for is kept to the part of the map
    *  the reader has zoomed in on (lib/zone.ts), not the whole city. (The rows
    *  on screen may still be the last list's while it loads; that is
@@ -53,7 +61,7 @@ const daysPhrase = (days: number) => (days === 365 ? "12 months" : days % 30 ===
  * rows. The rows are the map's pins: both are drawn from the same rows, in
  * the same order. Beside an open restaurant only the names are left.
  */
-export function Leaderboard({ route, go, scope, facets, ranking, search, inZone, onWholeCity, hot, onHot, onOpen, selected, hover, theme, onTheme }: Props) {
+export function Leaderboard({ route, go, scope, facets, ranking, search, ask, askOn, onAsk, inZone, onWholeCity, hot, onHot, onOpen, selected, hover, theme, onTheme }: Props) {
   const compact = selected !== null;
   const [menu, setMenu] = useState<MenuId | null>(null);
   const filters = useRef<HTMLDivElement>(null);
@@ -147,7 +155,7 @@ export function Leaderboard({ route, go, scope, facets, ranking, search, inZone,
           <div className="rail-group rail-sorts" role="group" aria-label="Sort by">
             <p className="rail-label">Sort</p>
             {SORTS.map((s) => (
-              <button key={s.id} type="button" className="sort" aria-pressed={!route.q && route.sort === s.id} onClick={() => go({ sort: s.id })}>
+              <button key={s.id} type="button" className="sort" aria-pressed={!route.q && !route.ask && route.sort === s.id} onClick={() => go({ sort: s.id })}>
                 {s.label}
               </button>
             ))}
@@ -212,7 +220,7 @@ export function Leaderboard({ route, go, scope, facets, ranking, search, inZone,
       {compact ? (
         <div className="board-head">
           {/* What the names below are: a search's answer is not a sort's ranking. */}
-          <p className="eyebrow">{route.q ? `“${route.q}”` : sortOf(route.sort).label}</p>
+          <p className="eyebrow">{route.ask ? `“${route.ask}”` : route.q ? `“${route.q}”` : sortOf(route.sort).label}</p>
           <h1 className="board-city">{scope.name}</h1>
         </div>
       ) : (
@@ -235,11 +243,12 @@ export function Leaderboard({ route, go, scope, facets, ranking, search, inZone,
           <Search
             scopes={[scope]} variant="panel" label={`Search restaurants in ${scope.name}`} placeholder="Search a restaurant or a dish"
             onPlace={(_, key) => onOpen(key)} onSearch={(_, q) => go({ q })}
+            onAsk={askOn ? onAsk : undefined} initialMode={route.ask ? "ask" : "search"}
           />
         </div>
       )}
 
-      {inZone && !route.q && !compact && (
+      {inZone && !route.q && !route.ask && !compact && (
         // Says the list is part of the city, how much of it, and gives the
         // rest back. The count waits for the area's own answer: until then
         // the rows under it are the last list's, dimmed.
@@ -254,13 +263,19 @@ export function Leaderboard({ route, go, scope, facets, ranking, search, inZone,
         </div>
       )}
 
-      {route.q ? (
+      {route.ask ? (
+        <AskView
+          subreddit={scope.subreddit} ask={ask} enabled={askOn} dev={route.dev}
+          placeHref={(place) => formatRoute({ ...route, place }) || "/"} onOpen={onOpen} onClose={() => go({ ask: "" })}
+        />
+      ) : route.q ? (
         // Beside an open restaurant too: the ranking is not loaded under a
         // search (App.tsx), so the strip of names is the search's own answer,
         // never rows of a list nobody asked for.
         <SearchResults
           query={route.q} search={search} compact={compact}
           hot={hot} onHot={onHot} selected={selected} hover={hover} onOpen={onOpen} onClose={() => go({ q: "" })}
+          onAsk={askOn ? () => onAsk(route.city, route.q) : undefined}
         />
       ) : error ? (
         <div className="board-msg" role="alert">

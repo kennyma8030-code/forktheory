@@ -22,6 +22,12 @@ export interface Route {
   /** A typed search (/api/search). While there is one the panel lists its
    *  answer in place of the ranking, which the sort and filters belong to. */
   q: string;
+  /** The opening question of an Ask conversation (components/ask). Like q
+   *  it takes the ranking's place, and the two never stand together: asking
+   *  leaves the search and searching leaves the question. Only the opening
+   *  question is in the link; the follow-ups live in the page
+   *  (hooks/useAsk.ts). */
+  ask: string;
   cuisine: string;
   borough: string;
   needs: Need[];
@@ -41,7 +47,7 @@ export const DEFAULT_SORT: SortId = "loved";
 export const isLedgerSort = (s: SortId) => s === "talked";
 
 export const HOME_ROUTE: Route = {
-  screen: "home", city: HOME, sort: DEFAULT_SORT, window: null, topic: "", q: "", cuisine: "", borough: "",
+  screen: "home", city: HOME, sort: DEFAULT_SORT, window: null, topic: "", q: "", ask: "", cuisine: "", borough: "",
   needs: [], flaws: [], place: null, dev: false,
 };
 
@@ -58,7 +64,7 @@ function legacySort(p: URLSearchParams): SortId | null {
 }
 
 // Any of these in a link means a city is open. A bare URL is the landing page.
-const CITY_PARAMS = ["subreddit", "r", "sort", "topic", "q", "cuisine", "borough", "need", "flaw", "window", "category", "view"];
+const CITY_PARAMS = ["subreddit", "r", "sort", "topic", "q", "ask", "cuisine", "borough", "need", "flaw", "window", "category", "view"];
 
 export function parseRoute(search: string): Route {
   const p = new URLSearchParams(search);
@@ -69,13 +75,16 @@ export function parseRoute(search: string): Route {
   // Only a sort the link names outright can outrank its filters (settle).
   const asked = SORT_IDS.includes(named as SortId) ? (named as SortId) : legacySort(p);
   const win = Number(p.get("window"));
+  const ask = (p.get("ask") ?? "").trim();
   return settle({
     screen: "city",
     city: p.get("subreddit")?.trim() || HOME,
     sort: asked ?? DEFAULT_SORT,
     window: isWindow(win) && !namesTrending(p) ? win : null,
     topic: f.topic.trim(),
-    q: (p.get("q") ?? "").trim(),
+    // A link naming both is the question's: the two never stand together.
+    q: ask ? "" : (p.get("q") ?? "").trim(),
+    ask,
     cuisine: f.cuisine,
     borough: f.borough,
     needs: f.needs,
@@ -96,6 +105,7 @@ export function formatRoute(r: Route): string {
     if (r.window != null) p.set("window", String(r.window));
     if (r.topic) p.set("topic", r.topic);
     if (r.q) p.set("q", r.q);
+    if (r.ask) p.set("ask", r.ask);
     if (r.cuisine) p.set("cuisine", r.cuisine);
     if (r.borough) p.set("borough", r.borough);
     r.needs.forEach((n) => p.append("need", n));
@@ -133,10 +143,16 @@ export function applyPatch(r: Route, patch: Partial<Route>): Route {
   let next: Route = { ...r, ...patch, screen: "city" };
   if (patch.needs) next = { ...next, flaws: next.flaws.filter((x) => !(patch.needs as string[]).includes(x)) };
   else if (patch.flaws) next = { ...next, needs: next.needs.filter((x) => !(patch.flaws as string[]).includes(x)) };
-  next = { ...next, topic: next.topic.trim(), q: next.q.trim() };
+  next = { ...next, topic: next.topic.trim(), q: next.q.trim(), ask: next.ask.trim() };
   // A sort or a filter is asked of the ranking, so choosing one leaves the
-  // search. Opening and closing a restaurant does not.
-  if (patch.q === undefined && RANKING_KEYS.some((k) => patch[k] !== undefined)) next = { ...next, q: "" };
+  // search and the question. Opening and closing a restaurant does not.
+  if (patch.q === undefined && patch.ask === undefined && RANKING_KEYS.some((k) => patch[k] !== undefined)) {
+    next = { ...next, q: "", ask: "" };
+  }
+  // A search and a question take the same place in the panel: the one just
+  // made replaces the other.
+  if (next.ask && patch.ask) next = { ...next, q: "" };
+  else if (next.q && patch.q) next = { ...next, ask: "" };
   // A new sort has its own usual period, not the one chosen for the last.
   if (patch.sort != null && patch.sort !== r.sort && patch.window === undefined) next = { ...next, window: null };
   return settle(next, patch.sort ?? null);
