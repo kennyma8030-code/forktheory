@@ -25,7 +25,8 @@ interface Props {
   onOpen: (subreddit: string) => void;
   onPlace: (subreddit: string, key: string) => void;
   onSearch: (subreddit: string, query: string) => void;
-  onAsk: (subreddit: string, question: string) => void;
+  /** Absent while Ask is switched off: the box then only searches. */
+  onAsk?: (subreddit: string, question: string) => void;
   /** True while a city is open: the page fades out and stops taking part. */
   hidden: boolean;
   theme: Theme;

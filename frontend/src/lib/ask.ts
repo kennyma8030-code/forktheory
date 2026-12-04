@@ -3,9 +3,13 @@
 // how a cited comment becomes the site's own comment card. Pure, so they
 // are tested on their own (frontend/tests/ask.test.ts).
 import type { AskCitation, AskMessage, AskResponse, Mention, SearchResponse } from "../api/types";
+import { capwords } from "./format.ts";
 
-/** One question and what became of it. */
+/** One question and what became of it. idle is a question on screen that
+ *  nobody has asked in this tab yet (a link, a reload, Back to one that was
+ *  never answered): it waits for the reader's Ask, since every request costs. */
 export type Turn =
+  | { question: string; state: "idle" }
   | { question: string; state: "waiting"; started: number }
   | { question: string; state: "done"; reply: AskResponse }
   | { question: string; state: "failed"; failure: AskFailure }
@@ -38,8 +42,12 @@ export function messagesFor(turns: Turn[], index: number): AskMessage[] {
 }
 
 /** What the reader is told when asking fails. status 0 is no answer at all:
- *  the network, or a server that closed the connection. */
-export function failureOf(status: number, detail: string | null): AskFailure {
+ *  the network, or a server that closed the connection. `unreadable` is an
+ *  answer that came but could not be read (api/client.ts UNREADABLE). */
+export function failureOf(status: number, detail: string | null, unreadable = false): AskFailure {
+  if (unreadable) {
+    return { status, message: "The server's answer could not be read. Try again.", detail: null, retry: true };
+  }
   const said = detail && !/^\d{3}\b/.test(detail) ? detail : null;
   switch (status) {
     case 429:
@@ -82,6 +90,16 @@ export function askNudge(query: string, data: SearchResponse | null): "question"
   if (data && data.items.length <= 2) return "few";
   return null;
 }
+
+/** Whether a reply is the shape the page can draw at all: a 200 with some
+ *  other JSON in it is as unreadable as one with none. */
+export const isReply = (r: unknown): r is AskResponse =>
+  typeof r === "object" && r !== null && typeof (r as AskResponse).answer === "string";
+
+/** A place the answer names but the reply has no entry for: its key, in
+ *  capitals as the site shows a key with no stored name (lib/search.ts).
+ *  Plain text, not a link, so the sentence keeps its subject. */
+export const placeLabel = (key: string) => capwords(key);
 
 /** A cited comment in the shape the site's comment card draws, so a comment
  *  looks the same wherever it appears. It links to Reddit only while
@@ -158,6 +176,13 @@ export function loadTurns(store: Storage | null, key: string): Turn[] | null {
   } catch {
     return null;
   }
+}
+
+/** What a question shows when the page arrives at it without the reader
+ *  asking it here: the answered turns this tab kept, or the question alone,
+ *  idle. Never a request: that waits for the reader (hooks/useAsk.ts). */
+export function arrival(store: Storage | null, city: string, question: string): Turn[] {
+  return loadTurns(store, storeKey(city, question)) ?? [{ question, state: "idle" }];
 }
 
 function readOrder(store: Storage): string[] {

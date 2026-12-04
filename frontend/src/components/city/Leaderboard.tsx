@@ -28,6 +28,10 @@ interface Props {
   search: SearchState;
   /** The conversation route.ask opens, which takes the ranking's place in the same way. */
   ask: AskState;
+  /** Whether Ask is switched on; null until the server has said. */
+  askOn: boolean | null;
+  /** The reader asks a question in a city (App.tsx: the request, then the route). */
+  onAsk: (city: string, question: string) => void;
   /** A zone is in force: the list asked for is kept to the part of the map
    *  the reader has zoomed in on (lib/zone.ts), not the whole city. (The rows
    *  on screen may still be the last list's while it loads; that is
@@ -57,7 +61,7 @@ const daysPhrase = (days: number) => (days === 365 ? "12 months" : days % 30 ===
  * rows. The rows are the map's pins: both are drawn from the same rows, in
  * the same order. Beside an open restaurant only the names are left.
  */
-export function Leaderboard({ route, go, scope, facets, ranking, search, ask, inZone, onWholeCity, hot, onHot, onOpen, selected, hover, theme, onTheme }: Props) {
+export function Leaderboard({ route, go, scope, facets, ranking, search, ask, askOn, onAsk, inZone, onWholeCity, hot, onHot, onOpen, selected, hover, theme, onTheme }: Props) {
   const compact = selected !== null;
   const [menu, setMenu] = useState<MenuId | null>(null);
   const filters = useRef<HTMLDivElement>(null);
@@ -239,7 +243,7 @@ export function Leaderboard({ route, go, scope, facets, ranking, search, ask, in
           <Search
             scopes={[scope]} variant="panel" label={`Search restaurants in ${scope.name}`} placeholder="Search a restaurant or a dish"
             onPlace={(_, key) => onOpen(key)} onSearch={(_, q) => go({ q })}
-            onAsk={(_, question) => go({ ask: question })} initialMode={route.ask ? "ask" : "search"}
+            onAsk={askOn ? onAsk : undefined} initialMode={route.ask ? "ask" : "search"}
           />
         </div>
       )}
@@ -261,7 +265,7 @@ export function Leaderboard({ route, go, scope, facets, ranking, search, ask, in
 
       {route.ask ? (
         <AskView
-          subreddit={scope.subreddit} ask={ask} dev={route.dev}
+          subreddit={scope.subreddit} ask={ask} enabled={askOn} dev={route.dev}
           placeHref={(place) => formatRoute({ ...route, place }) || "/"} onOpen={onOpen} onClose={() => go({ ask: "" })}
         />
       ) : route.q ? (
@@ -271,7 +275,7 @@ export function Leaderboard({ route, go, scope, facets, ranking, search, ask, in
         <SearchResults
           query={route.q} search={search} compact={compact}
           hot={hot} onHot={onHot} selected={selected} hover={hover} onOpen={onOpen} onClose={() => go({ q: "" })}
-          onAsk={() => go({ ask: route.q })}
+          onAsk={askOn ? () => onAsk(route.city, route.q) : undefined}
         />
       ) : error ? (
         <div className="board-msg" role="alert">

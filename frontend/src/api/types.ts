@@ -421,6 +421,13 @@ export interface AskPlace {
   name: string;
   cuisine: string | null;
   borough: string | null;
+  /** [lat, lng] where the map pins it; null when it is not known. */
+  location: [number, number] | null;
+}
+
+/** GET /api/ask/status: whether the server will answer at all. */
+export interface AskStatus {
+  enabled: boolean;
 }
 
 /** One tool call the model made on the way to the answer. */

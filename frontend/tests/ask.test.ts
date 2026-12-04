@@ -4,8 +4,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AskResponse, SearchResponse } from "../src/api/types.ts";
-import { askNudge, citationMention, failureOf, loadTurns, messagesFor, saveTurns, storeKey, usageLine, type Turn } from "../src/lib/ask.ts";
-import { citationOrder, glue, inline, parseAnswer } from "../src/lib/askMarkup.ts";
+import {
+  arrival, askNudge, citationMention, failureOf, isReply, loadTurns, messagesFor, placeLabel, saveTurns, storeKey, usageLine, type Turn,
+} from "../src/lib/ask.ts";
+import { citationOrder, glue, inline, parseAnswer, resolve } from "../src/lib/askMarkup.ts";
 import { applyPatch, formatRoute, HOME_ROUTE, parseRoute, type Route } from "../src/state/route.ts";
 
 // ---- The markup ----
@@ -48,8 +50,33 @@ test("an unclosed ** and a bracket that is not a marker stay as written", () => 
   assert.deepEqual(inline("****"), []);
 });
 
-test("unknown marker kinds are dropped", () => {
-  assert.deepEqual(inline("a [x:secret] b [Q:no]"), [{ t: "text", s: "a  b [Q:no]" }]);
+test("unknown marker kinds are dropped, and the space before them when punctuation follows", () => {
+  assert.deepEqual(inline("a [x:secret] b [Q:no]"), [{ t: "text", s: "a b [Q:no]" }]);
+  assert.deepEqual(inline("an unknown marker [x:nothing], which"), [{ t: "text", s: "an unknown marker, which" }]);
+  assert.deepEqual(inline("the end [x:y]"), [{ t: "text", s: "the end" }]);
+  // Before a word, the space between the two words stays.
+  assert.deepEqual(inline("one [x:y]two"), [{ t: "text", s: "one two" }]);
+});
+
+test("a citation marker naming several comments is one citation each", () => {
+  const ids = (s: string) => inline(s).filter((x) => x.t === "cite").map((x) => (x as { id: string }).id);
+  assert.deepEqual(ids("[c:t1_a, t1_b]"), ["t1_a", "t1_b"]);
+  assert.deepEqual(ids("[c:t1_a,c:t1_b]"), ["t1_a", "t1_b"]);
+  assert.deepEqual(ids("[c:t1_a; t1_b ,t1_c]"), ["t1_a", "t1_b", "t1_c"]);
+  // A place key is taken whole, commas and all.
+  assert.deepEqual(inline("[p:joe's, carmine st]"), [{ t: "place", key: "joe's, carmine st" }]);
+  // Nothing in it is nothing.
+  assert.deepEqual(inline("x [c: , ]."), [{ t: "text", s: "x." }]);
+});
+
+test("citations the reply cannot show are dropped without leaving a gap", () => {
+  const known = (id: string) => id !== "gone";
+  assert.deepEqual(resolve(inline("a small fee [c:gone]."), known), [{ t: "text", s: "a small fee." }]);
+  assert.deepEqual(resolve(inline("not in the reply [c:gone] and on"), known), [{ t: "text", s: "not in the reply and on" }]);
+  assert.deepEqual(resolve(inline("a [c:gone][c:ok]."), known), [{ t: "text", s: "a " }, { t: "cite", id: "ok" }, { t: "text", s: "." }]);
+  assert.deepEqual(resolve(inline("**b [c:gone]** end"), known), [{ t: "bold", kids: [{ t: "text", s: "b" }] }, { t: "text", s: " end" }]);
+  // A place stays whatever the reply knows: it is drawn as text if it must be.
+  assert.deepEqual(resolve(inline("[p:katzs delicatessen]"), known), [{ t: "place", key: "katzs delicatessen" }]);
 });
 
 test("hostile text stays text: nothing in it becomes markup or HTML", () => {
@@ -170,6 +197,35 @@ test("failures are sentences, the limit in the server's own words", () => {
   assert.match(failureOf(0, "Failed to fetch").message, /could not be reached/);
   assert.equal(failureOf(422, "bad body").retry, false);
   assert.equal(failureOf(500, "boom").retry, true);
+  // An answer that came but could not be read is not the network.
+  const bad = failureOf(200, "The server's answer could not be read.", true);
+  assert.match(bad.message, /could not be read/);
+  assert.doesNotMatch(bad.message, /connection/);
+  assert.equal(bad.retry, true);
+});
+
+test("only a reply with an answer string is drawn", () => {
+  assert.equal(isReply({ answer: "x" }), true);
+  assert.equal(isReply({ answer: 3 }), false);
+  assert.equal(isReply("<html>"), false);
+  assert.equal(isReply(null), false);
+});
+
+test("a place the reply does not know keeps its words, capitalised", () => {
+  assert.equal(placeLabel("katzs delicatessen"), "Katzs Delicatessen");
+});
+
+test("arriving at a question never asks it: it shows the kept answer or waits", () => {
+  const s = new Memory();
+  assert.deepEqual(arrival(s, "FoodNYC", "budget omakase"), [{ question: "budget omakase", state: "idle" }]);
+  assert.deepEqual(arrival(null, "FoodNYC", "budget omakase"), [{ question: "budget omakase", state: "idle" }]);
+  saveTurns(s, storeKey("FoodNYC", "budget omakase"), [{ question: "budget omakase", state: "done", reply: reply("A") }]);
+  assert.equal(arrival(s, "FoodNYC", "budget omakase")[0].state, "done");
+  // Another city's answer is not this one's.
+  assert.equal(arrival(s, "FoodLosAngeles", "budget omakase")[0].state, "idle");
+  // A stopped or failed question is not kept, so it comes back waiting for the reader.
+  saveTurns(s, storeKey("FoodNYC", "q"), [{ question: "q", state: "stopped" }]);
+  assert.equal(arrival(s, "FoodNYC", "q")[0].state, "idle");
 });
 
 test("a cited comment becomes the comment card's shape, unlinked once deleted", () => {

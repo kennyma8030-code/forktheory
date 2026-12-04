@@ -94,17 +94,57 @@ export function inline(s: string): Inline[] {
   return merge(out);
 }
 
+// A comment id never holds a space or a comma, so a citation marker naming
+// several ([c:t1_a, t1_b], [c:t1_a,c:t1_b]) is read as one citation each.
+// A place key does hold spaces, and is taken whole.
+const citeIds = (raw: string) => raw.split(/[\s,;]+/).map((x) => x.replace(/^c:/, "")).filter(Boolean);
+
 function markers(s: string, out: Inline[]): void {
   let at = 0;
   for (const m of s.matchAll(MARKER)) {
     const i = m.index ?? 0;
     if (i > at) out.push({ t: "text", s: s.slice(at, i) });
     const id = m[2].trim();
-    if (m[1] === "c" && id) out.push({ t: "cite", id });
+    const before = out.length;
+    if (m[1] === "c") citeIds(id).forEach((c) => out.push({ t: "cite", id: c }));
     else if (m[1] === "p" && id) out.push({ t: "place", key: id });
     at = i + m[0].length;
+    if (out.length === before) closeGap(out, s.slice(at));
   }
   if (at < s.length) out.push({ t: "text", s: s.slice(at) });
+}
+
+/** A marker was dropped: the space before it goes too when what follows is
+ *  punctuation, a space or the end, so "a marker [x:y], then" reads
+ *  "a marker, then" and not "a marker , then". */
+function closeGap(out: Inline[], after: string): void {
+  const prev = out[out.length - 1];
+  if (prev?.t !== "text" || !/\s$/.test(prev.s) || !/^(?:$|[\s.,;:!?)])/.test(after)) return;
+  const s = prev.s.replace(/\s+$/, "");
+  if (s) out[out.length - 1] = { t: "text", s };
+  else out.pop();
+}
+
+/**
+ * The inlines as they will be drawn: citations the reply has no comment for
+ * are dropped, as the server drops ones it cannot resolve, and the space
+ * they leave is closed the same way. A place the reply does not know stays,
+ * to be shown as plain text (lib/ask.ts placeLabel).
+ */
+export function resolve(xs: Inline[], known: (id: string) => boolean): Inline[] {
+  const out: Inline[] = [];
+  for (let i = 0; i < xs.length; i++) {
+    const x = xs[i];
+    if (x.t === "cite" && !known(x.id)) {
+      const next = xs[i + 1];
+      closeGap(out, next === undefined ? "" : next.t === "text" ? next.s : "x");
+    } else if (x.t === "bold") {
+      out.push({ t: "bold", kids: resolve(x.kids, known) });
+    } else {
+      out.push(x);
+    }
+  }
+  return merge(out);
 }
 
 // Neighbouring text runs as one, and none that is empty.

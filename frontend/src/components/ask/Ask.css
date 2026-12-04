@@ -63,6 +63,7 @@ h3.ask-q { font-size: 19px }
 
 /* How the answer was found: folded until asked for, then a step a line. */
 .ask-how { display: flex; flex-direction: column; gap: 8px; padding-top: 2px }
+.ask-how-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px }
 .ask-how-btn {
   align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 2px;
   border: 0; background: none; color: var(--ink-2); font-size: 13px; font-weight: 600;

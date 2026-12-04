@@ -1,14 +1,15 @@
 import type {
-  AskRequest, AskResponse, BoardId, CategoryVoice, BoardResponse, City, CommentSort, Extraction, Facets, Feed, LedgerItem, LedgerResponse, Mention, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
+  AskRequest, AskResponse, AskStatus, BoardId, CategoryVoice, BoardResponse, City, CommentSort, Extraction, Facets, Feed, LedgerItem, LedgerResponse, Mention, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
 } from "./types";
 import type { Filters } from "../state/filters";
-import { currentCity, withCity } from "../state/city";
+import { HOME, currentCity, withCity } from "../state/city";
 import { Departure, clearTrip, isSignInRefusal, sendToSignIn, SIGN_IN_NEEDED, SIGN_IN_STUCK } from "../lib/signin";
 
 const BASE: string = import.meta.env.VITE_API_BASE ?? "";
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
+  /** `unreadable`: the status was fine but the body could not be read. */
+  constructor(message: string, readonly status: number, readonly unreadable = false) {
     super(message);
   }
 }
@@ -74,39 +75,42 @@ async function signIn(body: unknown): Promise<never> {
   return trip.wait();
 }
 
-// Every read is one city's, so the city goes on here, once, and no caller
-// can forget it (state/city.ts). The landing page reads several cities at
-// once and names each one.
-async function get<T>(path: string, signal?: AbortSignal, city: string = currentCity()): Promise<T> {
-  const res = await fetch(BASE + withCity(path, city), { signal, headers: { Accept: "application/json" } });
+/** A successful status whose body is not the JSON it should be: a proxy's
+ *  HTML page, or an answer cut off on the way. Not a network failure, and
+ *  said differently (lib/ask.ts failureOf). */
+export const UNREADABLE = "The server's answer could not be read.";
+
+// Every request is one city's, so the city goes on here, once, and no
+// caller can forget it (state/city.ts). The landing page reads several
+// cities at once and names each one. Reads and Ask's one write share it:
+// the same sign-in refusal and the same error shape.
+async function request<T>(path: string, init: RequestInit, city: string): Promise<T> {
+  const res = await fetch(BASE + withCity(path, city), { ...init, headers: { Accept: "application/json", ...init.headers } });
   if (res.status === 401) {
     const body: unknown = await res.clone().json().catch(() => null);
     if (isSignInRefusal(res.status, body)) return signIn(body);
   }
   if (!res.ok) throw new ApiError(await readDetail(res), res.status);
-  return (await res.json()) as T;
+  try {
+    return (await res.json()) as T;
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    throw new ApiError(UNREADABLE, res.status, true);
+  }
 }
 
-// A write of a JSON body, made the way get() reads: the city on the path,
-// the same sign-in refusal, the same error shape. Ask is the only caller.
-async function post<T>(path: string, body: unknown, signal?: AbortSignal, city: string = currentCity()): Promise<T> {
-  const res = await fetch(BASE + withCity(path, city), {
-    method: "POST", signal, body: JSON.stringify(body),
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
-  });
-  if (res.status === 401) {
-    const refusal: unknown = await res.clone().json().catch(() => null);
-    if (isSignInRefusal(res.status, refusal)) return signIn(refusal);
-  }
-  if (!res.ok) throw new ApiError(await readDetail(res), res.status);
-  return (await res.json()) as T;
-}
+const get = <T,>(path: string, signal?: AbortSignal, city: string = currentCity()) => request<T>(path, { signal }, city);
+
+const post = <T,>(path: string, body: unknown, signal?: AbortSignal, city: string = currentCity()) =>
+  request<T>(path, { method: "POST", signal, body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }, city);
 
 // The stand-in for /api/ask while there is no server to answer it
-// (dev/askFixture.ts). Only a dev server started with VITE_ASK_FIXTURE=1
-// uses it; in a production build import.meta.env.DEV is false, the branch
-// is dropped and the fixture's module is never bundled.
-const ASK_FIXTURE = import.meta.env.DEV && import.meta.env.VITE_ASK_FIXTURE === "1";
+// (dev/askFixture.ts). Only a dev server started with VITE_ASK_FIXTURE set
+// uses it: "1" with Ask switched on, "off" with it switched off. In a
+// production build import.meta.env.DEV is false, the branch is dropped and
+// the fixture's module is never bundled.
+const FIXTURE: string = import.meta.env.DEV ? import.meta.env.VITE_ASK_FIXTURE ?? "" : "";
+const ASK_FIXTURE = import.meta.env.DEV && (FIXTURE === "1" || FIXTURE === "off");
 
 export function ledgerParams(f: Filters, limit = 50, offset = 0): string {
   const p = new URLSearchParams({
@@ -308,6 +312,12 @@ export const api = {
   ask: (req: AskRequest, signal?: AbortSignal, city?: string): Promise<AskResponse> => {
     if (ASK_FIXTURE) return import("../dev/askFixture").then((f) => f.fakeAsk(req, signal));
     return post<AskResponse>("/api/ask", req, signal, city);
+  },
+  /** Whether Ask is switched on: the switch, the offer and the asking are
+   *  shown only when it says so. Asked once for the whole site. */
+  askStatus: () => {
+    if (ASK_FIXTURE) return import("../dev/askFixture").then((f) => f.fakeStatus(FIXTURE));
+    return cached("ask-status", () => get<AskStatus>("/api/ask/status", undefined, HOME), HOME, 60 * 60_000);
   },
   facets: (signal?: AbortSignal) => get<Facets>("/api/facets", signal),
   /** The cities that have a board, New York first. */

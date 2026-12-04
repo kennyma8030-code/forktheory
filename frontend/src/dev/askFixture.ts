@@ -5,9 +5,11 @@
 //
 //   VITE_ASK_FIXTURE=1 npm run dev -- --port 5180
 //
+// or VITE_ASK_FIXTURE=off to have /api/ask/status say Ask is switched off.
 // It answers after a few seconds with a reply in the contract's shape that
 // uses every part of the markup. A tag in the question picks another case:
 //
+//   #bad      a 200 whose body cannot be read, on the first try only
 //   #429      the spend limit, with the server's sentence
 //   #503      Ask not switched on (no key)
 //   #502      the model call failing, on the first try only
@@ -15,8 +17,8 @@
 //   #422      a body the server refuses
 //   #slow     a twenty-second wait, for trying the waiting state and Stop
 //   #thin     an answer with little behind it and a dropped citation
-import { ApiError } from "../api/client";
-import type { AskCitation, AskPlace, AskRequest, AskResponse } from "../api/types";
+import { ApiError, UNREADABLE } from "../api/client";
+import type { AskCitation, AskPlace, AskRequest, AskResponse, AskStatus } from "../api/types";
 
 const tried = new Set<string>();
 
@@ -38,10 +40,10 @@ const cite = (c: Partial<AskCitation> & Pick<AskCitation, "id" | "author" | "bod
 });
 
 const PLACES: Record<string, AskPlace> = {
-  "4 charles prime rib": { entity_key: "4 charles prime rib", name: "4 Charles Prime Rib", cuisine: "Steakhouse", borough: "Manhattan" },
-  "le bernardin": { entity_key: "le bernardin", name: "Le Bernardin", cuisine: "Seafood", borough: "Manhattan" },
-  "peter luger steak house": { entity_key: "peter luger steak house", name: "Peter Luger Steak House", cuisine: "Steakhouse", borough: "Brooklyn" },
-  "dhamaka": { entity_key: "dhamaka", name: "Dhamaka", cuisine: "Indian", borough: "Manhattan" },
+  "4 charles prime rib": { entity_key: "4 charles prime rib", name: "4 Charles Prime Rib", cuisine: "Steakhouse", borough: "Manhattan", location: [40.7356, -74.0007] },
+  "le bernardin": { entity_key: "le bernardin", name: "Le Bernardin", cuisine: "Seafood", borough: "Manhattan", location: [40.7615, -73.9818] },
+  "peter luger steak house": { entity_key: "peter luger steak house", name: "Peter Luger Steak House", cuisine: "Steakhouse", borough: "Brooklyn", location: [40.7099, -73.9623] },
+  "dhamaka": { entity_key: "dhamaka", name: "Dhamaka", cuisine: "Indian", borough: "Manhattan", location: [40.7187, -73.9878] },
 };
 
 const CITATIONS: Record<string, AskCitation> = {
@@ -75,7 +77,7 @@ const FIRST = `For a celebration, people here mostly talk about **rooms that fee
 - For a **loud group birthday**, [p:dhamaka] gets the warmest words, and they will plate a cake you bring for a small fee [c:t1_pd0r5nn].
 
 Not everyone is sold on the old standbys: one commenter would no longer spend a birthday at [p:peter luger steak house] [c:t1_pc7m3ka].
-This last line cites a comment that is not in the reply [c:t1_unknown] and an unknown marker [x:nothing], which both show as nothing.`;
+Older parents come up twice [c:t1_pb22q9x, t1_pd0r5nn], and [p:katzs delicatessen] is named for a casual one [c:t1_unknown], though the reply has no place for it [x:nothing].`;
 
 const FOLLOW = `Of those, **[p:dhamaka]** is the one people call good for a group: "Loud, fun, order the goat and too many breads" [c:t1_pd0r5nn].
 
@@ -116,7 +118,18 @@ function reply(req: AskRequest, thin: boolean): AskResponse {
   };
 }
 
+/** GET /api/ask/status: on with VITE_ASK_FIXTURE=1, off with =off, after a
+ *  short wait so the page is seen before it knows. */
+export async function fakeStatus(mode: string): Promise<AskStatus> {
+  await wait(300);
+  return { enabled: mode === "1" };
+}
+
 export async function fakeAsk(req: AskRequest, signal?: AbortSignal): Promise<AskResponse> {
+  // Counted, so a check in the browser can see how many requests were made
+  // (window.__askCalls): arriving at a question must make none.
+  const w = window as unknown as { __askCalls?: number };
+  w.__askCalls = (w.__askCalls ?? 0) + 1;
   const q = req.messages[req.messages.length - 1]?.content ?? "";
   const has = (tag: string) => q.includes(tag);
   await wait(has("#slow") ? 20_000 : has("#4") || has("#5") ? 1200 : 4500, signal);
@@ -126,5 +139,6 @@ export async function fakeAsk(req: AskRequest, signal?: AbortSignal): Promise<As
   const once = (tag: string) => has(tag) && !tried.has(`${tag}|${q}`) && (tried.add(`${tag}|${q}`), true);
   if (once("#502")) throw new ApiError("The model call failed.", 502);
   if (once("#network")) throw new TypeError("Failed to fetch");
+  if (once("#bad")) throw new ApiError(UNREADABLE, 200, true);
   return reply(req, has("#thin"));
 }
