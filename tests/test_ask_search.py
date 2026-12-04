@@ -1077,7 +1077,7 @@ class VectorsDb(SearchDb):
         self.assertEqual(sorted(c for c, _ in found), ["t1_k1", "t1_k2", "t1_k6"])
 
     def test_a_whole_call_by_meaning(self):
-        with mock.patch.object(S, "embed_texts", side_effect=lambda ts: {t: embedding.to_pgvector(unit(0)) for t in ts}):
+        with mock.patch.object(S, "embed_texts", side_effect=lambda ts, budget=None: {t: embedding.to_pgvector(unit(0)) for t in ts}):
             out = S.run(FakeCtx(), {"queries": ["birthday"], "group_by": "restaurant"})
         rows = {r[0]: r for r in out["preview"]["rows"]}
         self.assertEqual(set(rows), {"cellos", "katzs"})
