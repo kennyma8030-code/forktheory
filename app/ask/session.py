@@ -57,10 +57,45 @@ class Session:
     # Every string a tool returned during this request. Only an id in here may
     # be cited: a comment id the model wrote from nowhere is not evidence.
     seen: set = field(default_factory=set)
+    # Tools that said they cannot run here; not called again this request.
+    disabled: set = field(default_factory=set)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _n: int = 0
 
-    def save_set(self, columns, rows, about):
+    def call(self, deadline):
+        """The ctx one tool call is given (Call)."""
+        return Call(self, deadline)
+
+    def abandon(self, call):
+        """The loop has reported `call` as not finished in time. From now on
+        its save_set is refused, under the same lock that hands out names, so
+        a late save can neither take a name nor count toward MAX_SETS.
+
+        True when the call is still running, so the loop can count calls
+        that hold a tool slot nobody is waiting for. begin, abandon and
+        finish decide under one lock, so each running call is counted once
+        and uncounted once, whichever order the threads arrive in."""
+        with self._lock:
+            call.abandoned = True
+            return call.started and not call.finished
+
+    def begin(self, call):
+        """The call got its tool slot: True if it may run (it was not given
+        up on while it waited)."""
+        with self._lock:
+            if call.abandoned:
+                return False
+            call.started = True
+            return True
+
+    def finish(self, call):
+        """The call's thread is done: True if it had been abandoned while it
+        ran (abandon returned True for it)."""
+        with self._lock:
+            call.finished = True
+            return call.abandoned and call.started
+
+    def save_set(self, columns, rows, about, _call=None):
         """Keep `rows` under a new name ("s1", "s2", ...) and return the name.
 
         A ValueError is a mistake the caller can fix (the sql tool saves sets
@@ -77,6 +112,8 @@ class Session:
                 raise ValueError(f"row {i} has {len(row)} values but the set has {len(cols)} columns")
             kept.append(row)
         with self._lock:
+            if _call is not None and _call.abandoned:
+                raise Abandoned("this tool call was already reported as timed out")
             if len(self.sets) >= MAX_SETS:
                 raise ValueError(f"this request already saved {MAX_SETS} sets, the most it may; "
                                  "reuse one of them")
@@ -85,6 +122,41 @@ class Session:
             self.sets[name] = ResultSet(name=name, columns=cols, rows=kept, about=" ".join(about.split())[:300],
                                         truncated=total > MAX_ROWS, total_rows=total)
         return name
+
+
+class Abandoned(Exception):
+    """A call the loop already gave up on tried to save a set. Not a
+    ValueError: nobody is waiting for this call's answer, and the model
+    must not be told anything about it."""
+
+
+class Call:
+    """What one tool call sees as `ctx`: the request's city and sets, its own
+    deadline, and a save_set that stops working once the loop has reported
+    the call as timed out. Python cannot stop the call's thread, so this is
+    what makes its late result harmless.
+
+    The flags are the loop's: whether the call is waiting for a tool slot,
+    got one and began, finished, and whether it was given up on."""
+
+    def __init__(self, session, deadline):
+        self._session = session
+        self.deadline = deadline
+        self.waiting = False
+        self.started = False
+        self.finished = False
+        self.abandoned = False
+
+    @property
+    def sub(self):
+        return self._session.sub
+
+    @property
+    def sets(self):
+        return self._session.sets
+
+    def save_set(self, columns, rows, about):
+        return self._session.save_set(columns, rows, about, _call=self)
 
 
 def _columns(columns):

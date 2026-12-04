@@ -30,7 +30,10 @@ with filters and grouping. Saves what it found as a named set.
 - place: a restaurant's profile and rating as the site shows them.
 - read: the full text of comments or threads by id, with their context.
 - sql: one read-only SELECT over curated views that can join saved sets. \
-The other tools are shortcuts; sql reaches everything.
+The other tools are shortcuts; sql, when offered, reaches everything.
+Names are shared: a comment is comment_id, a place is entity_key (the SQL \
+views call it place_key; it is the same value), the commenter is person, \
+upvotes are upvotes. If a tool says it is unavailable, use the others.
 
 Habits that usually help (use your judgment):
 - Call tools that do not depend on each other in the same turn. A good \
@@ -83,6 +86,7 @@ FINAL = {
     "rounds": "This is the last round for this question.",
     "spend": "This question has reached its spending limit.",
     "time": "This question has reached its time limit.",
+    "empty": "Your last reply had no answer text.",
 }
 
 

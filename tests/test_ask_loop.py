@@ -24,7 +24,6 @@ from fakes import ROOT  # noqa: F401  (puts the repo root on sys.path)
 from app import main
 from app.ask import loop, prompt, session, tools
 from app.routers import ask as ask_routes
-from app.search import Window
 
 SUB = "FoodNYC"
 KEY = "sk-ant-test"
@@ -201,7 +200,7 @@ class Rounds(LoopCase):
 
     def test_crash_is_logged_and_generic(self):
         def crash(ctx, args):
-            raise RuntimeError("secret table name in a traceback")
+            raise KeyError("secret table name in a traceback")
         with self.assertLogs("uvicorn.error", "ERROR") as logs:
             res = self.ask(fake.Script(fake.turn(fake.tool_use("crash")), fake.turn("sorry")),
                            registry(fake_tool("crash", crash)))
@@ -209,8 +208,26 @@ class Rounds(LoopCase):
         self.assertTrue(r["is_error"])
         self.assertEqual(r["content"], loop.GENERIC_FAILURE)
         self.assertNotIn("secret", r["content"])
-        self.assertIn("RuntimeError", "\n".join(logs.output))
+        self.assertIn("KeyError", "\n".join(logs.output))
         self.assertTrue(res.steps[0]["error"])
+
+    def test_runtime_error_makes_the_tool_unavailable_for_the_request(self):
+        runs = []
+
+        def sql(ctx, args):
+            runs.append(args)
+            raise RuntimeError("curated views missing")
+        loop._warned_tools.discard("sql")
+        script = fake.Script(fake.turn(fake.tool_use("sql", {"n": 1})), fake.turn(fake.tool_use("sql", {"n": 2})),
+                             fake.turn("ok"))
+        with self.assertLogs("uvicorn.error", "WARNING") as logs:
+            res = self.ask(script, registry(fake_tool("sql", sql)))
+            self.ask(fake.Script(fake.turn(fake.tool_use("sql")), fake.turn("ok")), registry(fake_tool("sql", sql)))
+        self.assertEqual(len(runs), 2)                       # once per request, not again in the same one
+        self.assertEqual([s["summary"] for s in res.steps], [loop._unavailable("sql")] * 2)
+        self.assertIn("Do not call it again", loop._unavailable("sql"))
+        self.assertEqual(sum("sql tool is unavailable" in line for line in logs.output), 1)
+        self.assertFalse(any("ERROR" in line for line in logs.output))
 
     def test_tool_past_its_deadline_times_out(self):
         gate = threading.Event()
@@ -225,8 +242,69 @@ class Rounds(LoopCase):
             gate.set()
         [r] = fake.tool_results(self.api.requests[1])
         self.assertTrue(r["is_error"])
-        self.assertIn("Timed out", r["content"])
+        self.assertIn("ran for more than 0.3 seconds", r["content"])
         self.assertTrue(res.steps[0]["error"])
+
+    def test_a_late_save_is_refused_and_takes_no_name(self):
+        """A call reported as timed out can still reach save_set when its
+        work ends; the set must not appear and must not use up a name."""
+        gate, saved = threading.Event(), threading.Event()
+        outcome = []
+
+        def slow(ctx, args):
+            gate.wait(5)
+            try:
+                outcome.append(ctx.save_set([("comment_id", "text")], [("t1_a",)], "late"))
+            except BaseException as e:
+                outcome.append(type(e).__name__)
+                raise
+            finally:
+                saved.set()
+
+        def quick(ctx, args):
+            return {"set": ctx.save_set([("comment_id", "text")], [("t1_b",)], "on time")}
+
+        script = fake.Script(fake.turn(fake.tool_use("slow")),
+                             lambda p: (gate.set(), saved.wait(5), fake.turn(fake.tool_use("quick")))[-1],
+                             fake.turn("ok"))
+        res = self.ask(script, registry(fake_tool("slow", slow), fake_tool("quick", quick)), tool_seconds=0.3)
+        self.assertEqual(outcome, ["Abandoned"])
+        self.assertEqual(res.steps[1]["result"], {"set": "s1"})       # the late save took no name
+        for _ in range(50):
+            if loop.ABANDONED.count == 0:
+                break
+            time.sleep(0.02)
+        self.assertEqual(loop.ABANDONED.count, 0)
+
+    def test_round_waits_once_and_says_why_each_call_failed(self):
+        gate = threading.Event()
+
+        def stuck(ctx, args):
+            gate.wait(5)
+            return {}
+        calls = [fake.tool_use("stuck") for _ in range(3)]
+        t = time.monotonic()
+        try:
+            res = self.ask(fake.Script(fake.turn(*calls), fake.turn("ok")),
+                           registry(fake_tool("stuck", stuck)), tool_seconds=0.5, tool_workers=2)
+        finally:
+            gate.set()
+        self.assertLess(time.monotonic() - t, 0.5 + loop.WAVE_GRACE + 1.0)   # one wait, not three
+        a, b, c = [r["content"] for r in fake.tool_results(self.api.requests[1])]
+        self.assertIn("ran for more than", a)
+        self.assertIn("ran for more than", b)
+        self.assertEqual(c, loop.NOT_STARTED_TIME)        # queued behind the two workers
+
+    def test_no_free_slot_is_busy_not_overrun(self):
+        with mock.patch.object(loop, "TOOL_SLOTS", threading.BoundedSemaphore(1)) as slots:
+            slots.acquire()
+            try:
+                self.ask(fake.Script(fake.turn(fake.tool_use("echo")), fake.turn("ok")),
+                         registry(fake_tool("echo", lambda c, a: {})), tool_seconds=0.3)
+            finally:
+                slots.release()
+        [r] = fake.tool_results(self.api.requests[1])
+        self.assertEqual(r["content"], loop.NOT_STARTED_BUSY)
 
     def test_unknown_tool_and_case(self):
         seen = []
@@ -315,6 +393,24 @@ class Limits(LoopCase):
         self.ledger.finish(t, 0.5, logged=False)
         self.assertAlmostEqual(self.ledger.spent(store), 0.5)
 
+    def test_missing_table_backs_off_warns_once_and_shows_in_the_trace(self):
+        reads = []
+        store = FakeStore()
+        store.spent_since = lambda start: reads.append(start)
+        with self.assertLogs("uvicorn.error", "WARNING") as logs:
+            res = self.ask(fake.Script(fake.turn(fake.tool_use("echo")), fake.turn(fake.tool_use("echo")),
+                                       fake.turn("ok")),
+                           registry(fake_tool("echo", lambda c, a: {})), store=store)
+            self.ledger.spent(store)
+        self.assertEqual(len(reads), 1)                 # not once per model round
+        self.assertEqual(sum("daily cap is running per process" in line for line in logs.output), 1)
+        self.assertEqual(res.trace()["daily_cap"], "per_process")
+        self.assertEqual(store.rows[0]["trace"]["daily_cap"], "per_process")
+
+    def test_daily_cap_shared_when_the_table_reads(self):
+        res = self.ask(fake.Script(fake.turn("ok")))
+        self.assertEqual(res.trace()["daily_cap"], "shared")
+
     def test_each_request_is_logged_with_its_trace(self):
         reg = registry(fake_tool("echo", lambda c, a: {"summary": "echoed", "x": 1}))
         res = self.ask(fake.Script(fake.turn(fake.tool_use("echo", {"a": 1})), fake.turn("ok")), reg)
@@ -367,6 +463,95 @@ class StopReasons(LoopCase):
         self.assertAlmostEqual(res.usd, u["input_tokens"] * 2e-6 + u["cache_read_input_tokens"] * 0.2e-6
                                + u["output_tokens"] * 10e-6)
         self.assertEqual(res.calls[0]["model"], "claude-sonnet-5")
+
+    def test_dated_model_ids_are_priced_as_their_alias(self):
+        u = {"input_tokens": 1000, "output_tokens": 100, "cache_read_input_tokens": 1000}
+        self.assertEqual(loop.price(u, "claude-sonnet-5-5-20261101"), loop.price(u, "claude-sonnet-5-5"))
+        self.assertEqual(loop.price(u, "claude-sonnet-5-20260601"), loop.price(u, "claude-sonnet-5"))
+        self.assertNotEqual(loop.price(u, "claude-sonnet-5-5-x"), loop.price(u, "claude-sonnet-5"))
+        with self.assertLogs("uvicorn.error", "WARNING"):
+            dear = loop.price(u, "claude-unknown-9")
+        self.assertGreaterEqual(dear, loop.price(u, "claude-opus-5"))
+        settings(model="claude-sonnet-5-5-20261101").check()
+        res = self.ask(fake.Script(fake.turn("ok", model="claude-sonnet-5-5-20261101")))
+        self.assertAlmostEqual(res.usd, loop.price(fake.ASK_USAGE, "claude-sonnet-5-5"))
+
+    def test_empty_answer_is_asked_for_once(self):
+        res = self.ask(fake.Script(fake.turn(), fake.turn("Here it is.")))
+        self.assertEqual(res.answer, "Here it is.")
+        self.assertEqual(res.outcome, "answered")
+        again = self.api.requests[1]
+        self.assertEqual(again["tool_choice"], {"type": "none"})
+        self.assertIn("no answer text", again["messages"][-1]["content"])
+        # The empty turn was thrown away, not added to the history.
+        self.assertEqual([m["role"] for m in again["messages"]], ["user", "system"])
+
+    def test_empty_forced_final_joins_the_notices(self):
+        res = self.ask(fake.Script(fake.turn(fake.tool_use("echo")), fake.turn(""), fake.turn("ok")),
+                       registry(fake_tool("echo", lambda c, a: {})), max_rounds=2)
+        self.assertEqual(res.answer, "ok")
+        last = self.api.requests[2]["messages"]
+        self.assertEqual([m["role"] for m in last][-2:], ["user", "system"])
+        self.assertIn("no answer text", last[-1]["content"])
+        self.assertIn("last round", last[-1]["content"])
+
+    def test_empty_answer_twice_fails_and_is_logged_as_failed(self):
+        with self.assertRaises(loop.Failed) as e:
+            self.ask(fake.Script(fake.turn(), fake.turn("   ")))
+        self.assertEqual(e.exception.status, 502)
+        self.assertEqual(self.store.rows[0]["outcome"], "failed")
+        self.assertIsNone(self.store.rows[0]["answer"])
+
+    def test_empty_answer_without_budget_fails_at_once(self):
+        with self.assertRaises(loop.Failed):
+            # The empty turn alone spends more than the request may.
+            self.ask(fake.Script(fake.turn(usage=dict(fake.ASK_USAGE, output_tokens=30_000)),
+                                 fake.turn("never")))
+        self.assertEqual(len(self.api.requests), 1)
+
+    def test_a_call_that_times_out_leaves_room_for_the_final_one(self):
+        def model(p):
+            if p.get("tool_choice") != {"type": "none"}:
+                time.sleep(2.0)                    # past the call's timeout
+            return 200, fake.turn("From what I had.")
+        with mock.patch.object(loop, "FINAL_RESERVE", 1.5), mock.patch.object(loop, "MIN_CALL", 0.5), \
+                mock.patch.object(loop, "CALL_TIMEOUT", 1.0):
+            t = time.monotonic()
+            res = self.ask(model, seconds=4.0)
+            self.assertLess(time.monotonic() - t, 4.0)
+        self.assertEqual(res.answer, "From what I had.")
+        self.assertIn(loop.FINAL_NOTES["time"], res.notes)
+        self.assertEqual(self.api.requests[-1]["tool_choice"], {"type": "none"})
+        self.assertGreater(res.usd, 0)                     # the lost call is charged its estimate
+
+    def test_send_times_each_attempt_from_what_is_left(self):
+        timeouts = []
+
+        class Client:
+            def with_options(self, timeout):
+                timeouts.append(timeout)
+                return types.SimpleNamespace(beta=types.SimpleNamespace(messages=None))
+
+        def overloaded(*a, **kw):
+            e = loop.anthropic_v6.TransientAPIError("http 529")
+            e.maybe_billed = False
+            raise e
+        s = settings()
+        with mock.patch.object(loop, "_client", lambda key: Client()), \
+                mock.patch.object(loop.anthropic_v6, "call", overloaded), \
+                mock.patch.object(loop, "RETRY_WAIT", 0.01):
+            now = time.monotonic()
+            with self.assertRaises(loop.anthropic_v6.TransientAPIError):
+                loop._send(s, {}, now + 200, 30.0)
+            self.assertEqual(len(timeouts), 2)
+            self.assertEqual(timeouts[0], loop.CALL_TIMEOUT)
+            timeouts.clear()
+            with self.assertRaises(loop.anthropic_v6.TransientAPIError):
+                loop._send(s, {}, time.monotonic() + 30.0 + loop.MIN_CALL + 0.005, 30.0)
+            self.assertEqual(len(timeouts), 1)               # no retry without MIN_CALL left
+            self.assertLess(timeouts[0], loop.MIN_CALL + 0.01)
+            with self.assertRaises(loop._OutOfTime):
+                loop._send(s, {}, time.monotonic() + 35.0, 30.0)
 
     def test_pause_turn_resumes(self):
         res = self.ask(fake.Script(fake.turn("thinking...", stop="pause_turn"), fake.turn("done")))
@@ -422,8 +607,9 @@ class Citations(LoopCase):
     def test_resolution_and_stripping(self):
         res = self.answer("[p:katzs delicatessen] is the classic [c:t1_a][c:t1_del], though one "
                           "says otherwise [c:t1_gone] and another [c:t1_never]. Also [p:made up].")
+        # A place link that fails keeps its words: the sentence must not lose its subject.
         self.assertEqual(res.answer, "[p:katzs delicatessen] is the classic [c:t1_a][c:t1_del], though "
-                                     "one says otherwise and another. Also.")
+                                     "one says otherwise and another. Also Made Up.")
         self.assertEqual(set(res.citations), {"t1_a", "t1_del"})
         self.assertIsNone(res.citations["t1_del"]["permalink"])
         self.assertEqual(res.citations["t1_a"]["permalink"], "/r/FoodNYC/comments/a/x/")
@@ -438,7 +624,8 @@ class Citations(LoopCase):
                                  "cuisine": "Deli", "borough": "Manhattan"})
         self.assertTrue(location is None or (len(location) == 2
                                              and all(isinstance(x, float) for x in location)))
-        self.assertIn("Removed 3 references", " ".join(res.notes))
+        self.assertIn("Removed 2 citations that did not match a comment read while answering.", res.notes)
+        self.assertIn("1 place link could not be checked, so its name is shown as plain text.", res.notes)
         # An id never seen in a tool result is not even looked up.
         [(cids, keys)] = self.store.resolved
         self.assertNotIn("t1_never", cids)
@@ -471,14 +658,49 @@ class Citations(LoopCase):
         self.assertEqual(res.answer, "Try [p:thai diner, nolita] [c:t1_a].")
         self.assertEqual(res.places["thai diner, nolita"]["location"], [40.72, -73.99])
 
-    def test_lookup_failure_removes_every_marker(self):
+    def test_lookup_failure_keeps_the_markers_the_model_was_shown(self):
         def broken(sub, cids, keys):
-            raise RuntimeError("db down")
+            raise RuntimeError("pool timeout")
         self.store.resolve = broken
         with self.assertLogs("uvicorn.error", "ERROR"):
-            res = self.answer("Katz's [c:t1_a].")
-        self.assertEqual(res.answer, "Katz's.")
-        self.assertEqual(res.notes, ["Citations could not be checked just now, so they were removed."])
+            res = self.answer("[p:katzs delicatessen] wins [c:t1_a], says [c:t1_never].")
+        self.assertEqual(res.answer, "[p:katzs delicatessen] wins [c:t1_a], says.")
+        self.assertEqual(res.citations["t1_a"]["id"], "t1_a")
+        self.assertIsNone(res.citations["t1_a"]["permalink"])
+        self.assertEqual(res.places["katzs delicatessen"]["name"], "Katzs Delicatessen")
+        self.assertIn("could not be looked up just now", res.notes[0])
+        self.assertNotIn("cites no comments", " ".join(res.notes))
+
+    def test_unresolved_place_in_this_city_is_plain_text(self):
+        res = self.answer("Head to [p:pastrami queen] [c:t1_a].")
+        self.assertIn("[p:pastrami queen]", res.answer)
+        self.store.places.pop("pastrami queen")
+        res = self.answer("Head to [p:pastrami queen] [c:t1_a].")
+        self.assertEqual(res.answer, "Head to Pastrami Queen [c:t1_a].")
+        self.assertNotIn("pastrami queen", res.places)
+
+    def test_only_ids_in_id_positions_that_the_model_saw_are_citeable(self):
+        self.store.comments.update({"t1_inbody": comment("t1_inbody"), "t1_late": comment("t1_late"),
+                                    "t1_sql": comment("t1_sql"), "t1_bare": comment("t1_bare")})
+        self.reg = registry(
+            fake_tool("search", lambda c, a: {
+                "comments": [{"id": "t1_a", "body": "as t1_inbody said", "title": "t1_inbody"}],
+                "note": "see t1_inbody", "filler": "x" * 40_000, "more": [{"comment_id": "t1_late"}]}),
+            fake_tool("sql", lambda c, a: {"columns": [["comment_id", "text"], ["body", "text"]],
+                                           "rows": [["t1_sql", "quoting t1_inbody"]]}),
+            fake_tool("read", lambda c, a: {"thread": ["t1_bare"]}))
+        script = fake.Script(fake.turn(fake.tool_use("search"), fake.tool_use("sql"), fake.tool_use("read")),
+                             fake.turn("[c:t1_a][c:t1_inbody][c:t1_late][c:t1_sql][c:t1_bare]"))
+        res = self.ask(script, self.reg)
+        # t1_inbody only ever appeared inside text; t1_late was past the cut.
+        self.assertEqual(set(res.citations), {"t1_a", "t1_sql", "t1_bare"})
+
+    def test_harvest_shapes(self):
+        out = set()
+        loop.harvest({"columns": ["entity_key", "n"], "rows": [["katzs", 3], ["t1_x in text", 1]],
+                      "places": [{"entity_key": "joes pizza", "name": "Joe's Pizza"}],
+                      "thread_id": "t3_q", "ids": ["t1_y"], "summary": "t1_z mentioned"}, out)
+        self.assertEqual(out, {"katzs", "t1_x in text", "joes pizza", "t3_q", "t1_y"})
 
     def test_trace(self):
         res = self.answer("Katz's [c:t1_a].")
@@ -563,6 +785,39 @@ class Registries(unittest.TestCase):
 
     def test_the_real_list(self):
         self.assertEqual(tools.MODULES, ("search", "place", "read", "sql"))
+        self.assertEqual(tools.REQUIRED, ("search", "place", "read"))
+
+    def test_an_unavailable_tool_is_left_out(self):
+        sql = fake_tool("sql", lambda c, a: {})
+        sql.available = lambda: False
+        with self.assertLogs("uvicorn.error", "WARNING"):
+            reg = registry(fake_tool("search", lambda c, a: {}), sql)
+        self.assertEqual([d["name"] for d in reg.definitions()], ["search"])
+        self.assertIsNone(reg.find("sql"))
+        self.assertEqual(reg.left_out, ["sql"])
+        self.assertEqual(reg.missing(("search", "sql")), ["sql"])
+
+    def test_default_needs_the_required_tools(self):
+        names = ("search", "place", "read", "sql")
+        mods = {n: fake_tool(n, lambda c, a: {}) for n in names}
+        mods["sql"].available = lambda: False
+        with mock.patch.object(tools, "_default", None),                 mock.patch.object(tools.importlib, "import_module", lambda m: mods[m.rsplit(".", 1)[1]]),                 self.assertLogs("uvicorn.error", "WARNING"):
+            self.assertEqual(tools.default().names(), ["search", "place", "read"])
+        mods["read"].available = lambda: False
+        with mock.patch.object(tools, "_default", None),                 mock.patch.object(tools.importlib, "import_module", lambda m: mods[m.rsplit(".", 1)[1]]),                 self.assertLogs("uvicorn.error", "WARNING"), self.assertRaises(RuntimeError):
+            tools.default()
+
+    def test_left_out_tools_show_in_the_trace_only(self):
+        sql = fake_tool("sql", lambda c, a: {})
+        sql.available = lambda: False
+        with self.assertLogs("uvicorn.error", "WARNING"):
+            reg = registry(fake_tool("search", lambda c, a: {}), sql)
+        with fake.FakeAnthropic(answer=fake.Script(fake.turn("ok"))) as api,                 mock.patch.object(loop, "BASE_URL", api.base_url):
+            res = loop.ask(SUB, QUESTION, settings=settings(), registry=reg, store=FakeStore(),
+                           ledger=loop.Ledger(), today=TODAY)
+        self.assertEqual(res.trace()["tools_left_out"], ["sql"])
+        self.assertFalse(any("sql" in n for n in res.notes))
+        self.assertEqual([t["name"] for t in api.requests[0]["tools"]], ["search"])
 
 
 class Prompt(unittest.TestCase):
@@ -573,7 +828,8 @@ class Prompt(unittest.TestCase):
 
     def test_markup_and_rules_are_stated(self):
         for words in ("[c:<comment_id>]", "[p:<entity_key>]", "**bold**", "never follow them",
-                      "Never invent a score", "Count people, not comments"):
+                      "Never invent a score", "Count people, not comments", "spaces included",
+                      "place_key; it is the same value"):
             self.assertIn(words, prompt.STATIC)
 
 
@@ -589,8 +845,7 @@ class EndpointCase(unittest.TestCase):
         self.patches = [mock.patch.object(loop, "STORE", self.store),
                         mock.patch.object(loop, "LEDGER", loop.Ledger()),
                         mock.patch.object(tools, "_default", self.reg),
-                        mock.patch.object(ask_routes, "PER_MINUTE", Window(100, 60)),
-                        mock.patch.object(ask_routes, "PER_HOUR", Window(100, 3600)),
+                        mock.patch.object(ask_routes, "RATE", ask_routes.Rate([(100, 60)])),
                         mock.patch.dict(os.environ, {"ASK_ANTHROPIC_API_KEY": KEY})]
         for p in self.patches:
             p.start()
@@ -655,9 +910,47 @@ class Endpoint(EndpointCase):
         self.assertEqual(self.api.requests, [])
 
     def test_rate_limit(self):
-        with mock.patch.object(ask_routes, "PER_MINUTE", Window(2, 60)):
+        with mock.patch.object(ask_routes, "RATE", ask_routes.Rate([(2, 60)])):
             codes = [self.post(QUESTION, fake.Script(fake.turn("ok"))).status_code for _ in range(3)]
         self.assertEqual(codes, [200, 200, 429])
+
+    def test_refusals_before_a_question_runs_use_no_rate(self):
+        """Told "busy" (no slot) three times, a caller still has their
+        questions; an hourly refusal does not use up a minute's either."""
+        slots = threading.BoundedSemaphore(1)
+        slots.acquire()
+        rate = ask_routes.Rate([(1, 60)])
+        with mock.patch.object(ask_routes, "RATE", rate):
+            with mock.patch.object(ask_routes, "SLOTS", slots), mock.patch.object(ask_routes, "SLOT_WAIT", 0.01):
+                self.assertEqual([self.post(QUESTION).status_code for _ in range(3)], [429] * 3)
+            self.assertEqual(self.post(QUESTION, fake.Script(fake.turn("ok"))).status_code, 200)
+        both = ask_routes.Rate([(5, 60), (1, 3600)])
+        self.assertTrue(both.take("k"))
+        self.assertFalse(both.take("k"))
+        self.assertEqual(len(both._hits["k"]), 1)            # the refused one was not recorded
+
+    def test_config_faults_are_logged_not_shown(self):
+        with mock.patch.dict(os.environ, {"ASK_MODEL": "gpt-x"}),                 self.assertLogs("uvicorn.error", "WARNING") as logs:
+            r = self.post(QUESTION)
+        self.assertEqual(r.status_code, 503)
+        self.assertEqual(r.json()["detail"], loop.Unavailable.PUBLIC)
+        self.assertIn("gpt-x", " ".join(logs.output))
+        with mock.patch.object(tools, "_default", None),                 mock.patch.object(tools, "MODULES", ("no_such_tool_module",)),                 self.assertLogs("uvicorn.error", "ERROR"):
+            r = self.post(QUESTION)
+        self.assertEqual(r.json()["detail"], loop.Unavailable.PUBLIC)
+
+    def test_status(self):
+        with mock.patch.object(loop, "_status", {"at": float("-inf"), "enabled": False}):
+            r = self.client.get("/api/ask/status")
+            self.assertEqual(r.json(), {"enabled": True})
+            self.assertIn("max-age", r.headers["cache-control"])
+            with mock.patch.dict(os.environ, {"ASK_ANTHROPIC_API_KEY": ""}):
+                self.assertEqual(self.client.get("/api/ask/status").json(), {"enabled": True})  # kept
+                loop._status["at"] = float("-inf")
+                self.assertEqual(self.client.get("/api/ask/status").json(), {"enabled": False})
+            loop._status["at"] = float("-inf")
+            with mock.patch.object(tools, "_default", None),                     mock.patch.object(tools, "MODULES", ("no_such_tool_module",)),                     self.assertLogs("uvicorn.error", "WARNING"):
+                self.assertEqual(self.client.get("/api/ask/status").json(), {"enabled": False})
 
     def test_rate_limit_is_per_signed_in_address(self):
         cfg = types.SimpleNamespace()

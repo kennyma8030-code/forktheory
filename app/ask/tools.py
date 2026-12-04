@@ -9,14 +9,26 @@ The real modules are imported by name from MODULES. An import that fails
 raises: a missing or broken tool must stop Ask with an error someone reads,
 never leave the model answering with three tools while the prompt promises
 four. Tests build a Registry from stand-in modules instead.
+
+A module may also say it cannot run here, with an `available()` that
+returns False (sql, without its own restricted connection). It is then left
+out of what the model is sent, and Ask runs on the others; only REQUIRED
+tools must be there for Ask to be on. Availability is read once, when the
+registry is built, because it is a fact about this deployment, and keeping
+the tool list fixed keeps the cached prompt prefix the same on every request.
 """
 
 import importlib
+import logging
 import threading
+
+log = logging.getLogger("uvicorn.error")
 
 # The four tools, in the order their definitions are sent. The order is part
 # of the cached prompt prefix, so it never changes from request to request.
 MODULES = ("search", "place", "read", "sql")
+# Ask is off without these; sql is the general fallback and may be absent.
+REQUIRED = ("search", "place", "read")
 REQUIRED_KEYS = ("name", "description", "input_schema")
 
 
@@ -40,13 +52,27 @@ class Registry:
             if tool["name"] in self.by_name:
                 raise TypeError(f"{where}: a second tool named {tool['name']!r}")
             self.by_name[tool["name"]] = m
+        # Tools that said they cannot run here, by name.
+        self.left_out = []
+        for name, m in list(self.by_name.items()):
+            check = getattr(m, "available", None)
+            if callable(check) and not check():
+                log.warning("ask: the %s tool is not available here and is left out", name)
+                self.left_out.append(name)
+                del self.by_name[name]
+        self.modules = [m for m in self.modules if m.TOOL["name"] in self.by_name]
 
     def names(self):
         return list(self.by_name)
 
+    def missing(self, required=REQUIRED):
+        """Required tools that are not here."""
+        return [n for n in required if n not in self.by_name]
+
     def definitions(self):
-        """What the API is sent: each TOOL as written, nothing added, so the
-        bytes are the same on every request and the cache prefix holds."""
+        """What the API is sent: each available TOOL as written, nothing
+        added, so the bytes are the same on every request and the cache
+        prefix holds."""
         return [dict(m.TOOL) for m in self.modules]
 
     def find(self, name):
@@ -70,9 +96,14 @@ def load(names=MODULES):
 
 
 def default():
-    """The real registry, built on first use and kept for the process."""
+    """The real registry, built on first use and kept for the process.
+    Raises when a module fails to import or a required tool is unavailable."""
     global _default
     with _default_lock:
         if _default is None:
-            _default = load()
+            reg = load()
+            gone = reg.missing()
+            if gone:
+                raise RuntimeError(f"required Ask tools unavailable: {', '.join(gone)}")
+            _default = reg
         return _default
