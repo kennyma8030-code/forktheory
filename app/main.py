@@ -32,6 +32,7 @@ from . import auth
 from .db import PoolTimeout, close_pool, open_pool
 from .routers import auth as auth_routes
 from .routers import admin, extraction, feed, ledger, public, restaurants, search
+from .routers import ask as ask_routes
 
 # uvicorn configures this logger, so a line here lands in the Railway log.
 log = logging.getLogger("uvicorn.error")
@@ -140,6 +141,7 @@ app.include_router(public.router)
 app.include_router(ledger.router)
 app.include_router(feed.router)
 app.include_router(search.router)
+app.include_router(ask_routes.router)
 app.include_router(extraction.router)
 app.include_router(restaurants.router)
 app.include_router(admin.router)

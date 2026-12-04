@@ -9,10 +9,13 @@ server-sent events, which the SDK assembles back into the message.
 `answer(params) -> (status, body)` decides each answer. The default reads
 the comment out of the user message and returns one mention per word
 starting with "Place" (so "PlaceAlpha and PlaceBeta" gives two), with usage
-in the shape Haiku 5.5 reports. Helpers build the other outcomes.
+in the shape Haiku 5.5 reports. Helpers build the other outcomes; turn(),
+tool_use(), tool_results() and Script play a multi-turn tool-use exchange
+for Ask's loop.
 """
 
 import datetime as dt
+import itertools
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -60,6 +63,70 @@ def default_answer(params):
 
 def error(status, kind, msg="nope"):
     return status, {"type": "error", "error": {"type": kind, "message": msg}}
+
+
+# -- tool use (Ask's loop): a scripted conversation of tool calls and answers
+
+ASK_MODEL = "claude-sonnet-5-5"
+ASK_USAGE = {"input_tokens": 300, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 5000,
+             "output_tokens": 400}
+_ids = itertools.count(1)
+
+
+def tool_use(name, input=None, id=None):
+    """A tool_use content block. Ids are unique across the test run unless given."""
+    return {"type": "tool_use", "id": id or f"toolu_{next(_ids):04d}", "name": name,
+            "input": {} if input is None else input}
+
+
+def turn(*blocks, stop=None, usage=None, model=ASK_MODEL):
+    """One assistant turn: a (thinking) block, then `blocks`, where a str is a
+    text block. stop defaults to tool_use when any block is a tool call."""
+    content = [{"type": "thinking", "thinking": "", "signature": "sig"}]
+    content += [{"type": "text", "text": b} if isinstance(b, str) else b for b in blocks]
+    if stop is None:
+        stop = "tool_use" if any(b["type"] == "tool_use" for b in content) else "end_turn"
+    return {"id": "msg_fake", "type": "message", "role": "assistant", "model": model,
+            "content": content, "stop_reason": stop, "stop_sequence": None,
+            "usage": dict(usage or ASK_USAGE)}
+
+
+def tool_results(params):
+    """The tool_result blocks of the request's last user message, in order,
+    each as {"tool_use_id", "content", "is_error"} with JSON content parsed."""
+    users = [m for m in params["messages"] if m["role"] == "user"]
+    content = users[-1]["content"] if users else []
+    out = []
+    for b in content if isinstance(content, list) else []:
+        if b.get("type") != "tool_result":
+            continue
+        body = b.get("content")
+        try:
+            body = json.loads(body)
+        except (TypeError, ValueError):
+            pass
+        out.append({"tool_use_id": b["tool_use_id"], "content": body, "is_error": bool(b.get("is_error"))})
+    return out
+
+
+class Script:
+    """An `answer` that plays turns in order. Each step is a message (turn())
+    or a function of the request that returns one, so a later turn can
+    depend on the tool results it is sent. Asked past its end it answers 500,
+    which a test sees as a failed call rather than a hang."""
+
+    def __init__(self, *steps):
+        self.steps = list(steps)
+        self.seen = []
+
+    def __call__(self, params):
+        self.seen.append(params)
+        i = len(self.seen) - 1
+        if i >= len(self.steps):
+            return error(500, "api_error", "the script has no more turns")
+        step = self.steps[i]
+        msg = step(params) if callable(step) else step
+        return msg if isinstance(msg, tuple) else (200, msg)
 
 
 class FakeAnthropic:
