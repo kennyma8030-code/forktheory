@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AskTrace, AskTraceCall, AskTraceTurn, AskTraceWave } from "../../api/types";
 import {
-  callAnchor, cellText, clip, facts, finalWords, fmtInt, fmtMs, fmtUsd, formatSql, objectsTable, placeRequest, plural, readRequest,
+  callAnchor, callLabel, cellText, clip, facts, finalWords, fmtInt, fmtMs, fmtTick, fmtUsd, formatSql, objectsTable, placeRequest, plural, prettyJson, readRequest,
   removedWhy, replySet, searchFilters, searchGrouping, searchQueries, setLinks, sqlResult, STATUS_WORDS, stopWords, tableOf,
   timeline, tokenLine, toolSpan, usersOf, type Table,
 } from "../../lib/askFlow";
@@ -56,7 +56,6 @@ export default function AskFlow({ trace }: { trace: AskTrace }) {
 // ---- The summary strip ----
 
 function Summary({ trace }: { trace: AskTrace }) {
-  const all = useMemo(() => JSON.stringify(trace, null, 2), [trace]);
   return (
     <section className="flow-sum" aria-label="The request">
       <dl className="flow-facts">
@@ -79,7 +78,7 @@ function Summary({ trace }: { trace: AskTrace }) {
           {trace.totals.daily_cap === "per_process" ? ", daily cap per process" : trace.totals.daily_cap === "shared" ? ", daily cap shared" : ""}
           {trace.totals.answered_by.length > 0 && `, answered in part by ${trace.totals.answered_by.join(", ")}`}
         </span>
-        <CopyButton text={all} label="Copy all as JSON" />
+        <CopyButton text={() => prettyJson(trace)} label="Copy all as JSON" />
       </div>
     </section>
   );
@@ -103,7 +102,7 @@ function TimelineView({ trace, onJump }: { trace: AskTrace; onJump: (id: string)
         <span />
         <span className="flow-axis-track">
           {t.ticks.map((v) => (
-            <span key={v} className="flow-tick" style={{ left: `${(100 * v) / t.axis}%` }}>{fmtMs(v)}</span>
+            <span key={v} className="flow-tick" style={{ left: `${(100 * v) / t.axis}%` }}>{fmtTick(v)}</span>
           ))}
         </span>
       </div>
@@ -179,8 +178,7 @@ function Turn({ turn }: { turn: AskTraceTurn }) {
           {turn.tool_calls > 0 && `: ${plural(turn.tool_calls, "call")}`}
           {turn.final && <span className="flow-flag"> Final call, forced by {finalWords(turn.final_reason)}</span>}
         </span>
-        <span className="flow-num">{fmtMs(turn.ms)}</span>
-        <span className="flow-num">{fmtUsd(turn.usd)}</span>
+        <span className="flow-num">{fmtMs(turn.ms)}, {fmtUsd(turn.usd)}</span>
       </div>
       <p className="flow-quiet">
         {tokenLine(turn.tokens)}
@@ -218,7 +216,7 @@ function CallView({ trace, call: c, open, onToggle, onJump }: CallProps) {
   return (
     <li id={callAnchor(c.id)} className={bad ? "flow-call bad" : "flow-call"}>
       <button type="button" className="flow-call-head" aria-expanded={open} onClick={onToggle}>
-        <span className="flow-chip">{c.tool}</span>
+        <span className="flow-chip">{callLabel(trace, c.id).replace(/ in wave \d+$/, "")}</span>
         <span className="flow-call-sum">
           {bad && <b className="flow-bad-word">{STATUS_WORDS[c.status]}: </b>}
           {clip(headline(c).replace(/\s+/g, " "), 140).head}
@@ -234,7 +232,7 @@ function CallView({ trace, call: c, open, onToggle, onJump }: CallProps) {
               {u.tool && (
                 <>
                   {" "}from{" "}
-                  <button type="button" className="flow-link" onClick={() => onJump(u.by)}>{u.tool} in wave {u.wave}</button>
+                  <button type="button" className="flow-link" onClick={() => onJump(u.by)}>{callLabel(trace, u.by)}</button>
                 </>
               )}
             </span>
@@ -250,7 +248,7 @@ function CallView({ trace, call: c, open, onToggle, onJump }: CallProps) {
                     {users.map((x, i) => (
                       <span key={x.call.id}>
                         {i > 0 && ", "}
-                        <button type="button" className="flow-link" onClick={() => onJump(x.call.id)}>{x.call.tool} in wave {x.wave}</button>
+                        <button type="button" className="flow-link" onClick={() => onJump(x.call.id)}>{callLabel(trace, x.call.id)}</button>
                       </span>
                     ))}
                   </>
@@ -267,7 +265,6 @@ function CallView({ trace, call: c, open, onToggle, onJump }: CallProps) {
 
 function CallDetail({ call: c }: { call: AskTraceCall }) {
   const [raw, setRaw] = useState(false);
-  const rawText = useMemo(() => JSON.stringify({ tool: c.tool, args: c.args, reply: c.reply ?? null }, null, 2), [c]);
   return (
     <div className="flow-detail">
       {c.status !== "ok" && (
@@ -296,14 +293,14 @@ function CallDetail({ call: c }: { call: AskTraceCall }) {
         <button type="button" className="flow-small" aria-pressed={raw} onClick={() => setRaw((v) => !v)}>
           {raw ? "Hide raw" : "Raw"}
         </button>
-        <CopyButton text={rawText} label="Copy call" />
+        <CopyButton text={() => prettyJson({ tool: c.tool, args: c.args, reply: c.reply ?? null })} label="Copy call" />
       </div>
       {raw && (
         <>
           <p className="flow-label">Arguments</p>
-          <pre className="flow-code">{JSON.stringify(c.args, null, 2)}</pre>
+          <pre className="flow-code">{prettyJson(c.args)}</pre>
           <p className="flow-label">Reply</p>
-          <pre className="flow-code">{c.reply === undefined ? "none" : JSON.stringify(c.reply, null, 2)}</pre>
+          <pre className="flow-code">{c.reply === undefined ? "none" : prettyJson(c.reply)}</pre>
         </>
       )}
     </div>
@@ -421,7 +418,7 @@ function Value({ v, depth }: { v: unknown; depth: number }): ReactNode {
     if (typeof v === "string") return <LongText text={v} limit={280} />;
     return <span className={v === null ? "flow-null" : "flow-num"}>{cellText(v)}</span>;
   }
-  if (depth >= 4) return <code className="flow-inline">{clip(JSON.stringify(v), 200).head}</code>;
+  if (depth >= 6) return <code className="flow-inline">{clip(JSON.stringify(v), 200).head}</code>;
   if (Array.isArray(v)) {
     if (!v.length) return <span className="flow-null">none</span>;
     const t = objectsTable(v);
@@ -435,6 +432,20 @@ function Value({ v, depth }: { v: unknown; depth: number }): ReactNode {
   }
   const table = tableOf(v);
   const entries = Object.entries(v).filter(([k]) => !(table && (k === "columns" || k === "rows")));
+  if (depth === 0 && !table) {
+    // A reply's own parts are sections, named over their contents, so the
+    // contents keep the whole width.
+    return (
+      <div className="flow-sections">
+        {entries.map(([k, x]) => (
+          <Fragment key={k}>
+            <p className="flow-label">{k.replace(/_/g, " ")}</p>
+            <Value v={x} depth={depth + 1} />
+          </Fragment>
+        ))}
+      </div>
+    );
+  }
   return (
     <>
       {table && <DataTable table={table} />}
@@ -544,7 +555,8 @@ function LongText({ text, limit }: { text: string; limit: number }) {
   );
 }
 
-function CopyButton({ text, label }: { text: string; label: string }) {
+/** Copies `text()`, made only when asked: a whole trace is large. */
+function CopyButton({ text, label }: { text: () => string; label: string }) {
   const [said, setSaid] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -555,7 +567,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
       timer.current = window.setTimeout(() => setSaid(null), 1600);
     };
     try {
-      navigator.clipboard.writeText(text).then(() => done("Copied"), () => done("Could not copy"));
+      navigator.clipboard.writeText(text()).then(() => done("Copied"), () => done("Could not copy"));
     } catch {
       done("Could not copy");
     }

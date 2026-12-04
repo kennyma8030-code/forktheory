@@ -1,10 +1,11 @@
 /* ?dev=1's flow of one Ask (AskFlow.tsx). Read top to bottom: the request's
    numbers, a timeline, each wave, the citation check. Sections are set apart
-   by space, never by rules. Model turns are drawn solid in the ink and tool
-   calls hollow, so the two read apart without a second colour; the accent
-   marks only what went wrong and what is forced. */
+   by space, never by rules. Model turns are drawn in a quiet grey and tool
+   calls in the ink, so the two read apart without a second colour; the
+   accent marks only what went wrong and what was forced. */
 .flow {
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  container: flow / inline-size;
   display: flex; flex-direction: column; gap: 26px; padding-top: 6px;
   font-size: 14px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere;
 }
@@ -63,11 +64,15 @@
 .flow-tl-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 12.5px; white-space: nowrap }
 .flow-tl-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: var(--ink) }
 .flow-tl-who.model { color: var(--ink-2) }
+/* A model turn is a full-height bar in the quiet grey; a tool call a slimmer
+   one in the ink, so even a sliver of either reads as what it is. */
 .flow-tl-track { position: relative; height: 12px; border-radius: var(--r-pill); background: var(--wash) }
 .flow-bar { position: absolute; top: 0; bottom: 0; min-width: 4px; border-radius: var(--r-pill) }
-.flow-bar.model, .flow-key.model { background: var(--ink-2) }
-.flow-bar.tool, .flow-key.tool { background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink-2) }
-.flow-bar.bad, .flow-key.bad { box-shadow: inset 0 0 0 2px var(--accent) }
+.flow-bar.model, .flow-key.model { background: var(--off) }
+.flow-bar.tool { top: 3px; bottom: 3px }
+.flow-bar.tool, .flow-key.tool { background: var(--ink) }
+.flow-key.tool { height: 6px; vertical-align: 0 }
+.flow-bar.bad, .flow-key.bad { background: var(--accent) }
 
 /* ---- A wave ---- */
 .flow-wave { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: 8px }
@@ -75,7 +80,7 @@
   flex-shrink: 0; padding: 2px 8px; border-radius: var(--r-pill); box-shadow: inset 0 0 0 1.5px var(--line-2);
   font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap;
 }
-.flow-chip.model { box-shadow: none; background: var(--ink-2); color: var(--surface) }
+.flow-chip.model { box-shadow: none; background: var(--off); color: var(--on-accent) }
 
 .flow-turn { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--r-item); background: var(--wash) }
 .flow-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px }
@@ -120,15 +125,23 @@
   padding: 7px 10px; text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--muted);
   white-space: nowrap;
 }
-.flow-table td { padding: 6px 10px; vertical-align: top; min-width: 48px; max-width: 360px; color: var(--ink) }
-.flow-table tbody tr:nth-child(odd) { background: var(--wash) }
+/* Words break only where they must, so a narrow panel scrolls the table
+   sideways rather than splitting "celebration" over three lines. */
+.flow-table td {
+  padding: 6px 10px; vertical-align: top; min-width: 48px; max-width: 320px; color: var(--ink);
+  overflow-wrap: break-word;
+}.flow-table tbody tr:nth-child(odd) { background: var(--wash) }
 .flow-table .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
 
+/* A field a line: its name, then its value beside it while there is room
+   and under it when there is not, however deep it is nested. */
 .flow-kv { display: flex; flex-direction: column; gap: 5px; margin: 0 }
-.flow-kv-row { display: grid; grid-template-columns: 108px minmax(0, 1fr); column-gap: 12px; align-items: baseline }
-.flow-kv dt { font-size: 12px; font-weight: 600; color: var(--muted) }
-.flow-kv dd { margin: 0; min-width: 0; color: var(--ink) }
-.flow-kv .flow-kv-row .flow-kv-row { grid-template-columns: 92px minmax(0, 1fr) }
+.flow-kv-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 12px }
+.flow-kv dt { flex: 0 0 auto; width: 84px; font-size: 12px; font-weight: 600; color: var(--muted) }
+.flow-kv dd { flex: 1 1 150px; margin: 0; min-width: 0; color: var(--ink) }
+.flow-kv .flow-kv dt { width: auto; min-width: 56px; max-width: 45% }
+.flow-sections { display: flex; flex-direction: column; gap: 6px }
+.flow-sections > .flow-label:not(:first-child) { margin-top: 6px }
 .flow-items { display: flex; flex-direction: column; gap: 8px }
 .flow-items > li { padding: 8px 10px; border-radius: 10px; background: var(--surface) }
 .flow-reply { display: flex; flex-direction: column; gap: 10px }
@@ -147,14 +160,18 @@
 .flow-id.bad { background: none; box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent-text) }
 .flow-removed { display: flex; flex-direction: column; gap: 6px }
 
-@media (max-width: 720px) {
-  /* On a phone each timeline row is its name over its bar. */
+/* In a narrow panel or on a phone each timeline row is its name over its
+   bar, so the bars keep the panel's whole width. Measured on the flow
+   itself, since the panel is narrow on a desk too. */
+@container flow (max-width: 520px) {
   .flow-axis, .flow-tl-row { grid-template-columns: minmax(0, 1fr); gap: 3px }
   .flow-axis > :first-child { display: none }
-  .flow-tl-row { min-height: 0; padding: 5px 6px }
-  .flow-kv-row { grid-template-columns: 84px minmax(0, 1fr) }
+  .flow-tl-row { min-height: 0; padding: 4px 6px }
+}
+@container flow (max-width: 380px) {
   .flow-call-head { grid-template-columns: auto minmax(0, 1fr) auto }
   .flow-call-head .flow-chev { display: none }
+  .flow-facts { grid-template-columns: repeat(2, minmax(0, 1fr)) }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -13,8 +13,16 @@ export function fmtMs(ms: number): string {
   return n < 1000 ? `${n} ms` : `${(n / 1000).toFixed(1)} s`;
 }
 
-/** Dollars to four places, the precision a single request's cost needs. */
-export const fmtUsd = (usd: number) => `$${(usd || 0).toFixed(4)}`;
+/** Dollars to four places, the precision a single request's cost needs. A
+ *  spend too small to show at that precision says so rather than "$0.0000". */
+export const fmtUsd = (usd: number) => (usd > 0 && usd < 0.00005 ? "under $0.0001" : `$${(usd || 0).toFixed(4)}`);
+
+/** An axis mark: as short as it can be, "0", "500 ms", "5 s", "2.5 s". */
+export function fmtTick(ms: number): string {
+  if (ms === 0) return "0";
+  if (ms < 1000) return `${ms} ms`;
+  return ms % 1000 === 0 ? `${ms / 1000} s` : `${(ms / 1000).toFixed(1)} s`;
+}
 
 /** A count with thousands separators. */
 export const fmtInt = (n: number) => Math.round(n || 0).toLocaleString("en-US");
@@ -177,7 +185,7 @@ export function timeline(t: AskTrace): Timeline {
           ms: w.model.ms, usd: w.model.usd, status: null, callId: null, bar: barOf(w.model.at, w.model.ms, axis),
         },
         ...w.calls.map((c) => ({
-          key: c.id, kind: "tool" as const, label: c.tool, at: c.at, ms: c.ms, usd: null, status: c.status,
+          key: c.id, kind: "tool" as const, label: callLabel(t, c.id).replace(/ in wave \d+$/, ""), at: c.at, ms: c.ms, usd: null, status: c.status,
           callId: c.id, bar: barOf(c.at, c.ms, axis),
         })),
       ],
@@ -269,6 +277,19 @@ export function callsById(t: AskTrace): Map<string, Located> {
   const m = new Map<string, Located>();
   for (const w of t.waves) for (const c of w.calls) m.set(c.id, { call: c, wave: w.n });
   return m;
+}
+
+/** How a link names a call: its tool and wave, and its place in the wave
+ *  when the wave has two calls of that tool ("sql 2 in wave 2"). */
+export function callLabel(t: AskTrace, id: string): string {
+  for (const w of t.waves) {
+    const i = w.calls.findIndex((c) => c.id === id);
+    if (i < 0) continue;
+    const tool = w.calls[i].tool;
+    const same = w.calls.filter((c) => c.tool === tool);
+    return same.length > 1 ? `${tool} ${same.indexOf(w.calls[i]) + 1} in wave ${w.n}` : `${tool} in wave ${w.n}`;
+  }
+  return id;
 }
 
 /** A set a call reads, with the earlier call that saved it. */
@@ -411,11 +432,15 @@ export function tableOf(v: unknown): Table | null {
   return { columns, rows };
 }
 
-/** A list of like objects as a table, its columns in first-seen order. Null
- *  unless every item is an object and they have at most `most` keys between
- *  them, past which a table is harder to read than the items one by one. */
+const flat = (x: unknown) => x === null || typeof x !== "object" || (Array.isArray(x) && x.every((y) => y === null || typeof y !== "object"));
+
+/** A list of like, flat objects as a table, its columns in first-seen
+ *  order. Null unless every item is an object whose values are plain (or
+ *  lists of plain values) and they have at most `most` keys between them:
+ *  past that, the items one by one read better than a table of JSON. */
 export function objectsTable(v: unknown, most = 10): Table | null {
   if (!Array.isArray(v) || !v.length || !v.every(isObj)) return null;
+  if (!(v as Record<string, unknown>[]).every((o) => Object.values(o).every(flat))) return null;
   const columns: string[] = [];
   for (const o of v as Record<string, unknown>[]) for (const k of Object.keys(o)) if (!columns.includes(k)) columns.push(k);
   if (columns.length > most) return null;
@@ -470,6 +495,22 @@ export function readRequest(args: Record<string, unknown>): string[] {
   const threads = ids.filter((i) => i.startsWith("t3_")).length;
   const what = [comments && plural(comments, "comment"), threads && plural(threads, "thread")].filter(Boolean).join(" and ");
   return [`Read ${what || plural(ids.length, "id")}: ${ids.join(", ")}`, ...otherArgs(args, ["ids"])];
+}
+
+/** JSON for reading: anything that fits in `width` characters on its line
+ *  stays on one line (a row, a short list, a small object), and only what
+ *  does not is opened up, two spaces a level. Still valid JSON. */
+export function prettyJson(v: unknown, width = 88, indent = ""): string {
+  const flat = JSON.stringify(v) ?? "null";
+  if (indent.length + flat.length <= width || v === null || typeof v !== "object") return flat;
+  const inner = indent + "  ";
+  if (Array.isArray(v)) {
+    if (!v.length) return "[]";
+    return `[\n${v.map((x) => inner + prettyJson(x, width, inner)).join(",\n")}\n${indent}]`;
+  }
+  const entries = Object.entries(v as Record<string, unknown>);
+  if (!entries.length) return "{}";
+  return `{\n${entries.map(([k, x]) => `${inner}${JSON.stringify(k)}: ${prettyJson(x, width - k.length - 4, inner)}`).join(",\n")}\n${indent}}`;
 }
 
 // ---- Text ----

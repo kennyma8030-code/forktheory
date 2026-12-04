@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AskMessage, AskResponse, SearchResponse } from "../src/api/types.ts";
 import {
-  arrival, askNudge, citationMention, failureOf, isReply, loadTurns, MAX_MESSAGES, messagesFor, placeLabel, saveTurns, storeKey, trimHistory, trimmedNote, usageLine, type Turn,
+  arrival, askNudge, citationMention, failureOf, isReply, loadTurns, MAX_MESSAGES, messagesFor, placeLabel, saveTurns, storeKey, trimHistory, trimmedNote, type Turn,
 } from "../src/lib/ask.ts";
 import { citationOrder, glue, inline, parseAnswer, resolve } from "../src/lib/askMarkup.ts";
 import { applyPatch, formatRoute, HOME_ROUTE, parseRoute, type Route } from "../src/state/route.ts";
@@ -268,10 +268,6 @@ test("a long conversation keeps its first question and its latest turns, as the 
   assert.deepEqual(trimHistory(sent.slice(0, 5)), { messages: sent.slice(0, 5), dropped: 0 });
 });
 
-test("usage reads as one line", () => {
-  assert.equal(usageLine({ ...reply(""), usage: { rounds: 2, input_tokens: 14210, output_tokens: 1032, usd: 0.04123 } }), "2 rounds, 14,210 tokens in, 1,032 out, $0.0412");
-});
-
 // ---- Kept for a reload ----
 
 class Memory implements Storage {
@@ -299,4 +295,15 @@ test("answered turns come back after a reload, the rest do not, and only the las
   for (let i = 0; i < 12; i++) saveTurns(s, storeKey("FoodNYC", `q${i}`), [{ question: `q${i}`, state: "done", reply: reply("x") }]);
   assert.equal(loadTurns(s, storeKey("FoodNYC", "q0")), null);
   assert.ok(loadTurns(s, storeKey("FoodNYC", "q11")));
+});
+
+test("a kept turn leaves the dev view's trace behind: it is large, and the store is for readers", () => {
+  const s = new Memory();
+  const key = storeKey("FoodNYC", "date night");
+  const traced = { ...reply("A"), trace: { version: 1 } as unknown as AskResponse["trace"] };
+  saveTurns(s, key, [{ question: "date night", state: "done", reply: traced }]);
+  const [kept] = loadTurns(s, key) ?? [];
+  assert.ok(kept && kept.state === "done");
+  assert.equal(kept.reply.answer, "A");
+  assert.equal("trace" in kept.reply, false);
 });

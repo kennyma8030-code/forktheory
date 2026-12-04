@@ -157,15 +157,6 @@ function isoTime(v: unknown): string | null {
   return typeof v === "string" && v ? v : null;
 }
 
-/** "2 rounds, 14,210 tokens in, 1,032 out, $0.0412": a request's cost, for ?dev=1. */
-export function usageLine(r: AskResponse): string {
-  const u = r.usage;
-  if (!u) return "";
-  const n = (x: unknown) => (typeof x === "number" ? x : 0);
-  return `${n(u.rounds)} ${n(u.rounds) === 1 ? "round" : "rounds"}, ${n(u.input_tokens).toLocaleString("en-US")} tokens in, `
-    + `${n(u.output_tokens).toLocaleString("en-US")} out, $${n(u.usd).toFixed(4)}`;
-}
-
 // ---- Keeping a conversation across a reload ----
 // Only the opening question is in the URL. The turns that answered it are
 // kept for the tab's session under the city and that question, so a reload,

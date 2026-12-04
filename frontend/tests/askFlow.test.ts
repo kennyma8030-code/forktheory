@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AskTrace, AskTraceCall, AskTraceTurn } from "../src/api/types.ts";
 import {
-  axisOf, barOf, callAnchor, cellText, clip, facts, fmtInt, fmtMs, fmtUsd, formatSql, MIN_BAR, objectsTable, overlap, placeRequest,
+  axisOf, barOf, callAnchor, callLabel, cellText, clip, facts, fmtInt, fmtMs, fmtTick, fmtUsd, formatSql, MIN_BAR, objectsTable, overlap, placeRequest, prettyJson,
   readRequest, replySet, searchFilters, searchGrouping, searchQueries, setLinks, sqlResult, tableOf, ticks, timeline, toolSpan, usersOf,
 } from "../src/lib/askFlow.ts";
 
@@ -45,6 +45,8 @@ test("milliseconds under a second, seconds with one decimal above", () => {
 test("dollars to four places and counts with separators", () => {
   assert.equal(fmtUsd(0.06871), "$0.0687");
   assert.equal(fmtUsd(0), "$0.0000");
+  assert.equal(fmtUsd(0.00004), "under $0.0001");
+  assert.deepEqual([0, 200, 5000, 2500].map(fmtTick), ["0", "200 ms", "5 s", "2.5 s"]);
   assert.equal(fmtInt(18342), "18,342");
   assert.equal(fmtInt(1234567.6), "1,234,568");
 });
@@ -151,6 +153,10 @@ test("a set a call uses links to the call that saved it, and back", () => {
   assert.deepEqual(setLinks(t, orphan), [{ name: "s9", by: "toolu_x", tool: null, wave: null, rows: null }]);
   assert.deepEqual(setLinks(t, search), []);
   assert.deepEqual(usersOf(t, "s1").map((x) => [x.call.id, x.wave]), [["toolu_2", 2]]);
+  // Two calls of one tool in a wave are told apart by their place in it.
+  assert.equal(callLabel(t, "toolu_1"), "search in wave 1");
+  assert.equal(callLabel(t, "toolu_3"), "sql 2 in wave 2");
+  assert.deepEqual(timeline(t).waves[1].rows.map((r) => r.label), ["Model", "sql 1", "sql 2"]);
   assert.equal(callAnchor("toolu_01:a/b"), "ask-flow-toolu_01_a_b");
 });
 
@@ -200,6 +206,8 @@ test("place and read requests in words", () => {
 test("tidy views: like objects as a table, a set named, cells as text", () => {
   assert.deepEqual(objectsTable([{ id: "a", n: 1 }, { id: "b", extra: true }]), { columns: ["id", "n", "extra"], rows: [["a", 1, undefined], ["b", undefined, true]] });
   assert.equal(objectsTable([{ a: 1 }, 2]), null);
+  assert.equal(objectsTable([{ basics: { name: "x" } }]), null);              // nested: shown item by item
+  assert.deepEqual(objectsTable([{ ids: ["t1_a", "t1_b"] }]), { columns: ["ids"], rows: [[["t1_a", "t1_b"]]] });
   assert.equal(objectsTable([]), null);
   assert.deepEqual(tableOf({ columns: ["a"], rows: [[1], [2]] }), { columns: ["a"], rows: [[1], [2]] });
   assert.deepEqual(replySet({ set: { name: "s4", rows: 9, places: ["x"], columns: ["comment_id text"], truncated_at: 5000 } }),
@@ -209,6 +217,17 @@ test("tidy views: like objects as a table, a set named, cells as text", () => {
   assert.equal(cellText(12345), "12,345");
   assert.equal(cellText(["m1", "k1"]), "m1, k1");
   assert.equal(cellText({ pct_pos: 0.9 }), '{"pct_pos":0.9}');
+});
+
+test("raw JSON keeps what fits on a line together and stays JSON", () => {
+  const v = { columns: [["n", "int8"], ["name", "text"]], rows: [[1, "a"], [2, "b"]], notes: [], deep: { a: { b: "x".repeat(100) } } };
+  const s = prettyJson(v, 40);
+  assert.deepEqual(JSON.parse(s), v);
+  assert.ok(s.includes('  "rows": [[1,"a"],[2,"b"]]'));
+  assert.ok(s.includes('"notes": []'));
+  assert.ok(s.includes('\n      "b": "xxx'));
+  assert.equal(prettyJson([1, 2]), "[1,2]");
+  assert.equal(prettyJson(undefined), "null");
 });
 
 test("long text is clipped at a word", () => {
