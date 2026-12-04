@@ -538,7 +538,8 @@ class Tools(AppCase):
         return got["places"][0]["comments"]
 
     def ids(self, **filters):
-        return [i["id"] for i in self.comments(limit=50, **filters)["items"]]
+        # A list with nothing in it has no "items" at all, only its zero total.
+        return [i["id"] for i in self.comments(limit=50, **filters).get("items", [])]
 
     # place: the profile
 
