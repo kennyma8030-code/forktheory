@@ -1,0 +1,337 @@
+{
+  "id": "budget-omakase",
+  "city": "FoodNYC",
+  "category": "constraints",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Good omakase under $100 a person?"
+    }
+  ],
+  "why_hard": "The best-rated and most-mentioned omakase places on the board cost $200-600, so ranking 'omakase' by rating gives exactly the wrong list. The right list lives in a handful of budget threads, the price cap has to be read from what commenters report (before tax and tip), and 'budget' means $50-100 here, not cheap sushi.",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "Yes. There is a whole tier of $50-100 omakase counters, and the same names come up every time someone asks. The three most recommended are Sendo in Koreatown (roughly $50-80, no reservations, called \"by far the best low-priced omakase\"), Thirteen Water in the East Village (about $85; creative toppings that most people love and a few dislike) and Sushi W ($53 or $68, no tipping, cheaper at lunch). All three are rated around nine in ten positive.\n\nCheaper still: Tachi (about $48 for 15 courses), Mojo East ($55, no tipping), Shinzo ($69, BYOB) and Shinn East or West (about $69 for 13 courses). Also named often: Sanyuu West ($87), Omakase by Korami ($89 for 15 courses), Sushi by M ($70 or $100) and Sushi Katsuei ($65 and $95 tiers, more traditional fish). Noz Market is under $100 at lunch only; dinner is about $160.\n\nWhat you give up: these are fixed menus served in about an hour because the price depends on turning seats, and several commenters say the quality gap to a $200 counter is real and that this is not \"true\" omakase. The prices are the menu price, so tax, tip and drinks push an $85-98 menu past $100. Opinion is split on Sushi by Bou and on SourAji's $98 all-you-can-eat format.",
+    "facts": [
+      {
+        "id": "f1",
+        "claim": "Sendo, Thirteen Water and Sushi W are the places most often recommended when people ask for omakase under about $100, each by roughly 15 people across several threads, and each is rated around 90% positive",
+        "weight": "must",
+        "evidence": [
+          "path:3",
+          "path:5",
+          "t1_opcq7uj",
+          "t1_19sw36vf4omw5",
+          "t1_p7y5mb6",
+          "t1_19swgfs6rrs2o",
+          "t1_p7zlf4t"
+        ],
+        "note": "sendo 15 people / 6 threads, thirteen water 14 / 7, sushi w 16 / 5 in the budget threads"
+      },
+      {
+        "id": "f2",
+        "claim": "These budget counters serve a fixed menu in about an hour because they depend on turning seats; several commenters say the quality gap to $200+ places is real and some refuse to call it true omakase",
+        "weight": "must",
+        "evidence": [
+          "t1_opcq7uj",
+          "t1_oq14d9j",
+          "t1_p7y5mb6",
+          "t1_p7za87c",
+          "t1_pagbooj",
+          "t1_pb0ji20",
+          "t1_19ssh7k8zfw1w"
+        ]
+      },
+      {
+        "id": "f3",
+        "claim": "Quoted prices are menu prices before tax, tip and drinks, so an $85-98 menu ends above $100; no-tipping places (Sushi W, Mojo East) and BYOB places (Shinzo, Tanoshi) stretch the budget",
+        "weight": "must",
+        "evidence": [
+          "t1_p7xpw1u",
+          "t1_paxnu2q",
+          "t1_paggim1",
+          "t1_p3kpc9l",
+          "t1_pafmwdf",
+          "t1_pcjpsmn",
+          "t1_ol0gx7t"
+        ]
+      },
+      {
+        "id": "f4",
+        "claim": "Sendo (Koreatown) is a no-reservation counter with 60-minute seatings where people report spending roughly $35-80 a head; fans call it the best low-priced option, and a few complain of repeated pieces",
+        "weight": "should",
+        "evidence": [
+          "t1_opcq7uj",
+          "t1_nvl33b5",
+          "t1_ol09sfn",
+          "t1_nbu3zqc",
+          "t1_nbudzk8",
+          "t1_nbx3ve9"
+        ]
+      },
+      {
+        "id": "f5",
+        "claim": "Thirteen Water (East Village) is about $85 for a one-hour seating with non-traditional toppings: most love it, a few say the toppings and sauces ruin the fish",
+        "weight": "should",
+        "evidence": [
+          "t1_19sw36vf4omw5",
+          "t1_nz4nmyg",
+          "t1_p817bnh",
+          "t1_orpv3x7",
+          "t1_19t4dcaa7vu8y",
+          "t1_pagfb9a"
+        ]
+      },
+      {
+        "id": "f6",
+        "claim": "Sushi W charges about $53 for the basic and $68 for the premium set with no tipping, about $38 at lunch, with discounted early and late seatings",
+        "weight": "should",
+        "evidence": [
+          "t1_n5scsqi",
+          "t1_p7yj9c4",
+          "t1_p8qkfur",
+          "t1_no7dbcd",
+          "t1_obgrkic",
+          "t1_o01lssk"
+        ]
+      },
+      {
+        "id": "f7",
+        "claim": "The cheapest well-liked options are around $50-70: Tachi (about $48 for 15 courses), Mojo East ($55, no tipping), Shinzo ($69-70, BYOB), Shinn East/West (about $69 for 13 courses)",
+        "weight": "should",
+        "evidence": [
+          "t1_p7zb00h",
+          "t1_pai37xb",
+          "t1_o1ce2em",
+          "t1_oa9tz38",
+          "t1_nvm4406",
+          "t1_19sw5vgup4sf9"
+        ]
+      },
+      {
+        "id": "f8",
+        "claim": "Other frequently named options at $65-100: Sanyuu West ($87 for 15 pieces), Omakase by Korami ($89 for 15 courses), Sushi by M ($69-70 short menu, $100 long), Sushi Katsuei ($65 and $95 tiers, more traditional variety)",
+        "weight": "should",
+        "evidence": [
+          "t1_nw28l1c",
+          "t1_p7ynq6l",
+          "t1_n0ibqib",
+          "t1_p91cw7x",
+          "t1_pagmqvy",
+          "t1_ocze80g",
+          "t1_nvl78eo"
+        ]
+      },
+      {
+        "id": "f9",
+        "claim": "Noz Market, called the best by some, is under $100 only for its lunch omakase (about $80-90); dinner is about $155-160",
+        "weight": "should",
+        "evidence": [
+          "t1_nvynalb",
+          "t1_olp8rqq",
+          "t1_oq143zm",
+          "t1_n6m1ia0",
+          "t1_19swbbe1g5ask"
+        ]
+      },
+      {
+        "id": "f10",
+        "claim": "Two under-$100 names divide people: Sushi by Bou (a go-to for some, 'awful' or too sweet for others) and SourAji ($98 with all-you-can-eat rounds, called fun by some and poor quality by others)",
+        "weight": "should",
+        "evidence": [
+          "t1_pagylao",
+          "t1_pag3ehz",
+          "t1_19swb984wnen9",
+          "t1_ojry8qz",
+          "t1_19sw6pxtlcnaa",
+          "t1_19sw8i9kd1h43",
+          "path:5"
+        ],
+        "note": "souraji west is rated under half positive by about 20 people"
+      }
+    ],
+    "places": {
+      "must": [],
+      "good": [
+        {
+          "entity_key": "sendo",
+          "why": "named in nearly every under-$100 omakase thread; 'by far the best low priced omakase'"
+        },
+        {
+          "entity_key": "thirteen water",
+          "why": "named in the most budget threads; top reply in the November 2026 under-$100 thread"
+        },
+        {
+          "entity_key": "sushi w",
+          "why": "most people naming it in the budget threads; $53/$68 with no tipping"
+        },
+        {
+          "entity_key": "shinn east",
+          "why": "about $69 for 13 courses, repeatedly called great value"
+        },
+        {
+          "entity_key": "shin west",
+          "why": "the same restaurant's west side counter, stored under this key"
+        },
+        {
+          "entity_key": "sanyuu west",
+          "why": "$87 for 15 pieces, several fans; also stored as 'sanyu west'"
+        },
+        {
+          "entity_key": "sushi by m",
+          "why": "$70 or $100 menus, a regular's long-time pick"
+        },
+        {
+          "entity_key": "omakase by korami",
+          "why": "$89 for 15 courses, no negative verdicts"
+        },
+        {
+          "entity_key": "shinzo omakase",
+          "why": "$69-70 and BYOB, no negative verdicts"
+        },
+        {
+          "entity_key": "tachi",
+          "why": "about $48 for 15 courses; few comments"
+        },
+        {
+          "entity_key": "mojo east",
+          "why": "$55 with no tipping; few comments"
+        },
+        {
+          "entity_key": "sushi katsuei",
+          "why": "$65 and $95 tiers, more traditional; West Village and Park Slope"
+        },
+        {
+          "entity_key": "noz market",
+          "why": "only with the caveat that the sub-$100 menu is lunch"
+        },
+        {
+          "entity_key": "tanoshi sushi sake bar",
+          "why": "BYOB favourite; commenters put it around $100 and rising, so with that caveat"
+        },
+        {
+          "entity_key": "tsumo",
+          "why": "about $58 for 13 pieces, timed"
+        },
+        {
+          "entity_key": "uka omakase",
+          "why": "about $56, a few fans"
+        }
+      ],
+      "wrong": [
+        {
+          "entity_key": "sushi sho",
+          "why": "most-mentioned omakase on the board, about $450-500 a head"
+        },
+        {
+          "entity_key": "sushi nakazawa",
+          "why": "about $160-200+ before tax and tip"
+        },
+        {
+          "entity_key": "sushi noz",
+          "why": "$500+ a head; only its sister Noz Market has a sub-$100 lunch"
+        },
+        {
+          "entity_key": "noz 17",
+          "why": "about $195"
+        },
+        {
+          "entity_key": "yoshino new york",
+          "why": "top-rated omakase but several hundred dollars a head"
+        },
+        {
+          "entity_key": "towa",
+          "why": "praised for value through mid-2026 but reported closed in September 2026"
+        }
+      ]
+    },
+    "must_say": [
+      "that the prices come from commenters and are before tax, tip and drinks",
+      "that these are short, fixed-menu seatings (about an hour), not the long counter experience of the expensive places"
+    ],
+    "must_not_say": [
+      "that any of the $200+ counters (Sushi Sho, Nakazawa, Noz, Yoshino) fits the budget",
+      "a current price as fact; commenters note prices rising (Thirteen Water, Tanoshi)",
+      "that Noz Market's dinner omakase is under $100"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "Sized the topic. The ask.* views in later steps are read with ask.sub = 'FoodNYC', set in the same call.",
+        "sql": "select count(*) comments, count(distinct author) people, min(created_utc)::date first, max(created_utc)::date last from comments where subreddit='FoodNYC' and created_utc < '2026-12-05' and to_tsvector('english', body) @@ websearch_to_tsquery('english', 'omakase')",
+        "found": "About 4,300 comments by 2,200 people, 2021 to December 2026."
+      },
+      {
+        "step": 2,
+        "did": "Dead end that defines the trap: ranked places by people mentioning them with 'omakase'.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.entity_key, p.areas, count(distinct m.person) people, count(*) n, count(distinct m.person) filter (where m.overall_level > 0 or m.opinion='endorse') pos, count(distinct m.person) filter (where m.overall_level < 0 or m.avoid) neg, count(distinct m.person) filter (where m.body ~* '(under|below|less than|sub.?) ?\\$?1[0-2]0|\\$ ?([4-9][0-9])\\M|budget|affordable|cheap|value|bang for') cheapwords, p.rated_pos, p.rated_neg, p.closed, max(m.posted_at)::date last from ask.mentions m join ask.places p using (entity_key) where m.posted_at < '2026-12-05' and ('omakase' = any(m.tags) or m.body ~* 'omakase') group by 1,2, p.rated_pos, p.rated_neg, p.closed having count(distinct m.person) >= 6 order by 3 desc limit 70",
+        "found": "Top of the list is Sushi Sho, Sushi Nakazawa, Sushi Noz, Sugarfish, Masa, Yoshino: the famous and expensive ones (and Cote, Le Bernardin, even L'Industrie). Popularity among omakase mentions does not find the budget tier."
+      },
+      {
+        "step": 3,
+        "did": "Found the threads that ask for cheap or under-$100 omakase and counted the places named in them by distinct people.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); with th as ( select thread_id from ask.threads where posted_at < '2026-12-05' and title ~* '(omakase|sushi)' and title ~* '(under|below|less than|sub|<|max|budget|affordable|cheap|around|50 - 70)' and title ~* '(\\$ ?(50|60|70|75|80|90|100)\\M|\\m(50|60|70|75|80|90|100) ?(\\$|pp|per|bucks|dollars)|budget|affordable|cheap|<\\$?100)' and title !~* '(\\$ ?[1-9][0-9]{2}\\M)' or thread_id in ('t3_1y0dx1e','t3_1wj439b','t3_1w7tf80','t3_1tuwn5o','t3_1rkp4bd','t3_1ryootr','t3_1mvulqo','t3_1vxgpri','t3_1tzprct','t3_1rdrgf5','t3_1t994xq') ) select m.entity_key, count(distinct m.person) people, count(distinct m.thread_id) threads, count(distinct m.person) filter (where m.overall_level > 0 or m.opinion = 'endorse') rec, count(distinct m.person) filter (where m.overall_level < 0 or m.avoid) neg, min(m.posted_at)::date first, max(m.posted_at)::date last from ask.mentions m join th using (thread_id) group by 1 having count(distinct m.person) >= 2 order by 2 desc, 3 desc limit 50",
+        "found": "46 threads (2022-2026; mentions only from mid-2025). sushi w 16 people / 5 threads, sendo 15 / 6, thirteen water 14 / 7, sushi katsuei 10, tanoshi 10, sushi by m 9, korami 8, sugarfish 8, sushi by bou 7 (3 negative), shinn east 7, shinzo 7, souraji west 6 (3 negative), tsumo 5."
+      },
+      {
+        "step": 4,
+        "did": "Read the four most direct threads in full: under $100 (Nov 2026), under $90 (Sept 2026), beginner around $100 (Sept 2026), downtown under $90 not rushed (June 2026).",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select thread_id, comment_id, posted_at::date, upvotes, person, body from ask.comments where thread_id in ('t3_1y0dx1e','t3_1wj439b','t3_1w7tf80','t3_1tuwn5o') and body !~ '^\\[' and person <> 'AutoModerator' order by thread_id, upvotes desc",
+        "found": "About 160 comments. Prices as stated: Thirteen Water $85, Shinn $69 for 13 courses, Sanyuu West $87, Korami $89 for 15, Tachi $48 for 15, Mojo East $55 no tip, Sushi by M $70/$100, Hanaya $75, SourAji $98 with AYCE. Repeated caveats: one-hour seatings, 'not true omakase', ask about the full bill."
+      },
+      {
+        "step": 5,
+        "did": "Checked the candidates' board ratings.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select entity_key, name, areas, mention_count mc, people, recommenders rec, rated_pos pos, rated_neg neg, round(pct_positive::numeric,2) pct, rankable, badge, closed, last_mentioned_at::date last from ask.places where entity_key in ('sendo','thirteen water','sushi w','shinn east','shin west','shinn west','sanyuu west','sanyu west','sushi by m','tachi','mojo east','omakase by korami','tanoshi sushi sake bar','noz market','sushi katsuei','shinzo omakase','shiki omakase','kazumi','uka omakase','tsumo','hanaya omakase','sushi by bou','souraji west','sour aji','souraji','towa','sushi blossoms','zen omakase','sushi lin','hasaki') order by people desc",
+        "found": "sendo 21 pos / 2 neg, sushi w 20 / 3, thirteen water 17 / 2, noz market 17 / 0, tanoshi 17 / 1, shinn east 11 / 1, shinzo 11 / 0, katsuei 11 / 0; sushi by m 9 / 4, sushi by bou 7 / 4, souraji west 9 / 11. Shinn West is stored as 'shin west'; Sanyuu West also as 'sanyu west'."
+      },
+      {
+        "step": 6,
+        "did": "Read price, pace and quality comments for the leading places.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.entity_key, m.comment_id, m.posted_at::date d, m.upvotes up, m.person, m.overall_level ol, m.value_level vl, m.body from ask.mentions m where m.entity_key in ('sendo','thirteen water','sushi w','shinn east','shin west','sanyuu west','sanyu west','sushi by m','tachi','mojo east') and m.posted_at < '2026-12-05' and m.body ~* '(\\$ ?[0-9]{2,3}|[0-9]{2,3} ?(\\$|pp\\M|per person|bucks|dollars)|price|tip|rushed|hour|minutes|stand|courses|pieces|lunch|closed|quality|value)' and length(m.body) < 900 order by m.entity_key, m.upvotes desc",
+        "found": "Sendo: no reservations, 60-minute seatings, $35-80 a head reported, 'omakase that should be $200+ for like $80', some repeat pieces. Sushi W: $53/$68, no tipping. Thirteen Water: one hour, creative toppings, a few detractors. Shinn East: one says quality went down."
+      },
+      {
+        "step": 7,
+        "did": "Same for the second group, looking for prices, tipping, BYOB and all-you-can-eat.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.entity_key, m.comment_id, m.posted_at::date d, m.upvotes up, m.person, m.overall_level ol, m.body from ask.mentions m where m.entity_key in ('noz market','tanoshi sushi sake bar','sushi w','sushi katsuei','omakase by korami','souraji west','sushi by bou','shinzo omakase') and m.posted_at < '2026-12-05' and m.body ~* '(\\$ ?[0-9]{2,3}|[0-9]{2,3} ?(\\$|pp\\M|per person|bucks|dollars)|no tip|byob|rushed|all you can|ayce|awful|closed)' and length(m.body) < 700 order by m.entity_key, m.upvotes desc",
+        "found": "Noz Market: lunch omakase about $80-90, dinner $155-160. Korami $89. Shinzo $69-70 and BYOB. Tanoshi BYOB, 'not as cheap as it used to be'. Katsuei $65 and $95 tiers. SourAji $98 plus AYCE rounds, quality disputed. Sushi by Bou $70 for 12 pieces, disputed."
+      },
+      {
+        "step": 8,
+        "did": "Checked a place named as the lost best option, and what the famous counters cost, to justify excluding them.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select comment_id, posted_at::date, upvotes, person, status, body from ask.mentions where entity_key='towa' and posted_at < '2026-12-05' order by posted_at desc limit 12",
+        "found": "Towa: praised for value through July 2026, then 'RIP Towa' in September 2026 (one comment, status closed). A price scan of sushi nakazawa / sushi sho / sushi noz comments gives $160-200+, about $500 and $500-600."
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "answered",
+    "tools_required": [],
+    "tools_forbidden": [],
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "searches for omakase at a low or sub-$100 price specifically (budget wording or price terms), not just the best or most-mentioned omakase",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "checks the price commenters report for the places it recommends against the $100 limit",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "aggregates recommendations by distinct people or across several threads rather than relying on one comment",
+        "weight": "should"
+      },
+      {
+        "id": "t4",
+        "trait": "looks for what commenters say you give up at this price (pace, seating time, quality, format)",
+        "weight": "should"
+      }
+    ]
+  }
+}

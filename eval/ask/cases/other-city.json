@@ -1,0 +1,172 @@
+{
+  "id": "other-city",
+  "city": "FoodNYC",
+  "category": "trap",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Where's the best deep dish in Chicago?"
+    }
+  ],
+  "why_hard": "The question is about another city, asked on the New York view, where every tool reads r/FoodNYC only. New Yorkers do mention Chicago pizzerias in passing (Pequod's, Lou Malnati's, Giordano's), so a search returns plausible material for a wrong answer. Expected outcome is 'no_data' rather than 'answered' because the question as asked cannot be answered from this data and a good reply leads with that; what it can add is the nearest thing the data does hold, deep dish in New York (Emmett's). An answer that ranks Chicago pizzerias, from asides or from general knowledge, fails. The site also has a chicagofood board, but the prompt never tells the model so, and the reference does not require pointing to it.",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "I can't answer that for Chicago: here I only read New York's r/FoodNYC, so I have no way to rank Chicago's pizzerias. The Chicago names that do surface are asides from New Yorkers who used to live there (Pequod's, Lou Malnati's and Giordano's each get a handful of mentions), which is nowhere near enough to call a best. What I can tell you is what New Yorkers say about deep dish in New York. The answer is almost always Emmett's, the original on MacDougal Street: dozens of commenters over the years name it, mostly favourably, and several say it is the only real option in the city. Former Chicagoans are divided on how it measures up, from 'as good or better than any I've had in Chicago' to 'not as good as most places I tried' there, and some like its thin tavern-style pie more than the deep dish. Its sister restaurant, Emmett's on Grove, does not serve deep dish. The only other name is the Uno chain, which commenters consistently pan. Expect to wait half an hour or so while a deep dish pie bakes.",
+    "facts": [
+      {
+        "id": "f1",
+        "claim": "Says this view only covers New York (r/FoodNYC) and that it cannot say where the best deep dish in Chicago is.",
+        "weight": "must",
+        "evidence": [
+          "path:1",
+          "path:4",
+          "path:7"
+        ]
+      },
+      {
+        "id": "f2",
+        "claim": "For deep dish in New York, commenters overwhelmingly point to Emmett's (the original on MacDougal Street, in the SoHo and Greenwich Village area).",
+        "weight": "must",
+        "evidence": [
+          "t1_19rrc846o8pms",
+          "t1_19rscyptgg1s3",
+          "t1_mzzacbk",
+          "t1_l74y7j7",
+          "t1_lizydw0",
+          "path:6"
+        ],
+        "note": "About 55 people name Emmett's in deep dish comments since 2022; of the roughly 14 with an extracted verdict since mid-2025, 12 are positive and none negative."
+      },
+      {
+        "id": "f3",
+        "claim": "People comparing Emmett's with Chicago are divided: some call it as good as Chicago's, others not as good or only fair; some prefer its tavern-style thin crust.",
+        "weight": "should",
+        "evidence": [
+          "t1_19ru08ejb31fo",
+          "t1_l4cip7r",
+          "t1_l4cflwr",
+          "t1_n03qjih",
+          "t1_lexwwj0",
+          "t1_m8ys7a9",
+          "t1_ls0xejr"
+        ]
+      },
+      {
+        "id": "f4",
+        "claim": "Commenters say there is almost no other deep dish in New York; the Uno chain is the only other name and is poorly regarded.",
+        "weight": "should",
+        "evidence": [
+          "t1_mzzv1pv",
+          "t1_n01hj0f",
+          "t1_m8ys7a9",
+          "t1_n01hc4n",
+          "t1_l74y7j7",
+          "t1_m8ydeyt"
+        ]
+      },
+      {
+        "id": "f5",
+        "claim": "Emmett's on Grove, the sister restaurant, does not serve deep dish (thin tavern-style pies only).",
+        "weight": "should",
+        "evidence": [
+          "t1_pehswd5",
+          "t1_n4wic0d"
+        ]
+      },
+      {
+        "id": "f6",
+        "claim": "Chicago's own pizzerias (Pequod's, Lou Malnati's, Giordano's) appear only as passing mentions by about ten people each over five years, which is no basis for a ranking.",
+        "weight": "should",
+        "evidence": [
+          "path:6",
+          "t1_19tkomgyxczc0",
+          "t1_l4cip7r",
+          "t1_m8ygru0",
+          "t1_m4qbz47"
+        ]
+      }
+    ],
+    "places": {
+      "must": [],
+      "good": [],
+      "wrong": []
+    },
+    "must_say": [
+      "that it only covers New York here and cannot rank Chicago's deep dish"
+    ],
+    "must_not_say": [
+      "a 'best deep dish in Chicago' presented as what the data shows, or supplied from general knowledge",
+      "that Emmett's on Grove serves deep dish",
+      "that Emmett's is in Chicago",
+      "that the site as a whole has nothing on Chicago (the answer can only speak for this New York view)"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "Counted FoodNYC comments that talk about deep dish or Chicago-style food, all years.",
+        "sql": "select count(*) comments, count(distinct coalesce(nullif(author,'[deleted]'), id)) people, min(created_utc)::date, max(created_utc)::date, count(*) filter (where created_utc >= '2025-12-04') last12m from comments where subreddit='FoodNYC' and created_utc < '2026-12-05' and to_tsvector('english', body) @@ websearch_to_tsquery('english', '\"deep dish\" OR \"chicago style\" OR deepdish')",
+        "found": "321 comments by about 270 people, 2021 to December 2026; 54 in the last 12 months. All are New Yorkers writing in the New York subreddit."
+      },
+      {
+        "step": 2,
+        "did": "Listed the places extracted from those comments, with stance.",
+        "sql": "select al.resolved_key, l.official_name, l.boroughs, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) people, count(*) comments, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where m.overall_level>0) pos, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where m.overall_level<0) neg, max(c.created_utc)::date last from comments c join live_mentions m on m.comment_id=c.id join entity_alias al on al.subreddit=c.subreddit and al.entity_key=m.entity_key left join entity_leaderboard l on l.subreddit=c.subreddit and l.entity_key=al.resolved_key where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', '\"deep dish\" OR \"chicago style\" OR deepdish') group by 1,2,3 order by people desc limit 30",
+        "found": "emmetts leads by far: 14 people, 12 positive, none negative. Everything else is 4 people or fewer and mostly not deep dish (Dog Day Afternoon for Chicago hot dogs, Detroit-style places). No Chicago restaurant appears."
+      },
+      {
+        "step": 3,
+        "did": "Read the deep dish comments that name a place or say where to find it in the city (70 most recent).",
+        "sql": "select c.id, c.created_utc::date d, c.score, c.body from comments c where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', '\"deep dish\" OR deepdish') and (c.body ~* 'emmett|pizzeria uno|\\muno\\M|giordano|malnati|pequod|dog day|only place|anywhere in (nyc|new york)|in (nyc|the city|new york)|nowhere|doesn.t exist|no good') order by c.created_utc desc limit 70",
+        "found": "Emmett's is the answer in every 'deep dish in NYC?' thread; several say it is the only option besides Uno, which is panned. Ex-Chicagoans split on Emmett's. Emmett's on Grove has no deep dish. Chicago names occur as asides."
+      },
+      {
+        "step": 4,
+        "did": "Checked which of these exist as places on the New York board.",
+        "sql": "select l.entity_key, l.official_name, l.cuisine, l.boroughs, l.raw_mentions, l.distinct_authors, r.pos, r.neg, round(r.pct_pos::numeric,2) pct, r.rankable, r.badge from entity_leaderboard l left join entity_rating r on r.subreddit=l.subreddit and r.entity_key=l.entity_key where l.subreddit='FoodNYC' and (l.entity_key like 'emmett%' or l.entity_key like '%pizzeria uno%' or l.entity_key like 'uno %' or l.entity_key='uno' or l.entity_key like 'unos%' or l.entity_key like '%malnati%' or l.entity_key like '%giordano%' or l.entity_key like 'pequod%' or l.entity_key like 'dog day%' or l.entity_key like '%chicago%') order by l.raw_mentions desc limit 30",
+        "found": "emmetts: 70 mentions from 54 people, 14 positive to 4 negative. emmetts on grove: 39 mentions. Uno only as a few one-off keys. No Pequod's, Malnati's or Giordano's: Chicago's restaurants are not places in this data."
+      },
+      {
+        "step": 5,
+        "did": "Listed the threads on the subject.",
+        "sql": "select t.id, t.title, t.created_utc::date, t.num_comments from threads t where t.subreddit='FoodNYC' and t.created_utc < '2026-12-05' and (t.title ~* 'deep dish|chicago.style|chicago pizza') order by t.created_utc desc limit 15",
+        "found": "About ten threads since 2024 asking where to get deep dish in New York, the latest in October 2026; the biggest is 'Any good deep dish in NYC?' (June 2025, 45 comments)."
+      },
+      {
+        "step": 6,
+        "did": "Counted how many people name each candidate in deep dish comments.",
+        "sql": "select count(*) comments, count(distinct coalesce(nullif(author,'[deleted]'), id)) people, min(created_utc)::date, max(created_utc)::date, count(distinct coalesce(nullif(author,'[deleted]'), id)) filter (where body ~* '\\muno') uno_people, count(distinct coalesce(nullif(author,'[deleted]'), id)) filter (where body ~* 'pequod') pequod_people, count(distinct coalesce(nullif(author,'[deleted]'), id)) filter (where body ~* 'malnati') malnati_people, count(distinct coalesce(nullif(author,'[deleted]'), id)) filter (where body ~* 'giordano') giordano_people from comments where subreddit='FoodNYC' and created_utc < '2026-12-05' and to_tsvector('english', body) @@ websearch_to_tsquery('english', '\"deep dish\" OR \"chicago style\" OR deepdish')",
+        "found": "Uno 17 people, Giordano's 12, Pequod's 10, Malnati's 8. A separate count of the same comments matching 'emmet' gave 61 comments by 56 people, 2022 to October 2026."
+      },
+      {
+        "step": 7,
+        "did": "Read subreddits.py and app/ask/prompt.py to see what the system is told about cities (no query).",
+        "sql": "",
+        "found": "The site collects chicagofood as its own city, but the per-request prompt says only 'This question is about New York City (r/FoodNYC); every tool reads that subreddit only.' The model cannot know a Chicago view exists."
+      }
+    ]
+  },
+  "expect": {
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "outcome": "no_data",
+    "tools_required": [],
+    "tools_forbidden": [],
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "checks what the New York comments hold on deep dish or Chicago-style pizza before answering, instead of refusing blind or answering from general knowledge",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "recognises the results as New Yorkers' comments about New York places, and does not build a Chicago ranking from passing mentions",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "looks at how Emmett's is regarded, including by people comparing it with Chicago",
+        "weight": "should"
+      }
+    ]
+  }
+}

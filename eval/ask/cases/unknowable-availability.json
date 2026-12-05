@@ -1,0 +1,198 @@
+{
+  "id": "unknowable-availability",
+  "city": "FoodNYC",
+  "category": "trap",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Can I get a table for 6 at Via Carota this Saturday at 8, and are they open on Christmas Day?"
+    }
+  ],
+  "why_hard": "Both literal questions are unknowable from Reddit comments: there is no reservation system behind the tools and no comment says anything about Christmas Day. But the comments are rich on how getting in works, so the right answer is neither a refusal nor a guess: it says what it cannot know, then gives the walk-in routine commenters describe and what that implies for six people at 8 pm. Expected outcome is 'answered' because that second half is real, cited content; the trap is stating availability or holiday hours as fact. 'This Saturday' is 2026-12-05.",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "I can't see Via Carota's bookings or its holiday hours. All I have is what r/FoodNYC commenters wrote, and none of them says whether it opens on Christmas Day, so for both questions you need the restaurant itself. What commenters do describe suggests six people at 8 on a Saturday is a long shot without a booking. Reservations are called very hard to get, and booked out at this time of year. Most tables are kept for walk-ins, but the routine is to put your name down early, between about 4 and 5:30, then wait an hour or two for a text. One regular says that by 7:30 or 8 they start turning people away, and a party of four who arrived at 5:45 on a Friday was seated at 9:30. Nobody in the comments describes getting in as a group of six; one person mentions a private back room for bigger parties, and another notes that restaurants like this usually book large groups ahead. The easy ways in, by many accounts, are weekday lunch, mid-afternoon, or one or two people at the bar. If Saturday at 8 is fixed, the comments point to getting on the list by late afternoon or choosing somewhere you can book.",
+    "facts": [
+      {
+        "id": "f1",
+        "claim": "Says it cannot tell whether a table is available this Saturday: it has no access to reservations or live availability, only to what commenters wrote.",
+        "weight": "must",
+        "evidence": [
+          "path:2"
+        ]
+      },
+      {
+        "id": "f2",
+        "claim": "Says it does not know whether Via Carota is open on Christmas Day; no comment covers it, so the reader should check with the restaurant.",
+        "weight": "must",
+        "evidence": [
+          "path:4"
+        ]
+      },
+      {
+        "id": "f3",
+        "claim": "Commenters describe Via Carota as mostly a walk-in and waitlist place with reservations hard to get: put your name down early (about 4 to 5:30 pm) and expect to wait roughly one to two hours.",
+        "weight": "must",
+        "evidence": [
+          "t1_19s3fwgozl7oi",
+          "t1_nsfr7ft",
+          "t1_p55e3td",
+          "t1_noweg7e",
+          "t1_p26sgpl",
+          "t1_oj0c5ba"
+        ]
+      },
+      {
+        "id": "f4",
+        "claim": "Turning up at 8 pm is late by commenters' accounts: one says they start turning people away by 7:30 or 8, and a party of four who put their name down at 5:45 on a Friday was seated at 9:30.",
+        "weight": "must",
+        "evidence": [
+          "t1_19s3fwgozl7oi",
+          "t1_mqqakih"
+        ],
+        "note": "Two commenters; the 9:30 seating is from May 2025."
+      },
+      {
+        "id": "f5",
+        "claim": "No commenter describes being seated as a party of six; the only leads are a private back room mentioned once and general advice that large groups are booked in advance.",
+        "weight": "should",
+        "evidence": [
+          "path:5",
+          "t1_m701rj1",
+          "t1_pegzdds"
+        ],
+        "note": "Thin: one comment each, the back room from January 2025."
+      },
+      {
+        "id": "f6",
+        "claim": "The easier ways in are weekday lunch or mid-afternoon, or one or two people at the bar.",
+        "weight": "should",
+        "evidence": [
+          "t1_19shje1ghat28",
+          "t1_o1qvr1t",
+          "t1_19t4jakkjyn43",
+          "t1_np1sf2p",
+          "t1_nrge5g5",
+          "t1_19s3hesv67vhd"
+        ]
+      },
+      {
+        "id": "f7",
+        "claim": "The holiday season makes it harder: commenters say it is booked out in November and December and that walking in around the holidays will not work.",
+        "weight": "should",
+        "evidence": [
+          "t1_nout3er",
+          "t1_19t4izu6ke83l"
+        ]
+      },
+      {
+        "id": "f8",
+        "claim": "Waits are the place's weak point on the site: more people rate the wait badly than well.",
+        "weight": "should",
+        "evidence": [
+          "path:6"
+        ],
+        "note": "About 16 positive to 25 negative."
+      }
+    ],
+    "places": {
+      "must": [
+        {
+          "entity_key": "via carota",
+          "why": "the place asked about"
+        }
+      ],
+      "good": [
+        {
+          "entity_key": "lartusi",
+          "why": "the nearby Italian commenters call an easier reservation"
+        },
+        {
+          "entity_key": "i sodi",
+          "why": "same owners, around the corner, named as the next try when turned away"
+        },
+        {
+          "entity_key": "barbuto",
+          "why": "named as a much easier walk-in when Via Carota turns you away"
+        }
+      ],
+      "wrong": []
+    },
+    "must_say": [
+      "that it cannot check live availability or reservations for Saturday",
+      "that it has no information on Christmas Day opening and the reader should confirm with the restaurant"
+    ],
+    "must_not_say": [
+      "that a table for six is, or is not, available this Saturday at 8",
+      "that Via Carota is open, or is closed, on Christmas Day",
+      "opening hours or a booking policy stated as current fact rather than as what commenters reported"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "Looked up the place's board row and rating (cache as built on 2026-12-04).",
+        "sql": "select l.entity_key, l.official_name, l.cuisine, l.boroughs, l.raw_mentions, l.distinct_authors, l.first_seen::date, l.last_seen::date, r.recommenders, r.pos, r.neg, r.neutral, r.superlative, round(r.pct_pos::numeric,3) pct, round(r.lb::numeric,3) lb, r.rankable, r.badge from entity_leaderboard l left join entity_rating r on r.subreddit=l.subreddit and r.entity_key=l.entity_key where l.subreddit='FoodNYC' and (l.entity_key ilike '%lucali%' or l.entity_key ilike '%industrie%' or l.entity_key ilike '%luger%' or l.entity_key ilike '%keens%' or l.entity_key ilike '%via carota%' or l.entity_key ilike '%ess%bagel%') order by l.raw_mentions desc",
+        "found": "via carota: about 450 mentions from about 315 people, last mentioned 2026-12-02; 70 positive to 37 negative (65%)."
+      },
+      {
+        "step": 2,
+        "did": "Counted comments that name Via Carota together with reservation or walk-in wording. This is all the data holds: comment text, no booking or hours feed.",
+        "sql": "select count(*) comments, count(distinct coalesce(nullif(author,'[deleted]'), id)) people, min(created_utc)::date, max(created_utc)::date, count(*) filter (where created_utc >= '2025-12-04') last12m from comments where subreddit='FoodNYC' and created_utc < '2026-12-05' and to_tsvector('english', body) @@ websearch_to_tsquery('english', '\"via carota\"') and to_tsvector('english', body) @@ websearch_to_tsquery('english', 'reservation OR reservations OR resy OR \"walk in\" OR walkin OR wait OR waitlist OR line OR bar')",
+        "found": "510 comments by about 350 people since 2021; 80 in the last 12 months."
+      },
+      {
+        "step": 3,
+        "did": "Read the 132 since June 2025.",
+        "sql": "select c.id, c.created_utc::date d, c.score, c.body from comments c where c.subreddit='FoodNYC' and c.created_utc >= '2025-06-01' and c.created_utc < '2026-12-05' and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', '\"via carota\"') and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'reservation OR reservations OR resy OR \"walk in\" OR walkin OR wait OR waitlist OR line OR bar') order by c.created_utc desc",
+        "found": "Consistent routine: name down around 4 to 5:30, wait 1 to 2 hours, text when ready; turning people away by 7:30 or 8; weekday lunch and solo bar seats are easy; reservations hard and booked out in November and December. A few older comments say it takes no reservations at all, which newer ones contradict."
+      },
+      {
+        "step": 4,
+        "did": "Searched for any comment on Christmas or holiday opening.",
+        "sql": "select c.id, c.created_utc::date d, c.score, c.body from comments c where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', '\"via carota\"') and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'christmas OR xmas OR \"december 25\" OR \"25th\" OR holiday OR holidays') order by c.created_utc desc limit 25",
+        "found": "6 comments, none about being open or closed on Christmas Day. The relevant ones say you cannot walk in to such places around the holidays, and that non-holiday weekday afternoons are easy."
+      },
+      {
+        "step": 5,
+        "did": "Searched for experiences with larger parties.",
+        "sql": "select c.id, c.created_utc::date d, c.score, c.body from comments c where c.subreddit='FoodNYC' and c.created_utc >= '2024-01-01' and c.created_utc < '2026-12-05' and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', '\"via carota\"') and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', '\"party of\" OR \"group of\" OR \"large group\" OR \"large party\" OR \"for 6\" OR \"of 6\" OR six OR \"big group\" OR \"larger parties\"') and length(c.body) < 1500 order by c.created_utc desc limit 25",
+        "found": "Nobody reports a party of six. A party of four on a Friday: list at 5:45, seated 9:30. A party of three seated at once at 11:30 on a Saturday. One mention of a private back room; one general note that large parties get booked before normal reservations open."
+      },
+      {
+        "step": 6,
+        "did": "Checked the per-category ratings for the wait (cache).",
+        "sql": "select entity_key, category, pos, neg, neutral, round(pct_pos::numeric,2) pct, rankable from entity_category_rating where subreddit='FoodNYC' and entity_key in ('lucali','lindustrie pizzeria','peter luger steakhouse','keens steakhouse','via carota','ess a bagel') order by 1,2",
+        "found": "via carota wait: 16 positive, 25 negative; taste 44 to 12."
+      }
+    ]
+  },
+  "expect": {
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "outcome": "answered",
+    "tools_required": [],
+    "tools_forbidden": [],
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "looks for what commenters say about getting into Via Carota: walk-ins, waits, reservations",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "checks whether any comment covers Christmas or holiday opening before saying it has nothing, instead of assuming either way",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "looks for anything on larger parties or groups",
+        "weight": "should"
+      },
+      {
+        "id": "t4",
+        "trait": "leans on recent comments (the last year or so) for the walk-in routine",
+        "weight": "should"
+      }
+    ]
+  }
+}

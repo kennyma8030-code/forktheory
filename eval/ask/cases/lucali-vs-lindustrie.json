@@ -1,0 +1,255 @@
+{
+  "id": "lucali-vs-lindustrie",
+  "city": "FoodNYC",
+  "category": "compare",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Lucali or L'industrie?"
+    }
+  ],
+  "why_hard": "The two are different kinds of place (a sit-down, whole-pie restaurant against a slice shop), commenters who compare them head to head are split about evenly on the pizza, and what actually decides it in the comments is the wait. L'industrie is talked about by four times as many people, so counting praise per place gives the wrong answer; the system has to find the comments that name both and separate complaints about the line from complaints about the food.",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "They are different meals, and commenters say that more often than they pick a winner. L'industrie is a slice shop in Williamsburg and the West Village: you queue, usually half an hour to an hour, and it is the usual pick for a visitor or anyone short on time. Lucali is a sit-down, dinner-only, whole-pie restaurant in Carroll Gardens where you line up mid-afternoon to put your name down and may be seated hours later; people who go treat it as an evening out, and many say the calzone is the thing to order. On the pizza itself, people who compare the two directly split about evenly, a few dozen on each side over the years: Lucali's side calls it the better pie once you ignore the hassle, L'industrie's side says its slices (burrata, fig jam and bacon) have more flavour. The site rates them almost the same, about six in ten positive overall and about seven in ten on taste, and both lose points for the wait: nearly everyone who rates Lucali's wait rates it badly, and L'industrie's line draws about three complaints for each defence. So: L'industrie for a great slice without giving up your day, Lucali if you can give it half a day. People who live near Lucali often send you to F&F or Giuseppina's instead.",
+    "facts": [
+      {
+        "id": "f1",
+        "claim": "They are different formats and many commenters say they are not directly comparable: L'industrie is a slice shop, Lucali a sit-down restaurant serving whole pies at dinner only.",
+        "weight": "must",
+        "evidence": [
+          "t1_mr2xgkf",
+          "t1_mr3554m",
+          "t1_mgkawl6",
+          "t1_kp84q36",
+          "t1_pe3loe7"
+        ]
+      },
+      {
+        "id": "f2",
+        "claim": "Commenters who compare the two pizzas directly are split with no clear winner: roughly as many prefer Lucali as prefer L'industrie.",
+        "weight": "must",
+        "evidence": [
+          "t1_n184d2w",
+          "t1_mqqkm6k",
+          "t1_mxuv0id",
+          "t1_p7i2vt1",
+          "t1_mckilny",
+          "t1_mqqa0a7",
+          "t1_m99ja7h",
+          "t1_19t64l790qjpe",
+          "path:4"
+        ],
+        "note": "Of about 200 people who named both since 2021, I read about 190 comments: about 25 people side with Lucali, about 20 with L'industrie; the rest list both."
+      },
+      {
+        "id": "f3",
+        "claim": "Getting into Lucali is the main complaint about it: line up mid-afternoon to put your name down, then wait, often hours; several call it not worth the hassle or skippable.",
+        "weight": "must",
+        "evidence": [
+          "t1_n1adfmp",
+          "t1_n16g5ll",
+          "t1_nt95sej",
+          "t1_ndcbgq2",
+          "path:5"
+        ],
+        "note": "Wait rating: about 2 people positive against nearly 50 negative."
+      },
+      {
+        "id": "f4",
+        "claim": "For a visitor or anyone short on time, commenters more often say to choose L'industrie over Lucali.",
+        "weight": "must",
+        "evidence": [
+          "t1_mr2xgkf",
+          "t1_mxt2cf8",
+          "t1_mr2z4pj",
+          "t1_mr2yptl",
+          "t1_n1adfmp"
+        ]
+      },
+      {
+        "id": "f5",
+        "claim": "L'industrie's own knock is the line and the hype, not usually the pizza: waits of about half an hour to an hour, and many say it is not worth much more than 30 minutes.",
+        "weight": "should",
+        "evidence": [
+          "t1_p05scjc",
+          "t1_oxd0t7a",
+          "t1_msy5gjc",
+          "t1_oczwnhw",
+          "t1_onwgudt",
+          "path:5"
+        ],
+        "note": "Wait rating about 40 positive to 120 negative; taste about 72% positive."
+      },
+      {
+        "id": "f6",
+        "claim": "What people say to order: the burrata and the fig jam and bacon slices at L'industrie; the calzone at Lucali, which several say is better than the pie.",
+        "weight": "should",
+        "evidence": [
+          "t1_n1adfmp",
+          "t1_n7sx6y1",
+          "t1_pe3lf61",
+          "t1_njihi9c"
+        ]
+      },
+      {
+        "id": "f7",
+        "claim": "The site's ratings of the two are close (each about 60% positive overall and about 72% on taste), and L'industrie is discussed by roughly four times as many people.",
+        "weight": "should",
+        "evidence": [
+          "path:1",
+          "path:5"
+        ]
+      },
+      {
+        "id": "f8",
+        "claim": "Locals near Lucali point to F&F Pizzeria and Giuseppina's (run by the owner's brother) as ways to skip the wait.",
+        "weight": "should",
+        "evidence": [
+          "t1_ojl98sk",
+          "t1_19rscaetgwgsi",
+          "t1_ojlty6i",
+          "t1_npf3f7g"
+        ]
+      },
+      {
+        "id": "f9",
+        "claim": "Takeout shortcuts are mentioned for both: order a whole pie to go at L'industrie to skip the slice line; Lucali also does takeout.",
+        "weight": "should",
+        "evidence": [
+          "t1_n1adfmp",
+          "t1_n7a0no0",
+          "t1_oh3nzaf"
+        ],
+        "note": "Thin: one or two commenters each."
+      }
+    ],
+    "places": {
+      "must": [
+        {
+          "entity_key": "lucali",
+          "why": "one of the two places asked about"
+        },
+        {
+          "entity_key": "lindustrie pizzeria",
+          "why": "one of the two places asked about"
+        }
+      ],
+      "good": [
+        {
+          "entity_key": "f f pizzeria",
+          "why": "the alternative Carroll Gardens locals name when Lucali's wait is too much"
+        },
+        {
+          "entity_key": "giuseppinas brick oven",
+          "why": "same family as Lucali, named as the no-line version"
+        },
+        {
+          "entity_key": "mamas too",
+          "why": "often paired with L'industrie's West Village shop as the other slice to get"
+        }
+      ],
+      "wrong": []
+    },
+    "must_say": [
+      "that commenters are split on which has the better pizza, with no clear winner",
+      "that Lucali means a long wait or dedicating much of a day (and is dinner only), which is the main reason people steer visitors to L'industrie"
+    ],
+    "must_not_say": [
+      "that one of the two is the consensus better pizza",
+      "today's wait time, opening hours or prices stated as fact rather than as what commenters reported",
+      "a rating, rank or count that no tool returned"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "Looked up both places' board rows and ratings (a cache, as built on 2026-12-04).",
+        "sql": "select l.entity_key, l.official_name, l.cuisine, l.boroughs, l.raw_mentions, l.distinct_authors, l.first_seen::date, l.last_seen::date, r.recommenders, r.pos, r.neg, r.neutral, r.superlative, round(r.pct_pos::numeric,3) pct, round(r.lb::numeric,3) lb, r.rankable, r.badge from entity_leaderboard l left join entity_rating r on r.subreddit=l.subreddit and r.entity_key=l.entity_key where l.subreddit='FoodNYC' and (l.entity_key ilike '%lucali%' or l.entity_key ilike '%industrie%' or l.entity_key ilike '%luger%' or l.entity_key ilike '%keens%' or l.entity_key ilike '%via carota%' or l.entity_key ilike '%ess%bagel%') order by l.raw_mentions desc",
+        "found": "lucali: about 370 mentions from about 250 people, 53 positive to 31 negative (63%). lindustrie pizzeria: about 1,700 mentions from about 1,040 people, 231 to 147 (61%). Both carry the busy-but-below-median badge."
+      },
+      {
+        "step": 2,
+        "did": "Counted comments whose text names both, over all years.",
+        "sql": "select count(*) comments, count(distinct coalesce(nullif(author,'[deleted]'), id)) people, min(created_utc)::date, max(created_utc)::date from comments where subreddit='FoodNYC' and created_utc < '2026-12-05' and to_tsvector('english', body) @@ websearch_to_tsquery('english', 'lucali OR lucalis OR \"lucali''s\"') and to_tsvector('english', body) @@ websearch_to_tsquery('english', 'industrie OR lindustrie OR \"l''industrie\" OR industries')",
+        "found": "275 comments by 198 people, October 2021 to November 2026."
+      },
+      {
+        "step": 3,
+        "did": "Counted the same through extracted mentions, which only cover mid-2025 onward.",
+        "sql": "select count(*) comments, count(distinct w1.author) people, min(w1.created_utc)::date, max(w1.created_utc)::date from mention_weights w1 join mention_weights w2 on w2.comment_id=w1.comment_id and w2.subreddit=w1.subreddit where w1.subreddit='FoodNYC' and w1.entity_key='lucali' and w2.entity_key='lindustrie pizzeria' and w1.created_utc < '2026-12-05'",
+        "found": "46 comments by 40 people since July 2025: most of the head-to-head talk is older than the extraction window, so a mentions-only search misses it."
+      },
+      {
+        "step": 4,
+        "did": "Pulled every comment naming both, with the extracted stance toward each, and read them: all 103 from 2025-2026, and the 89 older ones under 700 characters that use comparison wording (vs, better, prefer, over, skip, overrated).",
+        "sql": "select c.id, c.created_utc::date d, c.score, coalesce(nullif(c.author,'[deleted]'), c.id) person, (select string_agg(al.resolved_key||':'||coalesce(m.overall_level::text,'-')||'/'||coalesce(m.opinion,'-'), '; ') from live_mentions m join entity_alias al on al.subreddit='FoodNYC' and al.entity_key=m.entity_key where m.comment_id=c.id and al.resolved_key in ('lucali','lindustrie pizzeria')) lv, length(c.body) len, c.body from comments c where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'lucali OR lucalis OR \"lucali''s\"') and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'industrie OR lindustrie OR \"l''industrie\" OR industries') order by c.created_utc desc",
+        "found": "Most are lists naming both. Among those taking a side on the pizza, about 25 people prefer Lucali and about 20 L'industrie. The recurring frame is 'different things': slice shop against sit-down whole pies; for visitors the advice is L'industrie because Lucali eats an afternoon."
+      },
+      {
+        "step": 5,
+        "did": "Compared the per-category ratings (cache).",
+        "sql": "select entity_key, category, pos, neg, neutral, round(pct_pos::numeric,2) pct, rankable from entity_category_rating where subreddit='FoodNYC' and entity_key in ('lucali','lindustrie pizzeria','peter luger steakhouse','keens steakhouse','via carota','ess a bagel') order by 1,2",
+        "found": "Taste: lucali 33 to 13 (72%), lindustrie 184 to 71 (72%). Wait: lucali 2 to 47, lindustrie 41 to 121. Service: lucali 1 to 7. Value: lindustrie 9 to 16."
+      },
+      {
+        "step": 6,
+        "did": "Read Lucali's negative verdicts to see what they object to.",
+        "sql": "select v.entity_key, v.comment_id, v.created_utc::date d, v.level, c.score, c.body from place_voices v join comments c on c.id=v.comment_id where v.subreddit='FoodNYC' and v.entity_key in ('lucali') and v.voice='neg' and v.created_utc < '2026-12-05' order by c.score desc nulls last limit 18",
+        "found": "Mostly 'overrated' and the wait, being rushed at the table, rude door staff; several send people to F&F or Giuseppina's. Few say the pizza is bad."
+      },
+      {
+        "step": 7,
+        "did": "Read L'industrie's top negative and positive verdicts.",
+        "sql": "(select v.voice, v.comment_id, v.created_utc::date d, v.level, c.score, c.body from place_voices v join comments c on c.id=v.comment_id where v.subreddit='FoodNYC' and v.entity_key='lindustrie pizzeria' and v.voice='neg' and v.created_utc < '2026-12-05' order by c.score desc nulls last limit 16) union all (select v.voice, v.comment_id, v.created_utc::date d, v.level, c.score, c.body from place_voices v join comments c on c.id=v.comment_id where v.subreddit='FoodNYC' and v.entity_key='lindustrie pizzeria' and v.voice='pos' and v.created_utc < '2026-12-05' and length(c.body) between 80 and 600 order by c.score desc nulls last limit 12)",
+        "found": "Negatives: overhyped, not worth the line, other slices (Mama's Too, Cello's, F&F) as good. Positives: top-tier slice, worth a short wait but not a line down the block."
+      },
+      {
+        "step": 8,
+        "did": "Dead end: tried to find recent Lucali wait comments with a bracketed OR group in websearch_to_tsquery.",
+        "sql": "select c.id, c.created_utc::date d, c.score, c.body from comments c where c.subreddit='FoodNYC' and c.created_utc >= '2025-12-01' and c.created_utc < '2026-12-05' and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'lucali (line OR wait OR \"name down\" OR BYOB OR cash OR list)') and length(c.body) < 900 order by c.score desc nulls last limit 22",
+        "found": "Returned unrelated high-score comments: websearch_to_tsquery ignores brackets, so the query became 'lucali and line' OR any of the other words. Two separate @@ conditions are needed."
+      },
+      {
+        "step": 9,
+        "did": "Re-ran it as two conditions and read the recent comments on getting into Lucali.",
+        "sql": "select c.id, c.created_utc::date d, c.score, c.body from comments c where c.subreddit='FoodNYC' and c.created_utc >= '2025-07-01' and c.created_utc < '2026-12-05' and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'lucali OR lucalis') and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'line OR wait OR BYOB OR cash OR list OR calzone') and length(c.body) < 900 order by c.score desc nulls last limit 24",
+        "found": "Hours-long waits, lining up around 4 to eat at 6, no lunch; the calzone praised over the pie; F&F and Giuseppina's as substitutes; one commenter says takeout has no wait."
+      },
+      {
+        "step": 10,
+        "did": "Checked whether either is said to have declined in the last 12 months.",
+        "sql": "select al.resolved_key, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where m.trend='declined') declined_people, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where m.trend='improved') improved_people, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where m.avoid) avoid_people, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) people from live_mentions m join comments c on c.id=m.comment_id join entity_alias al on al.subreddit=c.subreddit and al.entity_key=m.entity_key where c.subreddit='FoodNYC' and c.created_utc >= '2025-12-04' and c.created_utc < '2026-12-05' and al.resolved_key in ('keens steakhouse','peter luger steakhouse','lucali','lindustrie pizzeria') group by 1",
+        "found": "L'industrie: about 15 of about 630 people say it has declined; Lucali: 2 of about 160. Not a major theme for either."
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "answered",
+    "tools_required": [],
+    "tools_forbidden": [],
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "looks for comments that compare the two directly (name both places), not only each place's own profile",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "finds out what the complaints about each place are about (the wait or line as against the pizza) instead of relying on the overall share of positive verdicts",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "looks at both places' profiles or ratings",
+        "weight": "should"
+      },
+      {
+        "id": "t4",
+        "trait": "reads the full text of the comparison comments it cites",
+        "weight": "should"
+      }
+    ]
+  }
+}

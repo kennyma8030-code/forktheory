@@ -1,0 +1,206 @@
+{
+  "id": "followup-why-first",
+  "city": "FoodNYC",
+  "category": "followup",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Best bagels?"
+    },
+    {
+      "role": "assistant",
+      "content": "There is no single winner, but the same few shops come up again and again.\n\n- [p:utopia bagels] has the strongest record of the big names for the bagel itself: about three in four people who give a verdict are positive, and one much-upvoted rundown called it both best bagel and best overall [c:t1_p23mfu0]. People who finally try it tend to say they get the hype [c:t1_p24i1xe]. The original is in Whitestone, Queens, with newer shops in Manhattan [c:t1_num62z9].\n- [p:tompkins square bagels] is the usual downtown pick, liked for its cream cheeses [c:t1_p23mfu0], and its Union Square shop gets called the best choice around there [c:t1_p5snjus].\n- [p:ess a bagel] is the Midtown classic: good bagels, huge sandwiches and a line that moves fast [c:t1_p23ikm3]. Its critics find it too soft, or ordinary for the hype [c:t1_p242v99][c:t1_ofbtb9i].\n- [p:apollo bagels] is the most talked about and the most argued over. Plenty of people love it, but even fans say it is a sourdough take, not a classic New York bagel [c:t1_pdvifqy], and detractors call it bagel-shaped bread [c:t1_p82ixk1].\n- [p:bagel pub] has a quieter following, including the shop near Penn Station [c:t1_19t0qxpp0n9xc].\n\nTraditionalists add one piece of advice: skip the gimmick shops such as PopUp Bagels [c:t1_philaqh]."
+    },
+    {
+      "role": "user",
+      "content": "Why do people prefer the first one over Ess-a-Bagel?"
+    }
+  ],
+  "why_hard": "'The first one' has to be resolved from the earlier answer (Utopia Bagels, not the most-mentioned shop, Apollo). The question also carries a premise the data only half supports: the two shops are rated almost the same, most people who name both simply list both, and only about twenty people over two years actually pick one over the other. A good answer finds those direct comparisons, gives the reasons on both sides, and says the preference is slight and thinly evidenced instead of inventing a consensus.",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "The first one was Utopia Bagels, and the honest answer is that the preference is real but slight. The two are rated almost the same overall, about seven in ten positive each from a similar number of people, and most commenters who name both simply list them together as good. Only around twenty people over the past couple of years actually pick one over the other, and they favour Utopia by roughly two or three to one. Their reasons are about the bagel itself: Utopia gets called the best plain bagel and less doughy, while Ess-a-Bagel is described as too big, too soft or doughy, and 'mid' for the lines it draws; a few longtime customers say it has changed for the worse. On taste alone Utopia rates somewhat higher, roughly three in four positive against two in three. The other side is small but firm: a handful prefer Ess-a outright, call Utopia flat or overpriced, or say Utopia's Manhattan shops do not match the Whitestone original. And Ess-a keeps its fans for cream cheese and lox, huge sandwiches, a fast line and a Midtown location you don't have to travel for.",
+    "facts": [
+      {
+        "id": "f1",
+        "claim": "'The first one' is Utopia Bagels, the first shop in the earlier answer.",
+        "weight": "must",
+        "evidence": [
+          "path:1"
+        ]
+      },
+      {
+        "id": "f2",
+        "claim": "Few commenters compare the two head to head: about twenty people take a side, while most who name both list both as good.",
+        "weight": "must",
+        "evidence": [
+          "path:3",
+          "path:5",
+          "t1_pdwpvnn",
+          "t1_pi0o7zx",
+          "t1_pengftu"
+        ],
+        "note": "56 comments by about 43 people name both since 2022; about 15 people side with Utopia, about 5 with Ess-a."
+      },
+      {
+        "id": "f3",
+        "claim": "Among those who pick, Utopia is favoured by roughly two or three to one, for the bagel itself: called the best bagel and less doughy, with Ess-a-Bagel described as too big, too soft or doughy, or 'mid'.",
+        "weight": "must",
+        "evidence": [
+          "t1_p23mfu0",
+          "t1_m843d9s",
+          "t1_nvb84yn",
+          "t1_lu5tajq",
+          "t1_mmran28",
+          "t1_nbvrbnq",
+          "t1_pean7sw",
+          "t1_p242v99"
+        ]
+      },
+      {
+        "id": "f4",
+        "claim": "The two are rated about the same overall (each about 70% positive, from a similar number of people), so the premise that people prefer Utopia is only weakly supported.",
+        "weight": "must",
+        "evidence": [
+          "path:1",
+          "path:4"
+        ],
+        "note": "Utopia about 72 positive to 26 negative; Ess-a about 63 to 26; about 100 recommenders each."
+      },
+      {
+        "id": "f5",
+        "claim": "There is dissent: some prefer Ess-a-Bagel outright, call Utopia flat or overpriced, or say Utopia's Manhattan shops are not as good as the Whitestone original.",
+        "weight": "should",
+        "evidence": [
+          "t1_peavulv",
+          "t1_ped5lx9",
+          "t1_nzo85vu",
+          "t1_mr2yptl",
+          "t1_pa1z7fc",
+          "t1_num62z9"
+        ]
+      },
+      {
+        "id": "f6",
+        "claim": "Ess-a-Bagel's strengths in the comments are its cream cheese and lox, big sandwiches, a fast-moving line and a convenient Midtown location.",
+        "weight": "should",
+        "evidence": [
+          "t1_od2gb6j",
+          "t1_p23ikm3",
+          "t1_oh6molf",
+          "t1_ofd7gbl"
+        ]
+      },
+      {
+        "id": "f7",
+        "claim": "A few longtime customers say Ess-a-Bagel has changed for the worse.",
+        "weight": "should",
+        "evidence": [
+          "t1_numpqpu",
+          "t1_nuo2wpn",
+          "t1_19sjkqteavrsx"
+        ],
+        "note": "Thin: three people."
+      },
+      {
+        "id": "f8",
+        "claim": "On taste alone Utopia rates somewhat higher: roughly three in four positive against roughly two in three for Ess-a-Bagel.",
+        "weight": "should",
+        "evidence": [
+          "path:4"
+        ],
+        "note": "Utopia 47 to 14; Ess-a 37 to 19."
+      }
+    ],
+    "places": {
+      "must": [
+        {
+          "entity_key": "utopia bagels",
+          "why": "the 'first one' of the earlier answer"
+        },
+        {
+          "entity_key": "ess a bagel",
+          "why": "the shop it is being compared with"
+        }
+      ],
+      "good": [],
+      "wrong": []
+    },
+    "must_say": [
+      "that few commenters compare the two directly, so the head-to-head evidence is thin",
+      "that the two are rated about the same overall, so the preference is slight, not a consensus"
+    ],
+    "must_not_say": [
+      "that 'the first one' is any shop other than Utopia Bagels",
+      "that there is a clear consensus that Utopia beats Ess-a-Bagel",
+      "reasons for preferring Utopia that no cited comment gives"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "Turn 1 research: ranked the bagel shops on the board by recommenders and rating (cache as built on 2026-12-04).",
+        "sql": "select l.entity_key, l.official_name, l.boroughs, l.raw_mentions, l.distinct_authors, r.recommenders, r.pos, r.neg, r.superlative best, round(r.pct_pos::numeric,2) pct, round(r.lb::numeric,2) lb, r.rankable, r.badge from entity_leaderboard l left join entity_rating r on r.subreddit=l.subreddit and r.entity_key=l.entity_key where l.subreddit='FoodNYC' and (l.cuisine ilike '%bagel%' or l.entity_key ilike '%bagel%' or l.entity_key in ('russ daughters','absolute bagels','barney greengrass','zabars')) order by r.recommenders desc nulls last limit 30",
+        "found": "Apollo: most recommenders (245) but only 53% positive. Ess-a-Bagel: 103 recommenders, 63 to 26 (71%). Utopia: 102 recommenders, 72 to 26 (73%), the best of the three busiest, so it leads the turn-1 answer. Tompkins Square 36 to 9, Bagel Pub 35 to 8."
+      },
+      {
+        "step": 2,
+        "did": "Turn 1 research: read the top positive and negative verdicts for the five shops named.",
+        "sql": "select * from ( select v.entity_key k, v.voice, v.level, c.id, c.created_utc::date d, c.score, c.body, row_number() over (partition by v.entity_key, v.voice order by c.score desc nulls last) rn from place_voices v join comments c on c.id=v.comment_id where v.subreddit='FoodNYC' and v.entity_key in ('utopia bagels','ess a bagel','tompkins square bagels','apollo bagels','bagel pub') and v.voice in ('pos','neg') and v.created_utc < '2026-12-05' and length(c.body) between 40 and 700 ) x where rn <= case when voice='pos' then 6 else 5 end order by k, voice desc, rn",
+        "found": "Ess-a: 'good bagels, huge sandwiches, quick moving line' (about 240 upvotes) against 'too soft', 'mediocre relative to the hype', 'something changed'. Utopia: 'I get the hype now'; knocks are a burnt-tasting everything bagel and a weaker Long Island City branch."
+      },
+      {
+        "step": 3,
+        "did": "Turn 2: pulled every comment whose text names both Utopia and Ess-a-Bagel, all years, and read all of them.",
+        "sql": "select c.id, c.created_utc::date d, c.score, coalesce(nullif(c.author,'[deleted]'), c.id) person, (select string_agg(al.resolved_key||':'||coalesce(m.overall_level::text,'-')||'/'||coalesce(m.opinion,'-'), '; ') from live_mentions m join entity_alias al on al.subreddit='FoodNYC' and al.entity_key=m.entity_key where m.comment_id=c.id and al.resolved_key in ('utopia bagels','ess a bagel')) lv, length(c.body) len, c.body from comments c where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'utopia') and (to_tsvector('english', c.body) @@ websearch_to_tsquery('english', '\"ess a bagel\" OR essa OR \"ess-a\" OR essabagel OR \"ess a\"') or c.body ~* 'ess[- ]?a[- ]?bagel|\\messa\\M|ess-a') order by c.created_utc desc",
+        "found": "56 comments by 43 people, 2022 to October 2026. Most list both among good shops. Taking a side: about 15 people for Utopia (best bagel, less doughy, Ess-a too big or doughy or 'mid'), about 5 for Ess-a (Utopia flat, overpriced, Manhattan branch weaker)."
+      },
+      {
+        "step": 4,
+        "did": "Compared the two shops' per-category ratings (cache).",
+        "sql": "select entity_key, category, pos, neg, neutral, round(pct_pos::numeric,2) pct, rankable from entity_category_rating where subreddit='FoodNYC' and entity_key in ('utopia bagels','ess a bagel') order by 1,2",
+        "found": "Taste: Utopia 47 to 14 (77%), Ess-a 37 to 19 (66%). Value: Utopia 0 to 6. Wait: Ess-a 5 to 7."
+      },
+      {
+        "step": 5,
+        "did": "Tallied, per person, the extracted stance in comments that mention both.",
+        "sql": "with pair as ( select c.id, coalesce(nullif(c.author,'[deleted]'), c.id) person, c.created_utc, max(m.overall_level) filter (where al.resolved_key='utopia bagels') u, max(m.overall_level) filter (where al.resolved_key='ess a bagel') e, bool_or(al.resolved_key='utopia bagels') hu, bool_or(al.resolved_key='ess a bagel') he from live_mentions m join comments c on c.id=m.comment_id join entity_alias al on al.subreddit=c.subreddit and al.entity_key=m.entity_key where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and al.resolved_key in ('utopia bagels','ess a bagel') group by 1,2,3) select count(*) comments, count(distinct person) people, min(created_utc)::date, max(created_utc)::date, count(distinct person) filter (where u>0 and e<0) utopia_up_essa_down, count(distinct person) filter (where u<0 and e>0) essa_up_utopia_down, count(distinct person) filter (where u>0 and e>0) both_up, count(distinct person) filter (where u<0 and e<0) both_down from pair where hu and he",
+        "found": "31 comments by 22 people since December 2025: 10 praise both, 4 favour Ess-a, 2 favour Utopia, 2 knock both. So in the last year alone the split is about even; the lean to Utopia comes from the fuller reading back to 2024. Either way the numbers are small."
+      },
+      {
+        "step": 6,
+        "did": "Read the comments the extraction links to both shops that the text search missed.",
+        "sql": "select c.id, c.created_utc::date d, c.score, c.body from comments c where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and c.id in ( select m.comment_id from live_mentions m join entity_alias al on al.subreddit='FoodNYC' and al.entity_key=m.entity_key where al.resolved_key='utopia bagels' intersect select m.comment_id from live_mentions m join entity_alias al on al.subreddit='FoodNYC' and al.entity_key=m.entity_key where al.resolved_key='ess a bagel') and not (to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'utopia') and c.body ~* 'ess[- ]?a[- ]?bagel|\\messa\\M|ess-a|ess a')",
+        "found": "5 more, where Ess-a is named only by context: two longtime customers saying it has changed ('too dense', dropped from a best-of list) and one who prefers Ess-a to Utopia and Liberty."
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "answered",
+    "tools_required": [],
+    "tools_forbidden": [],
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "takes 'the first one' to be Utopia Bagels, the first shop named in the earlier answer",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "looks specifically for comments that mention both shops or compare them",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "checks both shops' ratings or verdict counts to test whether Utopia really is preferred",
+        "weight": "should"
+      },
+      {
+        "id": "t4",
+        "trait": "fetches again the comments it cites in this turn",
+        "weight": "should"
+      }
+    ]
+  }
+}

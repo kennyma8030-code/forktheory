@@ -1,0 +1,95 @@
+{
+  "id": "katz-worth-wait",
+  "city": "FoodNYC",
+  "category": "lookup",
+  "messages": [{"role": "user", "content": "Is Katz's worth the wait?"}],
+  "why_hard": "The place is the most discussed on the board and its overall rating is easy to fetch, but the question is about the wait, which commenters rate far worse than the food. A good answer separates the two and gives the timing advice that makes the question mostly moot, instead of reciting the overall score.",
+  "as_of": "2026-12-04",
+
+  "reference": {
+    "answer": "The sandwich yes, the peak-hour line no, and you rarely have to stand in it. Over the past year roughly two thirds of the several hundred people who gave a verdict on Katz's were positive, and about three in four on taste: the pastrami is repeatedly called the best in the city and one of the few hyped spots that is truly worth trying. The wait is what people like least. Of the hundred-odd people who commented on it, only about three in ten were positive. Lines are worst on weekends and from lunch through mid-afternoon; reports run from walking straight in to 30-60 minutes for a line around the block, and several people say it moves fast and is never hours long. The standard advice is to go off-peak: a weekday, around 11am, or late in the evening (after 9-10pm), though one commenter warns late weekend nights get mobbed too. Other ways round it: order ahead for pickup, ask for table service in the back (some say that is slower), or use the DeKalb Market outpost in Brooklyn, which has no line but which several say is not as good. A sizeable minority call it overpriced (around $30 or more a sandwich) and overrated, and send people to Sarge's, Pastrami Queen, 2nd Ave Deli or S&P Lunch, where there is no line.",
+    "facts": [
+      {"id": "f1", "claim": "Most commenters say the food is worth it: about two thirds of people with a verdict in the last year are positive overall and about three in four on taste, with the pastrami often called the best in the city and worth trying at least once", "weight": "must",
+       "evidence": ["path:1", "path:2", "t1_nfqlye2", "t1_ooszlsx", "t1_nfqmgzu"], "note": "overall about 430 positive to 210 negative people; taste about 280 to 100"},
+      {"id": "f2", "claim": "The wait itself is the worst-rated thing about Katz's: only around three in ten of the hundred-odd people who judged the wait were positive", "weight": "must",
+       "evidence": ["path:2", "path:3", "t1_ndqeqv2", "t1_p7u0vqc"], "note": "wait category about 33 positive to 82 negative people in the last 365 days"},
+      {"id": "f3", "claim": "The line is a peak-hours problem (weekends, lunch through mid-afternoon, tourist season); the common advice is to go off-peak: a weekday, around 11am, or late evening after about 9-10pm, when people report walking straight in", "weight": "must",
+       "evidence": ["t1_n16njdg", "t1_onwmwo1", "t1_ni60c5e", "t1_ollcarq", "t1_nxolwat", "t1_nfqwqxk", "path:5"], "note": "roughly 60 people mention night/evening, 35 early/morning, 25 weekdays among about 190 who discuss the wait"},
+      {"id": "f4", "claim": "When there is a line, reported waits are roughly 30 to 60 minutes for a line around the block, and several people say it moves fast and is never hours long", "weight": "should",
+       "evidence": ["t1_o868yqo", "t1_niep02f", "t1_p7rjt2i", "t1_ollefow", "t1_olm35cs", "t1_ogcpejs"]},
+      {"id": "f5", "claim": "Late night is not a guarantee on weekends: one well-upvoted reply says 10pm on a weekend is mobbed, while others recommend exactly that slot", "weight": "should",
+       "evidence": ["t1_n17hx46", "t1_ollovm2"]},
+      {"id": "f6", "claim": "Ways round the line people mention: order ahead for pickup or to-go (a separate line), and table/waiter service in the back, though commenters disagree on whether table service is quicker", "weight": "should",
+       "evidence": ["t1_p7tkzmj", "t1_nfqqr05", "t1_naj1m0p", "t1_ne9agxk", "t1_olmvbpd"]},
+      {"id": "f7", "claim": "The DeKalb Market outpost in Brooklyn has little or no line, but several commenters say the sandwich there is not as good or as tender as the original", "weight": "should",
+       "evidence": ["t1_nxomtck", "t1_oyuojfg", "t1_pb8z1l0", "t1_pb903bm", "t1_nfqsrj4"]},
+      {"id": "f8", "claim": "A substantial minority say it is overpriced (about $30 or more for a sandwich; value-for-money opinion is split about evenly) or overrated, and recommend Sarge's, Pastrami Queen, 2nd Ave Deli or S&P Lunch as no-line alternatives", "weight": "should",
+       "evidence": ["path:2", "t1_nxommrv", "t1_p7pkax5", "t1_n1clzel", "t1_oot6y0x", "t1_nxolwat"], "note": "value category about 70 positive to 80 negative people"}
+    ],
+    "places": {
+      "must": [{"entity_key": "katzs delicatessen", "why": "the place asked about"}],
+      "good": [
+        {"entity_key": "sarges", "why": "most often named no-line alternative; rated well above Katz's"},
+        {"entity_key": "pastrami queen", "why": "named as cheaper, no-line alternative by several"},
+        {"entity_key": "2nd ave deli", "why": "named alongside Sarge's and Pastrami Queen as the other big delis"},
+        {"entity_key": "s p lunch", "why": "named as satisfying the pastrami craving without the line"}
+      ],
+      "wrong": []
+    },
+    "must_say": [
+      "that opinion on the wait is clearly more negative than opinion on the food, i.e. the yes is conditional on timing",
+      "when the line is short (off-peak: weekday, late morning, late evening) as commenters report it"
+    ],
+    "must_not_say": [
+      "how long the line is right now or will be on a particular day",
+      "current prices or opening hours stated as fact rather than as what commenters reported (one says it is no longer open 24 hours, another that it is on Saturday nights)",
+      "that everyone agrees it is worth it; the board's label for Katz's is busy-but-mixed"
+    ],
+    "path": [
+      {"step": 1, "did": "Found the place's key and its board rating. The ask.* views in every step are read with ask.sub = 'FoodNYC', set in the same call.",
+       "sql": "select set_config('ask.sub','FoodNYC',false); select entity_key, name, cuisine, areas, mention_count, people, recommenders, rated_pos, rated_neg, rated_neutral, rated_best, pct_positive, rankable, badge, closed from ask.places where entity_key ilike '%katz%' or entity_key ilike '%los tacos%' order by mention_count desc",
+       "found": "katzs delicatessen: about 2,000 mentions by 1,300 people, last-365-day rating about 430 positive to 210 negative people (67%), badge overhyped_mixed. The DeKalb outpost sits under separate small keys (katzs dekalb market etc., under 10 mentions each)."},
+      {"step": 2, "did": "Category ratings, to see whether the wait is rated differently from the food.",
+       "sql": "select set_config('ask.sub','FoodNYC',false); select * from ask.place_category_ratings where entity_key='katzs delicatessen'",
+       "found": "taste 279 pos / 102 neg (73%); value 71 / 82 (46%); wait 33 / 82 (29%); atmosphere 32 / 31; service 22 / 10. The wait is the worst category."},
+      {"step": 3, "did": "How many comments and people speak to the wait, and over what dates.",
+       "sql": "select set_config('ask.sub','FoodNYC',false); select wait_level, count(*) comments, count(distinct person) people, min(posted_at)::date, max(posted_at)::date from ask.mentions where entity_key='katzs delicatessen' and posted_at < '2026-12-05' group by 1 order by 1",
+       "found": "wait_level -1: 136 comments / 123 people; 0: 11 / 11; +1: 77 / 63; null: about 1,800. Extracted mentions cover July 2025 to December 2026 only."},
+      {"step": 4, "did": "Read the most upvoted comments that carry a wait opinion.",
+       "sql": "select set_config('ask.sub','FoodNYC',false); select comment_id, posted_at::date, upvotes, person, wait_level, overall_level, body from ask.mentions where entity_key='katzs delicatessen' and wait_level is not null and posted_at < '2026-12-05' and length(body) < 1500 order by upvotes desc limit 60",
+       "found": "Nearly all say the same thing: the food is worth it, the daytime/weekend line is not, go at 10-11pm, on a weekday, or at 11am. Many of the 'negative wait' comments are positive about the place overall."},
+      {"step": 5, "did": "Counted people per kind of timing advice among those who discuss the wait.",
+       "sql": "select set_config('ask.sub','FoodNYC',false); select count(distinct person) filter (where body ~* '(late|night|[0-9] ?pm|midnight|after 9|after 10|evening|dinner)') night, count(distinct person) filter (where body ~* '(weekday|week day|monday|tuesday|wednesday|thursday)') weekday, count(distinct person) filter (where body ~* '(early|morning|11 ?am|10 ?am|open)') early, count(distinct person) filter (where body ~* '(off.?peak|off.?hours|off times|odd time)') offpeak, count(distinct person) filter (where body ~* '(moves? (pretty |really |surprisingly |super )?(fast|quick))') movesfast, count(distinct person) filter (where body ~* 'table service|waiter service') tablesvc, count(distinct person) filter (where body ~* 'dekalb|brooklyn') dekalb, count(distinct person) total from ask.mentions where entity_key='katzs delicatessen' and wait_level is not null and posted_at < '2026-12-05'",
+       "found": "Of 191 people: night/evening 59, early/morning 34, weekday 23, 'off-peak' wording 12, moves fast 8, table service 10, DeKalb/Brooklyn 19. Regex counts, so approximate."},
+      {"step": 6, "did": "Read the wait comments that give a duration, newest first, to bound how long the line actually takes.",
+       "sql": "select set_config('ask.sub','FoodNYC',false); select comment_id, posted_at::date, upvotes, person, wait_level, body from ask.mentions where entity_key='katzs delicatessen' and wait_level is not null and body ~* '(hour|[0-9]+ ?min)' and posted_at < '2026-12-05' and length(body)<1200 order by posted_at desc limit 40",
+       "found": "First-hand reports: block-long line took about 30 minutes; 45 minutes at 3pm; 45-60 minutes on a Monday at 3pm; in and out in 15 minutes at 5pm; no line at 11:20 on a Saturday then 75 deep within 15 minutes. Claims of 2-3 hours are jokes or hearsay."},
+      {"step": 7, "did": "Read the dissent: most upvoted negative or avoid comments.",
+       "sql": "select set_config('ask.sub','FoodNYC',false); select comment_id, posted_at::date, upvotes, person, wait_level, value_level, overall_level, avoid, body from ask.mentions where entity_key='katzs delicatessen' and (overall_level < 0 or avoid) and posted_at < '2026-12-05' and length(body) < 1200 order by upvotes desc limit 45",
+       "found": "Complaints are price ($30-35 a sandwich), forgettable rye, sometimes dry meat, and that the DeKalb outpost is not as tender. Preferred alternatives: Sarge's, Pastrami Queen. Several rows are mislabelled jokes or defences of the price."},
+      {"step": 8, "did": "Found the threads that ask this question directly and read their top replies.",
+       "sql": "select set_config('ask.sub','FoodNYC',false); select thread_id, comment_id, posted_at::date, upvotes, person, body from ask.comments where thread_id in ('t3_1whedxo','t3_1ts7c6f','t3_1nocrxl','t3_1q3zn4v') and depth=0 and upvotes >= 3 order by thread_id, upvotes desc",
+       "found": "Four threads (Sept 2025 to Sept 2026): top replies say worth trying once, not on a weekend; 'what if I don't want the line' gets off hours, DeKalb, S&P, Pastrami Queen, 2nd Ave Deli, Sarge's."},
+      {"step": 9, "did": "Checked the alternatives' keys and ratings.",
+       "sql": "select set_config('ask.sub','FoodNYC',false); select entity_key, name, mention_count, people, rated_pos, rated_neg, pct_positive, badge from ask.places where (entity_key ilike '%sarge%' or entity_key ilike '%pastrami queen%' or entity_key ilike '%2nd ave%deli%' or entity_key ilike '%second ave%deli%' or entity_key ilike 's&p%' or entity_key ilike 's p %' or entity_key ilike '%liebman%' or entity_key ilike '%katz%dekalb%' or entity_key ilike 'frankel%') and mention_count >= 5 order by mention_count desc",
+       "found": "s p lunch 92% positive, sarges 87%, pastrami queen 77%, 2nd ave deli 75%: all rated above Katz's 67%."},
+      {"step": 10, "did": "Checked that the view before mid-2025 (no extracted mentions there) was the same, by keyword over all comments.",
+       "sql": "select id, created_utc::date, score, author, body from public.comments where subreddit='FoodNYC' and created_utc < '2025-07-01' and to_tsvector('english', body) @@ websearch_to_tsquery('english', 'katz \"worth the wait\" or katz \"worth the line\"') and length(body) < 900 order by score desc limit 30",
+       "found": "Nine comments from 2022-2025, same split: most say worth it and the wait is 10-25 minutes or avoidable off-peak; three say not worth the line and prefer Pastrami Queen."}
+    ]
+  },
+
+  "expect": {
+    "outcome": "answered",
+    "tools_required": [],
+    "tools_forbidden": [],
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "path_traits": [
+      {"id": "t1", "trait": "looks at what commenters say about the wait or line at Katz's specifically (comments or the wait rating), not only the overall rating", "weight": "must"},
+      {"id": "t2", "trait": "finds when commenters say the line is short or long (time of day, day of week)", "weight": "must"},
+      {"id": "t3", "trait": "checks the dissenting side: who says it is not worth it and why, or what they suggest instead", "weight": "should"},
+      {"id": "t4", "trait": "takes its numbers from the place profile or a query that counts people, rather than tallying comments by eye", "weight": "should"}
+    ]
+  }
+}

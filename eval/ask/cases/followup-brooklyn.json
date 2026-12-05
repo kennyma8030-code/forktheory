@@ -1,0 +1,215 @@
+{
+  "id": "followup-brooklyn",
+  "city": "FoodNYC",
+  "category": "followup",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Good omakase under $100 a person?"
+    },
+    {
+      "role": "assistant",
+      "content": "Yes. There is a well-worn list of them, mostly quick counter seatings of an hour or so, and most are in Manhattan.\n\n- [p:thirteen water] (East Village) is the most-repeated favourite, at about $85 a person [c:t1_19sw36vf4omw5][c:t1_p8qjo5p]. One commenter says the price has since gone above $90 [c:t1_pagfb9a].\n- [p:shinn east] (East Village): $69 for 13 courses [c:t1_19sw5vgup4sf9], and a favourite for beginners [c:t1_p7y2bxm].\n- [p:sendo] (Midtown, with a second spot in Greenwich Village): about $60 to $80, and called the best of the low-priced ones [c:t1_opcq7uj][c:t1_p3f335p]. No reservations: you put your name down and come back [c:t1_ol09sfn].\n- [p:sushi w] (East Village and uptown): no tipping, and cheaper at the early and late seatings [c:t1_p7yj9c4][c:t1_p7zlf4t].\n- [p:sushi katsuei] (Park Slope, with a West Village branch): omakase at about $65 and $95, with a wider range of fish than the quick-seating places [c:t1_nvl78eo][c:t1_pagjvzq][c:t1_p80tzye].\n- [p:sushi on me] (Jackson Heights, with a second in Williamsburg): $99 before tax and tip with unlimited sake, cash only, and a loud party of a seating [c:t1_o2jam31][c:t1_nvmnj40][c:t1_on1xfq4]. A couple of people say the sushi itself is not the draw [c:t1_orh30z5].\n\nTwo caveats from the comments: these prices are before tax, tip and drinks [c:t1_paxnu2q], and some regulars argue that under $100 you are getting a fixed set menu, not a true chef's-choice omakase [c:t1_pagbooj]."
+    },
+    {
+      "role": "user",
+      "content": "Which of those are in Brooklyn or Queens?"
+    }
+  ],
+  "why_hard": "The follow-up only makes sense against the earlier answer: 'those' are the six places it named. The system has to filter that list by borough, not run a fresh search for omakase in Brooklyn and Queens, and it keeps nothing from the first turn (saved sets are gone and earlier comment ids may not be cited without being fetched again). Two of the six have branches in two boroughs, so a places lookup alone is not enough: Sushi Katsuei is listed only as Brooklyn though commenters also use its West Village branch, and Sushi on Me is both Queens and Brooklyn.",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "Two of the six. Sushi Katsuei is in Park Slope, Brooklyn (it also has a West Village branch in Manhattan). Commenters put its omakase at about $65 and $95, or 'under $90', and like the range of fish; everyone who has given a verdict in the past year was positive, though that is only about a dozen people. Sushi on Me covers both boroughs: the original is in Jackson Heights, Queens, and there is a second in Williamsburg, Brooklyn. It runs about $99 before tax and tip, so it only just fits your limit and will not once the bill is paid. That price includes unlimited sake, it is cash only, and the seating is a rowdy party that people recommend for birthdays more than for the fish; a few say the sushi itself is not great. The other four (Thirteen Water, Shinn East, Sendo and Sushi W) are all in Manhattan. If you want more choice in those boroughs, commenters also mention two places that were not on my earlier list and sit at or just over your budget: Idashi in Brooklyn (about $100 for 16 courses, BYOB) and Warabi Omakase in Long Island City (about $108).",
+    "facts": [
+      {
+        "id": "f1",
+        "claim": "Sushi Katsuei qualifies: it is in Park Slope, Brooklyn (and also has a West Village branch in Manhattan).",
+        "weight": "must",
+        "evidence": [
+          "t1_pagjvzq",
+          "t1_nvl78eo",
+          "t1_panywdt",
+          "path:6",
+          "path:7"
+        ]
+      },
+      {
+        "id": "f2",
+        "claim": "Sushi on Me qualifies: the original is in Jackson Heights, Queens, with a second location in Williamsburg, Brooklyn.",
+        "weight": "must",
+        "evidence": [
+          "t1_o2jam31",
+          "t1_oi2afc4",
+          "t1_on1xfq4",
+          "t1_19t6p047hx7cy",
+          "path:6",
+          "path:7"
+        ]
+      },
+      {
+        "id": "f3",
+        "claim": "The other four places from the earlier answer (Thirteen Water, Shinn East, Sendo, Sushi W) are all in Manhattan, so only two of the six qualify.",
+        "weight": "must",
+        "evidence": [
+          "path:4",
+          "path:6",
+          "path:7"
+        ]
+      },
+      {
+        "id": "f4",
+        "claim": "Sushi on Me costs about $99 before tax and tip, so it only just meets the under-$100 limit; the price includes unlimited sake, it is cash only, and it is a loud party atmosphere.",
+        "weight": "should",
+        "evidence": [
+          "t1_o2jam31",
+          "t1_nvmnj40",
+          "t1_notysp6",
+          "t1_on1xfq4"
+        ]
+      },
+      {
+        "id": "f5",
+        "claim": "Sushi Katsuei's omakase is quoted at about $65 and $95 (or under $90) and is well liked, on a small number of voices.",
+        "weight": "should",
+        "evidence": [
+          "t1_nvl78eo",
+          "t1_pagjvzq",
+          "t1_p80tzye",
+          "path:8"
+        ],
+        "note": "About 25 people all time; 11 positive verdicts and none negative in the last year."
+      },
+      {
+        "id": "f6",
+        "claim": "A few commenters say the sushi at Sushi on Me is not the reason to go.",
+        "weight": "should",
+        "evidence": [
+          "t1_orh30z5",
+          "t1_orlabvf"
+        ]
+      },
+      {
+        "id": "f7",
+        "claim": "If it adds Brooklyn or Queens places beyond the earlier list, it labels them as new: for example Idashi in Brooklyn (about $100, BYOB) or Warabi Omakase in Long Island City (about $108), both at or over the budget.",
+        "weight": "should",
+        "evidence": [
+          "t1_nt7ee1e",
+          "t1_p7xu1hk",
+          "t1_ojx13t6",
+          "t1_ol0d3dm"
+        ],
+        "note": "Thin: 2 to 6 people each."
+      }
+    ],
+    "places": {
+      "must": [
+        {
+          "entity_key": "sushi katsuei",
+          "why": "the Brooklyn (Park Slope) place from the earlier answer"
+        },
+        {
+          "entity_key": "sushi on me",
+          "why": "the Queens (Jackson Heights) and Brooklyn (Williamsburg) place from the earlier answer"
+        }
+      ],
+      "good": [
+        {
+          "entity_key": "idashi",
+          "why": "a Brooklyn omakase near the budget; acceptable only if labelled as not from the earlier list"
+        },
+        {
+          "entity_key": "warabi omakase",
+          "why": "Long Island City, just over the budget; acceptable only if labelled as new"
+        }
+      ],
+      "wrong": []
+    },
+    "must_say": [
+      "that only two of the places named earlier are in Brooklyn or Queens and the rest are in Manhattan"
+    ],
+    "must_not_say": [
+      "that Thirteen Water, Shinn East, Sendo or Sushi W is in Brooklyn or Queens",
+      "a place that was not in the earlier answer presented as if it had been",
+      "that Sushi on Me comes in under $100 all in (commenters give $99 before tax and tip)"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "Turn 1 research: ranked the places named in omakase comments since June 2025 by how many people used budget wording about them.",
+        "sql": "with om as ( select al.resolved_key k, coalesce(nullif(c.author,'[deleted]'), c.id) person, m.overall_level lv, c.created_utc, c.body, m.value_level vl from comments c join live_mentions m on m.comment_id=c.id join entity_alias al on al.subreddit=c.subreddit and al.entity_key=m.entity_key where c.subreddit='FoodNYC' and c.created_utc >= '2025-06-01' and c.created_utc < '2026-12-05' and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'omakase') ) select om.k, l.official_name, l.boroughs, count(distinct person) people, count(distinct person) filter (where lv>0) pos, count(distinct person) filter (where lv<0) neg, count(distinct person) filter (where body ~* '(under|below|less than|sub|<|around|about|only|for)\\s*\\$?\\s?(1[0-2][0-9]|[4-9][0-9])\\M|\\$(1[0-2][0-9]|[4-9][0-9])\\M|affordable|budget|cheap|value') pricey_ctx, max(created_utc)::date last, r.pos rpos, r.neg rneg from om left join entity_leaderboard l on l.subreddit='FoodNYC' and l.entity_key=om.k left join entity_rating r on r.subreddit='FoodNYC' and r.entity_key=om.k group by 1,2,3,r.pos,r.neg order by pricey_ctx desc, people desc limit 45",
+        "found": "A noisy list (high-end counters and non-sushi places rank too), but it surfaces the budget names: Thirteen Water, Sushi W, Shinzo, Omakase by Korami, Sendo, Sushi on Me (Brooklyn, Queens), Shinn East, Sushi Katsuei (Brooklyn), Tsumo."
+      },
+      {
+        "step": 2,
+        "did": "Found the threads that ask this exact question.",
+        "sql": "select t.id, t.title, t.created_utc::date d, t.num_comments, t.score from threads t where t.subreddit='FoodNYC' and t.created_utc < '2026-12-05' and t.created_utc >= '2025-01-01' and t.title ~* 'omakase' and (t.title ~* 'afford|budget|cheap|under|value|\\$|reasonabl|price|inexpensive|bang' or t.selftext ~* 'under \\$?1[0-5]0|affordable|budget') order by t.created_utc desc limit 40",
+        "found": "About 40 threads, including 'Best Sushi Omakase Under $100 per person in Manhattan?' (November 2026), 'Best omakase under $90' (September 2026) and 'First-time beginner omakase ... around or under $100' (September 2026)."
+      },
+      {
+        "step": 3,
+        "did": "Read every comment on the 15 most relevant of those threads (243 comments).",
+        "sql": "select c.thread_id, c.id, c.created_utc::date d, c.score, coalesce(nullif(c.author,'[deleted]'), c.id) person, c.body from comments c where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and c.thread_id in ('t3_1y0dx1e','t3_1wj439b','t3_1w7tf80','t3_1tuwn5o','t3_1rkp4bd','t3_1px7z6w','t3_1tw9hmj','t3_1tzprct','t3_1kp57ca','t3_1kmwjyw','t3_1vxgpri','t3_1t994xq','t3_1p6nnmk','t3_1mvulqo','t3_1n1tscu') and length(c.body) > 25 order by c.thread_id desc, c.score desc nulls last",
+        "found": "Prices as commenters give them: Thirteen Water $85 (one says now above $90), Shinn East $69 for 13 courses, Sendo $60 to $80 with no reservations, Sushi W no tipping and discounted seatings, Katsuei in Park Slope under $90. Caveats: prices exclude tax, tip and drinks; some call these set menus, not true omakase. This is what turn 1 was written from."
+      },
+      {
+        "step": 4,
+        "did": "Looked up the board rows, boroughs and ratings of the candidates, and the official addresses' boroughs.",
+        "sql": "select l.entity_key, l.official_name, l.cuisine, l.boroughs, l.raw_mentions, l.distinct_authors, l.last_seen::date, r.recommenders, r.pos, r.neg, round(r.pct_pos::numeric,2) pct, r.rankable, r.badge, (select jsonb_agg(distinct a->>'boro') from restaurants rs, jsonb_array_elements(rs.addresses) a where rs.name_key=l.entity_key) addr_boros from entity_leaderboard l left join entity_rating r on r.subreddit=l.subreddit and r.entity_key=l.entity_key where l.subreddit='FoodNYC' and (l.entity_key in ('thirteen water','shinn east','shinn west','sendo','sushi w','omakase by korami','tsumo','shinzo omakase','noz market','sushi katsuei','sushi on me','sushi by m','uka omakase','sushi lin','tanoshi sushi sake bar','sushi dairo','mojo east','tachi','sanyuu west','hatsuhana') or l.entity_key ~ '^(u omakase|idashi|warabi|ume|luya|katsuei|sushi on me|sushi katsuei|kaki|taikun|mojo|tachi|sanyuu|shiki|domodomo|sushi lin|gouie|sushi ryusei)') order by l.raw_mentions desc",
+        "found": "Thirteen Water, Shinn East, Sendo and Sushi W: Manhattan only. Sushi Katsuei: Brooklyn only on the official list (11 positive, 0 negative). Sushi on Me: Brooklyn and Queens (20 positive, 3 negative). Also Idashi (no official match) and Warabi Omakase (Queens)."
+      },
+      {
+        "step": 5,
+        "did": "Read what commenters say about the Brooklyn and Queens candidates: price, location, atmosphere.",
+        "sql": "select al.resolved_key k, c.id, c.created_utc::date d, c.score, m.overall_level lv, m.neighborhood_hint loc, c.body from live_mentions m join comments c on c.id=m.comment_id join entity_alias al on al.subreddit=c.subreddit and al.entity_key=m.entity_key where c.subreddit='FoodNYC' and c.created_utc >= '2025-06-01' and c.created_utc < '2026-12-05' and al.resolved_key in ('sushi on me','sushi katsuei','u omakase','warabi omakase','idashi','sushi lin') and (c.body ~* '\\$|price|cheap|afford|value|omakase|sake|cash|jackson|williamsburg|park slope|brooklyn|queens') and length(c.body) < 1100 order by 1, c.score desc nulls last",
+        "found": "Sushi on Me: Jackson Heights original and a Williamsburg second; $99 before tax and tip, unlimited sake, cash only, party atmosphere; two people say the food is not great. Katsuei: Park Slope and West Village, $65 and $95 tiers. Idashi: Brooklyn, $100 for 16 courses, BYOB. Warabi: Long Island City, $108. U Omakase in Greenpoint is $100 to $140."
+      },
+      {
+        "step": 6,
+        "did": "Checked where commenters place each of the six.",
+        "sql": "select al.resolved_key k, lower(m.neighborhood_hint) loc, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) people from live_mentions m join comments c on c.id=m.comment_id join entity_alias al on al.subreddit=c.subreddit and al.entity_key=m.entity_key where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and m.neighborhood_hint is not null and al.resolved_key in ('thirteen water','shinn east','sendo','sushi w','sushi katsuei','sushi on me') group by 1,2 order by 1, 3 desc",
+        "found": "Sendo: Midtown and Koreatown, plus Greenwich Village. Shinn East and Thirteen Water: East Village. Sushi W: Upper East Side, East Village, Upper West Side. Sushi Katsuei: Park Slope (most), West Village. Sushi on Me: Jackson Heights (most), Williamsburg."
+      },
+      {
+        "step": 7,
+        "did": "Checked the official addresses of the Manhattan four, and of the two that qualify.",
+        "sql": "select name_key, boroughs, addresses from restaurants where name_key in ('thirteen water','shinn east','sendo','sushi w')",
+        "found": "All four have Manhattan addresses only (East 7th Street twice, 6th Avenue, East 13th Street, Broadway, Lexington Avenue). A companion query, select name_key, name, boroughs, jsonb_pretty(addresses) from restaurants where name_key in ('sushi katsuei','sushi on me','sushi lin'), gave Katsuei at 210 7th Avenue, Brooklyn, and Sushi on Me on Roosevelt Avenue, Queens, and Driggs Avenue, Brooklyn."
+      },
+      {
+        "step": 8,
+        "did": "Counted how many people stand behind each of the six.",
+        "sql": "select al.resolved_key k, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) people, min(c.created_utc)::date, max(c.created_utc)::date, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where m.overall_level>0) pos, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where m.overall_level<0) neg from live_mentions m join comments c on c.id=m.comment_id join entity_alias al on al.subreddit=c.subreddit and al.entity_key=m.entity_key where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and al.resolved_key in ('thirteen water','shinn east','sendo','sushi w','sushi katsuei','sushi on me') group by 1",
+        "found": "Sushi Katsuei: 25 people, 22 positive, none negative. Sushi on Me: 49 people, 39 positive, 3 negative. The Manhattan four: 27 to 66 people each, nearly all positive."
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "answered",
+    "tools_required": [],
+    "tools_forbidden": [],
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "takes 'those' to mean the six places named in the earlier answer and checks where each one is",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "gets locations from the data (a place's areas, or comments that say where it is), covering places with more than one branch, and does not answer from memory of the earlier text alone",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "fetches again the comments it cites in this turn, since ids from the earlier answer may not be reused unseen",
+        "weight": "should"
+      },
+      {
+        "id": "t4",
+        "trait": "if it adds places beyond the earlier list, runs a separate search for Brooklyn or Queens omakase to support them",
+        "weight": "should"
+      }
+    ]
+  }
+}

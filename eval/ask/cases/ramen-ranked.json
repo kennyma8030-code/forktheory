@@ -1,0 +1,241 @@
+{
+  "id": "ramen-ranked",
+  "city": "FoodNYC",
+  "category": "aggregate",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Which ramen spots got mentioned the most this year, and do people actually like them?"
+    }
+  ],
+  "why_hard": "Two different rankings in one question, and they disagree: the most-mentioned ramen shop is one of the least liked. There is no ramen category in the place data (cuisine says 'Japanese'), so the system has to work out which places are ramen shops, count within the calendar year, and then bring sentiment alongside.",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "Counting distinct people who named each ramen shop in comments from 1 January to 4 December 2026, Ichiran and Tabetomo lead with about 100 people each, then Tonchin (about 80), Ippudo and Ramen Ishida (about 70 each), with Menkoi Sato, Okiboru and Ivan Ramen in the 50s. Momofuku Noodle Bar is also around 70, but much of that talk is not about ramen. Being mentioned is not being liked. The best loved of the big names are Ramen Ishida (about 94 percent of verdicts positive), Menkoi Sato (about 89), Tonchin (about 87) and Okiboru (about 83). Tabetomo, the tsukemen specialist, is around 78 percent, its critics mostly preferring Okiboru's style. The two famous chains are the most argued over: Ichiran and Ippudo are each under 60 percent positive, called 'laughably overpriced' and 'fairly standard', though defenders say Ichiran is still among the city's better bowls. Ivan Ramen is around 65 percent, with some saying it has fallen off, and Momofuku Noodle Bar is under half. Lower down the list, Kyuramen is mostly disliked. The order shifts a little with the definition: count only comments that actually say 'ramen' and Tabetomo edges Ichiran, with Ivan Ramen and Ishida ahead of Tonchin. So treat the top five as a group, not a strict ranking.",
+    "facts": [
+      {
+        "id": "f1",
+        "weight": "must",
+        "claim": "Ichiran and Tabetomo are the most-mentioned ramen spots of 2026, about 100 people each",
+        "evidence": [
+          "path:1",
+          "path:2"
+        ],
+        "note": "1 Jan to 4 Dec 2026; they are also the top two when only comments that say 'ramen' are counted (about 50-55 people each)"
+      },
+      {
+        "id": "f2",
+        "weight": "must",
+        "claim": "Next come Tonchin (about 80 people), then Ippudo and Ramen Ishida (about 70 each)",
+        "evidence": [
+          "path:1"
+        ],
+        "note": "Menkoi Sato, Okiboru and Ivan Ramen follow at 50-60"
+      },
+      {
+        "id": "f3",
+        "weight": "must",
+        "claim": "Ichiran, the most mentioned, is among the least liked of the big names: under 60% of verdicts are positive, with complaints that it is overpriced",
+        "evidence": [
+          "path:1",
+          "t1_pevdoh1",
+          "t1_19rvvsfdxl1k3",
+          "t1_19rvox4i9vc4k"
+        ],
+        "note": "about 45 positive to 32 negative; defenders call it among the better bowls in the city"
+      },
+      {
+        "id": "f4",
+        "weight": "must",
+        "claim": "The best liked of the most-mentioned shops are Ramen Ishida (about 94% positive), Menkoi Sato (about 89%) and Tonchin (about 87%)",
+        "evidence": [
+          "path:1",
+          "t1_pey2ngk",
+          "t1_pevguxo",
+          "t1_p80osj0"
+        ],
+        "note": "Ishida 45 positive to 3 negative; Tonchin 58 to 9; Menkoi Sato 32 to 4"
+      },
+      {
+        "id": "f5",
+        "weight": "should",
+        "claim": "Tabetomo is well liked (about 78% positive) and known for tsukemen; its critics mostly prefer Okiboru, which is about 83% positive",
+        "evidence": [
+          "path:1",
+          "t1_p4cmhmw",
+          "t1_o4xbquw",
+          "t1_pf2rui3"
+        ],
+        "note": "Tabetomo 57 to 16; Okiboru 34 to 7"
+      },
+      {
+        "id": "f6",
+        "weight": "should",
+        "claim": "Ippudo is also under 60% positive: called fairly standard and overpriced, though some still rate its Hell's Kitchen branch",
+        "evidence": [
+          "path:1",
+          "t1_pbqpbjm",
+          "t1_ovso4ma",
+          "t1_ovsjdra"
+        ],
+        "note": "23 positive to 17 negative"
+      },
+      {
+        "id": "f7",
+        "weight": "should",
+        "claim": "Ivan Ramen is around 65% positive with some saying it has fallen off; Momofuku Noodle Bar is under half positive; Kyuramen is mostly disliked",
+        "evidence": [
+          "path:1",
+          "t1_pez1aw3",
+          "t1_peht7n6"
+        ],
+        "note": "Ivan 37 to 20; Momofuku Noodle Bar 24 to 31; Kyuramen 3 to 10"
+      },
+      {
+        "id": "f8",
+        "weight": "should",
+        "claim": "The ranking depends on the counting rule: restricted to comments that mention ramen or tsukemen, Tabetomo and Ichiran stay on top but Ivan Ramen and Ramen Ishida move ahead of Ippudo and Tonchin",
+        "evidence": [
+          "path:2"
+        ],
+        "note": "Tabetomo about 55, Ichiran about 52, Ivan about 40, Ishida about 39, Ippudo about 36, Tonchin about 32"
+      }
+    ],
+    "places": {
+      "must": [
+        {
+          "entity_key": "ichiran",
+          "why": "first or second most-mentioned under either counting rule"
+        },
+        {
+          "entity_key": "tabetomo",
+          "why": "first or second most-mentioned under either counting rule"
+        }
+      ],
+      "good": [
+        {
+          "entity_key": "tonchin new york",
+          "why": "third by people; about 87% positive"
+        },
+        {
+          "entity_key": "ippudo",
+          "why": "about 70 people; under 60% positive"
+        },
+        {
+          "entity_key": "ramen ishida",
+          "why": "about 70 people; the best liked"
+        },
+        {
+          "entity_key": "menkoi sao",
+          "why": "Menkoi Sato: about 58 people, about 89% positive"
+        },
+        {
+          "entity_key": "okiboru",
+          "why": "about 57 people, about 83% positive"
+        },
+        {
+          "entity_key": "ivan ramen",
+          "why": "about 51 people, about 65% positive"
+        },
+        {
+          "entity_key": "momofuku noodle bar",
+          "why": "about 70 people but only partly a ramen conversation; under half positive"
+        },
+        {
+          "entity_key": "taishoken",
+          "why": "about 37 people"
+        },
+        {
+          "entity_key": "ramen danbo",
+          "why": "about 30 people"
+        },
+        {
+          "entity_key": "kin ramen",
+          "why": "about 29 people"
+        },
+        {
+          "entity_key": "shuya",
+          "why": "about 30 people"
+        },
+        {
+          "entity_key": "kyuramen",
+          "why": "about 18 people, mostly negative"
+        },
+        {
+          "entity_key": "cospa ramen",
+          "why": "new in autumn 2026, about 20 people"
+        }
+      ],
+      "wrong": [
+        {
+          "entity_key": "xian famous foods",
+          "why": "shows up in counts of comments containing 'ramen' because of long list comments; it is a noodle chain, not a ramen shop"
+        },
+        {
+          "entity_key": "tsurutontan udon noodle brasserie",
+          "why": "an udon restaurant that a noodle-name match pulls in"
+        }
+      ]
+    },
+    "must_say": [
+      "what 'this year' was taken to mean (2026 to date) and what was counted (people or mentions); a different sensible definition is acceptable if stated",
+      "that the most-mentioned shop is not the best liked: Ichiran's verdicts are far more mixed than Ishida's or Tonchin's"
+    ],
+    "must_not_say": [
+      "that Ichiran is the favourite or best-liked ramen because it is the most mentioned",
+      "mention counts or percentages that no tool returned",
+      "current prices or waits as facts"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "Rank ramen shops by distinct people naming them in 2026, with sentiment alongside. A place counts as a ramen shop when at least half its 2026 mentions are ramen-related (word in the comment, tag, dish or name) and 12+ people made them. ask.* views are the ones the system's sql tool reads, queried with set_config('ask.sub','FoodNYC'); public.* queries filter subreddit = 'FoodNYC' themselves.",
+        "sql": "with y as (\n  select m.*, (m.body ~* 'ramen|tsukemen|mazemen|tonkotsu' or m.entity_key ~ 'ramen'\n               or exists (select 1 from unnest(m.tags) t where t ~* 'ramen|tsukemen')\n               or exists (select 1 from jsonb_array_elements(coalesce(m.dish_opinions,'[]'::jsonb)) d\n                          where d->>'dish' ~* 'ramen|tsukemen|mazemen|tonkotsu|shoyu|tantan')) as ramenish\n  from ask.mentions m\n  where m.posted_at >= '2026-01-01' and m.posted_at < '2026-12-05'\n)\nselect y.entity_key,\n       count(distinct y.person) people_2026,\n       count(distinct y.person) filter (where y.ramenish) ramen_people,\n       round(count(*) filter (where y.ramenish)::numeric / count(*), 2) ramen_share,\n       count(distinct y.person) filter (where y.overall_level > 0) pos_2026,\n       count(distinct y.person) filter (where y.overall_level < 0) neg_2026,\n       p.rated_pos, p.rated_neg, round(p.pct_positive::numeric,2) pct, p.rankable\nfrom y left join ask.places p using (entity_key)\ngroup by y.entity_key, p.rated_pos, p.rated_neg, p.pct_positive, p.rankable\nhaving count(distinct y.person) filter (where y.ramenish) >= 12\n   and count(*) filter (where y.ramenish)::numeric / count(*) >= 0.5\norder by people_2026 desc",
+        "found": "22 shops. Ichiran 104 people (rated 45/32, 58%), Tabetomo 95 (57/16, 78%), Tonchin 81 (58/9, 87%), Momofuku Noodle Bar 70 (24/31, 44%; only 58% of its mentions are ramen-related), Ippudo 70 (23/17, 58%), Ramen Ishida 69 (45/3, 94%), Menkoi Sato 58 (32/4, 89%), Okiboru 57 (34/7, 83%), Ivan Ramen 51 (37/20, 65%), Taishoken 37, Ramen Danbo 30, Shuya 30, Kin Ramen 29, Cospa 20, Kyuramen 18 (3/10)."
+      },
+      {
+        "step": 2,
+        "did": "Sensitivity check and dead end: count only people whose comment says ramen or tsukemen, with no rule about what kind of place it is.",
+        "sql": "select m.entity_key, count(distinct m.person) ramen_people,\n       (select count(distinct m2.person) from ask.mentions m2\n         where m2.entity_key = m.entity_key and m2.posted_at >= '2026-01-01' and m2.posted_at < '2026-12-05') people_2026\nfrom ask.mentions m\nwhere m.posted_at >= '2026-01-01' and m.posted_at < '2026-12-05'\n  and m.body ~* 'ramen|tsukemen'\ngroup by m.entity_key\nhaving count(distinct m.person) >= 12\norder by 2 desc\nlimit 30",
+        "found": "Tabetomo 55, Ichiran 52, Ivan Ramen 40, Ramen Ishida 39, Ippudo 36, Tonchin 32, Okiboru 30, Menkoi Sato 25. Same leaders, different order below them. Xi'an Famous Foods appears with 13 because long list comments mention ramen elsewhere, which is why step 1 needs the share rule."
+      },
+      {
+        "step": 3,
+        "did": "Read the most-upvoted positive and negative verdicts of 2026 for the eight leaders.",
+        "sql": "select * from (\n  select v.entity_key, v.voice, v.comment_id, v.posted_at::date d, c.upvotes, left(c.body, 260) body,\n         row_number() over (partition by v.entity_key, v.voice order by c.upvotes desc) rn\n  from ask.place_voices v join ask.comments c using (comment_id)\n  where v.entity_key in ('ichiran','tabetomo','tonchin new york','ippudo','ramen ishida','ivan ramen','okiboru','menkoi sao')\n    and v.voice in ('pos','neg') and v.posted_at >= '2026-01-01' and length(c.body) between 50 and 700\n) x where rn <= 3 order by entity_key, voice, rn",
+        "found": "Ichiran: 'laughably overpriced in nyc', '$3 for an egg', against 'up there with the best in this city'. Ippudo: 'fairly standard'. Ishida: 'hits different', an out-of-towner's favourite bowl. Tabetomo: 'my favourite ramen in NYC' against 'Okiboru clears Tabetomo'. Ivan: 'fallen off significantly'. Tonchin: 'much better and my personal fav', a little 'overhyped'."
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "answered",
+    "tools_required": [
+      "sql"
+    ],
+    "tools_forbidden": [],
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "counts mentions or people per ramen place within the current year (a stated date range), instead of using all-time totals",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "brings sentiment for the same places alongside the counts (rating, share positive, or positive and negative verdicts)",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "identifies ramen places by more than a name match, so that shops without 'ramen' in the name (Ichiran, Tabetomo, Tonchin, Ippudo) are included",
+        "weight": "should"
+      },
+      {
+        "id": "t4",
+        "trait": "reads at least a few comments to say why the leaders are liked or disliked",
+        "weight": "should"
+      }
+    ]
+  }
+}

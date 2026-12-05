@@ -1,0 +1,248 @@
+{
+  "id": "most-divisive",
+  "city": "FoodNYC",
+  "category": "aggregate",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Which well-known restaurants split people the most, with lots of love and lots of hate?"
+    }
+  ],
+  "why_hard": "It needs a ranking over every place with a definition the question leaves open: how well known, and whether 'split' means an even share or simply many critics. Ranking by raw negative count returns the biggest places, not the most divided ones, and the answer still has to say what each side actually argues.",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "Taking 'well-known' as at least 150 people giving a clear verdict in the last twelve months (about 35 places) and 'split' as the share of positive verdicts sitting closest to half, when the city as a whole runs about three-quarters positive, the most divisive big names are these. Peter Luger is the standout: roughly 220 people for and 215 against, the largest two-sided fight in the data. Fans call the steak and the lunch burger the best in town; detractors say it has coasted on its reputation for years. Apollo Bagels: about 195 for and 170 against, a delicious sourdough to some and 'bagel-shaped bread', overpriced, to others. Hawksmoor: about 125 each way, a new favourite steakhouse against expensive and forgettable. Cote: about 105 to 100. Caffe Panna: about 85 each way, though most complaints are about the line and how the shop is run, not the ice cream. Just behind are Semma, Levain and Carmine's, and leaning negative, at around 40 percent positive, Carbone, Din Tai Fung, Joe's Pizza and Soothr. If you count sheer numbers on both sides instead, Katz's (about 430 for, 210 against), Keens and Los Tacos No. 1 have plenty of critics too, but their share of critics is close to normal for a famous place: they are big more than they are divisive.",
+    "facts": [
+      {
+        "id": "f1",
+        "weight": "must",
+        "claim": "Peter Luger is the most evenly split of the heavily discussed places: roughly 220 people positive and 215 negative in the last year",
+        "evidence": [
+          "path:2",
+          "path:3",
+          "t1_obqbm8j",
+          "t1_obqd9eb",
+          "t1_obqejn3"
+        ],
+        "note": "about 51% positive; top by size of the smaller side and second by closeness to even"
+      },
+      {
+        "id": "f2",
+        "weight": "must",
+        "claim": "Apollo Bagels is close to an even split, about 195 positive to 170 negative; the argument is whether it is a real bagel and worth the price",
+        "evidence": [
+          "path:2",
+          "t1_pdvifqy",
+          "t1_p82ixk1",
+          "t1_pdvgsvv"
+        ],
+        "note": "about 53% positive"
+      },
+      {
+        "id": "f3",
+        "weight": "must",
+        "claim": "The answer rests on a stated measure: a volume floor for 'well-known' and a definition of 'split', against a citywide norm of about three-quarters positive",
+        "evidence": [
+          "path:1"
+        ],
+        "note": "the reference uses 150+ verdicts in 365 days and closeness of the positive share to 50%; another sensible stated definition is acceptable"
+      },
+      {
+        "id": "f4",
+        "weight": "should",
+        "claim": "Hawksmoor splits about evenly, roughly 125 each way: praised as a favourite steakhouse, knocked as expensive and forgettable",
+        "evidence": [
+          "path:3",
+          "t1_p8s3dyl",
+          "t1_obqgnfa",
+          "t1_19rlay5u24683"
+        ],
+        "note": "about 51% positive"
+      },
+      {
+        "id": "f5",
+        "weight": "should",
+        "claim": "Cote (about 105 to 100) and Caffe Panna (about 85 each way) are also near-even; Caffe Panna's complaints are mostly about the line and how it is run, not the ice cream",
+        "evidence": [
+          "path:3",
+          "t1_omz7vsg",
+          "t1_pbghbxk",
+          "t1_ousjded",
+          "t1_oo3fjdf"
+        ],
+        "note": "Caffe Panna is the closest to exactly even"
+      },
+      {
+        "id": "f6",
+        "weight": "should",
+        "claim": "Katz's, Keens and Los Tacos No. 1 have some of the largest numbers of critics, but two-thirds or more of their verdicts are positive, near the city norm",
+        "evidence": [
+          "path:2"
+        ],
+        "note": "Katz's about 430 to 210; Keens about 370 to 160; Los Tacos about 330 to 155"
+      },
+      {
+        "id": "f7",
+        "weight": "should",
+        "claim": "Several famous places lean negative rather than even, at around 40% positive: Carbone, Din Tai Fung, Joe's Pizza, Soothr",
+        "evidence": [
+          "path:3"
+        ],
+        "note": "each has 65-115 people positive against 100-170 negative"
+      }
+    ],
+    "places": {
+      "must": [
+        {
+          "entity_key": "peter luger steakhouse",
+          "why": "first or second under every sensible definition: near 50/50 with over 200 people on each side"
+        }
+      ],
+      "good": [
+        {
+          "entity_key": "apollo bagels",
+          "why": "about 195 to 170; top five under either definition"
+        },
+        {
+          "entity_key": "hawksmoor",
+          "why": "about 125 each way"
+        },
+        {
+          "entity_key": "cote korean steakhouse",
+          "why": "about 105 to 100"
+        },
+        {
+          "entity_key": "caffe panna",
+          "why": "about 85 each way, the closest to even"
+        },
+        {
+          "entity_key": "semma",
+          "why": "about 85 to 105"
+        },
+        {
+          "entity_key": "katzs delicatessen",
+          "why": "acceptable under a 'many on both sides' definition: about 430 to 210"
+        },
+        {
+          "entity_key": "lindustrie pizzeria",
+          "why": "about 230 to 145; large critics' camp"
+        },
+        {
+          "entity_key": "keens steakhouse",
+          "why": "acceptable under a volume definition, if its 70% positive share is stated"
+        },
+        {
+          "entity_key": "los tacos no 1",
+          "why": "acceptable under a volume definition"
+        },
+        {
+          "entity_key": "carbone",
+          "why": "about 75 to 105; famous and contested, leaning negative"
+        },
+        {
+          "entity_key": "din tai fung",
+          "why": "about 110 to 165; leaning negative"
+        },
+        {
+          "entity_key": "joes pizza",
+          "why": "about 115 to 170; leaning negative"
+        },
+        {
+          "entity_key": "soothr",
+          "why": "about 70 to 100; leaning negative"
+        },
+        {
+          "entity_key": "levain bakery",
+          "why": "about 90 to 75"
+        },
+        {
+          "entity_key": "carmines",
+          "why": "about 90 to 70"
+        },
+        {
+          "entity_key": "red hook tavern",
+          "why": "about 170 to 115"
+        },
+        {
+          "entity_key": "eleven madison park",
+          "why": "even at about 50 each, but below the reference's volume floor"
+        }
+      ],
+      "wrong": [
+        {
+          "entity_key": "gramercy tavern",
+          "why": "much discussed but about 82% positive: well liked, not split"
+        },
+        {
+          "entity_key": "888 hudson thai",
+          "why": "one-sided: about 5% positive after a single scandal thread, and not well known"
+        }
+      ]
+    },
+    "must_say": [
+      "how it defined 'well-known' and 'split' (a different sensible definition from the reference's is acceptable if stated)",
+      "that the counts are people's verdicts over about the last year, not all-time comment counts"
+    ],
+    "must_not_say": [
+      "that a place with a clearly one-sided record (mostly liked, or mostly disliked) is among the most split",
+      "a 'divisiveness score' or other number no tool returned"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "Set the scale: how many places have enough verdicts to call well-known, and what share of all verdicts is positive. ask.* views are the ones the system's sql tool reads, queried with set_config('ask.sub','FoodNYC'); public.* queries filter subreddit = 'FoodNYC' themselves.",
+        "sql": "select count(*) filter (where rated_pos + rated_neg >= 100) places_100,\n       count(*) filter (where rated_pos + rated_neg >= 150) places_150,\n       count(*) filter (where rated_pos + rated_neg >= 200) places_200,\n       round(sum(rated_pos)::numeric / sum(rated_pos + rated_neg), 2) city_pct_positive\nfrom ask.places\nwhere rated_pos + rated_neg > 0",
+        "found": "71 places have 100+ positive-or-negative verdicts in the last 365 days, 34 have 150+, 20 have 200+. Citywide 74% of verdicts are positive, so a place near 50% is unusually divided."
+      },
+      {
+        "step": 2,
+        "did": "Definition A, 'lots of love and lots of hate': rank by the size of the smaller camp.",
+        "sql": "select p.entity_key, p.people people_all_time, p.rated_pos pos, p.rated_neg neg,\n       round(p.pct_positive::numeric, 2) pct_pos, least(p.rated_pos, p.rated_neg) smaller_side,\n       p.rated_best best, p.badge\nfrom ask.places p\nwhere p.rated_pos + p.rated_neg >= 100\norder by least(p.rated_pos, p.rated_neg) desc\nlimit 30",
+        "found": "Peter Luger 221/215, Katz's 428/210, Apollo Bagels 196/172, Keens 370/162, Los Tacos No. 1 329/157, L'Industrie 231/147, Hawksmoor 127/121, Red Hook Tavern 171/115, Joe's Pizza 114/168, Din Tai Fung 111/163, Cote 107/98. Katz's, Keens and Los Tacos are here by sheer size at 67-70% positive."
+      },
+      {
+        "step": 3,
+        "did": "Definition B, the reference's: among places with 150+ verdicts, rank by how close the positive share is to half.",
+        "sql": "select p.entity_key, p.rated_pos pos, p.rated_neg neg, round(p.pct_positive::numeric, 2) pct_pos,\n       round(abs(p.pct_positive - 0.5)::numeric, 3) off_even\nfrom ask.places p\nwhere p.rated_pos + p.rated_neg >= 150\norder by abs(p.pct_positive - 0.5), p.rated_pos + p.rated_neg desc\nlimit 14",
+        "found": "Caffe Panna 87/86, Peter Luger 221/215, Hawksmoor 127/121, Cote 107/98, Apollo Bagels 196/172, Semma 86/103, Levain 88/73, Carmine's 89/71, then Carbone 75/104, Din Tai Fung, Soothr and Joe's Pizza at about 40% positive. Peter Luger and Apollo are near the top under both definitions."
+      },
+      {
+        "step": 4,
+        "did": "Read the most-upvoted verdicts on each side for the five most even places, to say what the argument is.",
+        "sql": "select * from (\n  select v.entity_key, v.voice, v.level, v.comment_id, v.posted_at::date d, c.upvotes, left(c.body, 300) body,\n         row_number() over (partition by v.entity_key, v.voice order by c.upvotes desc) rn\n  from ask.place_voices v join ask.comments c using (comment_id)\n  where v.entity_key in ('peter luger steakhouse','apollo bagels','hawksmoor','cote korean steakhouse','caffe panna')\n    and v.voice in ('pos','neg') and length(c.body) between 60 and 900\n) x where rn <= 5 order by entity_key, voice, rn",
+        "found": "Luger: 'coasting on their reputation for the last 20 years' against 'Luger's steaks are cream of the crop'; 'the steakhouse everyone loves to hate'. Apollo: 'bagel shaped bread' against 'amazing in the same way that l'industrie is'. Hawksmoor: 'not THAT good ... very expensive' against 'people are really sleeping on Hawksmoor'. Caffe Panna's negatives are about staffing, hours and the line. Cote: 'club vibe', better Korean barbecue elsewhere."
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "answered",
+    "tools_required": [
+      "sql"
+    ],
+    "tools_forbidden": [],
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "ranks places by a stated measure of how divided opinion is, with a minimum volume so that only well-known places qualify",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "reads comments from both the positive and the negative side for the places it names",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "works from counts of people's verdicts, not raw comment or mention counts",
+        "weight": "should"
+      },
+      {
+        "id": "t4",
+        "trait": "distinguishes an even split from a place that merely has many critics because it is large",
+        "weight": "should"
+      }
+    ]
+  }
+}

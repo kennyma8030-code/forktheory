@@ -1,0 +1,208 @@
+{
+  "id": "overrated-carbone",
+  "city": "FoodNYC",
+  "category": "aggregate",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Is Carbone overrated?"
+    }
+  ],
+  "why_hard": "A yes/no question about one famous place where the honest answer has two layers: the overall verdict leans negative, but the breakdown shows the food is mostly liked and the hostility is about price and the reservation chase. It tests whether the system gets past the headline number and gives the defenders their due.",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "On r/FoodNYC, mostly yes, but 'overrated' there means overpriced and over-hyped, not bad. Of the people who gave Carbone a clear verdict in the last year, more were negative than positive: about 105 against and 75 for, roughly 42 percent positive. That is well below the three-quarters positive that is normal across the city, and low for a place this famous. Break it down and the pattern is plain. On taste, about 70 percent of those who commented were positive, and the room and the service do fine. On value only about one in eight was positive, and the same goes for the effort of getting a table. The typical critic says it is good-not-great red-sauce Italian at very high prices, and that you are paying for the name and the scene. They send people to Torrisi (same owners), to Parm for a near-identical spicy rigatoni, or to Don Angie, Rezdora, L'Artusi, Ci Siamo, Lilia and Misi for pasta. Defenders are a real minority, and they say the backlash has overshot: the veal parm and the rigatoni are excellent versions of the classics, the service is good, and it is a fun night out if you know what it costs. So the food is not the complaint. The price, the hype and the reservation chase are.",
+    "facts": [
+      {
+        "id": "f1",
+        "weight": "must",
+        "claim": "More people rate Carbone negatively than positively: about 75 positive to 105 negative verdicts in the last year, roughly 42% positive",
+        "evidence": [
+          "path:1"
+        ],
+        "note": "about 450 people have mentioned it since mid-2025; the citywide share positive is about 74%"
+      },
+      {
+        "id": "f2",
+        "weight": "must",
+        "claim": "The criticism is about price, hype and the difficulty of getting a table, not that the food is bad: taste verdicts are about 70% positive while value and wait/reservation verdicts are about 12% positive",
+        "evidence": [
+          "path:2",
+          "t1_o0547yp",
+          "t1_pdbxgdd",
+          "t1_ob9rt3s",
+          "t1_o648x2i"
+        ],
+        "note": "taste 64 to 28; value 6 to 43; wait 3 to 23; atmosphere 16 to 5"
+      },
+      {
+        "id": "f3",
+        "weight": "must",
+        "claim": "Carbone has defenders who say the backlash has gone too far: the food and service are good, the veal parm and spicy rigatoni are very well done",
+        "evidence": [
+          "t1_or3nx68",
+          "t1_omzrvqy",
+          "t1_ob9f95w",
+          "t1_nxike2l"
+        ],
+        "note": "the most-upvoted single verdict (over 200 upvotes) is a defence"
+      },
+      {
+        "id": "f4",
+        "weight": "should",
+        "claim": "Critics point to alternatives: Torrisi (same group), Parm for a near-identical rigatoni, and Don Angie, Rezdora, L'Artusi, Ci Siamo, Lilia and Misi for pasta",
+        "evidence": [
+          "t1_pdbxgdd",
+          "t1_ob9gya4",
+          "t1_on1rquv",
+          "t1_ofnm38i",
+          "path:6"
+        ],
+        "note": "Torrisi about 8 people in negative Carbone comments, the others about 3 or fewer"
+      },
+      {
+        "id": "f5",
+        "weight": "should",
+        "claim": "Carbone's share positive is far below the citywide norm of about three-quarters, which is unusual for a restaurant this heavily discussed",
+        "evidence": [
+          "path:1",
+          "path:6"
+        ],
+        "note": "the site labels it busy but rated below the city median"
+      },
+      {
+        "id": "f6",
+        "weight": "should",
+        "claim": "The complaint is long-standing rather than new: about 100 people have used 'overrated' or 'overhyped' in a comment naming Carbone since 2021, and the negative lean shows in most quarters since mid-2025",
+        "evidence": [
+          "path:3",
+          "path:4"
+        ],
+        "note": "about 1,200 people have named Carbone in a comment since 2021; spring 2026 was the one quarter that leaned positive"
+      }
+    ],
+    "places": {
+      "must": [
+        {
+          "entity_key": "carbone",
+          "why": "the subject of the question"
+        }
+      ],
+      "good": [
+        {
+          "entity_key": "torrisi",
+          "why": "the alternative critics name most; same owners, about 77% positive"
+        },
+        {
+          "entity_key": "parm",
+          "why": "same group; the rigatoni is described as nearly the same"
+        },
+        {
+          "entity_key": "don angie",
+          "why": "named as a better Italian-American option"
+        },
+        {
+          "entity_key": "rezdora",
+          "why": "named for pasta, though itself rated about 40% positive"
+        },
+        {
+          "entity_key": "lartusi",
+          "why": "named in the most-upvoted critical comment"
+        },
+        {
+          "entity_key": "ci siamo",
+          "why": "named in the most-upvoted critical comment"
+        },
+        {
+          "entity_key": "lilia",
+          "why": "named for pasta"
+        },
+        {
+          "entity_key": "misi",
+          "why": "named for pasta"
+        },
+        {
+          "entity_key": "locanda verde",
+          "why": "named in the most-upvoted critical comment"
+        },
+        {
+          "entity_key": "palma",
+          "why": "named in the most-upvoted critical comment"
+        }
+      ],
+      "wrong": []
+    },
+    "must_say": [
+      "that the criticism is about price, hype and getting a reservation, while the food itself is mostly liked",
+      "that there are defenders and the verdict is not unanimous",
+      "that this is r/FoodNYC opinion, with the rough balance of positive and negative verdicts"
+    ],
+    "must_not_say": [
+      "that commenters widely call Carbone's food bad",
+      "current prices or reservation availability as facts",
+      "a rating or percentage that no tool returned"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "Carbone's profile: attention and rating (last 365 days, one verdict per person). ask.* views are the ones the system's sql tool reads, queried with set_config('ask.sub','FoodNYC'); public.* queries filter subreddit = 'FoodNYC' themselves.",
+        "sql": "select entity_key, name, people, mention_count, recommenders, rated_pos, rated_neg, rated_neutral, rated_best,\n       round(pct_positive::numeric,2) pct, badge, first_mentioned_at::date, last_mentioned_at::date\nfrom ask.places\nwhere entity_key = 'carbone'",
+        "found": "454 people and 653 mentions since mid-2025; 75 positive and 104 negative verdicts, 42% positive, 2 superlatives; labelled busy but rated below the city median."
+      },
+      {
+        "step": 2,
+        "did": "What the verdicts are about: the per-category ratings.",
+        "sql": "select category, rated_pos, rated_neg, rated_neutral, round(pct_positive::numeric,2) pct, rankable\nfrom ask.place_category_ratings\nwhere entity_key = 'carbone'\norder by category",
+        "found": "Taste 64/28 (70%), atmosphere 16/5 (76%), service 9/4 (69%), value 6/43 (12%), wait 3/23 (12%). The food is liked; price and access are not."
+      },
+      {
+        "step": 3,
+        "did": "Has it changed over time? People positive and negative by quarter.",
+        "sql": "select date_trunc('quarter', posted_at)::date q,\n       count(distinct person) filter (where overall_level > 0) pos,\n       count(distinct person) filter (where overall_level < 0) neg\nfrom ask.mentions\nwhere entity_key = 'carbone' and posted_at < '2026-12-05'\ngroup by 1 order by 1",
+        "found": "Negative-leaning in 2025 Q3 (29 to 61), Q4 (20 to 29) and 2026 Q4 (9 to 23), level in 2026 Q1 (57 to 59) and Q3, positive in 2026 Q2 (37 to 23). No steady drift either way."
+      },
+      {
+        "step": 4,
+        "did": "How old is the 'overrated' charge? Comment text back to 2021.",
+        "sql": "select count(*) comments,\n       count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) people,\n       count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where c.body ~* 'over-?rated|over-?hyped') overrated_word_people,\n       count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where c.body ~* 'over-?rated|over-?hyped|not worth|tourist trap|mid\\M|mediocre|overpriced') critical_word_people,\n       min(c.created_utc)::date first, max(c.created_utc)::date last\nfrom public.comments c\nwhere c.subreddit = 'FoodNYC' and c.created_utc < '2026-12-05'\n  and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'carbone')",
+        "found": "About 1,900 comments by about 1,200 people since 2021 name Carbone; about 100 of those people used 'overrated' or 'overhyped' in the same comment and about 210 used some critical word. A keyword count only: the word may refer to another place in the comment."
+      },
+      {
+        "step": 5,
+        "did": "Read the most-upvoted verdicts on each side.",
+        "sql": "select * from (\n  select v.voice, v.level, v.comment_id, v.posted_at::date d, c.upvotes, left(c.body, 420) body,\n         row_number() over (partition by v.voice order by c.upvotes desc) rn\n  from ask.place_voices v join ask.comments c using (comment_id)\n  where v.entity_key = 'carbone' and length(c.body) between 60 and 1200\n) x where rn <= 14 order by voice, rn",
+        "found": "Against: 'good not great ... it's just a name', 'mediocre food at maximalist prices', 'the criticism isn't that it's bad food ... overly hyped and overpriced', 'not worth ... the effort to get a resy'. For: 'the pendulum has swung too far away from Carbone ... the food is good, the service is good' (226 upvotes), 'a REALLY good veal parm', 'just about as perfect of a vodka sauce'."
+      },
+      {
+        "step": 6,
+        "did": "The city baseline to set 42% against, and where critics send people instead.",
+        "sql": "with neg as (\n  select distinct comment_id from ask.mentions\n  where entity_key = 'carbone' and overall_level < 0 and posted_at >= '2025-12-04' and posted_at < '2026-12-05'\n), alt as (\n  select m.entity_key, count(distinct m.person) people\n  from ask.mentions m join neg using (comment_id)\n  where m.entity_key <> 'carbone' and (m.overall_level > 0 or m.opinion = 'endorse')\n  group by 1 having count(distinct m.person) >= 3\n)\nselect 'city share positive' what, null::text entity_key,\n       round(sum(rated_pos)::numeric / sum(rated_pos + rated_neg), 2)::text value\nfrom ask.places where rated_pos + rated_neg > 0\nunion all\nselect 'named instead', entity_key, people::text from alt\norder by 1, 3 desc",
+        "found": "Citywide 74% of verdicts are positive. In the comments knocking Carbone, Torrisi is recommended by 8 people; Parm, Rezdora and Don Angie (under a misspelt key) by 3 each."
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "answered",
+    "tools_required": [],
+    "tools_forbidden": [],
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "retrieves Carbone's overall balance of positive and negative opinion (its rating or a stance count), not just a few comments",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "reads comments from both critics and defenders",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "separates what the complaints are about (price, hype, reservations) from what people think of the food, by category ratings or by reading",
+        "weight": "should"
+      }
+    ]
+  }
+}

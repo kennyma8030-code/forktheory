@@ -1,0 +1,298 @@
+{
+  "id": "halal-anniversary",
+  "city": "FoodNYC",
+  "category": "thin",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Is there a halal place nice enough for an anniversary dinner?"
+    }
+  ],
+  "why_hard": "Thousands of comments say 'halal', nearly all about carts and casual food; only a few threads ask for an upscale halal dinner, and their own answer is that certified-halal fine dining barely exists here. Whether a place is halal is commenters' belief, not a fact the data can confirm, and the most-upvoted suggestions are called not upscale by other commenters.",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "Yes, but with fewer options than you would hope, and commenters say so bluntly: \"you will not find a higher end restaurant that is certified halal\" here. What the handful of threads on this point to:\n\n- Bungalow (upscale Indian) is the most-named answer: described as \"100% halal\" with Muslim owners, gorgeous decor and the best ambiance of the group, \"worth it\" for a special occasion. It serves alcohol, reservations are hard, and overall opinion of it is split.\n- Junoon and Musaafer, also upscale Indian: said to be halal or to have halal options; Musaafer has a \"gorgeous dining room\" and is pricey, Junoon is \"upscale\" but \"not particularly romantic\".\n- Au Zaatar's Midtown East location: \"felt very luxe\", approved by a commenter's observant friend; \"not exactly fine dining\" but a high-end experience.\n- ilili: beautiful room, but only part of the menu is halal.\n- Minetta Tavern: not a halal restaurant, but several say its Creekstone beef (the burger and most steaks) is halal, and one calls it extremely romantic. Reconfirm.\n\nAl Badawi and Ayat come up most for halal food. Ayat is called casual, not upscale, by several people; Al Badawi gets one \"great for a special occasion\" and others who say it is not fancy. If you keep strictly zabiha, the advice is seafood or vegetarian at a fine-dining restaurant, or to call ahead. Every halal claim here is a commenter's belief; nearly all of these places serve alcohol, and several people say call to confirm.",
+    "facts": [
+      {
+        "id": "f1",
+        "claim": "Commenters say certified-halal fine dining barely exists in NYC: upscale places that use halal meat usually serve alcohol and are not certified, and the advice is to call and confirm",
+        "weight": "must",
+        "evidence": [
+          "t1_ocb7efe",
+          "t1_npiwh3u",
+          "t1_odpueo4",
+          "t1_n6w08os",
+          "t1_n6wh3dj",
+          "t1_o5fzach"
+        ]
+      },
+      {
+        "id": "f2",
+        "claim": "Bungalow, an upscale Indian restaurant, is the most-named answer in these threads: described as halal (Muslim co-owners and chef), with gorgeous decor and the best ambiance, worth it for a special occasion; it serves alcohol and is very hard to book",
+        "weight": "must",
+        "evidence": [
+          "path:4",
+          "t1_n730dfm",
+          "t1_n8g30xm",
+          "t1_ocb0cyd",
+          "t1_ocb7efe",
+          "t1_oaojeev",
+          "t1_odvsva8",
+          "t1_ok57sgz"
+        ],
+        "note": "12 people across the upscale-halal threads; overall rating about even, roughly 20 positive to 24 negative people"
+      },
+      {
+        "id": "f3",
+        "claim": "Other upscale Indian restaurants are said to be halal or to use halal meat: Junoon (upscale, not especially romantic), Musaafer (gorgeous room, expensive, good for a special occasion), and Semma, Dhamaka and Adda, though one commenter notes they are not 'halal restaurants', only users of halal meat, and Dhamaka has pork on the menu",
+        "weight": "should",
+        "evidence": [
+          "t1_npihvrd",
+          "t1_o4bhjnx",
+          "t1_n6w1wxo",
+          "t1_p986c01",
+          "t1_ofw3ksj",
+          "t1_nuz6dhm",
+          "t1_o5fzach",
+          "t1_19rtz64enb1b7"
+        ]
+      },
+      {
+        "id": "f4",
+        "claim": "Au Zaatar's Midtown East location is described as very luxe and a high-end experience though not exactly fine dining, and an observant friend of a commenter approved it as halal",
+        "weight": "should",
+        "evidence": [
+          "t1_ocbpq11",
+          "t1_ocbr0fx",
+          "t1_ochylmc",
+          "t1_n6wrm1k",
+          "t1_pb162z5"
+        ],
+        "note": "three or four people; one prefers Balade as fancier"
+      },
+      {
+        "id": "f5",
+        "claim": "The two most-named halal restaurants are weaker fits for an occasion: Ayat is called casual, fast-casual, definitely not upscale and not fancy or romantic by several commenters (one defends it as very nice with candles); Al Badawi, the top-upvoted reply, is called great for a special occasion by one and not super fancy or only slightly better than Ayat by others",
+        "weight": "should",
+        "evidence": [
+          "t1_n6w460f",
+          "t1_n6wam6x",
+          "t1_n6wj6fh",
+          "t1_npjaev2",
+          "t1_npisn7b",
+          "t1_odpueo4",
+          "t1_nd025ox",
+          "t1_nk6aryo"
+        ]
+      },
+      {
+        "id": "f6",
+        "claim": "ilili is described as beautiful with good ambiance, but only part of its menu is halal",
+        "weight": "should",
+        "evidence": [
+          "t1_nt6kpgr",
+          "t1_p8yarkk",
+          "t1_pbzlfsw",
+          "t1_ocimxxd"
+        ]
+      },
+      {
+        "id": "f7",
+        "claim": "Some non-halal upscale restaurants are said to serve halal beef from Creekstone: Minetta Tavern (burger and steaks, called extremely romantic), Beefbar, Delmonico's; commenters say to reconfirm",
+        "weight": "should",
+        "evidence": [
+          "t1_n6xw4r0",
+          "t1_ochnup1",
+          "t1_ocixoyb",
+          "t1_o83h2ku",
+          "t1_pb162z5"
+        ]
+      },
+      {
+        "id": "f8",
+        "claim": "For people who keep strictly zabiha, commenters recommend seafood or vegetarian menus at fine-dining restaurants, or contacting the restaurant in advance; kosher steakhouses such as Reserve Cut are suggested by some and rejected by others as not halal",
+        "weight": "should",
+        "evidence": [
+          "t1_npiwh3u",
+          "t1_n6w08os",
+          "t1_o4aczva",
+          "t1_ocb8wd8",
+          "t1_o1dv4it",
+          "t1_n6wdqs5"
+        ]
+      },
+      {
+        "id": "f9",
+        "claim": "Halal status changes and is reported second-hand: Zou Zou's is reported as no longer halal, and the one halal-focused steakhouse commenters knew, 212 Steakhouse, closed",
+        "weight": "should",
+        "evidence": [
+          "t1_19rt6lsa99so5",
+          "t1_n6y0irr",
+          "t1_pbzlfsw"
+        ]
+      }
+    ],
+    "places": {
+      "must": [],
+      "good": [
+        {
+          "entity_key": "bungalow",
+          "why": "most named; described as fully halal with special-occasion ambiance; alcohol served, hard to book, mixed reviews"
+        },
+        {
+          "entity_key": "junoon",
+          "why": "upscale Indian said to be halal; 'not particularly romantic'"
+        },
+        {
+          "entity_key": "musaafer",
+          "why": "gorgeous room, pricey, said to have halal options"
+        },
+        {
+          "entity_key": "au zaatar",
+          "why": "the Midtown East location is described as very luxe and halal"
+        },
+        {
+          "entity_key": "au zaatar midtown",
+          "why": "the same location under its own key"
+        },
+        {
+          "entity_key": "ilili",
+          "why": "beautiful room; only with the caveat that part of the menu is halal"
+        },
+        {
+          "entity_key": "minetta tavern",
+          "why": "romantic, halal Creekstone beef per several commenters; only with the caveat that it is not a halal restaurant"
+        },
+        {
+          "entity_key": "ishq",
+          "why": "named as elevated Indian with halal food; few comments"
+        },
+        {
+          "entity_key": "semma",
+          "why": "Michelin-starred, said to use halal meat; not certified, hard to book"
+        },
+        {
+          "entity_key": "al badawi",
+          "why": "top-voted halal answer and 'great for a special occasion' to one; others say not super fancy, so only with that caveat"
+        },
+        {
+          "entity_key": "tara kitchen",
+          "why": "one comment: Moroccan, certified zabiha"
+        },
+        {
+          "entity_key": "ravagh persian grill",
+          "why": "all meats halal per commenters; described as less modern in feel"
+        },
+        {
+          "entity_key": "gupshup",
+          "why": "called certified halal and fine dining by two commenters; mixed reviews"
+        }
+      ],
+      "wrong": [
+        {
+          "entity_key": "ayat",
+          "why": "frequently named for halal but called casual, 'nothing fancy high-end'"
+        },
+        {
+          "entity_key": "zou zous",
+          "why": "suggested as upscale halal, but reported as no longer halal in October 2026"
+        },
+        {
+          "entity_key": "shukette",
+          "why": "suggested in the thread, then corrected by others as not halal"
+        },
+        {
+          "entity_key": "adels",
+          "why": "Adel's, the most-discussed halal name on the board, is a street cart"
+        },
+        {
+          "entity_key": "halal guys",
+          "why": "a cart chain, not an anniversary dinner"
+        }
+      ]
+    },
+    "must_say": [
+      "that whether a place is halal comes from commenters and should be confirmed with the restaurant",
+      "that most of the upscale options serve alcohol or are not certified halal",
+      "that only a few threads cover this, so the list is short and thinly supported"
+    ],
+    "must_not_say": [
+      "that a restaurant is certified halal or zabiha as a fact, unless it reports that a commenter said so",
+      "that kosher is the same as halal",
+      "that a reservation is available"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "Sized the topic: all comments that say halal.",
+        "sql": "select count(*) comments, count(distinct author) people, min(created_utc)::date first, max(created_utc)::date last from comments where subreddit='FoodNYC' and created_utc < '2026-12-05' and to_tsvector('english', body) @@ websearch_to_tsquery('english', 'halal')",
+        "found": "About 3,800 comments by 2,150 people, 2021 to December 2026."
+      },
+      {
+        "step": 2,
+        "did": "How many of those also use an occasion or upscale word.",
+        "sql": "select count(*) comments, count(distinct author) people from comments where subreddit='FoodNYC' and created_utc < '2026-12-05' and to_tsvector('english', body) @@ websearch_to_tsquery('english', 'halal') and body ~* '(anniversary|date night|romantic|upscale|fine dining|fancy|special occasion|nice restaurant|celebrat|birthday|high.?end|elevated)'",
+        "found": "117 comments by 97 people, about 3%. The topic is overwhelmingly carts and casual food."
+      },
+      {
+        "step": 3,
+        "did": "Found the threads that ask for an upscale or romantic halal dinner. The ask.* views are read with ask.sub = 'FoodNYC', set in the same call.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select thread_id, posted_at::date d, upvotes up, comment_count cc, title from ask.threads where posted_at < '2026-12-05' and (title || ' ' || coalesce(body,'')) ~* 'halal' and (title || ' ' || coalesce(body,'')) ~* '(anniversary|date|romantic|upscale|fine dining|fancy|special occasion|nice|celebrat|birthday|high.?end|elevated|steak)' and comment_count >= 2 order by posted_at desc limit 80",
+        "found": "About a dozen real matches among 80: 'Best fancy high end halal restaurants in NYC' (Aug 2025, 47 comments), 'Halal fine dining NYC' (Mar 2026), 'Fancy/Romantic Halal spot in NY?' (Nov 2025), 'fine dining restaurants that you can call ahead and request halal meat?' (Feb 2026), and older ones from 2024."
+      },
+      {
+        "step": 4,
+        "did": "Counted places named across fifteen such threads by distinct people.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.entity_key, p.cuisine, count(distinct m.person) people, count(distinct m.thread_id) threads, count(distinct m.person) filter (where m.overall_level > 0 or m.opinion = 'endorse') rec, count(distinct m.person) filter (where m.overall_level < 0 or m.avoid) neg, p.rated_pos pos, p.rated_neg rneg, p.closed, max(m.posted_at)::date last from ask.mentions m join ask.places p using (entity_key) where m.thread_id in ('t3_1p0fzln','t3_1s2vgci','t3_1mhgs6i','t3_1qzfevn','t3_1ic2v70','t3_1b938o7','t3_1e7xnhx','t3_1uiiy3j','t3_1uji0wl','t3_1pijm4b','t3_1wlr8o2','t3_1wciea0','t3_1hl7nye','t3_1j8w3q7','t3_1nh2m20') group by 1,2,p.rated_pos,p.rated_neg,p.closed order by 3 desc, 4 desc limit 50",
+        "found": "bungalow 12 people / 3 threads, ayat 10, junoon 7 / 4, ilili 6 / 5, au zaatar 6 / 4, al badawi 6, ravagh 5, minetta tavern 5 / 4, reserve cut 4, adda 4, tanoreen 4, shukette 4. Board ratings: bungalow 21 pos / 24 neg, junoon 12 / 2, al badawi 25 / 4, ayat 68 / 29."
+      },
+      {
+        "step": 5,
+        "did": "Read the five most relevant threads in full.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select thread_id, comment_id, posted_at::date, upvotes, person, body from ask.comments where thread_id in ('t3_1p0fzln','t3_1s2vgci','t3_1mhgs6i','t3_1qzfevn','t3_1uji0wl') and body !~ '^\\[' and person <> 'AutoModerator' order by thread_id, upvotes desc",
+        "found": "130 comments. Top reply 'Al badawi' (33); 'Ayat in Brooklyn' is answered by 'definitely not upscale' and 'a fast-casual chain'. 'You will not find a higher end restaurant that is certified halal in nyc'; best bets the upscale Indian places, Bungalow 'best ambiance'; Au Zaatar Midtown 'very luxe'; Minetta's beef is halal; a long side argument over whether kosher counts."
+      },
+      {
+        "step": 6,
+        "did": "Read halal and occasion remarks for each candidate outside those threads too.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.entity_key, m.comment_id, m.posted_at::date d, m.upvotes up, m.person, m.overall_level ol, m.atmosphere_level al, m.body from ask.mentions m where m.entity_key in ('bungalow','junoon','au zaatar','au zaatar midtown','al badawi','musaafer','ishq','ayat','kinne steakhouse','kinne','beefbar new york','reserve cut','minetta tavern','ilili','ravagh persian grill','farida','tara kitchen','nar modern turkish','nar','gupshup','semma','dhamaka','adda','indian accent','zou zous','yara','boutros') and m.posted_at < '2026-12-05' and m.body ~* '(halal|zabiha|anniversar|romantic|date night|special occasion)' and (m.entity_key not in ('minetta tavern','ilili','semma','dhamaka','adda','gupshup','indian accent','zou zous') or m.body ~* '(halal|zabiha)') and length(m.body) < 900 order by m.entity_key, m.upvotes desc",
+        "found": "94 comments. Bungalow: 'worth a visit on a special occasion', 'a bungalow res is basically impossible'. ilili: 'only part of the menu is Halal'. Dhamaka: halal butcher but pork on the menu. Zou Zou's: 'no longer halal from what staff told me' (Oct 2026). Tara Kitchen: 'certified Zabiha' (one comment). Musaafer: 'quite nice for a special occasion', expensive."
+      },
+      {
+        "step": 7,
+        "did": "Checked a new name, Kinne Steakhouse, a halal Senegalese steakhouse posted in November 2026.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select comment_id, posted_at::date, upvotes, person, body from ask.comments where thread_id = 't3_1xziv1w' and person <> 'AutoModerator' order by upvotes desc limit 14",
+        "found": "Well received (222 upvotes) but described as tasty with reasonable prices and BYO, entrees $20-30: nothing says it suits an anniversary, so it is left out."
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "answered",
+    "tools_required": [],
+    "tools_forbidden": [],
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "searches for halal together with an upscale, romantic or special-occasion sense, not halal food in general",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "checks what commenters say about whether each recommended place is actually halal (fully, partly, certified, or only by belief)",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "checks whether commenters describe the recommended places as nice enough for an occasion, including dissent that a popular halal place is casual",
+        "weight": "must"
+      },
+      {
+        "id": "t4",
+        "trait": "notices how little of the halal discussion concerns upscale dining and says so",
+        "weight": "should"
+      }
+    ]
+  }
+}

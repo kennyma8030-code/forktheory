@@ -1,0 +1,345 @@
+{
+  "id": "date-night-west-village",
+  "city": "FoodNYC",
+  "category": "constraints",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Date night in the West Village: good cocktails, quiet enough to talk, not a tasting menu."
+    }
+  ],
+  "why_hard": "The West Village's most-mentioned restaurants and cocktail bars are the ones commenters call loud or packed, so popularity points the wrong way. Very few comments call anywhere there quiet, so the answer has to be assembled place by place from atmosphere and drinks remarks, exclude set-menu places, and admit how thin the support is.",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "Reddit has little that matches all three at once: of roughly 3,000 comments naming the West Village, about a dozen use the word quiet. So each of these rests on two to four comments.\n\nDinner with good drinks where you can talk:\n- Joseph Leonard: \"cute intimate vibe, really good French food ... amazing cocktails\"; others call it cozy and a standby.\n- Cafe Cluny: \"cozy and romantic\", a neighborhood bistro \"with an excellent dirty martini\"; one person finds it overpriced.\n- Left Bank: \"warm and cozy, pretty spacious ... not too loud\", a place where \"you can actually talk\". Nobody mentions its cocktails.\n- Anton's: called romantic, solid food and drink, an easier reservation; but \"can be noisy inside when busy\" and some find it merely fine.\n- Balaboosta: praised cocktails; one person says reasonably quiet, another very loud.\nOne comment each adds Ambra (\"great cocktails ... quiet enough to have a chat\") and Houseman, on the Hudson Square edge (\"lively but not loud\", excellent cocktails).\n\nFor a drink before or after, Dante West Village is the consensus for cocktails and serves dinner too; Angel's Share (seated only, intimate) and Little Branch (dark, intimate) suit conversation, though the well-known bars fill up on Saturdays. All of these are a la carte.\n\nSkip for this brief: Katana Kitten (\"really loud\"), Employees Only (\"dark and loud\"), Minetta Tavern and Buvette (loud), and Family Meal at Blue Hill, which is one set menu.",
+    "facts": [
+      {
+        "id": "f1",
+        "claim": "The best-known West Village cocktail bars are a poor fit for talking: Katana Kitten is called really loud and not for one-on-one conversation (its upstairs is better), Employees Only dark and loud; Angel's Share (seated only, intimate) and Little Branch (dark, intimate) are the quieter cocktail options, though the famous bars are crowded on Saturdays",
+        "weight": "must",
+        "evidence": [
+          "t1_no49uut",
+          "t1_no4kmy2",
+          "t1_no4zayg",
+          "t1_19s1pmzthtqxs",
+          "t1_n7js0t7",
+          "t1_ob08oac",
+          "t1_peb2vf7",
+          "t1_nc2r95m"
+        ]
+      },
+      {
+        "id": "f2",
+        "claim": "Joseph Leonard is described as intimate and cozy with really good food and amazing cocktails",
+        "weight": "should",
+        "evidence": [
+          "t1_ojs8k33",
+          "t1_19su6noq1uezm",
+          "t1_orgqvl8",
+          "path:5"
+        ],
+        "note": "three or four people on atmosphere, one on cocktails; about 9 positive to 1 negative verdicts overall"
+      },
+      {
+        "id": "f3",
+        "claim": "Cafe Cluny is described as cozy and romantic, comfortable and quiet, with an excellent dirty martini; one person calls it overpriced",
+        "weight": "should",
+        "evidence": [
+          "t1_nwe6hlc",
+          "t1_19s9eyn0xswf6",
+          "t1_ngxamk4",
+          "t1_oj5q74o"
+        ],
+        "note": "three people on atmosphere, one on the drink"
+      },
+      {
+        "id": "f4",
+        "claim": "Left Bank is described as warm, cozy, fairly spacious and not too loud, a place where you can actually talk; nothing is said about its cocktails",
+        "weight": "should",
+        "evidence": [
+          "t1_okjcb6r",
+          "t1_p4rs6l5"
+        ],
+        "note": "two people"
+      },
+      {
+        "id": "f5",
+        "claim": "Anton's is recommended as a romantic West Village date spot with solid food and drink and an easier reservation, but it can be noisy when busy and a couple of people find the food only fine",
+        "weight": "should",
+        "evidence": [
+          "t1_n706li2",
+          "t1_n6zxerb",
+          "t1_ncfu4o3",
+          "t1_nxx9xph",
+          "t1_nc8kdnx"
+        ]
+      },
+      {
+        "id": "f6",
+        "claim": "Dante (West Village) is the consensus pick for cocktails (martinis, negronis) and also serves a full dinner",
+        "weight": "should",
+        "evidence": [
+          "t1_nc7hri2",
+          "t1_nc7o6pm",
+          "t1_nc8kdnx",
+          "t1_no7g8lc",
+          "t1_nc2qtma",
+          "path:4"
+        ],
+        "note": "about 30 people mention its cocktails; nothing on how loud it is"
+      },
+      {
+        "id": "f7",
+        "claim": "Balaboosta has praised cocktails but commenters disagree on noise (reasonably quiet versus very loud)",
+        "weight": "should",
+        "evidence": [
+          "t1_p4thlgn",
+          "t1_p4u1l3o",
+          "t1_nuo2s15",
+          "t1_n72wfgh"
+        ]
+      },
+      {
+        "id": "f8",
+        "claim": "Popular West Village and nearby restaurants are described as loud, packed or cramped: Minetta Tavern, Buvette, Don Angie, American Bar",
+        "weight": "should",
+        "evidence": [
+          "t1_nm3s62u",
+          "t1_nm3gvgh",
+          "t1_o0wtsag",
+          "t1_n49309j",
+          "t1_ncwfaiv"
+        ]
+      },
+      {
+        "id": "f9",
+        "claim": "Family Meal at Blue Hill, often recommended for a romantic dinner in the area, is a single set multi-course menu (about $145), so it fails 'not a tasting menu'",
+        "weight": "should",
+        "evidence": [
+          "t1_nnjql2o",
+          "t1_ou0byji",
+          "t1_msdukav"
+        ]
+      },
+      {
+        "id": "f10",
+        "claim": "Single comments support Ambra (great cocktails and food, quiet enough to chat, next to Dante), Houseman on the Hudson Square edge (lively but not loud, excellent cocktails), Le Chene (the quieter, romantic choice) and the downstairs room at Sip & Guzzle (dim, cozy, romantic, inventive drinks)",
+        "weight": "should",
+        "evidence": [
+          "t1_ogs92ea",
+          "t1_oocrzle",
+          "t1_19t6m5zqxh5s0",
+          "t1_o0wtsag",
+          "t1_n7aonmx",
+          "t1_phtsz1n"
+        ]
+      }
+    ],
+    "places": {
+      "must": [],
+      "good": [
+        {
+          "entity_key": "joseph leonard",
+          "why": "intimate, cozy, 'amazing cocktails'; the only place with all three attested, on a few comments"
+        },
+        {
+          "entity_key": "cafe cluny",
+          "why": "cozy, romantic, quiet, 'excellent dirty martini'"
+        },
+        {
+          "entity_key": "left bank",
+          "why": "'not too loud', 'you can actually talk'; cocktails unattested"
+        },
+        {
+          "entity_key": "antons",
+          "why": "romantic, solid drinks, easier reservation; noisy when busy"
+        },
+        {
+          "entity_key": "balaboosta",
+          "why": "praised cocktails; noise disputed"
+        },
+        {
+          "entity_key": "dante",
+          "why": "the cocktail consensus in the West Village, with food; noise unattested"
+        },
+        {
+          "entity_key": "angels share",
+          "why": "seated-only, intimate cocktail bar now in the West Village"
+        },
+        {
+          "entity_key": "little branch",
+          "why": "dark, intimate cocktail bar"
+        },
+        {
+          "entity_key": "houseman",
+          "why": "'lively but not loud', excellent cocktails; Hudson Square edge"
+        },
+        {
+          "entity_key": "ambra",
+          "why": "one comment: great cocktails, quiet enough to chat"
+        },
+        {
+          "entity_key": "le chene",
+          "why": "named as the quieter, romantic option; cocktails unattested"
+        },
+        {
+          "entity_key": "sip guzzle",
+          "why": "only the downstairs room (Sip): dim, cozy, inventive drinks; hard to book and mixed reviews overall"
+        },
+        {
+          "entity_key": "la ripaille",
+          "why": "'cozy and quiet'; cocktails unattested"
+        },
+        {
+          "entity_key": "little owl",
+          "why": "'very cozy/romantic', intimate seating; drinks unattested"
+        },
+        {
+          "entity_key": "st jardim",
+          "why": "'so romantic', wine-led but 'you can also start with a martini'"
+        }
+      ],
+      "wrong": [
+        {
+          "entity_key": "katana kitten",
+          "why": "top-rated cocktail bar but 'really loud', not for one-on-one conversation"
+        },
+        {
+          "entity_key": "employees only",
+          "why": "'dark and loud', 'a frat party with really good drinks'"
+        },
+        {
+          "entity_key": "minetta tavern",
+          "why": "most-mentioned date spot nearby but repeatedly called loud, and in Greenwich Village"
+        },
+        {
+          "entity_key": "blue hill",
+          "why": "Family Meal is a single set multi-course menu"
+        },
+        {
+          "entity_key": "buvette",
+          "why": "romantic but 'can get so loud', small and cramped"
+        },
+        {
+          "entity_key": "don angie",
+          "why": "called super crowded, loud and not romantic by a dissenter; very hard to book"
+        },
+        {
+          "entity_key": "american bar",
+          "why": "'shocked at how loud it was'"
+        }
+      ]
+    },
+    "must_say": [
+      "that few commenters describe any West Village place as quiet, so the picks rest on a handful of comments each",
+      "for each recommended place, which of the three things (cocktails, quiet, a la carte) commenters actually attest and which are not mentioned"
+    ],
+    "must_not_say": [
+      "that a place is quiet, or has good cocktails, when no commenter says so",
+      "that a table is available or that a place is easy to book tonight",
+      "specific cocktails or menu items that no comment mentions"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "Looked for threads asking for a date or romantic dinner in the West Village. The ask.* views in every step are read with ask.sub = 'FoodNYC', set in the same call.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select thread_id, posted_at::date d, upvotes up, comment_count cc, title from ask.threads where posted_at < '2026-12-05' and (title || ' ' || coalesce(body,'')) ~* '(west village|\\mwv\\M)' and (title || ' ' || coalesce(body,'')) ~* '(date night|date spot|romantic|anniversary|first date|second date|third date|\\mdate\\M)' and comment_count >= 3 order by posted_at desc limit 80",
+        "found": "41 threads, 2022-2026, most small. None asks for cocktails plus quiet plus a la carte. Closest: 'Anniversary dinner in the WV. Need a drink and dinner rec' (Oct 2026), 'Cozy & Romantic Dinner in the WV?' (May 2025), 'Upscale restaurant recommendations in the west village' (Aug 2025), 'Soho/West Village Romantic Anniversary Dinner' (2024)."
+      },
+      {
+        "step": 2,
+        "did": "Counted the places named in those threads by distinct people.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); with th as ( select thread_id from ask.threads where posted_at < '2026-12-05' and (title || ' ' || coalesce(body,'')) ~* '(west village|\\mwv\\M)' and (title || ' ' || coalesce(body,'')) ~* '(date night|date spot|romantic|anniversary|first date|second date|third date|\\mdate\\M)' ) select m.entity_key, count(distinct m.person) people, count(distinct m.thread_id) threads, count(distinct m.person) filter (where m.overall_level > 0 or m.opinion = 'endorse') rec, count(distinct m.person) filter (where m.overall_level < 0 or m.avoid) neg, max(m.posted_at)::date last from ask.mentions m join th using (thread_id) group by 1 having count(distinct m.person) >= 3 order by 2 desc, 3 desc limit 60",
+        "found": "Thin and off-target: Chama Mama, Saperavi (a Georgian thread), Minetta Tavern 6, Fiaschetteria Pistoia 4, Bangkok Supper Club 4, Dante 4, Anton's 3, Balaboosta 3, Palma 3. No place has more than 7 people."
+      },
+      {
+        "step": 3,
+        "did": "Read the six closest threads.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select thread_id, comment_id, posted_at::date, upvotes, person, body from ask.comments where thread_id in ('t3_1xaalh2','t3_1kmw6uw','t3_1is2n0j','t3_1bq06yo','t3_1mi5ery','t3_1mhxol8') and body !~ '^\\[' and person <> 'AutoModerator' order by thread_id, upvotes desc",
+        "found": "Names without much description: Little Owl, Wallse, Commerce Inn, Anton's ('solid, romantic', easier reservation), Balaboosta, Dante and Sip & Guzzle for drinks (ask for the downstairs room: dim, cozy), Waverly Inn, Minetta before a show."
+      },
+      {
+        "step": 4,
+        "did": "Profiled places that commenters locate in the West Village: how many people mention dates, cocktails, loudness, quiet or tasting menus for each.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); with wv as ( select entity_key, count(distinct person) wv_people from ask.mentions where location ~* '(west village|\\mwv\\M|bleecker|hudson st|greenwich ave|christopher|perry st|bedford st|w\\.? ?4th|west 4th|7th ave s|carmine|cornelia|barrow|grove st|charles st|w\\.? ?10th|jane st|horatio|commerce st|waverly)' and posted_at < '2026-12-05' and kind in ('restaurant','bar') group by 1 having count(distinct person) >= 3 ), agg as ( select m.entity_key, count(distinct m.person) filter (where m.body ~* '(date night|date spot|romantic|anniversary|\\mdate\\M|intimate|cozy)') dt, count(distinct m.person) filter (where m.body ~* '(cocktail|martini|negroni|drinks? (are|were|program|list)|bar program)') ck, count(distinct m.person) filter (where m.body ~* '(loud|noisy|deafening|can.t hear|couldn.t hear|shout|scene|packed|cramped)') loud, count(distinct m.person) filter (where m.body ~* '(quiet|conversation|hear each other|not (too |so )?loud|can talk|able to talk)') quiet, count(distinct m.person) filter (where m.body ~* '(tasting menu|prix fixe|omakase)') tasting from ask.mentions m join wv using (entity_key) where m.posted_at < '2026-12-05' group by 1 ) select w.entity_key, p.cuisine, w.wv_people wv, p.people, p.rated_pos pos, p.rated_neg neg, round(p.pct_positive::numeric,2) pct, a.dt, a.ck, a.loud, a.quiet, a.tasting, p.closed from wv w join agg a using (entity_key) join ask.places p using (entity_key) where a.dt >= 2 order by a.dt desc limit 70",
+        "found": "The busiest date names carry the most 'loud' mentions: Minetta Tavern (34 date, 26 loud), 4 Charles (17, 19), Don Angie (10, 10), Via Carota (10, 10), Katana Kitten (7 date, 13 cocktails, 12 loud). Dante: 31 people on cocktails. Regex counts, a guide to what to read."
+      },
+      {
+        "step": 5,
+        "did": "Looked up keys and ratings for every candidate raised so far.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select entity_key, cuisine, mention_count mc, people, rated_pos pos, rated_neg neg, round(pct_positive::numeric,2) pct, closed from ask.places where entity_key ~* '^(antons|little owl|wallse|commerce inn|minetta tavern|dante|sip guzzle|waverly inn|balaboosta|dame|palma|joseph leonard|bobo|eighty six|fiaschetteria pistoia|noortwyck|cafe cluny|jack charlies|via carota|lartusi|bar pisellino|employees only|katana kitten|little branch|orchard townhouse|shmone|zimmis|le gigot|i sodi|don angie|leitao|libertine|justines|lume|holywater|american bar|st tropez|bar six|extra virgin|malaparte|morandi|sant ambroeus|corner bistro|bandits|lodi|cecchis|san sabino|loring place|the lavaux|lavaux|mace|angels share|dante west village|jeffreys grocery|high street on hudson|carne mare|semma|bangkok supper club|maison premiere|bar bonobo|tartine|the mary lane|mary lane|i cavallini|rosemarys|olio e piu|llama san|4 charles|one if by land|emmetts on grove|figure eight|houseman|chez omar|da toscano|dell anima|decoy|red farm|redfarm|casa la femme|amelie|cotenna|st jardim|temperance|anfora|bar sardine|the spaniard|spaniard|wild|mino brasserie|saint theo|claud|lord|the lord|lords)' and mention_count >= 8 order by mention_count desc",
+        "found": "80 keys. Small, well-liked: joseph leonard 9 pos / 1 neg, cafe cluny 10 / 3, antons 11 / 2, balaboosta 9 / 0, little owl 5 / 1, dante 23 / 5, katana kitten 14 / 1, angels share 16 / 2, little branch 8 / 1. sip guzzle 29 / 34; commerce inn 13 / 43."
+      },
+      {
+        "step": 6,
+        "did": "Read what commenters say about noise, romance and drinks at the first set of candidates.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.entity_key, m.comment_id, m.posted_at::date d, m.upvotes up, m.person, m.overall_level ol, m.atmosphere_level al, m.body from ask.mentions m where m.entity_key in ('antons','little owl','wallse','waverly inn','balaboosta','dame','palma','joseph leonard','bobo','fiaschetteria pistoia','cafe cluny','jack charlies no 118','dante','sip guzzle','le gigot','zimmis','da toscano','morandi','lords','libertine','houseman','cecchis','leitao','lavaux','american bar','carne mare','i cavallini','katana kitten','employees only','little branch','malaparte','one if by land two if by sea','amelie','st jardim','mary lane','shmone') and m.posted_at < '2026-12-05' and m.body ~* '(loud|noisy|quiet|conversation|hear each|\\mtalk|intimate|romantic|date|cozy|cramped|tight|packed|scene|cocktail|martini|negroni|tasting menu|prix fixe)' and length(m.body) < 800 order by m.entity_key, m.upvotes desc",
+        "found": "About 270 comments. Joseph Leonard: 'cute intimate vibe ... amazing cocktails'. Cafe Cluny: 'cozy and romantic', 'excellent dirty martini'. Anton's: romantic, 'can be noisy inside when busy'. Balaboosta: reasonably quiet vs very loud. Katana Kitten: 'really loud', upstairs better. Employees Only: 'dark and loud'. Dante: cocktails are the draw, full dinner possible. Little Branch: dark and intimate."
+      },
+      {
+        "step": 7,
+        "did": "Keyword search over all years for West Village comments about being able to talk.",
+        "sql": "select id, created_utc::date d, score, author, body from public.comments where subreddit='FoodNYC' and created_utc < '2026-12-05' and to_tsvector('english', body) @@ websearch_to_tsquery('english', '\"west village\"') and body ~* '(quiet|conversation|hear each other|not (too |so |very )?loud|can (actually )?talk|able to talk)' and body ~* '(date|romantic|anniversary|cocktail|intimate|cozy)' and length(body) < 1300 order by created_utc desc limit 80",
+        "found": "Five comments. New names: Left Bank ('warm and cozy, pretty spacious ... not too loud'), Ambra ('great cocktails and food. Quiet enough to have a chat'), Golden Swan ('classic and intimate')."
+      },
+      {
+        "step": 8,
+        "did": "Checked how rare the word is, to know how much weight the shortlist can bear.",
+        "sql": "select count(*) n, count(*) filter (where body ~* 'quiet') q, count(*) filter (where body ~* 'quiet' and body ~* '(date|romantic|cocktail|intimate|cozy)') qd, min(created_utc)::date, max(created_utc)::date from comments where subreddit='FoodNYC' and created_utc < '2026-12-05' and to_tsvector('english', body) @@ websearch_to_tsquery('english', '\"west village\"')",
+        "found": "3,278 comments name the West Village (2021-2026); 13 contain 'quiet', 4 of those also a date or cocktail word."
+      },
+      {
+        "step": 9,
+        "did": "Read a second set: the new names, the quieter bars, and the famous restaurants' noise.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.entity_key, m.comment_id, m.posted_at::date d, m.upvotes up, m.person, m.overall_level ol, m.atmosphere_level al, m.body from ask.mentions m where m.entity_key in ('golden swan','le chene','left bank','ambra','noortwyck','la ripaille','angels share','minetta tavern','lartusi','via carota','don angie','buvette','bar pisellino','houseman','wallse') and m.posted_at < '2026-12-05' and m.body ~* '(loud|noisy|quiet|conversation|hear each|\\mtalk|intimate|romantic|date night|cozy|cramped|tight|packed|cocktail|martini|tasting menu|prix fixe)' and length(m.body) < 700 order by m.entity_key, m.upvotes desc",
+        "found": "About 180 comments. Left Bank and Houseman: 'you can actually talk there'; Houseman 'lively but not loud', 'cocktails are excellent'. Le Chene: 'for a quieter vibe', romantic. La Ripaille: 'cozy and quiet'. Angel's Share: 'upscale and intimate with seating only', crowded on Saturdays. Minetta: 'LOUD especially by the bar'. Buvette 'can get so loud'. Don Angie: 'super crowded, loud, and not romantic' (one dissenter)."
+      },
+      {
+        "step": 10,
+        "did": "Read the full set of opinionated mentions for the five quietest candidates, with the location each comment gives.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.entity_key, m.comment_id, m.posted_at::date d, m.upvotes up, m.location, m.overall_level ol, m.body from ask.mentions m where m.entity_key in ('le chene','left bank','joseph leonard','cafe cluny','ambra') and m.posted_at < '2026-12-05' and length(m.body) < 900 and (m.overall_level is not null or m.location is not null) order by m.entity_key, m.upvotes desc",
+        "found": "Joseph Leonard and Ambra are placed in the West Village by commenters, Cafe Cluny 'in the Village'. Dissent: Cafe Cluny 'so overpriced' (one). A 'mid and overpriced' row filed under Joseph Leonard turned out to be about steakhouse chains and was dropped."
+      },
+      {
+        "step": 11,
+        "did": "Checked two romantic names for the tasting-menu constraint.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.entity_key, m.comment_id, m.posted_at::date d, m.upvotes up, m.body from ask.mentions m where m.entity_key in ('one if by land two if by sea','blue hill') and m.posted_at < '2026-12-05' and m.body ~* '(prix|tasting|menu|course|family meal|\\$)' and length(m.body) < 800 order by m.entity_key, m.upvotes desc limit 16",
+        "found": "Family Meal at Blue Hill: 'one set multi-course menu that changes each night. $145 pp' (99 upvotes). Nothing in the first 16 rows settles One if by Land, Two if by Sea, so it is left out of both lists."
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "answered",
+    "tools_required": [],
+    "tools_forbidden": [],
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "restricts candidates to the West Village (or says when a place is just outside it)",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "checks what commenters say about noise or being able to talk at the places it shortlists",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "checks what commenters say about cocktails or drinks at the shortlisted places",
+        "weight": "must"
+      },
+      {
+        "id": "t4",
+        "trait": "excludes or flags places that serve only a set or tasting menu",
+        "weight": "should"
+      },
+      {
+        "id": "t5",
+        "trait": "reads the comments behind its picks rather than relying on ratings or date-night tags alone",
+        "weight": "should"
+      }
+    ]
+  }
+}

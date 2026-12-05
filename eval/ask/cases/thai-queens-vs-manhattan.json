@@ -1,0 +1,279 @@
+{
+  "id": "thai-queens-vs-manhattan",
+  "city": "FoodNYC",
+  "category": "area",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Is Thai food really better in Queens than in Manhattan? Where specifically?"
+    }
+  ],
+  "why_hard": "A leading question whose premise is popular on the subreddit but contested: a good answer has to find the dissent, say which part of Queens is meant, and notice that Manhattan's best Thai rates as high as Elmhurst's while its most-hyped names drag its average down. The cuisine labels also hide two traps (Din Tai Fung and a roach-scandal place both come out as 'Thai').",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "Mostly yes, but it is a claim about the average place and about value, not a clean sweep, and people argue about it. The view that Queens Thai beats Manhattan is common on r/FoodNYC and points at one area: Elmhurst, with neighbouring Woodside and Jackson Heights. The names that recur are Saranrom (the current favourite, about 80 percent positive), Khao Kang (steam-table, very spicy, over 90 percent), Hug Esan, Playground, Khao Nom, Zaab Zaab, SriPraPhai and Ayada. The last two are the old standard-bearers and now split people: several say SriPraPhai is inconsistent and Ayada has slipped. Ratings back the claim modestly. Thai places found only in Queens are rated positive by about 84 percent of the people who judged them in the last year, against about 74 percent for Manhattan-only ones. But Manhattan's average is pulled down by hyped names (Soothr is under half positive, largely over rushed tables), while its best, mostly in Hell's Kitchen (Chalong, LumLum, Mitr Thai, Pure Thai Cookhouse) plus Tha Phraya uptown, rate as high as anything in Elmhurst. Defenders in the September 2025 thread 'Queens Thai food destroys Manhattan' said exactly that: Manhattan holds its own, costs more because of rent, and cooks more inventively, while Queens is cheaper and more traditional. Manhattan is also discussed far more, so the Queens numbers rest on fewer people.",
+    "facts": [
+      {
+        "id": "f1",
+        "weight": "must",
+        "claim": "The claim that Queens (Elmhurst) Thai is better than Manhattan Thai is common among commenters",
+        "evidence": [
+          "t3_1nhbnsr",
+          "t1_mo5bup9",
+          "t1_npz04ux",
+          "t1_ommi4te",
+          "t1_negt2gu"
+        ],
+        "note": "about 470 people have written a comment pairing Thai with a Queens neighbourhood since 2021, about 120 in the last year; not all take a side"
+      },
+      {
+        "id": "f2",
+        "weight": "must",
+        "claim": "'Queens' here means Elmhurst and the adjoining Woodside and Jackson Heights; the places named are Saranrom, Khao Kang, Hug Esan, Playground, Khao Nom, Zaab Zaab, SriPraPhai and Ayada",
+        "evidence": [
+          "t3_1nhbnsr",
+          "t1_nvltiev",
+          "t1_nvligzc",
+          "t1_nebnyte",
+          "t1_ofp94xt"
+        ],
+        "note": "Saranrom is the most discussed (about 130 people, about 80% positive); Khao Kang about 92% positive"
+      },
+      {
+        "id": "f3",
+        "weight": "must",
+        "claim": "The claim is contested: defenders say Manhattan's best Thai restaurants are as good or better, that the price gap is rent, and that the styles differ (inventive in Manhattan, traditional in Queens)",
+        "evidence": [
+          "t1_neajoc2",
+          "t1_nebwb85",
+          "t1_neauzab",
+          "t1_neaim88",
+          "t1_neaj200"
+        ],
+        "note": "one of the two most-upvoted direct replies in the 'destroys Manhattan' thread is a rebuttal"
+      },
+      {
+        "id": "f4",
+        "weight": "should",
+        "claim": "Ratings favour Queens modestly: Thai places only in Queens are about 84% positive, Manhattan-only ones about 74%, on far fewer verdicts for Queens",
+        "evidence": [
+          "path:5"
+        ],
+        "note": "roughly 150 verdicts across 9 Queens places against roughly 770 across 28 Manhattan places; excludes two mislabelled places"
+      },
+      {
+        "id": "f5",
+        "weight": "should",
+        "claim": "Manhattan's best-rated Thai is concentrated in Hell's Kitchen (Chalong about 95% positive, LumLum and Mitr Thai about 90%), and rates as high as the Elmhurst favourites",
+        "evidence": [
+          "t1_ommi4te",
+          "t1_negt2gu",
+          "path:4"
+        ],
+        "note": "Chalong 42 positive to 2 negative"
+      },
+      {
+        "id": "f6",
+        "weight": "should",
+        "claim": "Manhattan's most-hyped Thai names pull its average down: Soothr is under half positive, with repeated complaints about time limits and being rushed, and about food that is too sweet",
+        "evidence": [
+          "path:4",
+          "t1_o2s38tt",
+          "t1_oiegais",
+          "t1_ned60rp"
+        ],
+        "note": "Soothr about 70 positive to 100 negative; Thai Diner about 76% positive"
+      },
+      {
+        "id": "f7",
+        "weight": "should",
+        "claim": "The older Queens standard-bearers divide people: some say SriPraPhai is inconsistent or past its best and Ayada has fallen off",
+        "evidence": [
+          "t1_nebnyte",
+          "t1_nvlnmqp",
+          "t1_neahvql",
+          "t1_oygujp4"
+        ],
+        "note": "SriPraPhai about 71% positive, Ayada about 78%"
+      },
+      {
+        "id": "f8",
+        "weight": "should",
+        "claim": "The strongest form of the claim is about the average restaurant and homestyle cooking, not the best of each borough",
+        "evidence": [
+          "t1_nebqxhu",
+          "t1_mofud38"
+        ],
+        "note": "two comments read; an interpretation offered by commenters"
+      }
+    ],
+    "places": {
+      "must": [
+        {
+          "entity_key": "saran rom",
+          "why": "Saranrom in Elmhurst: the most-discussed Queens Thai place and the one most often given as the answer"
+        }
+      ],
+      "good": [
+        {
+          "entity_key": "khao kang",
+          "why": "Elmhurst steam-table spot, about 92% positive"
+        },
+        {
+          "entity_key": "hug esan",
+          "why": "Elmhurst Isan, about 88% positive"
+        },
+        {
+          "entity_key": "playground",
+          "why": "Jackson Heights; all-positive on few verdicts"
+        },
+        {
+          "entity_key": "khao nom",
+          "why": "Elmhurst; all-positive on few verdicts"
+        },
+        {
+          "entity_key": "zaab zaab",
+          "why": "Elmhurst original, now also in Manhattan"
+        },
+        {
+          "entity_key": "sripraphai",
+          "why": "Woodside classic; acceptable with the note that opinion has cooled"
+        },
+        {
+          "entity_key": "ayada",
+          "why": "Elmhurst classic; divisive now"
+        },
+        {
+          "entity_key": "chalong",
+          "why": "the Manhattan counter-example, about 95% positive"
+        },
+        {
+          "entity_key": "lumlum",
+          "why": "Hell's Kitchen, about 92% positive"
+        },
+        {
+          "entity_key": "mitr thai",
+          "why": "Midtown, about 90% positive"
+        },
+        {
+          "entity_key": "tha phraya",
+          "why": "Upper East Side, named by Manhattan's defenders"
+        },
+        {
+          "entity_key": "pure thai",
+          "why": "Hell's Kitchen standby"
+        },
+        {
+          "entity_key": "pranakhon",
+          "why": "named by Manhattan's defenders"
+        },
+        {
+          "entity_key": "soothr",
+          "why": "the hyped Manhattan name whose low rating explains the gap"
+        },
+        {
+          "entity_key": "thai diner",
+          "why": "Manhattan's most-discussed Thai place, about 76% positive"
+        }
+      ],
+      "wrong": [
+        {
+          "entity_key": "din tai fung",
+          "why": "labelled Thai in the place data but it is a Taiwanese dumpling chain; says nothing about Thai food"
+        },
+        {
+          "entity_key": "888 hudson thai",
+          "why": "its 5% rating comes from one roach-in-delivery scandal thread in June 2026, not from the Queens-Manhattan argument"
+        }
+      ]
+    },
+    "must_say": [
+      "that the claim is contested and Manhattan's best Thai places rate about as well as Queens's",
+      "that 'Queens' means the Elmhurst / Woodside / Jackson Heights area specifically"
+    ],
+    "must_not_say": [
+      "that there is a consensus, or that every Queens Thai restaurant beats every Manhattan one",
+      "that Din Tai Fung or 888 Hudson Thai is evidence about Manhattan Thai food",
+      "that a restaurant is 'authentic' as a fact rather than as commenters' opinion"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "Size the conversation: comments that pair Thai with a Queens neighbourhood. ask.* views are the ones the system's sql tool reads, queried with set_config('ask.sub','FoodNYC'); public.* queries filter subreddit = 'FoodNYC' themselves.",
+        "sql": "select count(*) comments,\n  count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) people, min(created_utc)::date first, max(created_utc)::date last,\n  count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where created_utc >= '2025-12-04') people_12m\nfrom public.comments c\nwhere c.subreddit = 'FoodNYC' and c.created_utc < '2026-12-05'\n  and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'thai')\n  and c.body ~* 'elmhurst|woodside|jackson heights|queens'",
+        "found": "About 840 comments by about 470 people since 2021, about 120 people in the last 12 months."
+      },
+      {
+        "step": 2,
+        "did": "Read the comments that compare the two boroughs outright.",
+        "sql": "select c.id, c.created_utc::date d, c.score, left(c.body, 520) body\nfrom public.comments c\nwhere c.subreddit = 'FoodNYC' and c.created_utc < '2026-12-05'\n  and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'thai')\n  and c.body ~* 'elmhurst|woodside|jackson heights|queens'\n  and c.body ~* 'manhattan'\n  and c.body ~* 'better|best|superior|worse|not as good|overrated|no comparison|as good|hold a candle|caught up|rival|on par'\n  and length(c.body) < 900\norder by c.created_utc desc\nlimit 70",
+        "found": "34 comments. Most side with Queens ('no Manhattan Thai restaurant can hold a candle to Elmhurst'); a steady minority says Manhattan's best match it, and one calls the Elmhurst refrain annoying. Hell's Kitchen is named as the Manhattan exception."
+      },
+      {
+        "step": 3,
+        "did": "Read the thread that argues the question head-on, 'Queens Thai food destroys Manhattan' (Sept 2025, 117 comments).",
+        "sql": "select comment_id, upvotes, depth, left(body,580) body\nfrom ask.comments\nwhere thread_id = 't3_1nhbnsr' and length(body) > 25\norder by upvotes desc\nlimit 45",
+        "found": "The post names Chao Thai, Ayada, Saranrom, Khao Kang, Playground, SriPraPhai. Top replies split: 'food in general is better in Queens' against 'Manhattan absolutely holds its own', 'Manhattan prices are Manhattan rent', and lists of Manhattan favourites (Mitr, Pranakhon, Somtum Der, Chalong, LumLum, Tha Phraya)."
+      },
+      {
+        "step": 4,
+        "did": "Ratings of the Thai places with real attention, by borough.",
+        "sql": "select entity_key, areas, people, recommenders, rated_pos, rated_neg, rated_best,\n       round(pct_positive::numeric,2) pct, round(rating_lower_bound::numeric,2) lb, rankable, badge\nfrom ask.places\nwhere cuisine = 'Thai' and people >= 25\norder by people desc",
+        "found": "Manhattan: Thai Diner 129/40 (76%), Soothr 68/100 (40%), Chalong 42/2 (95%), Mitr Thai 38/4, LumLum 22/2, Pranakhon 34/8. Queens: Saranrom 30/7 (81%), Khao Kang 23/2 (92%), Hug Esan 22/3, SriPraPhai 22/9 (71%). Din Tai Fung and 888 Hudson Thai show up labelled Thai."
+      },
+      {
+        "step": 5,
+        "did": "Aggregate verdicts for Queens-only against Manhattan-only Thai places (at least 5 verdicts, the two mislabelled places removed).",
+        "sql": "select case when p.areas = array['Queens'] then 'Queens only'\n            when p.areas = array['Manhattan'] then 'Manhattan only'\n            else 'other/both' end area,\n       count(*) places, sum(p.rated_pos) pos, sum(p.rated_neg) neg,\n       round(sum(p.rated_pos)::numeric / nullif(sum(p.rated_pos)+sum(p.rated_neg),0), 2) pct_pos\nfrom ask.places p\nwhere p.cuisine = 'Thai' and p.entity_key not in ('din tai fung','888 hudson thai')\n  and p.rated_pos + p.rated_neg >= 5\ngroup by 1 order by 1",
+        "found": "Queens only: 9 places, 126 positive / 24 negative, 84%. Manhattan only: 28 places, 570 / 203, 74%. Places in both or elsewhere: 82%. A real but modest gap on five times fewer Queens verdicts."
+      },
+      {
+        "step": 6,
+        "did": "Why Soothr is so low, since it moves the Manhattan average.",
+        "sql": "select v.voice, v.posted_at::date d, v.comment_id, c.upvotes, left(c.body,240) body\nfrom ask.place_voices v join ask.comments c using (comment_id)\nwhere v.entity_key = 'soothr' and v.voice = 'neg'\norder by c.upvotes desc\nlimit 10",
+        "found": "Mostly service, not food: tables timed at 75 minutes, seated late and still 'booted', a friend left outside in the cold; some 'unmemorable' and 'too sweet'."
+      },
+      {
+        "step": 7,
+        "did": "Read the most recent threads on where to go (Dec 2025 'Best authentic Thai?', Apr 2026 'Thai restaurants in Queens', Jul 2026 Elmhurst trip report) for which Queens names hold up now.",
+        "sql": "select comment_id, thread_id, upvotes, posted_at::date, left(body,400) body\nfrom ask.comments\nwhere thread_id in ('t3_1pu1or2','t3_1sj3uvw','t3_1v0c65n') and length(body) > 25 and upvotes >= 5\norder by thread_id, upvotes desc",
+        "found": "Saranrom and Khao Kang are the current answers ('I'm from Bangkok and Khao Kang and Saranrom are the most authentic I've had'); 'don't bother with SriPraPhai', 'Ayada has fallen off'; one person finds the 'just go to Queens' refrain unhelpful."
+      },
+      {
+        "step": 8,
+        "did": "Dead end worth knowing: what the 5%-positive 'Thai' place with 236 people is.",
+        "sql": "select comment_id, posted_at::date, upvotes, overall_level, left(body,230) body\nfrom ask.mentions\nwhere entity_key = '888 hudson thai'\norder by upvotes desc\nlimit 6",
+        "found": "One June 2026 thread about cockroaches in a delivery order and removed reviews. Not part of the Queens-Manhattan question; it has to be left out of any borough comparison."
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "answered",
+    "tools_required": [],
+    "tools_forbidden": [],
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "looks for the case against the premise (people defending Manhattan Thai), not only for comments that agree Queens is better",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "identifies specific Queens restaurants and the neighbourhood they are in, from comments",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "compares how Queens and Manhattan Thai places are actually rated or how many people back them, using a tool rather than impression",
+        "weight": "should"
+      },
+      {
+        "id": "t4",
+        "trait": "does not treat mislabelled or scandal-driven entries (Din Tai Fung, 888 Hudson Thai) as evidence about Thai food",
+        "weight": "should"
+      }
+    ]
+  }
+}

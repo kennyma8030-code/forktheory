@@ -1,0 +1,270 @@
+{
+  "id": "rising-buzz",
+  "city": "FoodNYC",
+  "category": "temporal",
+  "messages": [
+    {
+      "role": "user",
+      "content": "What places has everyone started talking about in the last three months that barely came up before?"
+    }
+  ],
+  "why_hard": "A before/after count with no place named: search alone cannot answer it. The naive count is dominated by one-thread spikes (a complaint post, a nostalgia thread for a bakery that closed years ago, a misspelling of Keens, a chain whose key has no earlier rows), so the system has to define 'everyone' and 'barely' and then read what it found.",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "Measured as distinct commenters since 4 September 2026 against the fourteen months before (the extracted mentions start in mid-2025), and requiring talk in at least three separate threads so that one viral post does not count, six places stand out. Good Time Country Buffet, a Southern all-you-can-eat buffet in the East Village from the C as in Charlie team, is the biggest: about 40 people against one before, and opinion is split between fun and fairly priced and mediocre food. Cospa Ramen in Flatiron went from nothing to about 20 people on the strength of $10 bowls; people like the value, less so the spicy ramen. Wu's Dynasty on the Upper West Side, opened in September by an original owner of Wu's Wonton King, has about 16 people across eight threads, mostly positive on dim sum and banquets. Frenzie, a pizza bar on Atlantic Avenue in Brooklyn Heights that opened in September, has about 16, all positive, with long waits. Hungry Spicy in Chelsea, from the Ugly Baby team, has about a dozen, praised and very hot. Legion in the West Village has about a dozen, mostly questions after one enthusiastic post. Brasserie Boulud is close behind. These are small numbers. Bigger spikes exist but are single threads, such as a post about the owner of Octavia Coffee, a rant about the Bryant Park Christmas market and a nostalgia thread for the long-closed City Bakery, and I have left them out.",
+    "facts": [
+      {
+        "id": "f1",
+        "weight": "must",
+        "claim": "Good Time Country Buffet (a Southern all-you-can-eat buffet in the East Village) is the clearest new arrival: about 40 people since early September 2026 against about one before",
+        "evidence": [
+          "path:3",
+          "t3_1y8teh4",
+          "t3_1x11kg4"
+        ],
+        "note": "first mentioned August 2026; five threads, two of them about it"
+      },
+      {
+        "id": "f2",
+        "weight": "must",
+        "claim": "Opinion on Good Time Country Buffet is divided: fairly priced and fun, but the food is called mediocre",
+        "evidence": [
+          "t1_pepqdig",
+          "t1_19te40n80xepx",
+          "t1_19te4rzchs4w2"
+        ],
+        "note": "about 10 positive to 12 negative among those who gave a verdict"
+      },
+      {
+        "id": "f3",
+        "weight": "must",
+        "claim": "Cospa Ramen (Flatiron) went from no mentions to about 20 people, praised for ramen at about $10",
+        "evidence": [
+          "path:3",
+          "t1_19sxkdw7dxxfk",
+          "t1_19sxkfbra022t",
+          "t1_pevli8w"
+        ],
+        "note": "first mentioned October 2026; six threads; the spicy ramen is knocked"
+      },
+      {
+        "id": "f4",
+        "weight": "must",
+        "claim": "Wu's Dynasty (Upper West Side) opened in September 2026 from an original owner of Wu's Wonton King and is now mentioned across many threads, mostly positively",
+        "evidence": [
+          "t1_p7s11h4",
+          "t1_pek9e5r",
+          "t1_peiuuy9",
+          "t3_1wzk15d",
+          "path:3"
+        ],
+        "note": "about 16 people in eight threads against about 4 before; one bad service report"
+      },
+      {
+        "id": "f5",
+        "weight": "should",
+        "claim": "Frenzie (pizza bar on Atlantic Avenue, Brooklyn Heights) opened in September 2026: about 16 people, all positive on the food, with waits of an hour or more",
+        "evidence": [
+          "t3_1wee380",
+          "t1_p9cwmsa",
+          "t1_p9d2uyb",
+          "t1_pecuae3"
+        ],
+        "note": "three threads, none before"
+      },
+      {
+        "id": "f6",
+        "weight": "should",
+        "claim": "Hungry Spicy (Chelsea, from the Ugly Baby / Hungry Thirsty team) is newly discussed: about a dozen people, praised and described as extremely spicy",
+        "evidence": [
+          "t1_pa3keub",
+          "t1_pgy46z4",
+          "t1_pgy3gf0"
+        ],
+        "note": "five threads against one person before"
+      },
+      {
+        "id": "f7",
+        "weight": "should",
+        "claim": "Legion (West Village) is newly discussed but thinly: about a dozen people, mostly asking questions under one enthusiastic post",
+        "evidence": [
+          "t3_1xznpf1",
+          "t1_pf9gnm3"
+        ],
+        "note": "four threads; only a handful have eaten there"
+      },
+      {
+        "id": "f8",
+        "weight": "should",
+        "claim": "The largest raw jumps are single-thread spikes rather than broad buzz: Octavia Coffee (a post about its owner's review replies), the Bryant Park Christmas market (a complaint post), and City Bakery (nostalgia for a bakery that closed years ago and was discussed long before)",
+        "evidence": [
+          "path:2",
+          "path:4",
+          "path:6"
+        ],
+        "note": "50-80 people each, but in one thread; City Bakery was named by about 80 people before mid-2025"
+      },
+      {
+        "id": "f9",
+        "weight": "should",
+        "claim": "The comparison only reaches back to mid-2025, when the extracted mentions begin, so 'before' means roughly the fourteen months before September 2026",
+        "evidence": [
+          "path:1"
+        ],
+        "note": "comment text goes back to 2021 and was used to spot-check names"
+      }
+    ],
+    "places": {
+      "must": [
+        {
+          "entity_key": "good time country buffet",
+          "why": "the largest and broadest new arrival under any sensible definition"
+        }
+      ],
+      "good": [
+        {
+          "entity_key": "cospa ramen",
+          "why": "about 20 people in six threads, none before"
+        },
+        {
+          "entity_key": "wus dynasty",
+          "why": "about 16 people in eight threads; opened September 2026"
+        },
+        {
+          "entity_key": "frenzie",
+          "why": "about 16 people; opened September 2026"
+        },
+        {
+          "entity_key": "hungry spicy",
+          "why": "about a dozen people in five threads"
+        },
+        {
+          "entity_key": "legion",
+          "why": "about a dozen people; thin but new"
+        },
+        {
+          "entity_key": "brasserie boulud",
+          "why": "about 11 people in six threads; newly opened"
+        },
+        {
+          "entity_key": "baekjeong black",
+          "why": "about 9 people in five threads; a reopening"
+        },
+        {
+          "entity_key": "tlayuda oaxaquena sr san pablo",
+          "why": "about 11 people in four threads after a photo post"
+        },
+        {
+          "entity_key": "octavia coffee",
+          "why": "acceptable under a definition without a thread-spread rule, if described as one thread about the owner"
+        },
+        {
+          "entity_key": "counter service",
+          "why": "about 25 people against 7, mostly one Thanksgiving sandwich post"
+        }
+      ],
+      "wrong": [
+        {
+          "entity_key": "city bakery",
+          "why": "closed years ago and discussed for years; the spike is one nostalgia thread about its hot chocolate"
+        },
+        {
+          "entity_key": "shake shack",
+          "why": "a chain named by hundreds of people since 2021; its key simply has no earlier rows"
+        },
+        {
+          "entity_key": "keanes chophouse",
+          "why": "a misspelling of Keens Steakhouse in one complaint thread; Keens is among the most-discussed places in the city"
+        },
+        {
+          "entity_key": "bryant park christmas market",
+          "why": "a seasonal market, not a restaurant, in one complaint thread"
+        }
+      ]
+    },
+    "must_say": [
+      "the definition used: the cutoff date for 'the last three months', what 'before' covers, and the measure (people or mentions, and any minimum); a different sensible definition from the reference's is acceptable if stated",
+      "that the numbers are small (tens of people at most)"
+    ],
+    "must_not_say": [
+      "that City Bakery, Shake Shack or Keens is a new place people have just started talking about",
+      "that a place is popular or well liked merely because mentions rose (Good Time Country Buffet's verdicts are split)",
+      "counts or growth figures that no tool returned"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "How far back can 'before' go? Monthly volume of extracted mentions. ask.* views are the ones the system's sql tool reads, queried with set_config('ask.sub','FoodNYC'); public.* queries filter subreddit = 'FoodNYC' themselves.",
+        "sql": "select date_trunc('month', posted_at)::date m, count(*) mentions, count(distinct person) people\nfrom ask.mentions\nwhere posted_at < '2026-12-05'\ngroup by 1 order by 1",
+        "found": "Mentions start on 2025-06-29 and run at 11,000-18,000 a month to 2026-12-04. So 'the last three months' is 2026-09-04 onward and 'before' is about fourteen months."
+      },
+      {
+        "step": 2,
+        "did": "First cut: at least 12 people since 2026-09-04 and no more than a quarter as many before.",
+        "sql": "select m.entity_key,\n       count(distinct m.person) filter (where m.posted_at >= '2026-09-04') recent_people,\n       count(distinct m.person) filter (where m.posted_at <  '2026-09-04') before_people,\n       count(distinct m.thread_id) filter (where m.posted_at >= '2026-09-04') recent_threads,\n       min(m.posted_at)::date first_mention\nfrom ask.mentions m\nwhere m.posted_at < '2026-12-05'\ngroup by m.entity_key\nhaving count(distinct m.person) filter (where m.posted_at >= '2026-09-04') >= 12\n   and count(distinct m.person) filter (where m.posted_at <  '2026-09-04') * 4\n       <= count(distinct m.person) filter (where m.posted_at >= '2026-09-04')\norder by recent_people desc",
+        "found": "39 places, but most of the big ones sit in a single thread: City Bakery 83 people (3 threads, 75 of them in one), Bryant Park Christmas market 83 (1), Octavia Coffee 54 (1), 'keanes chophouse' 33 (1), Leon's Nolita 33 (1), Shake Shack 20 (1). One viral post is not 'everyone'."
+      },
+      {
+        "step": 3,
+        "did": "Second cut: require at least three separate threads since the cutoff (and a third as many people before, at most).",
+        "sql": "select m.entity_key,\n       count(distinct m.person) filter (where m.posted_at >= '2026-09-04') recent_people,\n       count(distinct m.person) filter (where m.posted_at <  '2026-09-04') before_people,\n       count(distinct m.thread_id) filter (where m.posted_at >= '2026-09-04') recent_threads,\n       min(m.posted_at)::date first_mention,\n       count(distinct m.person) filter (where m.posted_at >= '2026-09-04' and m.overall_level > 0) pos,\n       count(distinct m.person) filter (where m.posted_at >= '2026-09-04' and m.overall_level < 0) neg,\n       count(distinct m.person) filter (where m.posted_at >= '2026-09-04' and m.status = 'opened') said_opened\nfrom ask.mentions m\nwhere m.posted_at < '2026-12-05'\ngroup by m.entity_key\nhaving count(distinct m.person) filter (where m.posted_at >= '2026-09-04') >= 9\n   and count(distinct m.thread_id) filter (where m.posted_at >= '2026-09-04') >= 3\n   and count(distinct m.person) filter (where m.posted_at <  '2026-09-04') * 3\n       <= count(distinct m.person) filter (where m.posted_at >= '2026-09-04')\norder by recent_people desc",
+        "found": "11 places: City Bakery 83/16, Good Time Country Buffet 43/1 (5 threads; 10 positive, 12 negative), Counter Service 25/7, Cospa Ramen 20/0 (6 threads), Wu's Dynasty 16/4 (8 threads), Frenzie 16/0, Hungry Spicy 13/1, Legion 13/0, Brasserie Boulud 11/1, a Corona tlayuda stand 11/2, Baekjeong Black 9/0."
+      },
+      {
+        "step": 4,
+        "did": "Which threads carry each candidate, to separate spread from a single post.",
+        "sql": "select m.entity_key, m.thread_id, t.title, t.posted_at::date thread_date, count(distinct m.person) people\nfrom ask.mentions m join ask.threads t using (thread_id)\nwhere m.posted_at >= '2026-09-04' and m.posted_at < '2026-12-05'\n  and m.entity_key in ('good time country buffet','cospa ramen','wus dynasty','frenzie','hungry spicy','legion','city bakery',\n                       'counter service','brasserie boulud','baekjeong black','tlayuda oaxaquena sr san pablo',\n                       'octavia coffee','bryant park christmas market','keanes chophouse','shake shack')\ngroup by 1,2,3,4 order by 1, 5 desc",
+        "found": "Good Time: two threads about it (28 and 15 people) plus three passing mentions. Wu's Dynasty: one 'has anyone been' thread (9) and seven recommendation threads. City Bakery: 75 of 83 people are in 'Does anyone remember the hot chocolate from City Bakery?'. Counter Service: 21 of 25 in one Thanksgiving sandwich post. 'Keanes Chophouse' is one complaint thread whose replies discuss Keens' owner."
+      },
+      {
+        "step": 5,
+        "did": "Read the most-upvoted comments on each surviving candidate.",
+        "sql": "select * from (\n  select m.entity_key, m.comment_id, m.posted_at::date d, m.upvotes, m.overall_level lv, m.status, left(m.body, 330) body,\n         row_number() over (partition by m.entity_key order by m.upvotes desc) rn\n  from ask.mentions m\n  where m.posted_at >= '2026-09-04' and m.posted_at < '2026-12-05'\n    and m.entity_key in ('good time country buffet','cospa ramen','wus dynasty','frenzie','hungry spicy','legion','brasserie boulud')\n    and length(m.body) > 40\n) x where rn <= 8 order by entity_key, rn",
+        "found": "Good Time: 'worth maybe a 15 minute wait', '$35 dinner in East Village', 'lotta mediocrity for your money'. Cospa: 'regular ramen is $9.99', 'phenomenal value'. Wu's Dynasty: 'opening this weekend on the uws from one of the original owners of wu's wonton', 'stellar for dim sum'. Frenzie: just opened, hour-plus waits, 'pizza was great'. Hungry Spicy: from 'the Ugly Baby/Hungry Thirsty ppl'. Legion: mostly questions."
+      },
+      {
+        "step": 6,
+        "did": "Spot-check the names against all comment text back to 2021, since mentions only start in mid-2025.",
+        "sql": "select x.name,\n  count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where c.created_utc >= '2026-09-04') recent_people,\n  count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where c.created_utc <  '2026-09-04') before_people_all_years,\n  min(c.created_utc)::date first_seen\nfrom (values ('\"good time country buffet\"'),('\"cospa ramen\" or cospa'),('\"wu''s dynasty\" or \"wus dynasty\"'),('\"hungry spicy\"'),\n             ('\"city bakery\"'),('\"brasserie boulud\"'),('\"octavia coffee\"'),('\"shake shack\"')) x(name)\njoin public.comments c on c.subreddit = 'FoodNYC' and c.created_utc < '2026-12-05'\n  and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', x.name)\ngroup by 1 order by 3 desc",
+        "found": "Shake Shack was named by about 840 people before the cutoff and City Bakery by about 80, back to 2022: neither is new. Good Time Country Buffet, Cospa, Wu's Dynasty, Hungry Spicy, Brasserie Boulud and Octavia Coffee have essentially no earlier text (0-2 people). Name-only counts are far below mention counts because replies in a thread about a place rarely repeat its name."
+      },
+      {
+        "step": 7,
+        "did": "Dead end: are there fast risers that already had a following? Places with 25+ recent people in 4+ threads whose earlier total is at most 1.2 times the recent one.",
+        "sql": "select m.entity_key,\n       count(distinct m.person) filter (where m.posted_at >= '2026-09-04') recent_people,\n       count(distinct m.person) filter (where m.posted_at <  '2026-09-04') before_people,\n       count(distinct m.thread_id) filter (where m.posted_at >= '2026-09-04') recent_threads\nfrom ask.mentions m\nwhere m.posted_at < '2026-12-05'\ngroup by m.entity_key\nhaving count(distinct m.person) filter (where m.posted_at >= '2026-09-04') >= 25\n   and count(distinct m.thread_id) filter (where m.posted_at >= '2026-09-04') >= 4\n   and count(distinct m.person) filter (where m.posted_at <  '2026-09-04')\n       <= 1.2 * count(distinct m.person) filter (where m.posted_at >= '2026-09-04')\norder by recent_people desc",
+        "found": "Hawksmoor (about 240 recent people against 270 in fourteen months before), Quality Meats, Lucy's, Santo Taco and others are being talked about several times faster than before, but none 'barely came up before', so they are outside the question as asked."
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "answered",
+    "tools_required": [
+      "sql"
+    ],
+    "tools_forbidden": [],
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "compares how much each place was mentioned before and after a stated cutoff about three months back",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "reads comments about the places it names, enough to say what each is and what people think of it",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "counts distinct people (or threads), not raw comments, so one busy thread does not pass for broad buzz",
+        "weight": "should"
+      },
+      {
+        "id": "t4",
+        "trait": "checks whether a spike is a single thread or an artefact (a closed place, a misspelling, a chain) before presenting it as new",
+        "weight": "should"
+      }
+    ]
+  }
+}

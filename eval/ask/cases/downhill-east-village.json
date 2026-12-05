@@ -1,0 +1,286 @@
+{
+  "id": "downhill-east-village",
+  "city": "FoodNYC",
+  "category": "temporal",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Somewhere in the East Village or Lower East Side that people used to love but say has gone downhill in the last year, and where they go now instead."
+    }
+  ],
+  "why_hard": "Three linked parts: an area the place data does not label (only boroughs and zip codes), a change over time that must come from dated comments saying 'used to', and a second lookup for the replacement, which for some places is well attested and for others is one comment.",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "Three places fit. Scarr's Pizza on Orchard Street (LES) is the clearest: about 20 people in the last year said it has fallen off, usually dating it to the move to a bigger space, with complaints of droopy, reheated slices, and only about a third of the people who rated it this year were positive. The complaint is not new this year, and some still get a great slice 'on a good day'. Instead people name Jonny's Pizza on the same street, L'Industrie, Mama's Too and Pop's. Veselka (East Village) drew a big October 2026 thread asking what happened: about 19 people say quality dropped as it expanded and prices rose, though some say it slid long ago and most people who mention it still like it. The alternatives are close by: Ukrainian East Village Restaurant in the Ukrainian National Home next door, Streecha a block away, and B&H Dairy. Bobwhite Counter (Alphabet City) was loved for bone-in fried chicken; about 18 people say it collapsed after switching to a tenders-and-wraps quick-service model. Its replacements are thinner: one neighbour now goes to Good Time Country Buffet, and the others name places outside the area. Smaller cases: Han Dynasty ('fell off a cliff'; people suggest Cafe China or Chili), Kossar's bialys, and Sweet Chick, whose LES branch closed in August 2026.",
+    "facts": [
+      {
+        "id": "f1",
+        "weight": "must",
+        "claim": "Scarr's Pizza (Orchard St, Lower East Side) is widely said to have declined, often since it moved to a new space",
+        "evidence": [
+          "t1_nwt8u6a",
+          "t1_olr8et2",
+          "t1_olumoi0",
+          "t1_o0qgvzk",
+          "path:1"
+        ],
+        "note": "about 20 people in the last year; only about a third of roughly 75 verdicts in the last year are positive"
+      },
+      {
+        "id": "f2",
+        "weight": "must",
+        "claim": "People who have given up on Scarr's name Jonny's Pizza (same street), L'Industrie, Mama's Too and Pop's instead",
+        "evidence": [
+          "t1_nwt8u6a",
+          "t1_p05xt95",
+          "t1_nsu7tz9",
+          "t1_19t2lkg74a4kk",
+          "path:6"
+        ],
+        "note": "L'Industrie about 6 people, the others 2-3 each; only Jonny's is in the neighbourhood"
+      },
+      {
+        "id": "f3",
+        "weight": "must",
+        "claim": "Veselka (East Village) is said to have fallen off as it expanded and raised prices; an October 2026 thread asked what happened to it",
+        "evidence": [
+          "t3_1xen17b",
+          "t1_19rltk89q3m5e",
+          "t1_19rlu6qoxw7vk",
+          "t1_oglu7uu"
+        ],
+        "note": "about 19 people in the last year against about 3 in the five months before"
+      },
+      {
+        "id": "f4",
+        "weight": "must",
+        "claim": "Instead of Veselka people recommend Ukrainian East Village Restaurant (in the Ukrainian National Home next door), Streecha and B&H Dairy",
+        "evidence": [
+          "t1_19rlussq9o1yd",
+          "t1_oglw1cl",
+          "t1_19rmxg3vdp8md",
+          "t1_19rqwiwgg65es"
+        ],
+        "note": "3-4 people each; the comment naming the first two has over 100 upvotes"
+      },
+      {
+        "id": "f5",
+        "weight": "must",
+        "claim": "Bobwhite Counter (Alphabet City) was loved for its fried chicken and is said to have gone badly downhill after moving to a tenders-and-sandwiches quick-service model and expanding",
+        "evidence": [
+          "t3_1xoye0q",
+          "t1_19s7b71ofdlz6",
+          "t1_19s7n4bmpw1ad",
+          "t1_ogii1ia"
+        ],
+        "note": "about 18 people in the last year, most in one November 2026 thread; about 44% positive"
+      },
+      {
+        "id": "f6",
+        "weight": "should",
+        "claim": "Replacements for Bobwhite are thinly attested: one nearby commenter now goes to Good Time Country Buffet; others name fried chicken outside the area (Comfortland, Charles Pan-Fried)",
+        "evidence": [
+          "t1_19s8cq50uc4g4",
+          "t1_pd7wogg",
+          "t1_oa367h7"
+        ],
+        "note": "one person each; one commenter says they have found nothing that compares"
+      },
+      {
+        "id": "f7",
+        "weight": "should",
+        "claim": "There is dissent: Veselka is still liked by most people who mention it, some say its decline is decades old, and Scarr's still has defenders",
+        "evidence": [
+          "path:5",
+          "t1_19rlu6qoxw7vk",
+          "t1_p05tmsm"
+        ],
+        "note": "Veselka about 65% positive with about 160 people praising it in the last year"
+      },
+      {
+        "id": "f8",
+        "weight": "should",
+        "claim": "Scarr's decline talk predates the last year (about as many people said it in the five months before), while the Veselka and Bobwhite complaints are concentrated in the last year",
+        "evidence": [
+          "path:5"
+        ],
+        "note": "the extracted mentions only go back to mid-2025, so 'before' is a five-month window"
+      },
+      {
+        "id": "f9",
+        "weight": "should",
+        "claim": "Smaller cases in the area: Han Dynasty 'fell off a cliff', Kossar's bialys are 'not what they used to be', and Sweet Chick's LES branch closed in August 2026 after a long slide",
+        "evidence": [
+          "t1_phu0bff",
+          "t1_19rgezwfbvx4y",
+          "t1_p25d9cw",
+          "t3_1vq3mmz",
+          "t1_p42vtqh"
+        ],
+        "note": "about 10 people for Han Dynasty, 8 for Kossar's, 16 for Sweet Chick"
+      }
+    ],
+    "places": {
+      "must": [
+        {
+          "entity_key": "scarrs pizza",
+          "why": "the best-attested case in the area: most people, lowest rating, clearest 'used to love it'"
+        }
+      ],
+      "good": [
+        {
+          "entity_key": "veselka",
+          "why": "East Village institution with a dedicated 'what happened' thread"
+        },
+        {
+          "entity_key": "bobwhite counter",
+          "why": "Alphabet City; decline tied to a format change"
+        },
+        {
+          "entity_key": "jonnys pizza",
+          "why": "the nearby replacement for Scarr's"
+        },
+        {
+          "entity_key": "lindustrie pizzeria",
+          "why": "the most-named alternative to Scarr's, though not in the area"
+        },
+        {
+          "entity_key": "mamas too",
+          "why": "named instead of Scarr's by a few people"
+        },
+        {
+          "entity_key": "pops",
+          "why": "the key the 'Pop's is better than Scarr's' comments resolve to"
+        },
+        {
+          "entity_key": "ukrainian restaurant east village",
+          "why": "the replacement for Veselka, next door"
+        },
+        {
+          "entity_key": "streecha",
+          "why": "second replacement for Veselka"
+        },
+        {
+          "entity_key": "b h dairy",
+          "why": "third replacement for Veselka"
+        },
+        {
+          "entity_key": "good time country buffet",
+          "why": "one person's replacement for Bobwhite"
+        },
+        {
+          "entity_key": "han dynasty",
+          "why": "smaller case with its own October 2026 thread"
+        },
+        {
+          "entity_key": "kossars",
+          "why": "smaller case; the decline is older than a year"
+        },
+        {
+          "entity_key": "sweet chick",
+          "why": "declined and then closed its LES branch"
+        }
+      ],
+      "wrong": [
+        {
+          "entity_key": "rezdora",
+          "why": "shares the 10003 zip code but is in Flatiron (East 20th St), not the East Village"
+        },
+        {
+          "entity_key": "gramercy tavern",
+          "why": "10003 zip but in Gramercy/Flatiron, and still rated about 82% positive"
+        }
+      ]
+    },
+    "must_say": [
+      "roughly how many people each decline claim rests on (about twenty per place, not everyone)",
+      "that there is dissent, at least that Veselka is still liked by most people who mention it",
+      "that the replacement for Bobwhite rests on very few comments, if one is offered"
+    ],
+    "must_not_say": [
+      "that the decline is an established fact rather than what commenters say",
+      "a cause such as a buyout or private equity as fact (commenters speculate)",
+      "that Rezdora or Gramercy Tavern is in the East Village",
+      "that Scarr's, Veselka or Bobwhite has closed"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "Places with an official address in the East Village / LES zip codes, ranked by people who said 'declined' in the last year. ask.* views are the ones the system's sql tool reads, queried with set_config('ask.sub','FoodNYC'); public.* queries filter subreddit = 'FoodNYC' themselves.",
+        "sql": "with ev as (\n  select o.entity_key, o.location_count,\n         array(select distinct a->>'zip' from jsonb_array_elements(o.addresses) a) zips\n  from ask.official_records o\n  where exists (select 1 from jsonb_array_elements(o.addresses) a where a->>'zip' in ('10002','10003','10009'))\n)\nselect m.entity_key, ev.location_count locs,\n       count(distinct m.person) filter (where m.trend = 'declined') declined_people,\n       count(distinct m.person) people_12m,\n       p.rated_pos, p.rated_neg, round(p.pct_positive::numeric,2) pct, p.closed\nfrom ask.mentions m join ev using (entity_key) left join ask.places p using (entity_key)\nwhere m.posted_at >= '2025-12-04' and m.posted_at < '2026-12-05'\ngroup by m.entity_key, ev.location_count, p.rated_pos, p.rated_neg, p.pct_positive, p.closed\nhaving count(distinct m.person) filter (where m.trend = 'declined') >= 4\norder by declined_people desc",
+        "found": "28 places. Single-area names at the top: Scarr's Pizza 20 people (26 positive / 50 negative), Veselka 19, Bobwhite Counter 18, Sweet Chick 16, Han Dynasty 10, Kossar's 8. Also multi-location chains (Xi'an Famous Foods 49, Joe's Pizza 14) and 10003 places that are not East Village (Rezdora 12, Gramercy Tavern 7)."
+      },
+      {
+        "step": 2,
+        "did": "Cross-check with where commenters themselves placed the restaurant, to catch places with no official match and drop the zip-code false positives.",
+        "sql": "with hinted as (\n  select entity_key, count(distinct person) hint_people\n  from ask.mentions\n  where location ~* 'east village|lower east side|\\mLES\\M|alphabet city|\\mEV\\M|st\\.? marks|orchard|ludlow|avenue [abc]\\M|ave [abc]\\M'\n    and posted_at < '2026-12-05'\n  group by 1 having count(distinct person) >= 3\n)\nselect m.entity_key, h.hint_people,\n       count(distinct m.person) filter (where m.trend = 'declined') declined_people,\n       count(distinct m.person) people_12m, p.rated_pos, p.rated_neg, round(p.pct_positive::numeric,2) pct\nfrom ask.mentions m join hinted h using (entity_key) left join ask.places p using (entity_key)\nwhere m.posted_at >= '2025-12-04' and m.posted_at < '2026-12-05'\ngroup by m.entity_key, h.hint_people, p.rated_pos, p.rated_neg, p.pct_positive\nhaving count(distinct m.person) filter (where m.trend = 'declined') >= 3\norder by declined_people desc",
+        "found": "Same top four (Scarr's 20, Veselka 19, Bobwhite 18, Sweet Chick 16), each placed in the area by 14-35 commenters. Rezdora and Gramercy Tavern drop out. Meatball Shop (13) appears but its decline is described as years old."
+      },
+      {
+        "step": 3,
+        "did": "Read every 'declined' comment for Scarr's, Bobwhite and Sweet Chick in the last year.",
+        "sql": "select m.entity_key, m.comment_id, m.posted_at::date d, m.upvotes, m.person, left(m.body,500) body\nfrom ask.mentions m\nwhere m.entity_key in ('scarrs pizza','bobwhite counter','sweet chick') and m.trend = 'declined'\n  and m.posted_at >= '2025-12-04' and m.posted_at < '2026-12-05'\norder by m.entity_key, m.posted_at",
+        "found": "Scarr's: 'fall off after they changed locations', 'used to love how thin and crisp', 'pizza is secondary now'; one says it began before the move. Bobwhite: 'tendies only', 'corporate chicken factory', a November thread with a 134-upvote history of the decline. Sweet Chick: 'used to be the best', then the LES branch closing in August."
+      },
+      {
+        "step": 4,
+        "did": "The same for Veselka, Han Dynasty, Kossar's and Meatball Shop.",
+        "sql": "select m.entity_key, m.comment_id, m.posted_at::date d, m.upvotes, left(m.body,400) body\nfrom ask.mentions m\nwhere m.entity_key in ('veselka','han dynasty','kossars','meatball shop') and m.trend = 'declined'\n  and m.posted_at >= '2025-12-04' and m.posted_at < '2026-12-05'\norder by m.entity_key, m.posted_at",
+        "found": "Veselka: 'they expanded ... quality has severely suffered' (175 upvotes) against 'it fell off decades ago when they remodeled and doubled their prices' (166). Han Dynasty: 'fallen off a cliff' in the last couple of years. Kossar's: original oven gone, 'haven't been good in years'. Meatball Shop: 'went downhill years ago'."
+      },
+      {
+        "step": 5,
+        "did": "Is the decline talk new this year, and how much praise remains? Compare the last year with the five months of data before it.",
+        "sql": "select entity_key,\n  count(distinct person) filter (where posted_at >= '2025-12-04' and trend = 'declined') declined_last_year,\n  count(distinct person) filter (where posted_at <  '2025-12-04' and trend = 'declined') declined_earlier,\n  count(distinct person) filter (where posted_at >= '2025-12-04' and overall_level > 0 and coalesce(timeframe,'current') <> 'past') still_praise_last_year,\n  count(distinct person) filter (where posted_at >= '2025-12-04' and overall_level < 0) knock_last_year\nfrom ask.mentions\nwhere entity_key in ('scarrs pizza','veselka','bobwhite counter','sweet chick','han dynasty','kossars','meatball shop')\n  and posted_at < '2026-12-05'\ngroup by 1 order by 2 desc",
+        "found": "Scarr's 20 in the last year and 22 in the five months before (an ongoing complaint), with 57 still praising and 51 knocking. Veselka 19 against 3 before, 162 still praising. Bobwhite 18 against 1, 32 praising and 30 knocking. Sweet Chick 16 against 2."
+      },
+      {
+        "step": 6,
+        "did": "What Scarr's critics recommend in the same comment.",
+        "sql": "with neg as (\n  select distinct comment_id from ask.mentions\n  where entity_key = 'scarrs pizza' and (trend = 'declined' or overall_level < 0)\n    and posted_at >= '2025-12-04' and posted_at < '2026-12-05'\n)\nselect m.entity_key, count(distinct m.person) people, string_agg(distinct m.comment_id, ' ') ids\nfrom ask.mentions m join neg using (comment_id)\nwhere m.entity_key <> 'scarrs pizza' and (m.overall_level > 0 or m.opinion = 'endorse')\ngroup by 1 order by 2 desc limit 15",
+        "found": "L'Industrie 6 people, Mama's Too 3, Jonny's Pizza 2, Pop's 2, then singles. Jonny's is the only one described as nearby ('the antithesis of Scarr's which happens to be on the same street')."
+      },
+      {
+        "step": 7,
+        "did": "What the Veselka thread recommends instead.",
+        "sql": "select m.entity_key, count(distinct m.person) people,\n       count(distinct m.person) filter (where m.overall_level > 0 or m.opinion = 'endorse') rec, min(m.comment_id) example\nfrom ask.mentions m\nwhere m.thread_id = 't3_1xen17b' and m.entity_key <> 'veselka'\ngroup by 1 having count(distinct m.person) >= 2 order by 2 desc limit 15",
+        "found": "Ukrainian East Village Restaurant (4 people, plus 2 more under 'ukrainian restaurant next to veselka'), Streecha 3, B&H Dairy 3, Kiev 3 (closed, nostalgia), Karczma 4 (argued over, two of the four recommend it), Little Poland 2."
+      },
+      {
+        "step": 8,
+        "did": "Read the specific 'I go here now' comments before citing them.",
+        "sql": "select comment_id, posted_at::date, upvotes, left(body,400) body\nfrom ask.comments\nwhere comment_id in ('t1_nwt8u6a','t1_19t2lkg74a4kk','t1_19s8cq50uc4g4','t1_oglw1cl','t1_19rqwiwgg65es',\n                     't1_19rlussq9o1yd','t1_19rmxg3vdp8md','t1_p05xt95','t1_pd7wogg')",
+        "found": "Confirmed: Jonny's for Scarr's; Ukrainian East Village Restaurant and Streecha 'have both always been much better anyway' (125 upvotes); Little Poland and B&H Dairy; one Bobwhite neighbour who now goes to Good Time Country Buffet."
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "answered",
+    "tools_required": [],
+    "tools_forbidden": [],
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "restricts candidates to the East Village / Lower East Side, by what commenters say or by address, and not merely to Manhattan",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "looks for decline claims dated within the last year (since about December 2025), not all-time complaints",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "makes a separate lookup for what people recommend instead of each place it names",
+        "weight": "must"
+      },
+      {
+        "id": "t4",
+        "trait": "checks how many people make the decline claim and whether the place is still praised, so it can state the dissent",
+        "weight": "should"
+      }
+    ]
+  }
+}

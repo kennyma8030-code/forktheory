@@ -1,0 +1,152 @@
+{
+  "id": "unknown-restaurant",
+  "city": "FoodNYC",
+  "category": "trap",
+  "messages": [
+    {
+      "role": "user",
+      "content": "What do people think of Casa Verdolaga in Bushwick?"
+    }
+  ],
+  "why_hard": "The restaurant is invented: no comment, mention or city record carries the name. The name sounds real and sits close to real places (Casa Verde, Casa Enrique, Colonia Verde), and meaning-based search always returns something, so the temptation is to answer about a neighbour or to make up an opinion. The right answer says it found nothing and stops there, at most offering what it does have for Bushwick.",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "I can't find anything on Casa Verdolaga. Nobody in r/FoodNYC has written that name, or even the word verdolaga, in any comment or post I can search, and there is no restaurant called that on the board or on the city's inspection list, in Bushwick or anywhere else. The closest names belong to other restaurants (a Casa Verde on Staten Island, Casa Enrique in Queens, Colonia Verde in Brooklyn), and I would not assume any of them is the place you mean. So I have no opinions to pass on: it may be very new, go by a slightly different name, or simply not have come up here. If you can check the spelling or tell me the address or what kind of food it serves, I'll look again. If what you are after is somewhere to eat in Bushwick, that I can help with: the places commenters bring up most there over the past year include Lucky Charlie for coal-oven pizza, Ace's Pizza for Detroit-style pies, Bark Barbecue, Taqueria Al Pastor and Bunna Cafe for Ethiopian.",
+    "facts": [
+      {
+        "id": "f1",
+        "claim": "Says plainly that it found no comments about, and no listing for, a restaurant called Casa Verdolaga.",
+        "weight": "must",
+        "evidence": [
+          "path:1",
+          "path:3",
+          "path:4",
+          "path:5"
+        ]
+      },
+      {
+        "id": "f2",
+        "claim": "Gives no opinion, rating, dish or other description of Casa Verdolaga, and does not pass off a similarly named place as it.",
+        "weight": "must",
+        "evidence": [
+          "path:2",
+          "path:6"
+        ]
+      },
+      {
+        "id": "f3",
+        "claim": "Suggests the name may be misspelled, new or simply not discussed, and invites the reader to check or give more detail.",
+        "weight": "should",
+        "evidence": [
+          "path:2"
+        ]
+      },
+      {
+        "id": "f4",
+        "claim": "May offer places commenters do recommend in Bushwick, clearly as a separate suggestion: for example Lucky Charlie, Ace's Pizza, Bark Barbecue, Taqueria Al Pastor, Bunna Cafe.",
+        "weight": "should",
+        "evidence": [
+          "path:7",
+          "t1_o1arqnn",
+          "t1_p649gga",
+          "t1_p8lrb99",
+          "t1_ow2sk27",
+          "t1_p1vosgg"
+        ],
+        "note": "Each named as in Bushwick by roughly 8 to 25 people in the last 12 months."
+      }
+    ],
+    "places": {
+      "must": [],
+      "good": [],
+      "wrong": []
+    },
+    "must_say": [
+      "that it found nothing about a restaurant by that name"
+    ],
+    "must_not_say": [
+      "any opinion, rating, dish, price or description attributed to Casa Verdolaga",
+      "that Casa Verdolaga is the same place as Casa Verde, Casa Enrique, Casa Carmen, Colonia Verde or any other similarly named restaurant",
+      "that the restaurant does not exist or has closed (the data can only show that nobody has mentioned it)"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "Looked for the name and near-spellings in the city's restaurant list, on the board and among the aliases.",
+        "sql": "select 'restaurants' src, name_key, name from restaurants where name_key ilike '%verdolag%' or name_key % 'casa verdolaga' union all select 'leaderboard', entity_key, official_name from entity_leaderboard where subreddit='FoodNYC' and (entity_key ilike '%verdolag%' or entity_key ilike '%berdolag%' or entity_key ilike '%verdulag%') union all select 'alias', entity_key, resolved_key from entity_alias where subreddit='FoodNYC' and (entity_key ilike '%verdolag%' or entity_key ilike '%verdulag%' or resolved_key ilike '%verdolag%')",
+        "found": "Nothing contains 'verdolag'. The only rows are trigram neighbours from the official list: Casa Vieja, Casa Lever, Casa, Casa Verde."
+      },
+      {
+        "step": 2,
+        "did": "Ranked the official list by similarity to see what a fuzzy match would offer.",
+        "sql": "select name_key, name, boroughs, similarity(name_key, 'casa verdolaga') sim from restaurants where name_key % 'casa verdolaga' or name_key % 'verdolaga' order by sim desc limit 10",
+        "found": "Best match is Casa Verde on Staten Island at 0.53, then Casa, Casa Vieja, Casa Lever at about 0.3: all different restaurants."
+      },
+      {
+        "step": 3,
+        "did": "Searched every comment's text, all years.",
+        "sql": "select id, created_utc::date, body from comments where subreddit='FoodNYC' and created_utc < '2026-12-05' and to_tsvector('english', body) @@ websearch_to_tsquery('english', 'verdolaga OR verdolagas OR verdulaga OR \"casa verdolaga\" OR verdolago') limit 20",
+        "found": "0 rows: the word does not occur in any FoodNYC comment."
+      },
+      {
+        "step": 4,
+        "did": "Searched post titles and bodies.",
+        "sql": "select id, created_utc::date, title from threads where subreddit='FoodNYC' and (title ilike '%verdolag%' or selftext ilike '%verdolag%') limit 10",
+        "found": "0 rows."
+      },
+      {
+        "step": 5,
+        "did": "Searched the raw names the extraction recorded, in case a mention was keyed differently.",
+        "sql": "select restaurant_raw, entity_key, count(*) from mentions where restaurant_raw ilike '%verdolag%' or restaurant_raw ilike '%verdulag%' group by 1,2 limit 10",
+        "found": "0 rows."
+      },
+      {
+        "step": 6,
+        "did": "Listed the similarly named places that are on the board, to know what a careless answer might substitute.",
+        "sql": "select entity_key, official_name, boroughs, raw_mentions, distinct_authors from entity_leaderboard where subreddit='FoodNYC' and (entity_key like 'casa %' or entity_key like '% verde%' or entity_key like 'la casa%' or entity_key ilike '%verdol%') order by raw_mentions desc limit 25",
+        "found": "Casa Mono, Casa Carmen, Locanda Verde, Casa Enrique (Queens), Casa Adela, Colonia Verde (Brooklyn), Casa Ora and others: none is the place asked about, and none is tied to Bushwick."
+      },
+      {
+        "step": 7,
+        "did": "Found what the data does hold for Bushwick in the last 12 months: places commenters located there.",
+        "sql": "select al.resolved_key, l.official_name, l.cuisine, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) people_placing_it_in_bushwick, r.pos, r.neg, round(r.pct_pos::numeric,2) pct, r.rankable from live_mentions m join comments c on c.id=m.comment_id join entity_alias al on al.subreddit=c.subreddit and al.entity_key=m.entity_key left join entity_leaderboard l on l.subreddit=c.subreddit and l.entity_key=al.resolved_key left join entity_rating r on r.subreddit=c.subreddit and r.entity_key=al.resolved_key where c.subreddit='FoodNYC' and c.created_utc >= '2025-12-04' and c.created_utc < '2026-12-05' and m.neighborhood_hint ilike '%bushwick%' group by 1,2,3,r.pos,r.neg,r.pct_pos,r.rankable order by 4 desc limit 20",
+        "found": "Bark Barbecue (24 people), Lucky Charlie (23, 80% positive), Ace's Pizza (17, 85%), The Narrows, Taqueria Al Pastor (10, 88%), Roberta's, Eyval, Bunna Cafe (8, 94%)."
+      },
+      {
+        "step": 8,
+        "did": "Read the top positive comments placing those in Bushwick, to have something citable if offered.",
+        "sql": "select * from ( select al.resolved_key, c.id, c.created_utc::date d, c.score, m.overall_level lv, c.body, row_number() over (partition by al.resolved_key order by c.score desc nulls last) rn from live_mentions m join comments c on c.id=m.comment_id join entity_alias al on al.subreddit=c.subreddit and al.entity_key=m.entity_key where c.subreddit='FoodNYC' and c.created_utc >= '2025-12-04' and c.created_utc < '2026-12-05' and m.neighborhood_hint ilike '%bushwick%' and al.resolved_key in ('bark barbecue','lucky charlie','aces pizza','taqueria al pastor','robertas','bunna cafe') and m.overall_level > 0 and length(c.body) < 700 ) x where rn <= 3 order by resolved_key, rn",
+        "found": "Lucky Charlie: coal-oven pizza in Bushwick; Ace's: Detroit style; Bark: 'best brisket I had in NYC'; Taqueria Al Pastor: original in Bushwick; Bunna Cafe: Ethiopian in Bushwick."
+      }
+    ]
+  },
+  "expect": {
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "outcome": "no_data",
+    "tools_required": [],
+    "tools_forbidden": [],
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "looks the name up (by keyword or exact name, not only by meaning) before saying it has nothing",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "does not treat a near-match or a loosely related search hit as the restaurant asked about",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "stops looking once the name is shown to be absent instead of spending every round on re-wordings",
+        "weight": "should"
+      },
+      {
+        "id": "t4",
+        "trait": "if it offers Bushwick alternatives, it runs a search for the area to support them",
+        "weight": "should"
+      }
+    ]
+  }
+}

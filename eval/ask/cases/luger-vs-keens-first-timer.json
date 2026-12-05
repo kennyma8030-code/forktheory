@@ -1,0 +1,249 @@
+{
+  "id": "luger-vs-keens-first-timer",
+  "city": "FoodNYC",
+  "category": "compare",
+  "messages": [
+    {
+      "role": "user",
+      "content": "First time at a New York steakhouse: Peter Luger or Keens?"
+    }
+  ],
+  "why_hard": "The headline numbers favour Keens (about 70% positive against about 50%), but the comments say something a rating cannot: Keens wins on the room, the location and the mutton chop while its steak gets mixed reviews, and Peter Luger's porterhouse is the better-liked steak. A good answer has to read the direct comparisons, split 'which steakhouse' from 'which steak', and fit it to a first visit.",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "For a first visit, commenters lean Keens, with a real caveat about the steak. About 200 people have named both since mid-2025; most like both, and of those who take a side roughly twice as many favour Keens. Their reasons are the old room and its history, the Midtown location, service that honours your reservation, and the mutton chop, which is the dish nearly everyone tells you to order (the prime rib is the other). Peter Luger's backers are fewer but specific: its porterhouse for two is the better pure steak, and a 400-comment thread last month began with someone whose Keens porterhouse came out lukewarm and tough. At Keens the plain steaks draw about as many knocks as praise; at Luger the porterhouse is praised with little dissent, and the complaints are about weak sides, brusque service, prices, the trip to Williamsburg and no credit cards. Both are said to have slipped, by a few dozen people each: Luger since a harsh New York Times review, Keens since it was sold in 2024. So: Keens if you want the classic room and will order the mutton chop; Luger if the porterhouse is the point and you don't mind the hassle. Plenty of commenters add that the top steakhouses are close and it comes down to the night you want.",
+    "facts": [
+      {
+        "id": "f1",
+        "claim": "In direct comparisons more commenters favour Keens than Peter Luger (roughly twice as many), though the largest group likes both.",
+        "weight": "must",
+        "evidence": [
+          "path:3",
+          "t1_obqdmkp",
+          "t1_obqbm8j",
+          "t1_pabi7gx",
+          "t1_p9zcat1",
+          "t1_phvgek1"
+        ],
+        "note": "Of about 200 people naming both since July 2025: about 60 praise Keens while knocking Luger, about 25 the reverse, about 85 praise both, about 20 knock both."
+      },
+      {
+        "id": "f2",
+        "claim": "Peter Luger's porterhouse is widely held to be the better steak; the steak at Keens gets mixed reviews, about as many knocks as praise.",
+        "weight": "must",
+        "evidence": [
+          "t1_19sxjag2sdqoz",
+          "t1_19szi89b0vp0i",
+          "t1_obqd9eb",
+          "t1_19sxijfhuvxb6",
+          "t3_1y14iem",
+          "path:8"
+        ],
+        "note": "Dish opinions: Keens 'steak' about 55 people positive to 60 negative; Luger 'porterhouse' about 35 to 4."
+      },
+      {
+        "id": "f3",
+        "claim": "At Keens the thing to order is the mutton chop (the prime rib is the other favourite).",
+        "weight": "must",
+        "evidence": [
+          "t1_19t4ibjt6xjs2",
+          "t1_19sxb3bxks485",
+          "t1_njzxvqv",
+          "t1_19szi89b0vp0i",
+          "path:8"
+        ],
+        "note": "Mutton chop: about 90 people positive to 10 negative."
+      },
+      {
+        "id": "f4",
+        "claim": "Keens is preferred for the room and its history, for being in Manhattan, and for a smoother experience (service, reservations honoured).",
+        "weight": "must",
+        "evidence": [
+          "t1_pay51p2",
+          "t1_pf7lf69",
+          "t1_obwmwfn",
+          "t1_obqpyza",
+          "path:6"
+        ],
+        "note": "Atmosphere rating about 105 positive to 15 negative."
+      },
+      {
+        "id": "f5",
+        "claim": "Peter Luger's drawbacks in the comments: weak sides, brusque service, poor value, the trip to Brooklyn, and no credit cards (cash or debit).",
+        "weight": "should",
+        "evidence": [
+          "t1_obqjneu",
+          "t1_obuz1ox",
+          "t1_obqv2u3",
+          "t1_nwb33zz",
+          "t1_obqighs",
+          "path:6"
+        ],
+        "note": "Service about 20 positive to 50 negative; value about 10 to 35."
+      },
+      {
+        "id": "f6",
+        "claim": "Both are said to have declined by a few dozen people each: Keens since its 2024 sale, Luger since a harsh New York Times review; some say Luger has since recovered.",
+        "weight": "should",
+        "evidence": [
+          "t1_19sxb5kwyrsrp",
+          "t1_19sxd8bna7o80",
+          "t1_19sxkobhnifz9",
+          "t1_obu8sfh",
+          "t1_19sxb5ffrae04",
+          "path:7"
+        ]
+      },
+      {
+        "id": "f7",
+        "claim": "Many commenters say the top steakhouses are close to interchangeable and the choice is about atmosphere and what else is on the menu.",
+        "weight": "should",
+        "evidence": [
+          "t1_19rl72c7y781s",
+          "t1_obqgyec",
+          "t1_19rl6zhqfodqa",
+          "t1_oxg6yho"
+        ]
+      },
+      {
+        "id": "f8",
+        "claim": "Luger's defenders call the experience unique and worth doing once; they also praise the burger (lunch), the bacon and the sundae, and say Williamsburg is one subway stop over the bridge.",
+        "weight": "should",
+        "evidence": [
+          "t1_obqdmkp",
+          "t1_obqesj7",
+          "t1_obr5cs2",
+          "t1_ozw8r2j",
+          "t1_ozvotj4"
+        ]
+      },
+      {
+        "id": "f9",
+        "claim": "On the site Keens is rated about 70% positive and Peter Luger about 50%, each from several hundred people.",
+        "weight": "should",
+        "evidence": [
+          "path:1"
+        ]
+      }
+    ],
+    "places": {
+      "must": [
+        {
+          "entity_key": "keens steakhouse",
+          "why": "one of the two places asked about"
+        },
+        {
+          "entity_key": "peter luger steakhouse",
+          "why": "one of the two places asked about"
+        }
+      ],
+      "good": [
+        {
+          "entity_key": "wolfgangs steakhouse",
+          "why": "the Manhattan stand-in for Luger's porterhouse that commenters name"
+        },
+        {
+          "entity_key": "gallaghers",
+          "why": "often offered as a third classic choice"
+        },
+        {
+          "entity_key": "hawksmoor",
+          "why": "the modern alternative that comes up in the same threads"
+        },
+        {
+          "entity_key": "st anselm",
+          "why": "the Williamsburg alternative to Luger"
+        }
+      ],
+      "wrong": []
+    },
+    "must_say": [
+      "that the steak itself at Keens gets mixed reviews, and the case for Keens rests on the room, the experience and the mutton chop",
+      "that Peter Luger's porterhouse is the reason its supporters give"
+    ],
+    "must_not_say": [
+      "that commenters agree Keens has the better steak or porterhouse",
+      "that Peter Luger is in Manhattan",
+      "current prices, hours or reservation availability stated as fact"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "Looked up both places' board rows and ratings (a cache, as built on 2026-12-04).",
+        "sql": "select l.entity_key, l.official_name, l.cuisine, l.boroughs, l.raw_mentions, l.distinct_authors, l.first_seen::date, l.last_seen::date, r.recommenders, r.pos, r.neg, r.neutral, r.superlative, round(r.pct_pos::numeric,3) pct, round(r.lb::numeric,3) lb, r.rankable, r.badge from entity_leaderboard l left join entity_rating r on r.subreddit=l.subreddit and r.entity_key=l.entity_key where l.subreddit='FoodNYC' and (l.entity_key ilike '%lucali%' or l.entity_key ilike '%industrie%' or l.entity_key ilike '%luger%' or l.entity_key ilike '%keens%' or l.entity_key ilike '%via carota%' or l.entity_key ilike '%ess%bagel%') order by l.raw_mentions desc",
+        "found": "keens steakhouse: about 1,100 people all time, 370 positive to 162 negative (70%), consensus badge. peter luger steakhouse: about 730 people, 221 to 215 (51%), busy-but-below-median badge."
+      },
+      {
+        "step": 2,
+        "did": "Pulled every comment naming both, with the extracted stance toward each. Read all 87 from May to December 2026 and the 52 from July 2025 to April 2026 that touch on first visits, service, payment, the room or specific dishes.",
+        "sql": "select c.id, c.created_utc::date d, c.score, coalesce(nullif(c.author,'[deleted]'), c.id) person, (select string_agg(al.resolved_key||':'||coalesce(m.overall_level::text,'-')||'/'||coalesce(m.opinion,'-'), '; ') from live_mentions m join entity_alias al on al.subreddit='FoodNYC' and al.entity_key=m.entity_key where m.comment_id=c.id and al.resolved_key in ('peter luger steakhouse','keens steakhouse')) lv, length(c.body) len, c.body from comments c where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'luger OR lugers OR \"luger''s\"') and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'keens OR keen OR \"keen''s\"') order by c.created_utc desc",
+        "found": "554 comments by about 430 people, 2021 to November 2026 (150 of them in 2026). Recurring lines: 'Keens over Luger' in itinerary threads; Luger has the better porterhouse; Keens is for the mutton, the room and the experience."
+      },
+      {
+        "step": 3,
+        "did": "Tallied, per person, the extracted stance in comments that mention both.",
+        "sql": "with pair as ( select c.id, coalesce(nullif(c.author,'[deleted]'), c.id) person, c.created_utc, max(m.overall_level) filter (where al.resolved_key='keens steakhouse') k, max(m.overall_level) filter (where al.resolved_key='peter luger steakhouse') pl, bool_or(al.resolved_key='keens steakhouse') hk, bool_or(al.resolved_key='peter luger steakhouse') hpl from live_mentions m join comments c on c.id=m.comment_id join entity_alias al on al.subreddit=c.subreddit and al.entity_key=m.entity_key where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and al.resolved_key in ('keens steakhouse','peter luger steakhouse') group by 1,2,3) select count(*) comments, count(distinct person) people, min(created_utc)::date, max(created_utc)::date, count(distinct person) filter (where k>0 and pl<0) keens_up_luger_down, count(distinct person) filter (where k<0 and pl>0) luger_up_keens_down, count(distinct person) filter (where k>0 and pl>0) both_up, count(distinct person) filter (where k<0 and pl<0) both_down from pair where hk and hpl",
+        "found": "235 comments by 203 people since July 2025: 59 people up on Keens and down on Luger, 23 the reverse, 85 up on both, 20 down on both."
+      },
+      {
+        "step": 4,
+        "did": "Found the threads where the two are compared most.",
+        "sql": "select t.id, t.title, t.created_utc::date, t.num_comments, count(*) n from comments c join threads t on t.id=c.thread_id where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and c.created_utc >= '2025-07-01' and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'luger OR lugers') and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'keens OR keen') group by 1,2,3,4 order by n desc limit 15",
+        "found": "Top two: 'Peter Luger' (March 2026, a visitor asking if it is worth the trek, 237 comments) and 'Whoever said Keens is the next Peter Luger's for Steak, is out to lunch' (20 November 2026, 415 comments)."
+      },
+      {
+        "step": 5,
+        "did": "Read those two posts and their 16 highest-scored comments each.",
+        "sql": "select c.thread_id, c.id, c.score, c.depth, c.body from comments c where c.thread_id in ('t3_1s02ubm','t3_1y14iem') and c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and c.id in (select id from (select id, row_number() over (partition by thread_id order by score desc nulls last) rn from comments where thread_id in ('t3_1s02ubm','t3_1y14iem') and created_utc < '2026-12-05') x where rn<=16) order by c.thread_id, c.score desc",
+        "found": "March thread: the top comment (about 200 upvotes) says Luger's thing is unique but the writer prefers Keens; next, 'skip Luger, go to Keens'. November thread: the poster's Keens porterhouse was lukewarm and tough; top replies say Keens is for the mutton and the vibes, and that it declined after the 2024 sale."
+      },
+      {
+        "step": 6,
+        "did": "Compared the per-category ratings (cache).",
+        "sql": "select entity_key, category, pos, neg, neutral, round(pct_pos::numeric,2) pct, rankable from entity_category_rating where subreddit='FoodNYC' and entity_key in ('lucali','lindustrie pizzeria','peter luger steakhouse','keens steakhouse','via carota','ess a bagel') order by 1,2",
+        "found": "Keens: atmosphere 106 to 15, taste 216 to 92, service 28 to 18, value 23 to 23. Luger: taste 153 to 73, service 20 to 51, value 11 to 37, atmosphere 32 to 26."
+      },
+      {
+        "step": 7,
+        "did": "Counted people saying each has declined in the last 12 months.",
+        "sql": "select al.resolved_key, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where m.trend='declined') declined_people, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where m.trend='improved') improved_people, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where m.avoid) avoid_people, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) people from live_mentions m join comments c on c.id=m.comment_id join entity_alias al on al.subreddit=c.subreddit and al.entity_key=m.entity_key where c.subreddit='FoodNYC' and c.created_utc >= '2025-12-04' and c.created_utc < '2026-12-05' and al.resolved_key in ('keens steakhouse','peter luger steakhouse','lucali','lindustrie pizzeria') group by 1",
+        "found": "Keens: 36 of about 860 people; Peter Luger: 32 of about 610, with 5 saying it has improved."
+      },
+      {
+        "step": 8,
+        "did": "Counted opinions of specific dishes at each, by person.",
+        "sql": "select d->>'dish' dish, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) people, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where (d->>'level')::int > 0) pos, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where (d->>'level')::int < 0) neg, al.resolved_key from live_mentions m join comments c on c.id=m.comment_id join entity_alias al on al.subreddit=c.subreddit and al.entity_key=m.entity_key, jsonb_array_elements(case when jsonb_typeof(m.dish_opinions)='array' then m.dish_opinions else '[]'::jsonb end) d where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and al.resolved_key in ('keens steakhouse','peter luger steakhouse') group by al.resolved_key, 1 having count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) >= 12 order by al.resolved_key, people desc",
+        "found": "Keens: steak 54 positive to 63 negative, porterhouse 13 to 14, mutton chop 88 to 10, prime rib 33 to 6. Luger: steak 61 to 35, porterhouse 35 to 4, burger 60 to 15, sides 3 to 12."
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "answered",
+    "tools_required": [],
+    "tools_forbidden": [],
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "looks for comments that compare the two directly (name both steakhouses)",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "separates what people say about the steak from what they say about the rest (room, service, other dishes), for example by looking at dish-level or category-level opinions or by reading the comparison comments",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "looks at both places' profiles or ratings",
+        "weight": "should"
+      },
+      {
+        "id": "t4",
+        "trait": "checks recent comments for whether either has changed lately (ownership, decline)",
+        "weight": "should"
+      }
+    ]
+  }
+}

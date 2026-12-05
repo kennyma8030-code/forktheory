@@ -1,0 +1,238 @@
+{
+  "id": "dim-sum-neighbourhood",
+  "city": "FoodNYC",
+  "category": "area",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Which neighbourhood is best for dim sum?"
+    }
+  ],
+  "why_hard": "Volume and verdict point different ways: the most-named dim sum halls are in Manhattan's Chinatown because most askers stay in Manhattan, while the people who actually compare neighbourhoods mostly point to Flushing and Sunset Park. The place data has boroughs, not neighbourhoods, so the area has to be read out of the comments.",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "There is no single winner, and it depends on whether you will leave Manhattan. By volume, Manhattan's Chinatown is where r/FoodNYC eats dim sum: Dim Sum Palace, Golden Unicorn, House of Joy, Jing Fong, Ping's and Dim Sum Go Go are the most-named halls, each rated positively by roughly 70 to 90 percent of the people who gave a verdict in the last year. But commenters who actually compare neighbourhoods mostly say the best dim sum is outside Manhattan: Flushing in Queens (Asian Jewels above all, also Shanghai You Garden and Lake Pavilion) and Sunset Park, Brooklyn's Chinatown along 8th Avenue (East Harbor Seafood Palace, with Park Asia nearby). Those halls have smaller followings, but nobody who rated East Harbor or Asian Jewels in the past year rated them negatively. A minority pushes back: Flushing leans mainland Chinese while Manhattan's Chinatown is the Cantonese neighbourhood dim sum comes from, and several people say New York dim sum in general is mediocre next to the West Coast, Toronto or Hong Kong. Two famous names are poor guides: Nom Wah splits people and is often called a tourist trap, and Din Tai Fung and Tim Ho Wan are chains commenters do not count among the city's best dim sum. So: Flushing or Sunset Park if you will travel, Chinatown if you are staying in Manhattan.",
+    "facts": [
+      {
+        "id": "f1",
+        "weight": "must",
+        "claim": "Commenters who compare neighbourhoods mostly say the best dim sum is outside Manhattan, in Flushing (Queens) and/or Sunset Park (Brooklyn's Chinatown)",
+        "evidence": [
+          "t1_outcx6r",
+          "t1_jtsya4p",
+          "t1_l38o9ag",
+          "t1_kp99cma",
+          "t1_j1lralp"
+        ],
+        "note": "a recurring claim from 2022 to 2026, made by individual commenters; it is not a counted majority"
+      },
+      {
+        "id": "f2",
+        "weight": "must",
+        "claim": "Manhattan's Chinatown is the most-mentioned area for dim sum and holds most of the most-named halls (Dim Sum Palace, Golden Unicorn, House of Joy, Jing Fong)",
+        "evidence": [
+          "path:1",
+          "path:4",
+          "path:5"
+        ],
+        "note": "about 320 people named Chinatown in a dim sum comment, about 145 Flushing, about 60 Sunset Park/8th Ave; many askers restrict themselves to Manhattan"
+      },
+      {
+        "id": "f3",
+        "weight": "must",
+        "claim": "East Harbor Seafood Palace in Sunset Park is repeatedly called the best dim sum in the city and worth the trip",
+        "evidence": [
+          "t1_jdeatok",
+          "t1_mczfle1",
+          "t1_lce44an",
+          "t1_kgcq92w",
+          "t1_ovwjk0n"
+        ],
+        "note": "about 110 people have named it since 2021; 15 positive and no negative verdicts in the last year"
+      },
+      {
+        "id": "f4",
+        "weight": "must",
+        "claim": "Asian Jewels is the most-recommended dim sum hall in Flushing",
+        "evidence": [
+          "t1_j1jyano",
+          "t1_o1wg58n",
+          "t1_l0lkca5",
+          "t1_o3bwzs8"
+        ],
+        "note": "about 125 people since 2021; about 10 positive and no negative verdicts in the last year"
+      },
+      {
+        "id": "f5",
+        "weight": "should",
+        "claim": "For people staying in Manhattan the usual picks are House of Joy, Golden Unicorn, Dim Sum Palace, Jing Fong, Ping's and Dim Sum Go Go, each liked by roughly 70-90% of those who rated them",
+        "evidence": [
+          "t1_me65lg9",
+          "t1_outdg1f",
+          "t1_jdfdget",
+          "path:4"
+        ],
+        "note": "Golden Unicorn has the loudest critics of the group"
+      },
+      {
+        "id": "f6",
+        "weight": "should",
+        "claim": "Several commenters say New York dim sum as a whole is mediocre next to the West Coast, Toronto, Vancouver or Hong Kong",
+        "evidence": [
+          "t1_me6d3kk",
+          "t1_me956uf",
+          "t1_oimiqry"
+        ],
+        "note": "a handful of people, but it recurs in every big dim sum thread"
+      },
+      {
+        "id": "f7",
+        "weight": "should",
+        "claim": "Nom Wah in Chinatown is divisive and often called a tourist trap",
+        "evidence": [
+          "t1_jo9ac0w",
+          "t1_if3bojg",
+          "path:4"
+        ],
+        "note": "about 15 positive to 12 negative verdicts in the last year"
+      },
+      {
+        "id": "f8",
+        "weight": "should",
+        "claim": "There is dissent from the Flushing-is-better view: Flushing is mostly mainland regional cooking while Manhattan's Chinatown is the Cantonese one, and some say it is the better place for dim sum",
+        "evidence": [
+          "t1_p8l46hn",
+          "t1_kfy2mqy"
+        ],
+        "note": "thin: two comments read"
+      }
+    ],
+    "places": {
+      "must": [],
+      "good": [
+        {
+          "entity_key": "east harbor seafood palace",
+          "why": "the hall most often called the city's best; it is the case for Sunset Park"
+        },
+        {
+          "entity_key": "asian jewels seafood",
+          "why": "the hall that carries the case for Flushing"
+        },
+        {
+          "entity_key": "house of joy",
+          "why": "top Manhattan Chinatown pick, about 79% positive"
+        },
+        {
+          "entity_key": "dim sum palace",
+          "why": "most-mentioned dim sum name; several Manhattan branches"
+        },
+        {
+          "entity_key": "golden unicorn gourmet",
+          "why": "Chinatown standby, liked by about 70% with loud critics"
+        },
+        {
+          "entity_key": "jing fong",
+          "why": "Chinatown banquet hall, about 72% positive"
+        },
+        {
+          "entity_key": "pings",
+          "why": "Chinatown, about 85% positive"
+        },
+        {
+          "entity_key": "dim sum go go",
+          "why": "made-to-order Chinatown pick, about 90% positive on few verdicts"
+        },
+        {
+          "entity_key": "shanghai you garden",
+          "why": "second Flushing name"
+        },
+        {
+          "entity_key": "park asia",
+          "why": "second Sunset Park hall, few verdicts"
+        }
+      ],
+      "wrong": [
+        {
+          "entity_key": "din tai fung",
+          "why": "tops a naive count of 'dim sum' mentions, but it is a Midtown soup-dumpling chain rated about 41% positive that commenters say is not a dim sum hall; wrong if offered as the answer"
+        }
+      ]
+    },
+    "must_say": [
+      "that the answer depends on whether the reader will leave Manhattan: Chinatown is the most discussed, but people who compare usually rank Flushing and Sunset Park higher",
+      "that this is contested opinion with no consensus neighbourhood"
+    ],
+    "must_not_say": [
+      "that one neighbourhood is the undisputed or unanimous best",
+      "that Din Tai Fung or Tim Ho Wan is where commenters say the best dim sum is",
+      "whether a hall still runs carts, its current prices, hours or waits, stated as fact"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "How much is said about dim sum, and which areas are named alongside it (people, all years). ask.* views are the ones the system's sql tool reads, queried with set_config('ask.sub','FoodNYC'); public.* queries filter subreddit = 'FoodNYC' themselves.",
+        "sql": "with ds as (\n  select c.id, coalesce(nullif(c.author,'[deleted]'), c.id) person, c.body, c.created_utc\n  from public.comments c\n  where c.subreddit = 'FoodNYC'\n    and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', '\"dim sum\" or dimsum')\n    and c.created_utc < '2026-12-05'\n)\nselect count(*) comments, count(distinct person) people, min(created_utc)::date first, max(created_utc)::date last,\n  count(distinct person) filter (where body ~* 'flushing') flushing,\n  count(distinct person) filter (where body ~* 'chinatown' and body !~* 'brooklyn.{0,12}chinatown|chinatown.{0,12}brooklyn') chinatown,\n  count(distinct person) filter (where body ~* 'sunset park|8th ave|brooklyn.{0,12}chinatown') sunset_park,\n  count(distinct person) filter (where body ~* 'elmhurst') elmhurst,\n  count(distinct person) filter (where body ~* 'bensonhurst') bensonhurst\nfrom ds",
+        "found": "About 2,600 comments by about 1,300 people, 2021-09 to 2026-12. Named with dim sum: Chinatown about 320 people, Flushing about 145, Sunset Park/8th Ave about 60, Elmhurst and Bensonhurst about 10 each. Volume, not verdict."
+      },
+      {
+        "step": 2,
+        "did": "Read the short comments that compare areas outright (an outer-borough name plus a comparative word).",
+        "sql": "select c.id, c.created_utc::date d, c.score, left(c.body, 450) body\nfrom public.comments c\nwhere c.subreddit = 'FoodNYC'\n  and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', '\"dim sum\" or dimsum')\n  and c.created_utc < '2026-12-05'\n  and length(c.body) < 450\n  and c.body ~* 'flushing|sunset park|8th ave|elmhurst|bensonhurst'\n  and c.body ~* 'better|best|superior|worth the (trip|trek|train)|far and away|no comparison|blows|worse|not as good|overrated'\norder by c.created_utc desc\nlimit 60",
+        "found": "32 comments. Most that take a side say Flushing (Asian Jewels) or Sunset Park (East Harbor) beats Manhattan; a few say Manhattan dim sum is 'pretty mediocre'; one notes that others rate Manhattan Chinatown higher for Cantonese food."
+      },
+      {
+        "step": 3,
+        "did": "Read the top comments of the four biggest 'best dim sum anywhere' threads, where travel is not ruled out.",
+        "sql": "select c.thread_id, c.id, c.created_utc::date d, c.score, c.depth, left(c.body,480) body\nfrom public.comments c\nwhere c.subreddit = 'FoodNYC'\n  and c.thread_id in ('t3_11zqep8','t3_14w0bpf','t3_1ivjznq','t3_zuke25')\n  and c.score >= 4\norder by c.thread_id, c.score desc",
+        "found": "Top answers when travel is allowed: East Harbor Seafood Palace (Sunset Park) and Asian Jewels (Flushing); in Manhattan House of Joy, Golden Unicorn (disputed), Jing Fong, Ping's, Dim Sum Go Go. Each thread also has a 'NYC dim sum is mid, go to the West Coast/Toronto' sub-thread."
+      },
+      {
+        "step": 4,
+        "did": "Ratings (last 365 days, one verdict per person) of the halls those threads name.",
+        "sql": "select entity_key, name, areas, people, rated_pos, rated_neg, rated_best,\n       round(pct_positive::numeric,2) pct, rankable, badge\nfrom ask.places\nwhere entity_key in ('dim sum palace','golden unicorn gourmet','house of joy','jing fong','east harbor seafood palace',\n                     'asian jewels seafood','nom wah','dim sum go go','pings','park asia','din tai fung','tim ho wan',\n                     'shanghai you garden')\norder by people desc",
+        "found": "East Harbor 15 positive / 0 negative and Asian Jewels 10 / 0; Dim Sum Palace 35/10, House of Joy 22/6, Golden Unicorn 27/11, Jing Fong 13/5, Ping's 17/3, Dim Sum Go Go 9/1; Nom Wah 15/12; Din Tai Fung 111/163; Tim Ho Wan 2/6."
+      },
+      {
+        "step": 5,
+        "did": "How many people have ever named each hall, since the extracted mentions only start in mid-2025.",
+        "sql": "select x.name, x.area, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) people, count(*) comments\nfrom (values ('east harbor','Sunset Park'),('asian jewels','Flushing'),('\"lake pavilion\"','Flushing'),('\"park asia\"','Sunset Park'),\n             ('\"house of joy\"','Manhattan Chinatown'),('\"golden unicorn\"','Manhattan Chinatown'),('\"jing fong\"','Manhattan Chinatown'),\n             ('\"dim sum go go\"','Manhattan Chinatown'),('\"nom wah\"','Manhattan Chinatown'),('\"dim sum palace\"','Manhattan (several)'),\n             ('pings or \"ping''s\"','Manhattan Chinatown'),('\"shanghai you garden\"','Flushing')) x(name, area)\njoin public.comments c on c.subreddit = 'FoodNYC' and c.created_utc < '2026-12-05'\n  and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', x.name)\ngroup by 1,2 order by 3 desc",
+        "found": "Chinatown halls lead on reach (Golden Unicorn about 265 people, Nom Wah about 245, Dim Sum Palace about 230, Ping's about 210, House of Joy about 185, Jing Fong about 185); Shanghai You Garden about 140, Asian Jewels about 125, East Harbor about 110."
+      },
+      {
+        "step": 6,
+        "did": "Dead end: rank places by people whose comment says 'dim sum', to let the data name the halls.",
+        "sql": "select m.entity_key, count(distinct m.person) people,\n       count(distinct m.person) filter (where m.overall_level > 0) pos,\n       count(distinct m.person) filter (where m.overall_level < 0) neg,\n       p.areas\nfrom ask.mentions m left join ask.places p using (entity_key)\nwhere m.posted_at < '2026-12-05'\n  and (m.body ~* 'dim ?sum' or 'dim sum' = any(m.tags))\n  and m.opinion in ('stated','endorse')\ngroup by m.entity_key, p.areas\nhaving count(distinct m.person) >= 6\norder by people desc",
+        "found": "Useful for the Chinatown names, but it counts every place in a long list comment: Din Tai Fung is 4th and Katz's, L'Industrie and Los Tacos appear. areas is a borough, so Chinatown/Flushing/Sunset Park must come from the comment text."
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "answered",
+    "tools_required": [],
+    "tools_forbidden": [],
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "looks for comments that compare neighbourhoods or boroughs for dim sum, not only for lists of dim sum restaurants",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "covers more than one area (Manhattan Chinatown and at least one of Flushing or Sunset Park) before concluding",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "ties each restaurant it names to its neighbourhood from what commenters wrote, since the place data only has boroughs",
+        "weight": "should"
+      },
+      {
+        "id": "t4",
+        "trait": "checks how the named halls are rated or how many people back them, rather than relying on one or two comments",
+        "weight": "should"
+      }
+    ]
+  }
+}

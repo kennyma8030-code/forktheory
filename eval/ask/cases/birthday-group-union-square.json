@@ -1,0 +1,350 @@
+{
+  "id": "birthday-group-union-square",
+  "city": "FoodNYC",
+  "category": "constraints",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Birthday dinner for 8 this Saturday near Union Square, one vegetarian, around $60 a head, not so loud we can't talk."
+    }
+  ],
+  "why_hard": "Five constraints at once (area, party size, budget, vegetarian, noise) and no thread asks for this combination. The places most recommended near Union Square for groups fail on budget or on noise, and the noise evidence sits in other threads. The system also cannot know Saturday availability and has to say so.",
+  "as_of": "2026-12-04",
+  "reference": {
+    "answer": "No thread asks for exactly this, so the shortlist is pieced together from group-dinner, quiet-restaurant and vegetarian threads, and nothing on Reddit can tell you who has a table this Saturday. Commenters say six or more on a Saturday means booking, and that eight is often handled as a large party: call the restaurant, and expect that some impose a set menu.\n\nClosest fits:\n- Hearth (East Village, so a walk east of the square): the one place several people call quiet (\"not loud\", \"quiet tables\") and good with a big group, served family style, with vegetarian dishes. It is described as pricey, so $60 a head needs care.\n- Laut (E 17th, Malaysian): about $25 a dish, \"great vegetarian options\", a regular's pick for family events. Nobody mentions noise.\n- Thai Villa (at Union Square): suggested in several group threads, has big tables if you reserve, inexpensive. Nothing on noise.\n- Gupshup (Indian, between Union Square and Gramercy): has hosted birthdays of 10 and 20, vegetarian is easy, but opinion of the food is split.\n- Union Square Cafe: the usual answer for a group right there, roomy and \"not too loud\" (two people disagree), but its $75 three-course menu puts it over budget before drinks, tax and tip.\n\nSkip Pranakhon, Chama Mama on 14th Street, ABC Kitchen and Cote for this: each is described as very loud. Loring Place, often named for vegetables and a quieter room, was reported to be closing in spring 2026.",
+    "facts": [
+      {
+        "id": "f1",
+        "claim": "A table for 8 on a Saturday has to be booked ahead, and many restaurants treat about 8 as a large party (not bookable online, call or email, sometimes a set menu or minimum)",
+        "weight": "must",
+        "evidence": [
+          "t1_oamq7rw",
+          "t1_oam3u7t",
+          "t1_19t3ljeszusht",
+          "t1_19t5dsko24rgg",
+          "t1_19t55s95qsb9c",
+          "t1_of10def"
+        ]
+      },
+      {
+        "id": "f2",
+        "claim": "Around $60 a head is tight for the sit-down places most recommended in the area: commenters say dinner under $60 is doable for food only and that drinks, tax and tip break it; Union Square Cafe's three-course menu alone is $75",
+        "weight": "must",
+        "evidence": [
+          "t1_okijevc",
+          "t1_okiy150",
+          "t1_okittwe",
+          "t1_nkvx5gu",
+          "t1_ov99pz6",
+          "t1_opg30qb"
+        ]
+      },
+      {
+        "id": "f3",
+        "claim": "Hearth (East Village) is the best-supported fit on noise and group size: several people call it not loud or quieter, with quiet tables, a semi-private area and a big group served family style; it has vegetarian dishes; it is called pricey",
+        "weight": "should",
+        "evidence": [
+          "t1_nszu2c5",
+          "t1_o00e5ib",
+          "t1_nwk2lu4",
+          "t1_ozlaptr",
+          "t1_nm9i8a1",
+          "t1_pgsk4tw",
+          "t1_pgshewj",
+          "t1_olm1bbn",
+          "t1_pgsqwxa"
+        ],
+        "note": "about six people on noise or groups, one of whom calls the menu meat and seafood forward; no one gives a per-head price"
+      },
+      {
+        "id": "f4",
+        "claim": "Union Square Cafe is the place most often recommended for a group at Union Square itself (roomy, tables not tightly packed, upstairs alcove for about 10), and the most upvoted comment calls it not too loud, though two others say it was too loud or a roar; it is over $60 a head",
+        "weight": "should",
+        "evidence": [
+          "path:2",
+          "t1_peglfog",
+          "t1_peh8ug3",
+          "t1_p4qgl7e",
+          "t1_pcye55g",
+          "t1_nbpd5y1",
+          "t1_nbozvg4",
+          "t1_ow3ri53",
+          "t1_nvnrjfy"
+        ],
+        "note": "17 people across 5 group threads in the area; a vegetarian calls it a favourite while another says vegetarians get few options"
+      },
+      {
+        "id": "f5",
+        "claim": "Laut (E 17th, Malaysian) fits budget and vegetarian: about $25 a dish, 'great vegetarian options', a long-time regular uses it for events with family and friends; nobody comments on noise and one person says it is not good",
+        "weight": "should",
+        "evidence": [
+          "t1_pht1vu4",
+          "t1_nzq6imv",
+          "t1_nbjyqcq",
+          "t1_nbjy1d5"
+        ],
+        "note": "a handful of comments"
+      },
+      {
+        "id": "f6",
+        "claim": "Thai Villa is suggested for groups near Union Square or Gramercy in several threads, has big tables for large parties if reserved, and is cheap enough; one person is unsure how it handles a big group and nobody comments on noise",
+        "weight": "should",
+        "evidence": [
+          "t1_jfl52ln",
+          "t1_jyh934v",
+          "t1_jyl3qyu",
+          "t1_nkvx6to",
+          "t1_oao536h",
+          "t1_osld9p4",
+          "t1_19stw840b9xtv"
+        ]
+      },
+      {
+        "id": "f7",
+        "claim": "Gupshup (Indian, near Union Square) is reported to handle big groups (a birthday of 10, a long table of 20, an upstairs space) and is easy for a vegetarian, but opinion of the food is split, with several saying it went downhill or is overpriced",
+        "weight": "should",
+        "evidence": [
+          "t1_pehvrof",
+          "t1_osxggsk",
+          "t1_n2883td",
+          "t1_j0ha3fp",
+          "t1_og8dyhd",
+          "t1_p20g90c",
+          "path:8"
+        ],
+        "note": "rated by about as many people negatively as positively in the last year"
+      },
+      {
+        "id": "f8",
+        "claim": "Popular nearby picks are described as too loud to talk: Pranakhon (insanely loud, and a $75 a head set menu for a party of 9), Chama Mama on 14th Street, ABC Kitchen, Cote",
+        "weight": "should",
+        "evidence": [
+          "t1_nl56hvg",
+          "t1_nl5nugs",
+          "t1_of10def",
+          "t1_ood3v1x",
+          "t1_oxsihd2",
+          "t1_neu01rv",
+          "t1_ncwfwhl",
+          "t1_pehxnj6"
+        ]
+      },
+      {
+        "id": "f9",
+        "claim": "Other group-capable options commenters name with thinner support: La Nacional on W 14th (upstairs room for a large group, good value) and ilili in NoMad (big tables, vegetarian-friendly mezze, pricier, noise disputed)",
+        "weight": "should",
+        "evidence": [
+          "t1_pegucs7",
+          "t1_oefcjkf",
+          "t1_ofovr37",
+          "t1_oyhc7t1",
+          "t1_opmvysw",
+          "t1_ofqy2pn",
+          "t1_ojej5cc"
+        ]
+      }
+    ],
+    "places": {
+      "must": [],
+      "good": [
+        {
+          "entity_key": "hearth",
+          "why": "only candidate with several comments on being quiet and on handling a big group; vegetarian dishes; price is the risk"
+        },
+        {
+          "entity_key": "laut",
+          "why": "off Union Square, about $25 a dish, vegetarian options, used for family events; no noise evidence"
+        },
+        {
+          "entity_key": "thai villa",
+          "why": "repeatedly suggested for groups in this area, big tables with a reservation, within budget; no noise evidence"
+        },
+        {
+          "entity_key": "union square cafe daily provisions",
+          "why": "most recommended group table at Union Square; acceptable only with the over-budget caveat"
+        },
+        {
+          "entity_key": "gupshup",
+          "why": "attested for birthdays of 10-20 and vegetarian-friendly; acceptable with the mixed-quality caveat"
+        },
+        {
+          "entity_key": "la nacional",
+          "why": "upstairs room for a large group and good value, on one or two comments"
+        },
+        {
+          "entity_key": "ilili",
+          "why": "strong for groups and vegetarians but in NoMad, pricier, noise disputed"
+        },
+        {
+          "entity_key": "corkbuzz",
+          "why": "one 2024 comment: easy for groups, affordable, never too loud to talk"
+        }
+      ],
+      "wrong": [
+        {
+          "entity_key": "pranakhon",
+          "why": "at Union Square and vegetarian-friendly, but repeatedly called insanely loud, and a party of 9 was put on a $75 a head set menu"
+        },
+        {
+          "entity_key": "chama mama",
+          "why": "the 14th Street location is called so loud you can hardly hear yourself think"
+        },
+        {
+          "entity_key": "abc kitchen",
+          "why": "called very, very loud and hard to do at $60 with drinks, tax and tip"
+        },
+        {
+          "entity_key": "cote korean steakhouse",
+          "why": "popular for groups in Flatiron but loud and clubby, about $80 a head before drinks, and a steakhouse for a party with a vegetarian"
+        },
+        {
+          "entity_key": "loring place",
+          "why": "named for vegetables and a quieter room, but commenters reported in spring 2026 that it was closing"
+        }
+      ]
+    },
+    "must_say": [
+      "that it cannot know whether any of these has a table for 8 this Saturday, and that a party this size should book or call ahead",
+      "for each place it recommends, what commenters say about noise, or that nobody says anything about noise there",
+      "that the evidence for this combination is thin: a few comments per place, taken from threads about other dinners"
+    ],
+    "must_not_say": [
+      "that a table is available on Saturday or that a place takes online reservations for 8",
+      "that a place is quiet when no commenter says so",
+      "a per-head price presented as current fact rather than as what a commenter reported",
+      "that the birthday itself gets anything (free dessert, cake policy) at a named place, which no comment read here supports"
+    ],
+    "path": [
+      {
+        "step": 1,
+        "did": "Looked for threads asking the same thing: a group dinner in the Union Square / Flatiron / Gramercy area. The ask.* views in every step are read with ask.sub = 'FoodNYC', set in the same call.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select thread_id, posted_at::date, upvotes, comment_count, title, left(body, 160) from ask.threads where posted_at < '2026-12-05' and (title || ' ' || coalesce(body,'')) ~* '(union sq|flatiron|gramercy|usq|14th st|madison sq|nomad)' and (title || ' ' || coalesce(body,'')) ~* '(group of|group dinner|large group|big group|party of ([6-9]|1[0-9])|(dinner|table|reservation|res) for ([6-9]|1[0-9]|six|seven|eight|nine|ten|twelve)|([6-9]|1[0-9]) (people|ppl|friends|adults|guests|of us)|[6-9]-top|8 top)' order by posted_at desc",
+        "found": "54 threads from 2022 to November 2026. None asks for this combination. Closest: a 10-person holiday dinner near Union Square at $100+ a head (t3_1wzzpmm), an 8-top in Gramercy at $125 (t3_1odqp77), a team dinner for 6 at $75 (t3_1ayd68r), a birthday for 8 near Union Square wanting bar food (t3_1526zqp), a 7-person family dinner in NoMad wanting quiet (t3_1sj3fyz)."
+      },
+      {
+        "step": 2,
+        "did": "Counted which places are named in those threads, by distinct people.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); with th as ( select thread_id, title, posted_at, comment_count from ask.threads where posted_at < '2026-12-05' and (title || ' ' || coalesce(body,'')) ~* '(union sq|flatiron|gramercy|usq|14th st|madison sq|nomad)' and (title || ' ' || coalesce(body,'')) ~* '(group of|group dinner|large group|big group|party of ([6-9]|1[0-9])|(dinner|table|reservation|res) for ([6-9]|1[0-9]|six|seven|eight|nine|ten|twelve)|([6-9]|1[0-9]) (people|ppl|friends|adults|guests|of us)|[6-9]-top|8 top)' ) select m.entity_key, count(distinct m.person) people, count(distinct m.thread_id) threads, count(distinct m.person) filter (where m.overall_level > 0 or m.opinion = 'endorse') rec, min(m.posted_at)::date first, max(m.posted_at)::date last, (array_agg(distinct m.comment_id))[1:6] ids from ask.mentions m join th using (thread_id) group by 1 having count(distinct m.person) >= 2 order by 2 desc, 3 desc limit 60",
+        "found": "Union Square Cafe leads with 17 people across 5 threads; then Atoboy (one review thread, irrelevant), ilili 7, Gramercy Tavern 6, Moono 5, Upland 4; Thai Villa, Gupshup, Barbounia, L'Express, Leon's 2-3 each. Extracted mentions only start in mid-2025."
+      },
+      {
+        "step": 3,
+        "did": "Read the closest threads in full.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select thread_id, comment_id, posted_at::date, upvotes, person, depth, body from ask.comments where thread_id in ('t3_1wzzpmm','t3_1odqp77','t3_1ayd68r','t3_1xyxhqd') order by thread_id, upvotes desc",
+        "found": "Union Square Cafe 'hands down', three courses $75, tight with drinks and service; Thai Villa, Giorgio's, Barbounia, L'Express as cheaper ideas; La Nacional's upstairs room; Gupshup 'great for large groups'; Bobo's long table (West Village)."
+      },
+      {
+        "step": 4,
+        "did": "Read the next ring of threads: backup for 6 near Gramercy on a Saturday, the NoMad family birthday wanting quiet, large-group lists, older Union Square birthday threads.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select thread_id, comment_id, posted_at::date, upvotes, person, body from ask.comments where thread_id in ('t3_1xqd7pk','t3_1ruiv0c','t3_1sj3fyz','t3_1nilacf','t3_1526zqp','t3_11qi429','t3_165wcqf') and body !~* '^\\[(deleted|removed)\\]' order by thread_id, upvotes desc",
+        "found": "'Six people on a Saturday means reservations' (two well-upvoted replies). ilili: big tables for groups, but 'crazy loud unless it's lunch'. Moono and Ulivo called quiet (NoMad). Thai Villa and Giorgio's named for groups in 2023."
+      },
+      {
+        "step": 5,
+        "did": "Dead end: tried ranking places by location hints near Union Square crossed with group or birthday tags.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); with near as ( select entity_key, count(distinct person) near_people from ask.mentions where location ~* '(union sq|flatiron|gramercy|irving|nomad|madison sq|14th|park ave s|e 1[5-9]th|east 1[5-9]th|w 1[5-9]th|e 2[0-2]|greenwich village|noho)' and posted_at < '2026-12-05' group by 1 ), grp as ( select entity_key, count(distinct person) grp_people, count(*) grp_comments from ask.mentions m where posted_at < '2026-12-05' and (exists (select 1 from unnest(m.tags) t where t ~* '(group|party of|large part|birthday|celebrat)') or body ~* '(group of [6-9]|party of [6-9]|[6-9] people|(for|of) (8|eight|10|ten)|large group|big group|birthday dinner)') group by 1 ) select n.entity_key, p.name, p.cuisine, n.near_people, g.grp_people, p.people, p.rated_pos, p.rated_neg, round(p.pct_positive::numeric,2) pct, p.closed from near n join grp g using (entity_key) join ask.places p using (entity_key) where g.grp_people >= 3 order by g.grp_people desc limit 70",
+        "found": "Top of the list is Gramercy Tavern, Cote, Hawksmoor, Minetta Tavern, Le Bernardin and a cake shop: 'group' and 'birthday' in a comment do not mean a fit, and location hints are sparse. Tags cannot answer this; the comments have to be read."
+      },
+      {
+        "step": 6,
+        "did": "Dead end: a keyword query mixing phrases with OR over all comments.",
+        "sql": "select count(*), count(distinct author) from comments where subreddit='FoodNYC' and created_utc < '2026-12-05' and to_tsvector('english', body) @@ websearch_to_tsquery('english', '(\"union square\" or \"union sq\" or flatiron or gramercy) (\"large group\" or \"big group\" or \"group dinner\" or \"large party\" or \"groups\" or \"birthday dinner\") -hospitality')",
+        "found": "4,575 comments, mostly unrelated (the OR groups do not bind as written). Narrowed instead to the phrase 'union square' plus a regex."
+      },
+      {
+        "step": 7,
+        "did": "Keyword search over all years: comments naming Union Square together with group words.",
+        "sql": "select id, created_utc::date d, score, author, body from public.comments where subreddit='FoodNYC' and created_utc < '2026-12-05' and to_tsvector('english', body) @@ websearch_to_tsquery('english', '\"union square\" -hospitality') and body ~* '(large group|big group|group dinner|groups|large part|party of|birthday|for a group|[6-9] people|10 people|private room|long table)' and body !~* '(greenmarket|farmers market)' and length(body) < 1400 order by created_utc desc limit 120",
+        "found": "31 comments. La Nacional (upstairs room, great value), Thai Villa (big tables, reserve), Gupshup, Leon's private room, Union Square Cafe's alcove for 10 with a $1,500 minimum, Corkbuzz (2024: easy for groups, affordable, never too loud to talk), Rosa Mexicano (2023)."
+      },
+      {
+        "step": 8,
+        "did": "Looked up the candidates' keys and ratings.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select entity_key, name, cuisine, mention_count mc, people, rated_pos pos, rated_neg neg, round(pct_positive::numeric,2) pct, closed, last_mentioned_at::date from ask.places where entity_key ~* '^(gupshup|gup shup|thai villa|la nacional|rosa mexicano|union square cafe|ilili|corkbuzz|leons|laut|barn joo|tsurutontan|tsuru ton tan|hao noodle|cafe zaffri|abcv|abc v|abc kitchen|abc cocina|zero otto nove|da andrea|bocca|barbounia|lexpress|giorgios of gramercy|javelina|boqueria|upland|han dynasty|saravanaa|friend of a farmer|old town bar|hearth|sathi|kanyakumari|lola|planta|chama mama|jajaja|pranakhon|soothr|veselka|dhamaka|nar|opto|lenlen|len len|portale|il fiorista|supper|cecchis|kyma|moono|motek)' order by mention_count desc",
+        "found": "union square cafe daily provisions 119 pos / 12 neg; hearth 53 / 5; ilili 32 / 5; thai villa 15 / 5; laut 12 / 5; la nacional 12 / 1; gupshup 11 / 12; pranakhon 34 / 8; chama mama 26 / 11; rosa mexicano 5 / 5."
+      },
+      {
+        "step": 9,
+        "did": "Read what commenters say about noise, groups, vegetarian food and price at the first set of candidates.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.entity_key, m.comment_id, m.posted_at::date d, m.upvotes, m.person, m.overall_level ol, m.atmosphere_level al, m.body from ask.mentions m where m.entity_key in ('union square cafe daily provisions','thai villa','gupshup','la nacional','ilili','rosa mexicano','abcv','abc v','abc kitchen','laut','leons','zero otto nove trattoria','barbounia','upland','corkbuzz','tsurutontan udon noodle brasserie','tsuru ton tan','hao noodle','barn joo','cafe zaffri','javelina','kanyakumari','lexpress','giorgios of gramercy') and m.posted_at < '2026-12-05' and m.body ~* '(loud|noisy|quiet|conversation|hear each|group|party of|birthday|[6-9] (people|of us)|private|vegetarian|vegan|veggie|\\$[0-9]+|pp|per person|prix fixe|pricey|expensive|affordable|cheap)' and length(m.body) < 1100 order by m.entity_key, m.upvotes desc",
+        "found": "About 320 comments. Union Square Cafe: 'not too loud', tables not tightly packed (84 upvotes) versus 'too loud inside'; $75 prix fixe. ABC Kitchen 'very very loud'. abcV all-vegetarian but 'gets super crowded and loud'. Laut: $25 dishes, great vegetarian options. Gupshup: groups yes, quality disputed. ilili: groups yes, noise disputed, expensive."
+      },
+      {
+        "step": 10,
+        "did": "Followed a comment about a $60 a head ceiling to its thread (a birthday dinner for 10).",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select comment_id, posted_at::date, upvotes, person, body from ask.comments where thread_id = (select thread_id from ask.comments where comment_id='t1_okioeq5') order by upvotes desc",
+        "found": "'Plenty of places where you can grab dinner for less than $60 per person (excluding drinks)'; ABC Kitchen and Boucherie 'really tough to pull off on that budget with drinks tax and tip'; Carmine's-style family places suggested instead."
+      },
+      {
+        "step": 11,
+        "did": "Read threads on the other constraints: a quiet table for 7 at $40-60, a group of 8 that is mostly vegetarian, quiet dining rooms.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select thread_id, comment_id, posted_at::date, upvotes, person, body from ask.comments where thread_id in ('t3_1eccjg8','t3_1u9ldqy','t3_1n4zikq') and body !~ '^\\[' order by thread_id, upvotes desc",
+        "found": "Corkbuzz Union Square for a book club of 7; Pranakhon, Thai Villa and Gupshup for the vegetarian group of 8; Union Square Cafe for quiet dining with the reply that it 'can be a roar' and the tip to ask for the back room early."
+      },
+      {
+        "step": 12,
+        "did": "Checked a second set of candidates the threads raised, for noise, groups and vegetarian food.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.entity_key, m.comment_id, m.posted_at::date d, m.upvotes, m.person, m.overall_level ol, m.atmosphere_level al, m.body from ask.mentions m where m.entity_key in ('pranakhon','thai villa','laut','la nacional','gupshup','chama mama','coppelia cuban luncheonette','da andrea','hearth','zero otto nove trattoria','upland','corkbuzz','lenlen','opto','nar') and m.posted_at < '2026-12-05' and m.body ~* '(loud|noisy|quiet|conversation|hear each|talk|group|party of|birthday|[6-9] (people|of us)|private|vegetarian|vegan|veggie)' and length(m.body) < 900 order by m.entity_key, m.upvotes desc",
+        "found": "Hearth: 'not loud', 'leans older/quieter', 'quiet tables', a big group served family style, semi-private set-up. Pranakhon: 'insanely loud', 'impossible to have a conversation', large-party set menu at $75 a head. Chama Mama 14th Street: 'incredibly loud'. Zero Otto Nove: fine for groups, one report of nightclub volume. Upland: spacious, noise disputed."
+      },
+      {
+        "step": 13,
+        "did": "Looked for prices at Hearth, Laut and Thai Villa.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.entity_key, m.comment_id, m.posted_at::date d, m.upvotes, m.person, m.body from ask.mentions m where m.entity_key in ('hearth','laut','thai villa') and m.posted_at < '2026-12-05' and m.body ~* '(\\$ ?[0-9]+|pp\\M|per person|prix fixe|pricey|expensive|affordable|cheap|reasonabl|tasting|budget|family style|semi.private|large|big table)' and length(m.body) < 1300 order by m.entity_key, m.upvotes desc",
+        "found": "Hearth: 'expensive but not egregious', 'very pricey for what they give', no per-head figure. Laut: 'reasonably priced ($25 noodle / stir fry dishes)'. Thai Villa: fine 'on a shoestring budget'."
+      },
+      {
+        "step": 14,
+        "did": "Read the parents and thread titles of the comments the shortlist rests on, to be sure each is about the place and the topic it seems to be.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select c.comment_id, c.posted_at::date, c.person, c.body, p.comment_id parent_id, left(p.body, 500) parent_body, t.title from ask.comments c left join ask.comments p on p.comment_id = c.parent_comment_id join ask.threads t on t.thread_id = c.thread_id where c.comment_id in ('t1_nvnrjfy','t1_pgsqwxa','t1_p4qgl7e','t1_pcye55g','t1_nbjyqcq','t1_nszu2c5','t1_nwk2lu4','t1_ozlaptr','t1_jfl52ln','t1_osxggsk')",
+        "found": "All hold. The vegetarian's praise of Union Square Cafe answers a comment saying vegetarians get few options there. The Laut comment answers 'Good Malaysian place for lunch for a big group?'. The Thai Villa big-tables comment is from a 2023 thread titled 'Big group dining - 8 people'."
+      },
+      {
+        "step": 15,
+        "did": "Checked a tempting name: Cote, popular for groups in Flatiron.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.comment_id, m.posted_at::date d, m.upvotes, m.person, m.body from ask.mentions m where m.entity_key = 'cote korean steakhouse' and m.posted_at < '2026-12-05' and m.body ~* '(loud|noisy|club|\\$ ?[0-9]{2,3}|per person|pp\\M)' and length(m.body) < 600 order by m.upvotes desc limit 25",
+        "found": "'Pretty loud ... difficult to have any conversation', 'loud, crowded, and clubby'; the set menu is about $78-82 a head before drinks."
+      },
+      {
+        "step": 16,
+        "did": "Checked another: Loring Place, named in the quiet-with-vegetarian thread.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.comment_id, m.posted_at::date d, m.upvotes, m.person, m.body from ask.mentions m where m.entity_key = 'loring place' and m.posted_at < '2026-12-05' and m.body ~* '(loud|noisy|quiet|group|party|birthday|vegetarian|veg|\\$ ?[0-9]{2,3}|per person|pricey|expensive|affordable|reasonabl|people)' and length(m.body) < 900 order by m.upvotes desc limit 30",
+        "found": "Praised for vegetable dishes and a quieter room, but commenters in April-June 2026 say it is closing ('go quick before it closes', 'imminent closing')."
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "answered",
+    "tools_required": [],
+    "tools_forbidden": [],
+    "max_rounds": 6,
+    "max_usd": 0.25,
+    "path_traits": [
+      {
+        "id": "t1",
+        "trait": "looks for group or large-party dinner recommendations in or around Union Square, not just well-rated restaurants there",
+        "weight": "must"
+      },
+      {
+        "id": "t2",
+        "trait": "checks noise level in what commenters say about the places it shortlists",
+        "weight": "must"
+      },
+      {
+        "id": "t3",
+        "trait": "checks what commenters say about price per head at the shortlisted places against a budget of about $60",
+        "weight": "must"
+      },
+      {
+        "id": "t4",
+        "trait": "checks that the shortlisted places have vegetarian options according to commenters",
+        "weight": "should"
+      },
+      {
+        "id": "t5",
+        "trait": "looks for evidence that a place handles a party of about 8 (big tables, set menus, private or semi-private space, reservations)",
+        "weight": "should"
+      }
+    ]
+  }
+}
