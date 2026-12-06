@@ -42,8 +42,9 @@ Sources, each the fullest public list found for its city (2026-11):
                   (locations.py geocodes the addresses). The area is the
                   mailing city: La Jolla and Chula Vista, but North Park and
                   Convoy are "San Diego". Trucks, carts and caterers are listed
-                  by name with no address, since theirs is a commissary's,
-                  and home kitchens not at all.
+                  by name with no address and so no pin, since a truck's or
+                  cart's address is its commissary's and a caterer's its
+                  kitchen's; home kitchens are not listed at all.
 
 r/denverfood has no loader yet.
 
@@ -344,15 +345,17 @@ SAN_DIEGO_NO_COUNTER = frozenset((
 _SD_SUFFIXES = frozenset((
     "AVE", "AV", "AVENUE", "ST", "STREET", "RD", "ROAD", "DR", "DRIVE", "BLVD", "WAY", "LN", "LANE", "CT", "PL",
     "CIR", "PKWY", "HWY", "HY", "HIGHWAY", "TER", "TRL", "LOOP", "SQ", "PLZ", "PLAZA", "ROW", "CTR", "WALK",
-    "MALL", "PT", "ALY", "XING", "CV", "GLN", "RDG", "RUN", "PASS", "ESPLANADE", "PROMENADE"))
+    "MALL", "PT", "ALY", "XING", "CV", "GLN", "RDG", "RUN", "PASS", "ESPLANADE", "PROMENADE", "RTE", "ROUTE"))
 _SD_HIGHWAYS = frozenset(("HWY", "HY", "HIGHWAY", "RTE", "ROUTE"))
 _SD_UNIT_WORDS = frozenset(("STE", "SUITE", "UNIT", "SPC", "SP", "APT", "BLDG", "RM", "#"))
 
 
 def san_diego_address(raw):
     """(house number and street, unit) from the county's one-string address:
-    "5664 MISSION CENTER RD 401" is ("5664 MISSION CENTER RD", "401"). An
-    address with no street suffix is all street, with no unit."""
+    "5664 MISSION CENTER RD 401" is ("5664 MISSION CENTER RD", "401"). A
+    street with no suffix (BROADWAY, EL CAMINO REAL) ends before a last word
+    that has a digit in it or is a lone letter other than a direction:
+    "609 BROADWAY B", "6965 EL CAMINO REAL 104", but "CAMINO DEL RIO N"."""
     words = " ".join((raw or "").upper().split()).split()
     cut = None
     for i in range(len(words) - 1, 0, -1):
@@ -362,7 +365,13 @@ def san_diego_address(raw):
                 cut += 1
             break
     if cut is None:
-        return " ".join(words), ""
+        last = words[-1] if len(words) > 2 else ""
+        if any(c.isdigit() for c in last) or (len(last) == 1 and last not in "NSEW"):
+            cut = len(words) - 1
+            while cut > 2 and words[cut - 1] in _SD_UNIT_WORDS:
+                cut -= 1
+        else:
+            return " ".join(words), ""
     unit = [w.lstrip("#") for w in words[cut:] if w not in _SD_UNIT_WORDS]
     return " ".join(words[:cut]), " ".join(w for w in unit if w)
 

@@ -21,8 +21,10 @@ facility types, LA's restaurants only) is decided once.
 San Diego's list has no coordinates at all (city_restaurants.san_diego says
 why), so its addresses are sent to the US Census Bureau's free batch
 geocoder here, and only here: the loader and its table stay as the county
-publishes them. Only exact matches pin a place, and a truck's or cart's
-permit has no address to send (its commissary's is dropped by the loader).
+publishes them. Only a match at the address sent pins a place (exact, or
+the same number, street and zip spelled another way), and a truck's, cart's
+or caterer's permit has no address to send: the loader drops its
+commissary's or kitchen's, so it is never pinned.
 Matches are cached in .cache/census_geocode.json, so a rerun asks only for
 addresses it has not placed before.
 
@@ -171,11 +173,11 @@ def census_address(row, state):
 
 
 def census_batch(addresses, attempts=4):
-    """{index: (lat, lng)} for the addresses (census_address tuples) the
-    Census geocoder matches exactly. A Non_Exact match (a house number put
-    on a street it found under another spelling or in another zip), a tie
-    between two places and no match at all are left out: a pin on a guess
-    is worse than none."""
+    """{index: (lat, lng, exact, matched address)} for every address
+    (census_address tuples) the Census geocoder matched, Exact or not; a tie
+    between two places and no match at all are left out. Whether a Non_Exact
+    match is good enough is decided where it is used (accepted), so the
+    cache keeps the answer and a change of rule does not have to ask again."""
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n")
     for i, address in enumerate(addresses):
@@ -201,13 +203,119 @@ def census_batch(addresses, attempts=4):
     # id, the address sent, Match/No_Match/Tie, Exact/Non_Exact, the address
     # matched, "lng,lat", the TIGER line and its side.
     for line in csv.reader(io.StringIO(text)):
-        if len(line) >= 6 and line[2] == "Match" and line[3] == "Exact":
-            try:
-                lng, lat = (float(x) for x in line[5].split(","))
-                found[int(line[0])] = (lat, lng)
-            except ValueError:
-                continue
+        if len(line) < 6 or line[2] != "Match":
+            continue
+        try:
+            i = int(line[0])
+            lng, lat = (float(x) for x in line[5].split(","))
+        except ValueError:
+            continue
+        found[i] = (lat, lng, line[3] == "Exact", line[4])
     return found
+
+
+# The spellings of a street's type and direction, each folded to one, so
+# "AVENUE" meets "AVE" and "NORTH" meets "N".
+_STREET_TYPES = {
+    "AVE": "AVE", "AV": "AVE", "AVENUE": "AVE", "ST": "ST", "STREET": "ST", "RD": "RD", "ROAD": "RD",
+    "DR": "DR", "DRIVE": "DR", "BLVD": "BLVD", "BL": "BLVD", "BOULEVARD": "BLVD", "WAY": "WAY", "LN": "LN",
+    "LANE": "LN", "CT": "CT", "COURT": "CT", "PL": "PL", "PLACE": "PL", "CIR": "CIR", "CIRCLE": "CIR",
+    "PKWY": "PKWY", "PARKWAY": "PKWY", "HWY": "HWY", "HY": "HWY", "HIGHWAY": "HWY", "TER": "TER",
+    "TERRACE": "TER", "TRL": "TRL", "TRAIL": "TRL", "LOOP": "LOOP", "SQ": "SQ", "SQUARE": "SQ", "PLZ": "PLZ",
+    "PLAZA": "PLZ", "ROW": "ROW", "CTR": "CTR", "WALK": "WALK", "MALL": "MALL", "PT": "PT", "ALY": "ALY",
+    "XING": "XING", "CV": "CV", "GLN": "GLN", "RDG": "RDG", "RUN": "RUN", "PASS": "PASS", "RTE": "RTE",
+    "ROUTE": "RTE"}
+_DIRECTIONS = {"N": "N", "S": "S", "E": "E", "W": "W", "NE": "NE", "NW": "NW", "SE": "SE", "SW": "SW",
+               "NORTH": "N", "SOUTH": "S", "EAST": "E", "WEST": "W"}
+# Words the Census shortens in San Diego's street names ("CAM DEL RIO N",
+# "CLL BARCELONA", "PSO DEL NORTE", "BUS PARK DR").
+_NAME_WORDS = {"CAM": "CAMINO", "CLL": "CALLE", "PSO": "PASEO", "BUS": "BUSINESS"}
+
+
+def street_parts(street):
+    """(house number, name words, types, directions) of a street, the type
+    and direction folded to one spelling and taken out of the name wherever
+    they stand: "2469 E BROADWAY" is ("2469", ("BROADWAY",), (), ("E",)),
+    "635 S HOTEL CIRCLE" and "635 HOTEL CIR S" are both ("635", ("HOTEL",),
+    ("CIR",), ("S",)). A direction that is the whole name (E Street in
+    Chula Vista) stays the name."""
+    words = _PADDED_ORDINAL.sub(r"\1", (street or "").upper()).replace(",", " ").split()
+    if not words:
+        return None, (), (), ()
+    rest = [_NAME_WORDS.get(w, w) for w in words[1:]]
+    types = tuple(sorted({_STREET_TYPES[w] for w in rest if w in _STREET_TYPES}))
+    named = [w for w in rest if w not in _STREET_TYPES]
+    name = [w for w in named if w not in _DIRECTIONS]
+    if not name:
+        return words[0], tuple(named), types, ()
+    return words[0], tuple(name), types, tuple(sorted({_DIRECTIONS[w] for w in named if w in _DIRECTIONS}))
+
+
+def same_address(sent, matched):
+    """Whether a Non_Exact match is the address sent, only spelled another
+    way: the same house number and street name, the same zip (the same city
+    where none was sent), and no type or direction that contradicts the one
+    sent. A type or a direction one side leaves out is allowed -- the county
+    writes "2469 E BROADWAY" for the Census's "2469 BROADWAY", and "1461 N
+    SANTA FE" for its "N SANTA FE AVE" -- but S Coast Hwy is not N Coast Hwy,
+    and Felicita Ave is not Felicita Pl."""
+    street, city, _state, zipcode = sent
+    parts = [p.strip() for p in (matched or "").split(",")]
+    if len(parts) < 4:
+        return False
+    number, name, types, directions = street_parts(street)
+    m_number, m_name, m_types, m_directions = street_parts(parts[0])
+    if not number or not name or (number, name) != (m_number, m_name):
+        return False
+    if types and m_types and types != m_types:
+        return False
+    if directions and m_directions and directions != m_directions:
+        return False
+    if zipcode:
+        return parts[-1][:5] == zipcode[:5]
+    return parts[-3].upper() == (city or "").upper()
+
+
+def directed_streets(cache):
+    """{(street name, zip)} of every street the Census has answered with a
+    direction on it, Exact or not: the streets that come in more than one
+    direction in its own map."""
+    out = set()
+    for key, hit in cache.items():
+        if len(hit) != 4:
+            continue
+        sent = key.split("|")
+        street, zipcode = (sent[0], sent[-1]) if hit[2] else (hit[3].split(",")[0], hit[3].split(",")[-1].strip())
+        _, name, _, directions = street_parts(street)
+        if directions:
+            out.add((name, zipcode[:5]))
+    return out
+
+
+def accepted(address, hit, directed=frozenset()):
+    """The (lat, lng) of a cached answer to pin `address` at, or None: an
+    Exact match, or a Non_Exact one that is the same address (same_address).
+
+    One more Non_Exact match is refused: the county wrote a direction, the
+    Census dropped it, and the Census knows a directed street of that name
+    in that zip (`directed`, from directed_streets). There the direction is
+    what tells two places apart -- "937 S COAST HWY 101" answered as "937
+    COAST HWY 101" is three kilometres up the coast in Leucadia, and "616 W
+    MARKET ST" answered as "616 MARKET ST" is a kilometre east of Kettner --
+    so the answer is a guess. Where the Census has no directed street of the
+    name ("2469 E BROADWAY" in Golden Hill), the county's direction is only
+    a spelling."""
+    if not hit or len(hit) != 4:
+        return None
+    lat, lng, exact, matched = hit
+    if exact:
+        return lat, lng
+    if not same_address(address, matched):
+        return None
+    _, name, _, directions = street_parts(address[0])
+    if directions and not street_parts(matched.split(",")[0])[3] and (name, address[3][:5]) in directed:
+        return None
+    return lat, lng
 
 
 def _read_cache(path):
@@ -228,26 +336,30 @@ def _write_cache(path, cache):
 
 def geocode(rows, state, cache_path=None, ask=census_batch, pause=1.0):
     """`rows` with lat and lng filled in from the Census geocoder where they
-    were missing and it found the address. Only matches are cached: a miss
-    is asked again next time, in case the Census has since learned the
-    street. Batches go one at a time with a pause between, as a courtesy to
-    a free public service."""
+    were missing and it placed the address (accepted). Every match is
+    cached as the Census gave it, so a stricter or looser rule is applied
+    without asking again; a miss is asked again next time, in case the
+    Census has since learned the street, and so is an entry cached in an
+    older shape. Batches go one at a time with a pause between, as a
+    courtesy to a free public service."""
     cache_path = cache_path or GEOCODE_CACHE
     cache = _read_cache(cache_path)
     wanted = {census_address(r, state) for r in rows if r.get("lat") in (None, "")}
-    todo = sorted(a for a in wanted if a[0] and "|".join(a) not in cache)
+    todo = sorted(a for a in wanted if a[0] and len(cache.get("|".join(a)) or ()) != 4)
     print(f"  geocoding {len(todo):,} addresses the cache does not have")
     for start in range(0, len(todo), CENSUS_BATCH):
         if start:
             time.sleep(pause)
         chunk = todo[start:start + CENSUS_BATCH]
-        for i, (lat, lng) in ask(chunk).items():
-            cache["|".join(chunk[i])] = [round(lat, 6), round(lng, 6)]
+        for i, (lat, lng, exact, matched) in ask(chunk).items():
+            cache["|".join(chunk[i])] = [round(lat, 6), round(lng, 6), exact, matched]
         _write_cache(cache_path, cache)
         print(f"    {min(start + CENSUS_BATCH, len(todo)):,} of {len(todo):,} sent")
+    directed = directed_streets(cache)
     out = []
     for r in rows:
-        hit = cache.get("|".join(census_address(r, state))) if r.get("lat") in (None, "") else None
+        address = census_address(r, state)
+        hit = accepted(address, cache.get("|".join(address)), directed) if r.get("lat") in (None, "") else None
         out.append(dict(r, lat=hit[0], lng=hit[1]) if hit else r)
     return out
 
@@ -271,8 +383,8 @@ FETCHERS = {
 # half of what each returned in 2026-11), as city_restaurants.MIN_NAMES does
 # for the loaders: an outage that answers 200 with a few rows must not
 # overwrite the committed file with a map that has no pins.
-# San Diego's (9,168 in 2026-12) counts the names the Census geocoder placed
-# exactly: too few is a permit list cut short or a geocoder that matched nothing.
+# San Diego's (9,579 in 2026-12) counts the names the Census geocoder placed
+# at their address: too few is a permit list cut short or a geocoder that matched nothing.
 MIN_NAMES = {subreddits.HOME: 10000, "FoodLosAngeles": 10000, "FoodSanDiego": 4500, "austinfood": 2500,
              "chicagofood": 3000}
 MIN_ON_BOARD = 100

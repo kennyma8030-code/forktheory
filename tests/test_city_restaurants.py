@@ -111,6 +111,14 @@ class SanDiego(unittest.TestCase):
                           ("1410 N COAST HIGHWAY 101", ("1410 N COAST HIGHWAY 101", "")),
                           ("642 SOUTH COAST HWY 101 B", ("642 SOUTH COAST HWY 101", "B")),
                           ("12841 EL CAMINO REAL", ("12841 EL CAMINO REAL", "")),
+                          # A street with no suffix ends before a unit with a digit or a lone letter...
+                          ("609 BROADWAY B", ("609 BROADWAY", "B")),
+                          ("6965 EL CAMINO REAL 104", ("6965 EL CAMINO REAL", "104")),
+                          ("100 BROADWAY STE 5", ("100 BROADWAY", "5")),
+                          ("123 STATE ROUTE 76", ("123 STATE ROUTE 76", "")),
+                          # ...but not before a direction that is part of its name.
+                          ("1652 CAMINO DEL RIO N", ("1652 CAMINO DEL RIO N", "")),
+                          ("1652 CAMINO DEL RIO N FS16", ("1652 CAMINO DEL RIO N", "FS16")),
                           ("  2707 boston ave  K14 ", ("2707 BOSTON AVE", "K14"))):
             with self.subTest(raw=raw):
                 self.assertEqual(C.san_diego_address(raw), want)
