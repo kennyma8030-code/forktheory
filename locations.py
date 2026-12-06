@@ -243,6 +243,13 @@ def street_parts(street):
     if not words:
         return None, (), (), ()
     rest = [_NAME_WORDS.get(w, w) for w in words[1:]]
+    if len(rest) > 1 and all(w in _STREET_TYPES or w in _DIRECTIONS for w in rest):
+        # A name that is itself a type word, as in Plaza Dr: only the last is the type.
+        types = (_STREET_TYPES.get(rest[-1], rest[-1]),)
+        name = tuple(w for w in rest[:-1] if w not in _DIRECTIONS)
+        if not name:
+            return words[0], tuple(rest[:-1]), types, ()
+        return words[0], name, types, tuple(sorted({_DIRECTIONS[w] for w in rest[:-1] if w in _DIRECTIONS}))
     types = tuple(sorted({_STREET_TYPES[w] for w in rest if w in _STREET_TYPES}))
     named = [w for w in rest if w not in _STREET_TYPES]
     name = [w for w in named if w not in _DIRECTIONS]
@@ -253,9 +260,13 @@ def street_parts(street):
 
 def same_address(sent, matched):
     """Whether a Non_Exact match is the address sent, only spelled another
-    way: the same house number and street name, the same zip (the same city
-    where none was sent), and no type or direction that contradicts the one
-    sent. A type or a direction one side leaves out is allowed -- the county
+    way: the same house number and street name, the same zip or the same
+    city, and no type or direction that contradicts the one sent. The zip
+    may differ -- the Census's zip areas do not follow the post office's,
+    and it puts 2591 University Ave in 92104 where the permit says 92103 --
+    but then only within the city the permit names: another city and
+    another zip is another place. (The same zip under another name is the
+    mailing city's: the county writes San Diego for La Jolla's 92037.) A type or a direction one side leaves out is allowed -- the county
     writes "2469 E BROADWAY" for the Census's "2469 BROADWAY", and "1461 N
     SANTA FE" for its "N SANTA FE AVE" -- but S Coast Hwy is not N Coast Hwy,
     and Felicita Ave is not Felicita Pl."""
@@ -271,9 +282,9 @@ def same_address(sent, matched):
         return False
     if directions and m_directions and directions != m_directions:
         return False
-    if zipcode:
-        return parts[-1][:5] == zipcode[:5]
-    return parts[-3].upper() == (city or "").upper()
+    if zipcode and parts[-1][:5] == zipcode[:5]:
+        return True
+    return parts[-3].upper() == " ".join((city or "").upper().split())
 
 
 def directed_streets(cache):
@@ -313,7 +324,8 @@ def accepted(address, hit, directed=frozenset()):
     if not same_address(address, matched):
         return None
     _, name, _, directions = street_parts(address[0])
-    if directions and not street_parts(matched.split(",")[0])[3] and (name, address[3][:5]) in directed:
+    zips = {address[3][:5], matched.split(",")[-1].strip()[:5]}
+    if directions and not street_parts(matched.split(",")[0])[3] and any((name, z) in directed for z in zips):
         return None
     return lat, lng
 

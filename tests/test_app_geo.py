@@ -317,8 +317,9 @@ class Geocoding(unittest.TestCase):
                 sd_row("2", "LUSCIOUS DUMPLINGS", "872 EASTLAKE PKWY", "Chula Vista", "91914"),
                 sd_row("3", "BLACK RADISH", "2591 UNIVERSITY AVE", zipcode="92103")]
         out = locations.geocode(rows, "CA", cache_path=self.cache, ask=ask, pause=0)
-        # The Broadway match is the address; the Parkway is another street; University Avenue is in another zip.
-        self.assertEqual([r["dba"] for r in out if r["lat"] is not None], ["KINGFISHER"])
+        # The Broadway match is the address, and University Avenue in another zip of the same city;
+        # the Parkway is another street.
+        self.assertEqual([r["dba"] for r in out if r["lat"] is not None], ["KINGFISHER", "BLACK RADISH"])
 
     def test_san_diegos_fetcher_is_the_countys_list_geocoded(self):
         # A stand-in for city_restaurants, which the fetcher imports when it
@@ -364,11 +365,27 @@ class SameAddress(unittest.TestCase):
                 ("872 EASTLAKE PKWY", "872 EASTLAKE DR, CHULA VISTA, CA, 91914", "91914"),
                 ("639 E FELICITA AVE", "639 FELICITA PL, ESCONDIDO, CA, 92025", "92025"),
                 ("527 S COAST HY 101", "527 N COAST HIGHWAY 101, ENCINITAS, CA, 92024", "92024"),
-                ("2591 UNIVERSITY AVE", "2591 UNIVERSITY AVE, SAN DIEGO, CA, 92104", "92103"),
+                ("2591 UNIVERSITY AVE", "2591 UNIVERSITY AVE, LA MESA, CA, 91942", "92103"),
                 ("609 BROADWAY B", "609 BROADWAY, CHULA VISTA, CA, 91910", "91910"),
                 ("1 A ST", "garbled", "92101")):
             with self.subTest(street=street):
                 self.assertFalse(self.same(street, matched, zipcode))
+
+    def test_another_zip_in_the_same_city_is_the_same_address_but_not_in_another_city(self):
+        # The Census's zip areas are not the post office's: Black Radish's permit says 92103.
+        self.assertTrue(self.same("2591 UNIVERSITY AVE", "2591 UNIVERSITY AVE, SAN DIEGO, CA, 92104", "92103"))
+        self.assertTrue(self.same("3784 MISSION AVE", "3784 MISSION AVE, OCEANSIDE, CA, 92058", "92054", "OCEANSIDE"))
+        self.assertFalse(self.same("3784 MISSION AVE", "3784 MISSION AVE, SAN DIEGO, CA, 92116", "92054", "OCEANSIDE"))
+        # The same zip under another city's name is the mailing city's (La Jolla is 92037 in San Diego).
+        self.assertTrue(self.same("7524 LA JOLLA BLVD", "7524 LA JOLLA BLVD, LA JOLLA, CA, 92037", "92037"))
+        # Another zip does not excuse another street type.
+        self.assertFalse(self.same("960 EASTLAKE PKWY", "960 EASTLAKE DR, CHULA VISTA, CA, 91914", "91913",
+                                   "CHULA VISTA"))
+
+    def test_a_name_that_is_a_type_word_is_still_a_name(self):
+        self.assertEqual(locations.street_parts("3794 PLAZA DR"), ("3794", ("PLAZA",), ("DR",), ()))
+        self.assertTrue(self.same("3794 PLAZA DR", "3794 PLAZA DR, OCEANSIDE, CA, 92056", "92054", "OCEANSIDE"))
+        self.assertFalse(self.same("3794 PLAZA DR", "3794 PLAZA WAY, OCEANSIDE, CA, 92056", "92054", "OCEANSIDE"))
 
     def test_with_no_zip_the_city_decides(self):
         self.assertTrue(self.same("2469 E BROADWAY", "2469 BROADWAY, SAN DIEGO, CA, 92102", ""))
