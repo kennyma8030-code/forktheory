@@ -70,6 +70,16 @@ later case would fail the same way: the server cannot be reached, Ask is
 not available (503), or the daily budget is spent. The cases not asked are
 recorded as "not run" with the reason.
 
+A question can also end because search could not run: it asked for meaning
+or thread queries and the embedding provider timed out, failed or refused
+the key. Ask then answers nothing; the response is a 200 with outcome
+`search_unavailable` and a sentence to try again. That case is recorded as
+an error of its own kind ("search unavailable: " and the reason from the
+trace), with no scores, no pass either way and no judge call, and a case
+whose every run ended so is not compared with the baseline. One such case
+does not stop the run; three in a row do, since every answer after them
+would measure the outage rather than Ask, and `accept` warns about any.
+
 The other commands:
 
     python -m eval.ask.run judge RUN [--case ID] [--again]   # judge answers with no verdict yet

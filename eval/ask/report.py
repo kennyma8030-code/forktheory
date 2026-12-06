@@ -39,7 +39,8 @@ def render(run, results, cases_by_id):
         f"base {st.get('base_url')}",
         f"judge {judge['model']} ({judge['effort']})" if judge else "no judge",
         f"{s['cases']} cases × {st.get('repeat', 1)}",
-        f"{s['asked']} asked, {s['errors']} errors",
+        f"{s['asked']} asked, {s['errors']} errors"
+        + (f" ({s['search_unavailable']} search unavailable)" if s.get("search_unavailable") else ""),
         f"Ask ${s['ask_usd'] or 0:.2f}", f"judge ${s['judge_usd'] or 0:.2f}"]))
     out.append("")
     out.append(f"Passed {s['passed_cases']} of {s['cases']} cases · means: " + ", ".join(

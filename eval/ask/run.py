@@ -37,6 +37,10 @@ STALE_DAYS = 30
 # front: a long trace at Opus 5.5's prices with thinking at "high". Measured
 # costs replace it in the report.
 JUDGE_GUESS = 0.25
+# Questions in a row that end because search could not run (the embedding
+# provider is down) before the run stops: one is a blip and is recorded as
+# its case's error; this many is an outage.
+SEARCH_DOWN_STOP = 3
 
 
 def _write(path, data):
@@ -171,7 +175,9 @@ def build(run_dir, cases_dir, baseline_path=BASELINE, tolerance=score_mod.TOLERA
 
 def _print_outcome(run, run_dir, say=print):
     s = run["summary"]
-    say(f"\n{s['cases']} cases, {s['asked']} asked, {s['errors']} errors, passed {s['passed_cases']}; "
+    down = s.get("search_unavailable") or 0
+    say(f"\n{s['cases']} cases, {s['asked']} asked, {s['errors']} errors"
+        + (f" ({down} search unavailable)" if down else "") + f", passed {s['passed_cases']}; "
         + ", ".join(f"{k} {'-' if v is None else f'{v:.2f}'}" for k, v in s["scores"].items())
         + f"; Ask ${s['ask_usd'] or 0:.2f}, judge ${s['judge_usd'] or 0:.2f}")
     for cid in s["stale"]:
@@ -255,7 +261,7 @@ def cmd_run(args, say=print, post=None, judge_client=None, sleep=None, clock=Non
     _write(os.path.join(run_dir, "meta.json"), meta)
     kw = {k: v for k, v in (("sleep", sleep), ("clock", clock)) if v is not None}
     pacer = client_mod.Pacer(args.per_minute, args.per_hour, say=say, **kw)
-    spent, stop = 0.0, None
+    spent, stop, down = 0.0, None, 0
     for i, case in enumerate(chosen):
         for rep in range(1, args.repeat + 1):
             cid = case["id"]
@@ -276,6 +282,20 @@ def cmd_run(args, say=print, post=None, judge_client=None, sleep=None, clock=Non
             rec = dict(rec, case_id=cid, rep=rep, asked_at=dt.datetime.now().isoformat(timespec="seconds"),
                        request={"subreddit": case["city"], "messages": case["messages"]})
             _write(_resp_path(run_dir, cid, rep), rec)
+            if rec.get("error_kind") == client_mod.SEARCH_DOWN:
+                # Paid for, never judged. One may be a blip; several in a row
+                # mean embeddings are down, and every answer after them would
+                # measure the outage, not Ask.
+                spent += ((rec["body"] or {}).get("usage") or {}).get("usd") or 0.0
+                down += 1
+                say(f"  error: {rec['error']}")
+                if down >= SEARCH_DOWN_STOP and stop is None:
+                    stop = (f"search was unavailable for {down} questions in a row (the embedding provider "
+                            "is failing); a run taken now would measure the outage, not Ask")
+                    say(f"  stopping: {stop}")
+                continue
+            if not (rec.get("error") or "").startswith("not run"):
+                down = 0
             if rec.get("error"):
                 if not rec["error"].startswith("not run"):
                     say(f"  error: {rec['error']}")
@@ -356,8 +376,12 @@ def cmd_accept(args, say=print, today=None, **_):
     run = build(run_dir, args.cases_dir, None, today=today, say=say)
     s = run["summary"]
     problems = []
-    if s["errors"]:
-        problems.append(f"{s['errors']} question(s) ended in an error and will have no baseline")
+    down = s.get("search_unavailable") or 0
+    if s["errors"] - down:
+        problems.append(f"{s['errors'] - down} question(s) ended in an error and will have no baseline")
+    if down:
+        problems.append(f"{down} question(s) ended because search was unavailable: a baseline taken while "
+                        "embeddings are down is not one to compare with; run them again")
     if not run["settings"].get("judge") or s["judged"] < s["asked"] - s["errors"]:
         problems.append("not every answer was judged, so facts, path and grounding have no baseline")
     for p in problems:

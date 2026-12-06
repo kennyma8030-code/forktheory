@@ -40,6 +40,9 @@ SUMMARY_TOLERANCE = 0.05
 COST_RISE = 1.5
 COST_FLOOR = 0.02
 ROUNDS_RISE = 1.5
+# The outcome of a question that ended because search could not run
+# (client.SEARCH_DOWN): its own kind of error.
+SEARCH_DOWN = "search_unavailable"
 
 
 def _mean(xs):
@@ -78,6 +81,11 @@ def outcome_of(checks, verdict):
 
 def score(case, checks, verdict):
     """{"scores", "pass", "failed", "outcome", "judged"} for one asked case."""
+    if checks.get("kind") == SEARCH_DOWN:
+        # The embedding provider failed, not Ask: no scores and no pass
+        # either way, so an outage moves no pass rate.
+        return {"scores": dict.fromkeys(SCORES), "pass": None, "failed": list(checks["failed"]),
+                "outcome": SEARCH_DOWN, "judged": False}
     if checks.get("error"):
         return {"scores": dict.fromkeys(SCORES), "pass": False, "failed": list(checks["failed"]),
                 "outcome": "error", "judged": False}
@@ -149,6 +157,7 @@ def aggregate(case, results, today=None):
         "category": case["category"], "as_of": case["as_of"], "age_days": cases_mod.age_days(case, today),
         "ref_hash": cases_mod.ref_hash(case), "question": cases_mod.question(case),
         "n": n, "errors": n - len(ok), "judged": len(judged),
+        "search_unavailable": sum(1 for r in results if r["checks"].get("kind") == SEARCH_DOWN),
         "scores": {k: _round(_mean(s["scores"][k] for s in scored if s["outcome"] != "error")) for k in SCORES},
         "spread": {k: _spread([s["scores"][k] for s in scored]) for k in SCORES},
         "pass_rate": _round(sum(passes) / len(passes)) if passes else None,
@@ -188,6 +197,7 @@ def summarize(per_case, stale_days):
         "cases": len(lines),
         "asked": sum(c["n"] for c in lines),
         "errors": sum(c["errors"] for c in lines),
+        "search_unavailable": sum(c.get("search_unavailable") or 0 for c in lines),
         "judged": sum(c["judged"] for c in lines),
         "pass_rate": _round(_mean(rates)),
         "passed_cases": sum(1 for r in rates if r == 1.0),
@@ -233,6 +243,11 @@ def compare(per_case, baseline, tolerance=TOLERANCE, summary_tolerance=SUMMARY_T
             continue
         both.append(cid)
         worse, better = [], []
+        if c["errors"] == c["n"] and (c.get("search_unavailable") or 0) == c["n"]:
+            # Nothing of Ask's was measured; an outage is not a regression.
+            out["warnings"].append({"case": cid, "what": ["search was unavailable in every run, so it "
+                                                          "was not compared"]})
+            continue
         if c["errors"] == c["n"]:
             worse.append("no answer in any run (errors)")
         for k in SCORES + ("pass_rate",):

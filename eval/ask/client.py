@@ -9,6 +9,11 @@ on the same address counts too), it waits as long as Retry-After says and
 asks again. A refusal that waiting cannot fix (the daily budget is spent, Ask
 is not configured, the server is not there) stops the run: every later case
 would fail the same way, and each would be recorded as an error that says so.
+
+A question that ends because search could not embed its queries comes back
+as a 200 with outcome "search_unavailable" and no answer. It is recorded as
+an error of that kind (`error_kind`), never scored or judged; run.py stops
+the run after several in a row.
 """
 
 import collections
@@ -28,6 +33,10 @@ MAX_WAIT = 3700.0
 # A request is the model's whole tool loop (ASK_SECONDS, 120 s by default)
 # plus the citation lookups; this leaves room for a server set longer.
 TIMEOUT = (10, 300)
+# The outcome (and the trace's call status) of a question that ended because
+# search could not embed its queries (app/ask/loop.py SEARCH_DOWN), and the
+# error kind its record carries.
+SEARCH_DOWN = "search_unavailable"
 
 
 class Stop(Exception):
@@ -71,8 +80,9 @@ def ask(base, case, pacer, post=None, clock=time.monotonic, sleep=time.sleep, sa
     """Post the case's messages once. Returns the record saved for it:
     {"status", "body", "seconds", "error", "waited", "attempts"}, where
     `status` is the HTTP status (None when no answer came) and `error` is a
-    sentence when the case did not produce an answer. Raises Stop when the
-    run cannot go on."""
+    sentence when the case did not produce an answer; `error_kind` is added
+    as SEARCH_DOWN when search could not run. Raises Stop when the run
+    cannot go on."""
     post = post or requests.post
     url = base.rstrip("/") + "/api/ask"
     params = {"subreddit": case["city"], "trace": "true"}
@@ -95,6 +105,11 @@ def ask(base, case, pacer, post=None, clock=time.monotonic, sleep=time.sleep, sa
         except ValueError:
             data = None
         detail = data.get("detail") if isinstance(data, dict) else None
+        if r.status_code == 200 and isinstance(data, dict) and data.get("outcome") == SEARCH_DOWN:
+            # Search could not embed its queries, so the question ended with
+            # a generic sentence: an error of its own kind, never an answer.
+            return _record(200, data, seconds, f"search unavailable: {search_down_reason(data)}", waited,
+                           attempts, kind=SEARCH_DOWN)
         if r.status_code == 200 and isinstance(data, dict):
             return _record(200, data, seconds, None, waited, attempts)
         if r.status_code == 429:
@@ -114,9 +129,22 @@ def ask(base, case, pacer, post=None, clock=time.monotonic, sleep=time.sleep, sa
         return _record(r.status_code, data, seconds, f"HTTP {r.status_code}: {text}", waited, attempts)
 
 
-def _record(status, body, seconds, error, waited, attempts):
-    return {"status": status, "body": body, "seconds": round(seconds, 2), "error": error,
-            "waited": round(waited, 1), "attempts": attempts}
+def _record(status, body, seconds, error, waited, attempts, kind=None):
+    rec = {"status": status, "body": body, "seconds": round(seconds, 2), "error": error,
+           "waited": round(waited, 1), "attempts": attempts}
+    if kind:
+        rec["error_kind"] = kind
+    return rec
+
+
+def search_down_reason(body):
+    """Why search could not run, from the trace's failed call (the reader's
+    answer says only to try again)."""
+    for wave in ((body.get("trace") or {}).get("waves") or []):
+        for c in wave.get("calls") or []:
+            if c.get("status") == SEARCH_DOWN and c.get("message"):
+                return str(c["message"])[:300]
+    return "no reason in the response (was ?trace=true honoured?)"
 
 
 def _retry_after(r):

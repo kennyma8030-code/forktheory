@@ -117,6 +117,7 @@ def check(case, record):
     expect = case["expect"]
     if record.get("error") or record.get("status") != 200:
         return {"error": record.get("error") or f"HTTP {record.get('status')}",
+                "kind": record.get("error_kind"),
                 "failed": [f"no answer: {record.get('error') or record.get('status')}"]}
     body = record["body"]
     t = trace_of(body)

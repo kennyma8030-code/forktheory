@@ -98,6 +98,21 @@ def make_body(answer="Scarr's slipped [c:t1_nwt8u6a] at [p:scarrs pizza]; try [p
     }
 
 
+DOWN_WHY = "the embedding provider did not answer within 10.0 s"
+
+
+def down_body(usd=0.004):
+    """What /api/ask sends when search could not embed its queries."""
+    body = make_body(answer="Search is having trouble right now. Please try again in a minute.",
+                     calls=[call("search", {"queries": ["gone downhill"]}, status="search_unavailable",
+                                 summary="Search could not run.", message=DOWN_WHY)],
+                     outcome="search_unavailable", rounds=1, usd=usd, places={}, citations={})
+    body["trace"]["waves"] = body["trace"]["waves"][:1]
+    body["trace"]["totals"]["stopped"] = "search_unavailable"
+    body["outcome"] = "search_unavailable"
+    return body
+
+
 def ok_record(body):
     return {"status": 200, "body": body, "seconds": 18.5, "error": None, "waited": 0, "attempts": 1}
 
@@ -288,6 +303,15 @@ class MechanicalChecks(unittest.TestCase):
         s = score.score(make_case(), ch, None)
         self.assertEqual((s["pass"], s["outcome"]), (False, "error"))
 
+
+    def test_search_unavailable_is_its_own_error_with_no_pass_either_way(self):
+        rec = {"status": 200, "body": down_body(), "error": f"search unavailable: {DOWN_WHY}",
+               "error_kind": "search_unavailable"}
+        ch = checks.check(make_case(), rec)
+        self.assertEqual(ch["kind"], "search_unavailable")
+        s = score.score(make_case(), ch, None)
+        self.assertEqual((s["pass"], s["outcome"], s["judged"]), (None, "search_unavailable", False))
+        self.assertEqual(set(s["scores"].values()), {None})
 
 # --------------------------------------------------------------- scoring
 class Scoring(unittest.TestCase):
@@ -513,6 +537,14 @@ class Pacing(unittest.TestCase):
         self.assertIn("no answer within", rec["error"])
 
 
+    def test_a_search_down_answer_is_recorded_as_its_own_error(self):
+        rec, sent, _ = self.ask(Response(200, down_body()))
+        self.assertEqual(len(sent), 1)
+        self.assertEqual((rec["status"], rec["error_kind"]), (200, "search_unavailable"))
+        self.assertEqual(rec["error"], f"search unavailable: {DOWN_WHY}")
+        rec, _, _ = self.ask(Response(200, make_body()))
+        self.assertNotIn("error_kind", rec)
+
 # --------------------------------------------------------------- the judge
 def verdict_turn(text):
     return fake.turn(text, model=judge.MODEL, usage={"input_tokens": 10_000, "output_tokens": 2_000,
@@ -706,6 +738,69 @@ class Commands(unittest.TestCase):
         self.assertEqual(len(os.listdir(os.path.join(self.runs_dir, folder, "responses"))), 4)
         md = open(os.path.join(self.runs_dir, folder, "report.md"), encoding="utf-8").read()
         self.assertIn("The run stopped early", md)
+
+    def test_one_search_down_case_is_recorded_unjudged_and_the_run_goes_on(self):
+        code, out = self.run_once({"decline-weather": {"label": "declined"}})
+        self.assertEqual(code, 0, out)
+        first = sorted(os.listdir(self.runs_dir))[-1]
+        self.assertEqual(run.main(self.argv("accept", first), say=[].append, today=TODAY), 0)
+
+        def post(url, params, json, timeout):
+            if "weather" in json["messages"][-1]["content"]:
+                return Response(200, down_body())
+            return Response(200, make_body())
+        out = []
+        clock = Clock()
+        with self.judge_server({}) as server:
+            cl = judge.client("sk-ant-test", server.base_url)
+            code = run.main(self.argv("run"), say=out.append, post=post, judge_client=cl, sleep=clock.sleep,
+                            clock=clock, today=TODAY)
+            judged = len(server.requests)
+        text = "\n".join(out)
+        self.assertEqual(code, 0, text)                          # an outage is not a regression
+        self.assertEqual(judged, 1)                              # only the answer was judged
+        self.assertIn(f"error: search unavailable: {DOWN_WHY}", text)
+        self.assertIn("2 asked, 1 errors (1 search unavailable)", text)
+        folder = sorted(os.listdir(self.runs_dir))[-1]
+        data = json.load(open(os.path.join(self.runs_dir, folder, "run.json"), encoding="utf-8"))
+        line = data["cases"]["decline-weather"]
+        self.assertEqual((line["outcome"], line["pass_rate"], line["search_unavailable"]),
+                         ("search_unavailable", None, 1))
+        self.assertFalse(os.path.exists(os.path.join(self.runs_dir, folder, "verdicts", "decline-weather.1.json")))
+        md = open(os.path.join(self.runs_dir, folder, "report.md"), encoding="utf-8").read()
+        self.assertIn("search was unavailable in every run, so it was not compared", md)
+        out = []
+        self.assertEqual(run.main(self.argv("accept", folder), say=out.append, today=TODAY), 2)
+        self.assertIn("ended because search was unavailable", "\n".join(out))
+
+    def test_several_search_down_cases_in_a_row_stop_the_run(self):
+        def post(url, params, json, timeout):
+            return Response(200, down_body())
+        out = []
+        clock = Clock()
+        run.main(self.argv("run", "--no-judge", "--repeat", "2"), say=out.append, post=post, sleep=clock.sleep,
+                 clock=clock, today=TODAY)
+        text = "\n".join(out)
+        self.assertIn(f"search was unavailable for {run.SEARCH_DOWN_STOP} questions in a row", text)
+        folder = os.path.join(self.runs_dir, sorted(os.listdir(self.runs_dir))[-1])
+        recs = [json.load(open(os.path.join(folder, "responses", n), encoding="utf-8"))
+                for n in sorted(os.listdir(os.path.join(folder, "responses")))]
+        self.assertEqual(sum(1 for r in recs if r.get("error_kind") == "search_unavailable"), run.SEARCH_DOWN_STOP)
+        self.assertEqual(sum(1 for r in recs if r["error"].startswith("not run: search was unavailable")),
+                         4 - run.SEARCH_DOWN_STOP)
+        md = open(os.path.join(folder, "report.md"), encoding="utf-8").read()
+        self.assertIn("The run stopped early: search was unavailable", md)
+
+    def test_an_answer_between_search_down_cases_starts_the_count_again(self):
+        answers = iter([down_body(), down_body(), make_body(), down_body()])
+
+        def post(url, params, json, timeout):
+            return Response(200, next(answers))
+        out = []
+        clock = Clock()
+        run.main(self.argv("run", "--no-judge", "--repeat", "2"), say=out.append, post=post, sleep=clock.sleep,
+                 clock=clock, today=TODAY)
+        self.assertNotIn("in a row", "\n".join(out))
 
     def test_stale_references_are_warned_about(self):
         old = make_case(as_of="2026-09-01")
