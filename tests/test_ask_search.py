@@ -563,10 +563,12 @@ class ProviderDown(Case):
         self.assertNotIn("meaning", [c[0] for c in self.w.calls])
 
     def test_it_does_not_wait_for_the_keyword_queries(self):
-        self.w.delay = {"birthday": 3.0}
+        """Not even when slow keyword queries hold every worker, so the
+        meaning query has not started to find out."""
+        self.w.delay = {"birthday": 3.0, "pastrami": 3.0}
         started = time.monotonic()
         with self.down(), mock.patch.object(S.log, "warning"), self.assertRaises(tools.SearchUnavailable):
-            self.run_tool({"queries": ["celebration"], "keywords": ["birthday"]})
+            self.run_tool({"queries": ["celebration"], "keywords": ["birthday", "pastrami"]})
         self.assertLess(time.monotonic() - started, 1.5)
 
     def test_a_timeout_over_the_whole_window_ends_the_call(self):

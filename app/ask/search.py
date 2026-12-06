@@ -1237,15 +1237,23 @@ def _run_queries(ctx, plan, notes, exact, indexed):
     futures = {pool.submit(_run_one, q, ctx.sub, plan, finish_by, exact, vectors, short): q
                for q in runnable}
     done, pending, down = [], set(futures), None
+    watching = pending | ({vectors} if vectors else set())
     try:
-        # Each query as it finishes, so a provider failure ends the call at
-        # once instead of after the keyword queries it would throw away.
+        # Each query as it finishes, and the embedding itself, so a provider
+        # failure ends the call at once instead of after the keyword queries
+        # (which may be holding both workers) it would throw away.
         while pending and down is None:
-            finished, pending = wait(pending, timeout=max(0.0, finish_by - time.monotonic()),
-                                     return_when=FIRST_COMPLETED)
+            finished, watching = wait(watching, timeout=max(0.0, finish_by - time.monotonic()),
+                                      return_when=FIRST_COMPLETED)
             if not finished:
                 break
             for fut in finished:
+                if fut is vectors:
+                    e = fut.exception()
+                    if isinstance(e, EmbedDown) and not (e.timed_out and short):
+                        down = e.why
+                    continue
+                pending.discard(fut)
                 done.append(fut)
                 out = fut.result()              # a bug in a query surfaces here
                 if out.status == "down":
