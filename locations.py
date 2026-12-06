@@ -21,8 +21,10 @@ facility types, LA's restaurants only) is decided once.
 San Diego's list has no coordinates at all (city_restaurants.san_diego says
 why), so its addresses are sent to the US Census Bureau's free batch
 geocoder here, and only here: the loader and its table stay as the county
-publishes them. Matches are cached in .cache/census_geocode.json, so a
-rerun asks only for addresses it has not placed before.
+publishes them. Only exact matches pin a place, and a truck's or cart's
+permit has no address to send (its commissary's is dropped by the loader).
+Matches are cached in .cache/census_geocode.json, so a rerun asks only for
+addresses it has not placed before.
 
 A name with several licences keeps them all, oldest licence first. Licence
 ids are handed out in order, so the first is the longest-standing location,
@@ -146,6 +148,11 @@ CENSUS = "https://geocoding.geo.census.gov/geocoder/locations/addressbatch"
 # The service takes up to 10,000 addresses a file; a thousand answers in a
 # few seconds, and a failed one costs only itself on the retry.
 CENSUS_BATCH = 1000
+# A thousand addresses come back in under ten seconds when the service is
+# well. One that has not answered in two minutes has stalled, and is better
+# retried than waited on: four attempts at this cost minutes, not the better
+# part of an hour.
+CENSUS_TIMEOUT = 120
 GEOCODE_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "census_geocode.json")
 # San Diego writes "03RD AVE" and "05TH AVE", which the geocoder does not
 # match; "3RD AVE" it does.
@@ -154,15 +161,21 @@ _PADDED_ORDINAL = re.compile(r"\b0+(\d+(?:ST|ND|RD|TH))\b", re.I)
 
 def census_address(row, state):
     """The address of a fetcher's row as one line of the geocoder's file
-    (street, city, state, zip), which is also its key in the cache."""
-    street = _PADDED_ORDINAL.sub(r"\1", " ".join((row.get("street") or "").split()))
+    (street, city, state, zip), which is also its key in the cache. A row
+    can give a `geocode_street` to send instead of its street: San Diego's
+    is the street without its suite, which the geocoder matches exactly."""
+    street = row.get("geocode_street")
+    street = street if street is not None else row.get("street")
+    street = _PADDED_ORDINAL.sub(r"\1", " ".join((street or "").split()))
     return (street.upper(), (row.get("boro") or "").strip().upper(), state, (row.get("zipcode") or "")[:5])
 
 
 def census_batch(addresses, attempts=4):
     """{index: (lat, lng)} for the addresses (census_address tuples) the
-    Census geocoder matches. A tie between two places or no match at all is
-    left out: a pin on a guess is worse than none."""
+    Census geocoder matches exactly. A Non_Exact match (a house number put
+    on a street it found under another spelling or in another zip), a tie
+    between two places and no match at all are left out: a pin on a guess
+    is worse than none."""
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n")
     for i, address in enumerate(addresses):
@@ -175,7 +188,7 @@ def census_batch(addresses, attempts=4):
         "Content-Type": f"multipart/form-data; boundary={boundary}", "User-Agent": "restaurant-map-geocoder/0.1"})
     for attempt in range(attempts):
         try:
-            with urllib.request.urlopen(request, timeout=600) as r:
+            with urllib.request.urlopen(request, timeout=CENSUS_TIMEOUT) as r:
                 text = r.read().decode("utf-8", "replace")
             break
         except OSError as e:
@@ -188,7 +201,7 @@ def census_batch(addresses, attempts=4):
     # id, the address sent, Match/No_Match/Tie, Exact/Non_Exact, the address
     # matched, "lng,lat", the TIGER line and its side.
     for line in csv.reader(io.StringIO(text)):
-        if len(line) >= 6 and line[2] == "Match":
+        if len(line) >= 6 and line[2] == "Match" and line[3] == "Exact":
             try:
                 lng, lat = (float(x) for x in line[5].split(","))
                 found[int(line[0])] = (lat, lng)
@@ -258,10 +271,10 @@ FETCHERS = {
 # half of what each returned in 2026-11), as city_restaurants.MIN_NAMES does
 # for the loaders: an outage that answers 200 with a few rows must not
 # overwrite the committed file with a map that has no pins.
-MIN_NAMES = {subreddits.HOME: 10000, "FoodLosAngeles": 10000, "austinfood": 2500, "chicagofood": 3000}
-# San Diego in 2026-12: 11,093 of the county's 11,691 names geocoded. Too few
-# is a permit list cut short or a geocoder that matched nothing.
-MIN_NAMES["FoodSanDiego"] = 5500
+# San Diego's (9,168 in 2026-12) counts the names the Census geocoder placed
+# exactly: too few is a permit list cut short or a geocoder that matched nothing.
+MIN_NAMES = {subreddits.HOME: 10000, "FoodLosAngeles": 10000, "FoodSanDiego": 4500, "austinfood": 2500,
+             "chicagofood": 3000}
 MIN_ON_BOARD = 100
 
 

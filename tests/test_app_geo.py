@@ -199,10 +199,11 @@ class Writing(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
 
 
-def sd_row(rid, name, street, city="San Diego", zipcode="92101", lat=None, lng=None):
+def sd_row(rid, name, street, city="San Diego", zipcode="92101", lat=None, lng=None, geocode_street=None):
     """A row as city_restaurants.san_diego gives it: no coordinates."""
     return {"id": rid, "dba": name, "boro": city, "street": street, "pin_street": street,
-            "zipcode": zipcode, "lat": lat, "lng": lng}
+            "zipcode": zipcode, "lat": lat, "lng": lng,
+            "geocode_street": street if geocode_street is None else geocode_street}
 
 
 class Geocoding(unittest.TestCase):
@@ -228,6 +229,17 @@ class Geocoding(unittest.TestCase):
         # Only an ordinal's padding goes: a house number or a unit keeps its zeros.
         self.assertEqual(locations.census_address(sd_row("1", "A", "1007 05TH AVE 101"), "CA")[0], "1007 5TH AVE 101")
         self.assertEqual(locations.census_address(sd_row("1", "A", "0100 PARK BLVD"), "CA")[0], "0100 PARK BLVD")
+
+    def test_the_street_without_its_suite_is_what_is_sent_and_the_pin_keeps_the_suite(self):
+        row = sd_row("1", "MAL AL SHAM", "388 E MAIN ST STE 4", "El Cajon", "92020", geocode_street="388 E MAIN ST")
+        self.assertEqual(locations.census_address(row, "CA")[0], "388 E MAIN ST")
+        out = locations.group_by_name(self.geocode([row]), locations.BOXES["FoodSanDiego"])
+        self.assertEqual(out, {"mal al sham": [[32.79499, -116.95758, "388 E MAIN ST STE 4", "El Cajon"]]})
+
+    def test_a_truck_with_no_address_is_never_sent_and_never_pinned(self):
+        out = self.geocode([sd_row("1", "LA PERLA", "", None, None)])
+        self.assertEqual(self.asked, [])
+        self.assertEqual(locations.group_by_name(out, locations.BOXES["FoodSanDiego"]), {})
 
     def test_matches_are_pinned_and_misses_drop_out_of_the_map(self):
         rows = [sd_row("DEH2002-FFPP-1", "MAL AL SHAM", "388 E MAIN ST", "El Cajon", "92020"),
@@ -267,29 +279,37 @@ class Geocoding(unittest.TestCase):
         with open(self.cache, encoding="utf-8") as f:
             self.assertEqual(f.read(), before)
 
-    def test_the_census_answer_is_read_for_matches_only(self):
+    def test_the_census_answer_is_read_for_exact_matches_only(self):
         answer = ('"0","388 E MAIN ST, EL CAJON, CA, 92020",Match,Exact,"388 E MAIN ST, EL CAJON, CA, 92020",'
                   '"-116.957581,32.794990","1","L"\n'
                   '"1","1 NO ST, SAN DIEGO, CA, 92101",No_Match\n'
-                  '"2","100 PARK BLVD, SAN DIEGO, CA, 92101",Tie\n')
+                  '"2","100 PARK BLVD, SAN DIEGO, CA, 92101",Tie\n'
+                  '"3","2469 E BROADWAY, SAN DIEGO, CA, 92102",Match,Non_Exact,"2469 BROADWAY, SAN DIEGO, CA, 92102",'
+                  '"-117.140980,32.715750","2","R"\n')
         sent = []
 
         def urlopen(request, timeout):
+            # A stalled batch must fail in minutes and be retried, not hang.
+            self.assertLessEqual(timeout, 300)
             sent.append(request.data.decode())
             response = mock.MagicMock()
             response.__enter__.return_value.read.return_value = answer.encode()
             return response
         addresses = [("388 E MAIN ST", "EL CAJON", "CA", "92020"), ("1 NO ST", "SAN DIEGO", "CA", "92101"),
-                     ("100 PARK BLVD", "SAN DIEGO", "CA", "92101")]
+                     ("100 PARK BLVD", "SAN DIEGO", "CA", "92101"), ("2469 E BROADWAY", "SAN DIEGO", "CA", "92102")]
         with mock.patch.object(locations.urllib.request, "urlopen", urlopen):
             self.assertEqual(locations.census_batch(addresses), {0: (32.79499, -116.957581)})
         self.assertIn("Public_AR_Current", sent[0])
         self.assertIn("0,388 E MAIN ST,EL CAJON,CA,92020\n1,1 NO ST,SAN DIEGO,CA,92101\n", sent[0])
 
     def test_san_diegos_fetcher_is_the_countys_list_geocoded(self):
-        import city_restaurants
+        # A stand-in for city_restaurants, which the fetcher imports when it
+        # runs (locations._city): these tests never load the real one.
+        import sys
+        import types
         rows = [sd_row("1", "MAL AL SHAM", "388 E MAIN ST", "El Cajon", "92020")]
-        with mock.patch.object(city_restaurants, "san_diego", return_value=rows), \
+        loader = types.SimpleNamespace(san_diego=lambda: rows)
+        with mock.patch.dict(sys.modules, {"city_restaurants": loader}), \
                 mock.patch.object(locations, "geocode", return_value=["geocoded"]) as geocode:
             self.assertEqual(locations.FETCHERS["FoodSanDiego"](), ["geocoded"])
         geocode.assert_called_once_with(rows, "CA")
