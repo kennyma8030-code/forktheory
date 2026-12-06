@@ -33,11 +33,10 @@ def render(run, results, cases_by_id):
     """The report for `run` (run.json's dict) with its `results` grouped by
     case id, each a list over repeats."""
     s, st = run["summary"], run["settings"]
-    judge = st.get("judge")
     out = [f"# Ask eval run {run['id']}", ""]
     out.append(" · ".join([
         f"base {st.get('base_url')}",
-        f"judge {judge['model']} ({judge['effort']})" if judge else "no judge",
+        judge_line(st),
         f"{s['cases']} cases × {st.get('repeat', 1)}",
         f"{s['asked']} asked, {s['errors']} errors"
         + (f" ({s['search_unavailable']} search unavailable)" if s.get("search_unavailable") else ""),
@@ -54,6 +53,20 @@ def render(run, results, cases_by_id):
     for cid, line in run["cases"].items():
         out += _case(cid, line, results.get(cid) or [], cases_by_id.get(cid))
     return "\n".join(out) + "\n"
+
+
+def judge_line(settings):
+    """Who judged the run's verdicts: the API at a model and effort, agents
+    in a Claude Code session, or both when a run was judged in parts."""
+    parts = []
+    for j in settings.get("judges") or []:
+        if j["by"] == "subagent":
+            parts.append(f"{j['model'] or 'agent'} subagents ×{j['n']}")
+        else:
+            parts.append(f"{j['model']} ({j['effort']}) API ×{j['n']}")
+    if parts:
+        return "judge " + ", ".join(parts)
+    return "not judged yet" if settings.get("judge") else "no judge"
 
 
 def _comparison(c):

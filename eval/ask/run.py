@@ -2,17 +2,23 @@
 
   python -m eval.ask.run validate                 check every case file
   python -m eval.ask.run run [options]            ask, judge, score, report, compare
-  python -m eval.ask.run judge RUN                judge saved answers that have no verdict
+  python -m eval.ask.run run --resume RUN         ask what a stopped run never asked
+  python -m eval.ask.run judge RUN                judge saved answers that have no verdict (API)
+  python -m eval.ask.run judge RUN --export       write a task file per answer for agents to judge
+  python -m eval.ask.run judge RUN --import       file the verdicts the agents wrote
   python -m eval.ask.run compare RUN              rebuild a run's report and compare it
   python -m eval.ask.run accept RUN               make a run the baseline
 
 RUN is a folder under eval/ask/runs/ (its name, or "latest"). See README.md.
 Exit status: 0 fine, 1 a regression against the baseline (or invalid cases
-for validate), 2 the command could not do its job.
+for validate), 2 the command could not do its job (for judge --import:
+a verdict was missing or invalid).
 """
 
 import argparse
+import collections
 import datetime as dt
+import shutil
 import glob
 import json
 import os
@@ -29,14 +35,15 @@ from eval.ask import client as client_mod  # noqa: E402
 from eval.ask import judge as judge_mod  # noqa: E402
 from eval.ask import report as report_mod  # noqa: E402
 from eval.ask import score as score_mod  # noqa: E402
+from eval.ask import tasks as tasks_mod  # noqa: E402
 
 RUNS_DIR = os.path.join(HERE, "runs")
 BASELINE = os.path.join(HERE, "baseline.json")
 STALE_DAYS = 30
-# What one judge call is assumed to cost when the run's cost is estimated up
-# front: a long trace at Opus 5.5's prices with thinking at "high". Measured
-# costs replace it in the report.
-JUDGE_GUESS = 0.25
+# What one API judge call is assumed to cost when the run's cost is estimated
+# up front. Measured on 16 answers on 2026-12-05 at Opus 5.5, effort "high":
+# $0.03 to $0.15, $0.11 on average. Measured costs replace it in the report.
+JUDGE_GUESS = 0.15
 # Questions in a row that end because search could not run (the embedding
 # provider is down) before the run stops: one is a blip and is recorded as
 # its case's error; this many is an outage.
@@ -140,7 +147,10 @@ def build(run_dir, cases_dir, baseline_path=BASELINE, tolerance=score_mod.TOLERA
         rec = _read(path)
         records.setdefault(rec["case_id"], []).append(rec)
     order = [c for c in meta.get("order") or [] if c in records] + sorted(set(records) - set(meta.get("order") or []))
-    notes = list(meta.get("stopped") or [])
+    resumes = _resumes(run_dir)
+    # A resume that got further replaces the stop the run first ended on.
+    notes = list((resumes[-1] if resumes else meta).get("stopped") or [])
+    judges = collections.Counter()
     results, per_case = {}, {}
     for cid in order:
         case = all_cases.get(cid)
@@ -153,6 +163,9 @@ def build(run_dir, cases_dir, baseline_path=BASELINE, tolerance=score_mod.TOLERA
             vpath = _verdict_path(run_dir, cid, rec["rep"])
             saved = _read(vpath) if os.path.exists(vpath) else {}
             verdict = saved.get("verdict")
+            if verdict:
+                j = saved.get("judge") or {}
+                judges[(j.get("judged_by") or "api", j.get("model"), j.get("effort"))] += 1
             body = rec.get("body") or {}
             rs.append({"case_id": cid, "rep": rec["rep"], "status": rec.get("status"), "error": rec.get("error"),
                        "seconds": rec.get("seconds"), "checks": ch, "verdict": verdict,
@@ -163,7 +176,9 @@ def build(run_dir, cases_dir, baseline_path=BASELINE, tolerance=score_mod.TOLERA
         results[cid] = rs
         per_case[cid] = score_mod.aggregate(case, rs, today)
     stale_days = meta.get("stale_days", STALE_DAYS)
-    run = {"id": os.path.basename(run_dir), "settings": dict(meta, stopped=notes),
+    settings = dict(meta, stopped=notes, resumes=resumes,
+                    judges=[{"by": by, "model": m, "effort": e, "n": n} for (by, m, e), n in judges.most_common()])
+    run = {"id": os.path.basename(run_dir), "settings": settings,
            "summary": score_mod.summarize(per_case, stale_days), "comparison": None, "cases": per_case,
            "results": [r for rs in results.values() for r in rs]}
     if baseline_path and os.path.exists(baseline_path):
@@ -211,7 +226,106 @@ def _judge_one(case, body, cl, settings):
         return {"error": str(e), "judge": {"model": settings["model"]}}
 
 
+def _judge_client(judge_client, say):
+    """The judge's API client, or None (said) when there is no key."""
+    if judge_client is not None:
+        return judge_client
+    api_key = judge_mod.key()
+    if not api_key:
+        say("no judge key: set ASK_EVAL_ANTHROPIC_API_KEY (or ASK_ANTHROPIC_API_KEY), or pass --no-judge "
+            "and judge with agents (judge RUN --export)")
+        return None
+    return judge_mod.client(api_key)
+
+
+def _not_run(stop):
+    return {"status": None, "body": None, "seconds": 0, "error": f"not run: {stop}", "waited": 0, "attempts": 0}
+
+
+def _unasked(rec):
+    """Whether a saved record stands for a question never asked (a stopped
+    run's placeholder), which a resume asks without being told to."""
+    return (rec.get("error") or "").startswith("not run")
+
+
+def _ask_all(todo, run_dir, args, base, cl, judge_settings, say, post, kw):
+    """Ask each (case, rep) of `todo` into run_dir, judging each answer when
+    `cl` is given. Returns the sentence the asking stopped on, or None."""
+    pacer = client_mod.Pacer(args.per_minute, args.per_hour, say=say, **kw)
+    spent, stop, down = 0.0, None, 0
+    for i, (case, rep) in enumerate(todo):
+        cid = case["id"]
+        if stop is None and args.budget is not None and spent >= args.budget:
+            stop = f"the run's budget of ${args.budget:.2f} is spent (${spent:.2f})"
+        if stop is not None:
+            rec = _not_run(stop)
+        else:
+            say(f"[{i + 1}/{len(todo)}] {cid}" + (f" run {rep}" if rep > 1 or args.repeat > 1 else ""))
+            try:
+                rec = client_mod.ask(base, case, pacer, post=post, say=say, **kw)
+            except client_mod.Stop as e:
+                stop = str(e)
+                say(f"  stopping: {stop}")
+                rec = _not_run(stop)
+        rec = dict(rec, case_id=cid, rep=rep, asked_at=dt.datetime.now().isoformat(timespec="seconds"),
+                   request={"subreddit": case["city"], "messages": case["messages"]})
+        path = _resp_path(run_dir, cid, rep)
+        if os.path.exists(path):
+            # Asked again by a resume: the record it replaces is kept aside,
+            # and a placeholder never replaces what is there.
+            if _unasked(rec):
+                continue
+            stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+            os.makedirs(os.path.join(run_dir, "replaced"), exist_ok=True)
+            shutil.copy2(path, os.path.join(run_dir, "replaced", f"{cid}.{rep}.{stamp}.json"))
+        _write(path, rec)
+        if rec.get("error_kind") == client_mod.SEARCH_DOWN:
+            # Paid for, never judged. One may be a blip; several in a row
+            # mean embeddings are down, and every answer after them would
+            # measure the outage, not Ask.
+            spent += ((rec["body"] or {}).get("usage") or {}).get("usd") or 0.0
+            down += 1
+            say(f"  error: {rec['error']}")
+            if down >= SEARCH_DOWN_STOP and stop is None:
+                stop = (f"search was unavailable for {down} questions in a row (the embedding provider "
+                        "is failing); a run taken now would measure the outage, not Ask")
+                say(f"  stopping: {stop}")
+            continue
+        if not _unasked(rec):
+            down = 0
+        if rec.get("error"):
+            if not _unasked(rec):
+                say(f"  error: {rec['error']}")
+            continue
+        usd = ((rec["body"] or {}).get("usage") or {}).get("usd") or 0.0
+        spent += usd
+        line = f"  answered in {rec['seconds']:.0f} s, ${usd:.3f}"
+        if cl is not None:
+            saved = _judge_one(case, rec["body"], cl, judge_settings)
+            _write(_verdict_path(run_dir, cid, rep), saved)
+            spent += saved["judge"].get("usd") or 0.0
+            line += "; judge: " + (f"error: {saved['error']}" if "error" in saved
+                                    else f"${saved['judge'].get('usd') or 0:.3f}")
+        say(line)
+    return stop
+
+
+def _plan(head, todo, base, args, judged, say):
+    n = len(todo)
+    upper = sum(c["expect"]["max_usd"] for c, _ in todo)
+    say(f"{head} to {base}; Ask spends at most about "
+        f"${upper:.2f}" + (f", the API judge about ${n * JUDGE_GUESS:.2f} more" if judged
+                           else ", no judge (judge later: judge RUN --export, or judge RUN)")
+        + f". At {args.per_minute}/min and {args.per_hour}/hour this takes at least "
+        f"{_minutes(n, args.per_minute, args.per_hour):.0f} min.")
+
+
 def cmd_run(args, say=print, post=None, judge_client=None, sleep=None, clock=None, today=None, **_):
+    if args.resume:
+        return cmd_resume(args, say, post, judge_client, sleep, clock, today)
+    if args.retry_errors:
+        say("--retry-errors goes with --resume RUN")
+        return 2
     all_cases, broken = _cases(args.cases_dir)
     chosen = select(all_cases, args.case, args.category)
     asked_for = set(args.case or [])
@@ -227,93 +341,90 @@ def cmd_run(args, say=print, post=None, judge_client=None, sleep=None, clock=Non
     if not chosen:
         say("no cases selected")
         return 2
-    n = len(chosen) * args.repeat
-    upper = sum(c["expect"]["max_usd"] for c in chosen) * args.repeat
+    base = args.base or client_mod.DEFAULT_BASE
     judged = not args.no_judge
-    say(f"{len(chosen)} cases × {args.repeat} = {n} questions to {args.base}; Ask spends at most about "
-        f"${upper:.2f}" + (f", the judge about ${n * JUDGE_GUESS:.2f} more" if judged else ", no judge")
-        + f". At {args.per_minute}/min and {args.per_hour}/hour this takes at least "
-        f"{_minutes(n, args.per_minute, args.per_hour):.0f} min.")
+    todo = [(c, rep) for c in chosen for rep in range(1, args.repeat + 1)]
+    _plan(f"{len(chosen)} cases × {args.repeat} = {len(todo)} questions", todo, base, args, judged, say)
     if args.dry_run:
         for c in chosen:
             say(f"  {c['id']} ({c['category']}): {cases_mod.question(c)[:100]}")
         return 0
-    cl = None
-    if judged:
-        if judge_client is not None:
-            cl = judge_client
-        else:
-            api_key = judge_mod.key()
-            if not api_key:
-                say("no judge key: set ASK_EVAL_ANTHROPIC_API_KEY (or ASK_ANTHROPIC_API_KEY), or pass --no-judge")
-                return 2
-            cl = judge_mod.client(api_key)
+    cl = _judge_client(judge_client, say) if judged else None
+    if judged and cl is None:
+        return 2
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir = os.path.join(args.runs_dir, stamp)
     n_dir = 1
     while os.path.exists(run_dir):           # two runs started in one second
         n_dir += 1
         run_dir = os.path.join(args.runs_dir, f"{stamp}-{n_dir}")
-    meta = {"started": dt.datetime.now().isoformat(timespec="seconds"), "base_url": args.base,
+    meta = {"started": dt.datetime.now().isoformat(timespec="seconds"), "base_url": base,
             "judge": _judge_settings(args) if judged else None, "repeat": args.repeat,
             "selection": {"case": args.case or [], "category": args.category or []},
             "order": [c["id"] for c in chosen], "stale_days": args.stale_days, "stopped": []}
     _write(os.path.join(run_dir, "meta.json"), meta)
     kw = {k: v for k, v in (("sleep", sleep), ("clock", clock)) if v is not None}
-    pacer = client_mod.Pacer(args.per_minute, args.per_hour, say=say, **kw)
-    spent, stop, down = 0.0, None, 0
-    for i, case in enumerate(chosen):
-        for rep in range(1, args.repeat + 1):
-            cid = case["id"]
-            if stop is None and args.budget is not None and spent >= args.budget:
-                stop = f"the run's budget of ${args.budget:.2f} is spent (${spent:.2f})"
-            if stop is not None:
-                rec = {"status": None, "body": None, "seconds": 0, "error": f"not run: {stop}",
-                       "waited": 0, "attempts": 0}
-            else:
-                say(f"[{i + 1}/{len(chosen)}] {cid}" + (f" run {rep}" if args.repeat > 1 else ""))
-                try:
-                    rec = client_mod.ask(args.base, case, pacer, post=post, say=say, **kw)
-                except client_mod.Stop as e:
-                    stop = str(e)
-                    say(f"  stopping: {stop}")
-                    rec = {"status": None, "body": None, "seconds": 0, "error": f"not run: {stop}",
-                           "waited": 0, "attempts": 0}
-            rec = dict(rec, case_id=cid, rep=rep, asked_at=dt.datetime.now().isoformat(timespec="seconds"),
-                       request={"subreddit": case["city"], "messages": case["messages"]})
-            _write(_resp_path(run_dir, cid, rep), rec)
-            if rec.get("error_kind") == client_mod.SEARCH_DOWN:
-                # Paid for, never judged. One may be a blip; several in a row
-                # mean embeddings are down, and every answer after them would
-                # measure the outage, not Ask.
-                spent += ((rec["body"] or {}).get("usage") or {}).get("usd") or 0.0
-                down += 1
-                say(f"  error: {rec['error']}")
-                if down >= SEARCH_DOWN_STOP and stop is None:
-                    stop = (f"search was unavailable for {down} questions in a row (the embedding provider "
-                            "is failing); a run taken now would measure the outage, not Ask")
-                    say(f"  stopping: {stop}")
-                continue
-            if not (rec.get("error") or "").startswith("not run"):
-                down = 0
-            if rec.get("error"):
-                if not rec["error"].startswith("not run"):
-                    say(f"  error: {rec['error']}")
-                continue
-            usd = ((rec["body"] or {}).get("usage") or {}).get("usd") or 0.0
-            spent += usd
-            line = f"  answered in {rec['seconds']:.0f} s, ${usd:.3f}"
-            if cl is not None:
-                saved = _judge_one(case, rec["body"], cl, meta["judge"])
-                _write(_verdict_path(run_dir, cid, rep), saved)
-                spent += saved["judge"].get("usd") or 0.0
-                line += "; judge: " + (f"error: {saved['error']}" if "error" in saved
-                                        else f"${saved['judge'].get('usd') or 0:.3f}")
-            say(line)
+    stop = _ask_all(todo, run_dir, args, base, cl, meta["judge"], say, post, kw)
     if stop:
         meta["stopped"] = [stop]
     meta["finished"] = dt.datetime.now().isoformat(timespec="seconds")
     _write(os.path.join(run_dir, "meta.json"), meta)
+    run = build(run_dir, args.cases_dir, args.baseline, args.tolerance, args.summary_tolerance, today, say)
+    return _print_outcome(run, run_dir, say)
+
+
+def _resumes(run_dir):
+    path = os.path.join(run_dir, "resumes.json")
+    return _read(path) if os.path.exists(path) else []
+
+
+def cmd_resume(args, say, post, judge_client, sleep, clock, today):
+    """Ask, into an existing run, every question it has no response for (and
+    with --retry-errors those whose response is an error), keeping the rest.
+    Its meta.json is left as it is; each resume is added to resumes.json."""
+    run_dir = _run_dir(args.resume, args.runs_dir)
+    meta = _read(os.path.join(run_dir, "meta.json"))
+    all_cases, _ = _cases(args.cases_dir)
+    order = meta.get("order") or []
+    for cid in order:
+        if cid not in all_cases:
+            say(f"skipping {cid}: its case file is missing or invalid now")
+    wanted = select({cid: all_cases[cid] for cid in order if cid in all_cases}, args.case, args.category)
+    repeat = meta.get("repeat", 1)
+    todo, retried = [], 0
+    for case in wanted:
+        for rep in range(1, repeat + 1):
+            path = _resp_path(run_dir, case["id"], rep)
+            rec = _read(path) if os.path.exists(path) else None
+            if rec is None or _unasked(rec):
+                todo.append((case, rep))
+            elif rec.get("error") and args.retry_errors:
+                todo.append((case, rep))
+                retried += 1
+    base = args.base or meta.get("base_url") or client_mod.DEFAULT_BASE
+    judged = not args.no_judge
+    if not todo:
+        say(f"nothing left to ask in run {os.path.basename(run_dir)}"
+            + ("" if args.retry_errors else " (errors are asked again only with --retry-errors)"))
+    else:
+        _plan(f"{len(todo)} questions left in run {os.path.basename(run_dir)}", todo, base, args, judged, say)
+        if retried:
+            say(f"{retried} of them ended in an error before and are asked again")
+        if args.dry_run:
+            for c, rep in todo:
+                say(f"  {c['id']} run {rep}")
+            return 0
+        cl = _judge_client(judge_client, say) if judged else None
+        if judged and cl is None:
+            return 2
+        started = dt.datetime.now().isoformat(timespec="seconds")
+        settings = _judge_settings(args) if judged else None
+        kw = {k: v for k, v in (("sleep", sleep), ("clock", clock)) if v is not None}
+        stop = _ask_all(todo, run_dir, args, base, cl, settings, say, post, kw)
+        _write(os.path.join(run_dir, "resumes.json"), _resumes(run_dir) + [{
+            "started": started, "finished": dt.datetime.now().isoformat(timespec="seconds"), "base_url": base,
+            "asked": len(todo), "retry_errors": bool(args.retry_errors), "judge": settings,
+            "stopped": [stop] if stop else []}])
     run = build(run_dir, args.cases_dir, args.baseline, args.tolerance, args.summary_tolerance, today, say)
     return _print_outcome(run, run_dir, say)
 
@@ -327,41 +438,115 @@ def _minutes(n, per_minute, per_hour):
 
 
 # --------------------------------------------------------------- judge, compare, accept
-def cmd_judge(args, say=print, judge_client=None, today=None, **_):
-    run_dir = _run_dir(args.run, args.runs_dir)
-    meta = _read(os.path.join(run_dir, "meta.json"))
-    all_cases, _ = _cases(args.cases_dir)
-    cl = judge_client
-    if cl is None:
-        api_key = judge_mod.key()
-        if not api_key:
-            say("no judge key: set ASK_EVAL_ANTHROPIC_API_KEY (or ASK_ANTHROPIC_API_KEY)")
-            return 2
-        cl = judge_mod.client(api_key)
-    settings = _judge_settings(args)
-    done = 0
+def _to_judge(run_dir, all_cases, args):
+    """[(case, record, again)] for the answers to judge: those with no verdict
+    yet (an API call that failed leaves none), every one with --again, only
+    the named cases with --case. Errors and search outages are never judged."""
+    out = []
     for path in sorted(glob.glob(os.path.join(run_dir, "responses", "*.json"))):
         rec = _read(path)
         cid, rep = rec["case_id"], rec["rep"]
         if args.case and cid not in args.case:
             continue
         case = all_cases.get(cid)
-        vpath = _verdict_path(run_dir, cid, rep)
         if case is None or rec.get("error") or rec.get("status") != 200:
             continue
-        if os.path.exists(vpath) and not args.again and "verdict" in _read(vpath):
+        vpath = _verdict_path(run_dir, cid, rep)
+        judged = os.path.exists(vpath) and "verdict" in _read(vpath)
+        if judged and not args.again:
             continue
-        say(f"judging {cid} run {rep}")
+        out.append((case, rec, judged))
+    return out
+
+
+def cmd_judge(args, say=print, judge_client=None, today=None, **_):
+    run_dir = _run_dir(args.run, args.runs_dir)
+    all_cases, _ = _cases(args.cases_dir)
+    if args.export is not None:
+        return cmd_export(args, run_dir, all_cases, say)
+    if args.import_ is not None:
+        return cmd_import(args, run_dir, all_cases, say, today)
+    todo = _to_judge(run_dir, all_cases, args)
+    cl = _judge_client(judge_client, say) if todo else None
+    if todo and cl is None:
+        return 2
+    settings = _judge_settings(args)
+    for case, rec, _ in todo:
+        say(f"judging {case['id']} run {rec['rep']}")
         saved = _judge_one(case, rec["body"], cl, settings)
-        _write(vpath, saved)
+        _write(_verdict_path(run_dir, case["id"], rec["rep"]), saved)
         if "error" in saved:
             say(f"  judge error: {saved['error']}")
-        done += 1
-    meta["judge"] = settings
-    _write(os.path.join(run_dir, "meta.json"), meta)
-    say(f"judged {done} answer(s)")
+    say(f"judged {len(todo)} answer(s)")
     run = build(run_dir, args.cases_dir, args.baseline, args.tolerance, args.summary_tolerance, today, say)
     return _print_outcome(run, run_dir, say)
+
+
+def _task_dir(run_dir, given):
+    return os.path.abspath(given or os.path.join(run_dir, tasks_mod.TASK_DIR))
+
+
+def cmd_export(args, run_dir, all_cases, say):
+    """One task file per answer to judge, for agents in a Claude Code session."""
+    out_dir = _task_dir(run_dir, args.export)
+    todo = _to_judge(run_dir, all_cases, args)
+    if not todo:
+        say("no answers to judge (every answer has a verdict; --again exports them all)")
+        return 0
+    entries = tasks_mod.export(run_dir, out_dir, todo, args.judge_model)
+    say(f"{len(entries)} judge task(s) in {out_dir}; manifest: {os.path.join(out_dir, tasks_mod.MANIFEST)}")
+    for e in entries:
+        say(f"  {e['task']}" + ("  (a verdict is already written there)" if e["already_written"] else ""))
+    say(f"Give each task file to one {args.judge_model} agent: it writes only the verdict JSON to the path the "
+        f"file names. Then: python -m eval.ask.run judge {os.path.basename(run_dir)} --import"
+        + (f" {args.export}" if args.export else ""))
+    return 0
+
+
+def cmd_import(args, run_dir, all_cases, say, today):
+    """File the verdicts agents wrote for exported tasks; exit 2 when any is
+    missing or invalid (those stay unjudged)."""
+    out_dir = _task_dir(run_dir, args.import_)
+    mpath = os.path.join(out_dir, tasks_mod.MANIFEST)
+    if not os.path.exists(mpath):
+        say(f"no {tasks_mod.MANIFEST} in {out_dir}: export the tasks first (judge RUN --export)")
+        return 2
+    manifest = _read(mpath)
+    filed, bad, skipped = 0, 0, 0
+    for e in manifest["tasks"]:
+        cid, rep = e["case_id"], e["rep"]
+        if args.case and cid not in args.case:
+            continue
+        where = os.path.relpath(e["verdict"], ROOT) if e["verdict"].startswith(ROOT) else e["verdict"]
+        case = all_cases.get(cid)
+        rpath = _resp_path(run_dir, cid, rep)
+        vpath = _verdict_path(run_dir, cid, rep)
+        problem = None
+        if case is None:
+            problem = "its case file is missing or invalid now"
+        elif not os.path.exists(rpath) or tasks_mod.answer_hash(_read(rpath)) != e["answer"]:
+            problem = "the answer was asked again after the task was exported; export it again"
+        if problem is None:
+            raw, problem = tasks_mod.read_verdict(e["verdict"])
+        if problem:
+            bad += 1
+            say(f"INVALID {where}: {problem}")
+            continue
+        if os.path.exists(vpath) and "verdict" in _read(vpath) and not e.get("replace"):
+            skipped += 1
+            say(f"skipped {where}: {cid} run {rep} already has a verdict (export with --again to replace it)")
+            continue
+        verdict = judge_mod.normalize(case, raw)
+        _write(vpath, {"verdict": verdict, "judge": {
+            "judged_by": "subagent", "model": manifest.get("model"), "effort": None, "usd": 0.0,
+            "task": e["task"], "imported_at": dt.datetime.now().isoformat(timespec="seconds")}})
+        filed += 1
+        gaps = tasks_mod.unruled(verdict)
+        say(f"ok      {where}" + (f" ({gaps} item(s) not ruled on, scored as unknown)" if gaps else ""))
+    say(f"filed {filed} verdict(s); {bad} missing or invalid" + (f"; {skipped} skipped" if skipped else ""))
+    run = build(run_dir, args.cases_dir, args.baseline, args.tolerance, args.summary_tolerance, today, say)
+    code = _print_outcome(run, run_dir, say)
+    return 2 if bad else code
 
 
 def cmd_compare(args, say=print, today=None, **_):
@@ -382,7 +567,7 @@ def cmd_accept(args, say=print, today=None, **_):
     if down:
         problems.append(f"{down} question(s) ended because search was unavailable: a baseline taken while "
                         "embeddings are down is not one to compare with; run them again")
-    if not run["settings"].get("judge") or s["judged"] < s["asked"] - s["errors"]:
+    if s["judged"] < s["asked"] - s["errors"]:
         problems.append("not every answer was judged, so facts, path and grounding have no baseline")
     for p in problems:
         say(f"warning: {p}")
@@ -422,8 +607,12 @@ def parser():
     r.add_argument("--case", action="append", help="a case id (repeatable)")
     r.add_argument("--category", action="append", choices=cases_mod.CATEGORIES, help="a category (repeatable)")
     r.add_argument("--repeat", type=int, default=1, help="ask each case this many times (default 1)")
-    r.add_argument("--no-judge", action="store_true", help="mechanical checks only; judge later with `judge`")
-    r.add_argument("--base", default=client_mod.DEFAULT_BASE, help=f"server (default {client_mod.DEFAULT_BASE})")
+    r.add_argument("--no-judge", action="store_true",
+                   help="mechanical checks only; judge later with agents (judge RUN --export) or the API (judge RUN)")
+    r.add_argument("--resume", metavar="RUN",
+                   help="ask, into this run's folder, the cases and repeats it has no response for")
+    r.add_argument("--retry-errors", action="store_true", help="with --resume: ask again those that ended in an error")
+    r.add_argument("--base", help=f"server (default {client_mod.DEFAULT_BASE}; with --resume, the run's own)")
     r.add_argument("--per-minute", type=int, default=client_mod.PER_MINUTE, help="the server's ASK_RATE_PER_MIN")
     r.add_argument("--per-hour", type=int, default=client_mod.PER_HOUR, help="the server's ASK_RATE_PER_HOUR")
     r.add_argument("--budget", type=float, help="stop asking once Ask and the judge have spent this many dollars")
@@ -435,6 +624,11 @@ def parser():
 
     j = sub.add_parser("judge", help="judge a run's answers that have no verdict yet")
     j.add_argument("run", help="run folder name, or latest")
+    how = j.add_mutually_exclusive_group()
+    how.add_argument("--export", nargs="?", const="", metavar="DIR",
+                     help=f"write a task file per answer for agents instead (default RUN/{tasks_mod.TASK_DIR}/)")
+    how.add_argument("--import", dest="import_", nargs="?", const="", metavar="DIR",
+                     help="file the verdicts agents wrote for exported tasks")
     j.add_argument("--case", action="append", help="only this case id (repeatable)")
     j.add_argument("--again", action="store_true", help="judge answers that already have a verdict too")
     judge_opts(j)

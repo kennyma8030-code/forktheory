@@ -268,7 +268,7 @@ def judge(case, body, cl, model=MODEL, effort=EFFORT):
         raise JudgeError(f"the judge call failed: {type(e).__name__}: {str(e)[:300]}") from None
     usage = msg.usage.model_dump() if hasattr(msg.usage, "model_dump") else dict(msg.usage or {})
     answered_by = getattr(msg, "model", None) or model
-    meta = {"model": answered_by, "effort": effort, "ms": int((time.monotonic() - t) * 1000),
+    meta = {"judged_by": "api", "model": answered_by, "effort": effort, "ms": int((time.monotonic() - t) * 1000),
             "usd": cost(usage, answered_by),
             "tokens": {k: usage.get(k) for k in ("input_tokens", "output_tokens", "cache_read_input_tokens",
                                                  "cache_creation_input_tokens")}}
