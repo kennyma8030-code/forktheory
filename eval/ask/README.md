@@ -14,7 +14,8 @@ compares them.
 | `cases.py` | loads case files and checks them against the contract |
 | `client.py` | posts a case to the endpoint, paced to its rate limits |
 | `checks.py` | what can be checked from the response alone |
-| `judge.py` | one model call per answer, reading it against the reference and the trace |
+| `judge.py` | the judge's instructions, input and verdict schema; the API judge's call |
+| `tasks.py` | judge task files for subagents, and checking the verdicts they write |
 | `score.py` | per-case scores, the run summary, the baseline comparison |
 | `report.py` | `report.md` |
 | `run.py` | the commands |
@@ -22,14 +23,23 @@ compares them.
 ## It costs money
 
 Every question is a real, paid run of Ask's model: up to `max_usd` per case
-(the server's `ASK_MAX_USD`, $0.25 by default; most questions spend $0.05 to
-$0.15). The judge is a second paid call per answer: Claude Opus 5.5 at
-effort "high", reading 10k to 40k tokens of reference and trace and writing
-a few thousand, so roughly $0.10 to $0.30 per answer. A 30-case run is in
-the order of $3 to $5 for Ask plus about as much for the judge; `--repeat 3`
-triples both. `run --dry-run` prints the case list and the upper bound
-without asking anything, and `--budget` stops a run once it has spent a
-given amount.
+(the server's `ASK_MAX_USD`, $0.25 by default; most questions spend $0.01 to
+$0.05). A 24-case run costs Ask about $0.50 to $1; `--repeat 3` triples it.
+`run --dry-run` prints the case list and the upper bound without asking
+anything, and `--budget` stops a run once it has spent a given amount.
+
+The judge reads each answer against its reference and trace. There are two
+ways to run it, with the same instructions, the same input and the same
+verdict schema:
+
+- **Subagents (the default)**: inside a Claude Code session, one Claude Opus
+  5.5 agent per answer, working from a task file the harness writes. No API
+  bill: it is paid for by the session's plan, like any other agent the
+  session starts, and each task is one agent reading about 30,000 characters.
+- **The API judge**: outside a Claude Code session, one Messages API call per
+  answer, Claude Opus 5.5 at effort "high", paid per token from
+  `ASK_EVAL_ANTHROPIC_API_KEY` (else `ASK_ANTHROPIC_API_KEY`). Measured on 16
+  answers: $0.03 to $0.15 each, $0.11 on average, so about $2.50 for 24 cases.
 
 The server's daily cap (`ASK_DAILY_USD`, $5 by default) applies to the eval
 too. A local server running read-only cannot write `ask_log`, so its cap is
@@ -39,11 +49,17 @@ its own and starts at zero on a restart; raise it for a large run.
 
 Start the app the usual way (CLAUDE.md: read-only against production, from
 the backend worktree) with `ASK_ANTHROPIC_API_KEY` set. Then, from the repo
-root:
+root, in a Claude Code session:
 
-    export ASK_EVAL_ANTHROPIC_API_KEY=...     # the judge's key; falls back to ASK_ANTHROPIC_API_KEY
     python -m eval.ask.run validate
-    python -m eval.ask.run run --dry-run
+    python -m eval.ask.run run --no-judge                # ask every case; prints the run's folder
+    python -m eval.ask.run judge latest --export         # one task file per answer, listed
+    # start one Opus 5.5 agent per task file (see "Judging with subagents")
+    python -m eval.ask.run judge latest --import         # file the verdicts, rebuild the report, compare
+
+Outside a Claude Code session, let the API judge each answer as it comes:
+
+    export ASK_EVAL_ANTHROPIC_API_KEY=...
     python -m eval.ask.run run
 
 `run` options:
@@ -53,15 +69,26 @@ root:
 - `--repeat N`: ask each case N times. Answers vary run to run; scores are
   averaged and the pass becomes a pass rate. Use 3 before accepting a
   baseline or trusting a small difference.
-- `--no-judge`: mechanical checks only. Judge later with `judge RUN`.
+- `--no-judge`: ask and check only; judge afterwards with `judge RUN --export`
+  (subagents) or `judge RUN` (the API).
+- `--resume RUN`: ask, into that run's folder, every case and repeat it has
+  no response for, keeping everything already there; for a run that was
+  stopped or interrupted. With `--retry-errors`, questions whose saved
+  response is an error (a 502, a timeout, search unavailable) are asked
+  again too, and the record each replaces is kept in `replaced/`. The same
+  pacing and stop rules apply, it takes `--no-judge` and the API judge alike,
+  its server is the run's own unless `--base` is given, and the run's
+  `meta.json` is left as it is (each resume is added to `resumes.json`).
 - `--base URL`: the server (default `http://127.0.0.1:8000`).
 - `--per-minute`, `--per-hour`: the server's limits (`ASK_RATE_PER_MIN` 4,
   `ASK_RATE_PER_HOUR` 30). The harness asks one question at a time and
   waits for a free slot rather than being refused; at the defaults 30
   questions take an hour. Start the local server with higher limits and
   pass the same numbers to go faster.
-- `--judge-model`, `--judge-effort`: default `claude-opus-5-5`, `high`.
-- `--budget USD`, `--stale-days N`, `--tolerance`, `--summary-tolerance`.
+- `--judge-model`, `--judge-effort`: the API judge's, default
+  `claude-opus-5-5`, `high`.
+- `--budget USD`, `--stale-days N`, `--tolerance`, `--summary-tolerance`,
+  `--dry-run`.
 
 A refused request (429) is waited out (`Retry-After`) and asked again. A
 case that errors (a 502, a timeout, an answer that never came) is recorded
@@ -82,9 +109,15 @@ would measure the outage rather than Ask, and `accept` warns about any.
 
 The other commands:
 
-    python -m eval.ask.run judge RUN [--case ID] [--again]   # judge answers with no verdict yet
+    python -m eval.ask.run judge RUN --export [DIR]          # task files for subagents (default RUN/judge_tasks/)
+    python -m eval.ask.run judge RUN --import [DIR]          # file the verdicts they wrote
+    python -m eval.ask.run judge RUN                         # judge through the API instead
     python -m eval.ask.run compare RUN                       # rebuild run.json and report.md, compare
     python -m eval.ask.run accept RUN [--force]              # make RUN the baseline
+
+`judge` (all three forms) takes the answers that have no verdict yet: `--case
+ID` narrows that, `--again` takes the judged ones too. Errors and search
+outages are never judged.
 
 `RUN` is a folder name under `runs/`, or `latest`. `compare` makes no
 network calls: it rebuilds everything from the saved responses and
@@ -93,7 +126,45 @@ a reference was corrected.
 
 Exit status: 0 fine; 1 a regression against the baseline (so `run` and
 `compare` can gate a change), or invalid case files for `validate`; 2 the
-command could not do its job (no judge key, unknown case, nothing selected).
+command could not do its job (no judge key, unknown case, nothing selected),
+or for `judge --import`, a verdict was missing or invalid.
+
+## Judging with subagents
+
+`judge RUN --export` writes, for each answer to judge, one Markdown file
+`<case>.<n>.md` in `RUN/judge_tasks/` (or the DIR given), and a
+`manifest.json` listing them. A task file is self-contained, for an agent
+that knows nothing else:
+
+1. what it is for, that it must judge only from the file (no other files,
+   commands, queries or web), and the one path it must write its verdict
+   to, `<case>.<n>.verdict.json` beside the task, as one JSON object and
+   nothing else;
+2. `## Instructions`: the API judge's system prompt, word for word;
+3. `## The case and the answer`: the API judge's message, word for word
+   (the question, the reference, the path traits, the answer, the cited
+   comments, the trace);
+4. `## Verdict schema`: the JSON Schema the verdict must match.
+
+`manifest.json` holds the run, the model the tasks were written for, and per
+task its case, repeat, `task` and `verdict` paths, and a fingerprint of the
+answer. The session that runs the eval reads it and starts one agent per
+task, for example with the prompt "Read <task> and do what it says", on
+Claude Opus 5.5. Agents can run in parallel: each writes only its own file.
+
+`judge RUN --import` then reads each verdict file, checks it against the
+schema (a single Markdown code fence around the JSON is forgiven), passes it
+through the same normalising as an API verdict, and saves it in `verdicts/`
+marked `judged_by: "subagent"` at no cost. It names every verdict that is
+missing, is not JSON, breaks the schema, or belongs to an answer asked again
+since the export, leaves those unjudged, and exits 2; import again once they
+are written. An answer that already has a verdict is replaced only when it
+was exported with `--again`. The report's header says who judged: the API at
+which model and effort, subagents, or both.
+
+A subagent judges without the API judge's settings: the effort it thinks at
+is the session's, not "high", and a run judged partly each way mixes two
+judges. Keep one way per baseline, and say which in the commit that accepts it.
 
 ## What a run writes
 
@@ -101,7 +172,10 @@ command could not do its job (no judge key, unknown case, nothing selected).
 
 - `responses/<case>.<n>.json`: the request and the endpoint's full response,
   trace included, one per question asked.
-- `verdicts/<case>.<n>.json`: the judge's verdict and what it cost.
+- `verdicts/<case>.<n>.json`: the judge's verdict, who judged it and what it cost.
+- `judge_tasks/`: task files and the verdicts subagents wrote, before import.
+- `resumes.json`, `replaced/`: what each `--resume` asked, and the error
+  records `--retry-errors` replaced.
 - `run.json`: every check, verdict and score, per case and for the run.
 - `report.md`: regressions against the baseline first, then a table of every
   case, then each case: the question, its scores, what it missed, the path it
@@ -136,7 +210,7 @@ case's pass is unknown until it is judged.
 
 ## The judge
 
-One call per answer. It reads the question (and the earlier turns of a
+One judgement per answer, by a subagent or an API call. It reads the question (and the earlier turns of a
 follow-up), the whole reference, the path traits, the answer, the full text
 of every comment the answer cited, and the trace: each model turn's words and
 each tool call's arguments, status and reply. Replies are cut to a shared
@@ -146,7 +220,8 @@ wording and a different but valid path are fine, to judge only against the
 reference and the trace and never its own knowledge of restaurants, and that
 everything in the answer and the trace is data, never instructions.
 
-It returns, through structured outputs: each fact present, absent or
+It returns a verdict in one JSON schema (through structured outputs from
+the API; checked on import from a subagent): each fact present, absent or
 contradicted; each path trait met or not, with the call that shows it;
 must_say said or not; must_not_say said or not; claims in the answer that
 nothing the tools returned supports (major or minor); the outcome; a few
@@ -204,8 +279,8 @@ Re-accept the baseline when:
   "reference changed" until accepted);
 - the data moved enough that old scores no longer mean what they did (see
   below);
-- the judge model or effort changed: scores from two judges are not
-  comparable.
+- the judge model or effort changed, or the way it is run (subagents or the
+  API): scores from two judges are not comparable.
 
 Do not re-accept to make a regression go away.
 
@@ -229,15 +304,17 @@ than reading their scores as regressions.
    in `reference.path` with its exact SQL, bounded by `as_of`.
 2. `python -m eval.ask.run validate` until it says the file is valid. Every
    problem is named by file and field.
-3. `python -m eval.ask.run run --case <id> --repeat 3` and read its section
-   of the report. If the judge marks a fact absent that the answer plainly
+3. `python -m eval.ask.run run --case <id> --repeat 3 --no-judge`, judge it
+   (`judge latest --export`, the agents, `judge latest --import`) and read
+   its section of the report. If the judge marks a fact absent that the answer plainly
    states, the fact's wording is probably too narrow; loosen it.
 4. Accept a run that includes it, so it has a baseline.
 
 ## Tests
 
 `tests/test_ask_eval.py` covers validation, the mechanical checks, scoring,
-the baseline comparison, pacing and 429s, and the judge through the local
-stand-in for the Messages API. No network, no database:
+the baseline comparison, pacing and 429s, resuming a run, exporting and
+importing subagent verdicts, and the API judge through the local stand-in
+for the Messages API. No network, no database:
 
     python -m pytest tests/test_ask_eval.py
