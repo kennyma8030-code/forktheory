@@ -195,14 +195,26 @@ class Coordinates(unittest.TestCase):
         self.assertIn("returnGeometry=true", urls[1])
 
 
+def lic(bfn, kind, trade, address, no_unit=None, x=3140000, y=1690000, entity="Some Company LLC"):
+    """One licence as Denver's table gives it."""
+    return {"BFN": bfn, "LICENSE_TYPE": kind, "TRADE_NAME": trade, "ENTITY_NAME": entity, "ADDRESS": address,
+            "AddressNoUnit": no_unit if no_unit is not None else address, "ZIP": "80202-1234",
+            "X_COORD": x, "Y_COORD": y}
+
+
 def denver_page(*licences, error=None):
     """The ArcGIS answer for a page of Denver's licence table."""
     import json
     if error:
         return json.dumps({"error": error}).encode()
-    keys = ("BFN", "LICENSE_TYPE", "TRADE_NAME", "ENTITY_NAME", "ADDRESS", "AddressNoUnit", "X_COORD", "Y_COORD")
-    return json.dumps({"features": [{"attributes": dict(zip(keys, lic), ZIP="80202-1234")}
-                                    for lic in licences]}).encode()
+    return json.dumps({"features": [{"attributes": a} for a in licences]}).encode()
+
+
+def by_key(rows):
+    out = {}
+    for r in rows:
+        out.setdefault(C.extract.normalize_entity(r["dba"]), []).append(r)
+    return out
 
 
 class Denver(unittest.TestCase):
@@ -220,19 +232,30 @@ class Denver(unittest.TestCase):
         self.assertEqual(C.colorado_central(None, 1686906), (None, None))
         self.assertEqual(C.colorado_central(0, 0), (None, None))
 
-    def test_one_door_is_one_site_however_its_licences_spell_it(self):
-        self.assertEqual(C.denver_site("8601 W CROSS"), C.denver_site("8601 W CROSS DR F4"))
-        self.assertEqual(C.denver_site("701 E 6TH Ave"), C.denver_site("701 E 6TH AVE"))
-        self.assertNotEqual(C.denver_site("701 E 6TH AVE"), C.denver_site("703 E 6TH AVE"))
-        self.assertEqual(C.denver_site(None), ("", ""))
+    def test_a_door_is_one_however_its_licences_spell_it_unless_both_say_otherwise(self):
+        def door(address, no_unit=None):
+            return C.denver_door(address, no_unit or address)
+        self.assertEqual(door("8601 W CROSS DR F4", "8601 W CROSS DR"), ("8601", "W", "CROSS", "F4"))
+        self.assertTrue(C.same_door(door("8601 W CROSS"), door("8601 W CROSS DR F4", "8601 W CROSS DR")))
+        self.assertTrue(C.same_door(door("701 E 6TH Ave"), door("701 E 6TH AVE")))
+        self.assertTrue(C.same_door(door("1085 BROADWAY"), door("1085 N BROADWAY")))      # one leaves it out
+        self.assertFalse(C.same_door(door("1085 N BROADWAY"), door("1085 S BROADWAY")))
+        self.assertFalse(C.same_door(door("701 E 6TH AVE"), door("703 E 6TH AVE")))
+        self.assertTrue(C.same_door(door("535 16TH  110", "535 16TH"), door("535 16TH ST 110", "535 16TH ST")))
+        self.assertFalse(C.same_door(door("535 16TH ST 110", "535 16TH ST"), door("535 16TH ST 240", "535 16TH ST")))
+        self.assertFalse(C.same_door(door("8900 PENA BLVD BC-45", "8900 PENA BLVD"),
+                                     door("8900 PENA BLVD BC-43", "8900 PENA BLVD")))
 
     def test_the_company_around_a_name_is_dropped(self):
-        self.assertEqual(C.denver_name("Sadboy Creamery LLC"), "Sadboy Creamery")
-        self.assertEqual(C.denver_name("7-ELEVEN, INC."), "7-ELEVEN")
-        self.assertEqual(C.denver_name("O&B, LLC d/b/a Koco Street Food"), "Koco Street Food")
-        self.assertEqual(C.denver_name("POWANCO INC dba Taste of Thailand"), "Taste of Thailand")
-        self.assertEqual(C.denver_name("Denver Biscuit Co."), "Denver Biscuit Co.")
-        self.assertEqual(C.denver_name(None), "")
+        for raw, name in [("Sadboy Creamery LLC", "Sadboy Creamery"), ("Dijlah Restaurant LLC.", "Dijlah Restaurant"),
+                          ("Jordans Deli LLC,", "Jordans Deli"), ("Foo Bar Inc LLC", "Foo Bar"),
+                          ("7-ELEVEN, INC.", "7-ELEVEN"), ("Wendy's Properties, LLC", "Wendy's"),
+                          ("SIDHU, INC & 7-ELEVEN,INC.", "7-ELEVEN"), ("Prime Now LLC- ZDV1", "Prime Now"),
+                          ("O&B, LLC d/b/a Koco Street Food", "Koco Street Food"),
+                          ("POWANCO INC dba Taste of Thailand", "Taste of Thailand"),
+                          ("Denver Biscuit Co.", "Denver Biscuit Co."), ("Noodles Company", "Noodles Company"),
+                          ("LLC", ""), (None, "")]:
+            self.assertEqual(C.denver_name(raw), name, raw)
 
     def test_a_licence_for_several_concepts_names_each_of_them(self):
         self.assertEqual(C.denver_names("Beckon/Major Tom"), ["Beckon", "Major Tom"])
@@ -241,35 +264,28 @@ class Denver(unittest.TestCase):
         self.assertEqual(C.denver_names("DENCHU/DEN BAR; Kizaki at Denchu/Den Bar"),
                          ["DENCHU", "DEN BAR", "Kizaki", "Den Bar"])
         self.assertEqual(C.denver_names("SIDEBAR/REVISION COFFEE AT SIDEBAR"), ["SIDEBAR", "REVISION COFFEE"])
-        # A slash that does not separate names leaves the name whole.
+        # A slash beside a hotel, a hospital, a venue, a caterer, a fuel stop
+        # or a company, or before only the city, leaves the name whole.
         for name in ("N/A", "MUSEUM OF CONTEMPORARY ART/DENVER", "VIB BY BEST WESTERN DENVER/RINO",
-                     "HI/JH Speer Colorado LP", "Joe's Pizza"):
+                     "HI/JH Speer Colorado LP", "HAMPTON INN & SUITES DENVER AIRPORT/GATEWAY PARK",
+                     "PRESBYTERIAN/ST. LUKE'S MEDICAL CENTER", "Sodexo/Liberty Global", "JAS Food Mart / Conoco",
+                     "DRI/MAPLE 20TH STREET STATION", "EXDO EVENT CENTER/TRACKS", "Hotel Teatro/The Nickel",
+                     "Joe's Pizza"):
             self.assertEqual(C.denver_names(name), [name])
 
-    def test_two_licences_for_one_door_are_one_location_and_a_commissary_has_no_pin(self):
-        page = denver_page(
-            ("2024-BFN-0027388", "Retail Food", "Fontana Sushi", "Fontana Sushi 2, LLC", "8601 W CROSS DR F4",
-             "8601 W CROSS DR", 3114491.97, 1649478.29),
-            ("2008-BFN-1037639", "Combined License", "FONTANA SUSHI", "FONTANA SUSHI 2 LLC", "8601 W  CROSS ",
-             "8601 W CROSS", 3114804, 1649146),
-            ("2023-BFN-0032205", "Retail Food", "Fontana Sushi", "x", "534 E ALAMEDA AVE", "534 E ALAMEDA AVE",
-             3145000, 1680000),
-            ("2025-BFN-0028213", "Retail Food - Commissary", "Wild Taco", "Barbed Wire Reef LLC", "1701 N BRYANT ST",
-             "1701 N BRYANT ST", 3137000, 1697000),
-            ("2015-BFN-0004352", "Combined License", "Beckon/Major Tom", "PAIRED LLC", "2843 LARIMER ST",
-             "2843 LARIMER ST", 3146000, 1702000))
-        urls = []
-
-        def get(url, *a, **k):
-            urls.append(url)
-            return page
-        with mock.patch.object(C, "_get", get):
-            out = C.denver()
-        self.assertEqual(len(urls), 1)                     # a short page is the last
-        by = {}
-        for r in out:
-            by.setdefault(r["dba"].lower(), []).append(r)
-        self.assertEqual(sorted(by), ["beckon", "fontana sushi", "major tom", "wild taco"])
+    def test_two_licences_for_one_door_are_one_location_and_its_units_and_directions_count(self):
+        rows = C.denver_rows([
+            lic("2024-BFN-0027388", "Retail Food", "Fontana Sushi", "8601 W CROSS DR F4", "8601 W CROSS DR",
+                3114491.97, 1649478.29),
+            lic("2008-BFN-1037639", "Combined License", "FONTANA SUSHI", "8601 W  CROSS ", None, 3114804, 1649146),
+            lic("2023-BFN-0032205", "Retail Food", "Fontana Sushi", "534 E ALAMEDA AVE"),
+            lic("2023-BFN-0000001", "Retail Food", "Torchy's Tacos", "1085 N BROADWAY"),
+            lic("2023-BFN-0000002", "Retail Food", "Torchy's Tacos", "1085 S BROADWAY"),
+            lic("2023-BFN-0000003", "Retail Food", "Admirals Club", "8900 PENA BLVD BC-45", "8900 PENA BLVD"),
+            lic("2023-BFN-0000004", "Retail Food", "Admirals Club", "8900 PENA BLVD BC-43", "8900 PENA BLVD"),
+            lic("2015-BFN-0004352", "Combined License", "Beckon/Major Tom", "2843 LARIMER ST")])
+        by = by_key(rows)
+        self.assertEqual(sorted(by), ["admirals club", "beckon", "fontana sushi", "major tom", "torchys tacos"])
         cross, alameda = by["fontana sushi"]
         # The older licence is the one kept, its coordinates with its own address.
         self.assertEqual((cross["id"], cross["street"], cross["cuisine_description"]),
@@ -277,17 +293,64 @@ class Denver(unittest.TestCase):
         self.assertEqual((cross["lat"], cross["lng"]), C.colorado_central(3114804, 1649146))
         self.assertEqual((cross["boro"], cross["zipcode"], cross["inspection_date"]), ("Denver", "80202", None))
         self.assertEqual(alameda["street"], "534 E ALAMEDA AVE")
-        self.assertEqual((by["wild taco"][0]["lat"], by["wild taco"][0]["lng"]), (None, None))
+        self.assertEqual(len(by["torchys tacos"]), 2)
+        self.assertEqual(len(by["admirals club"]), 2)
         self.assertEqual(by["beckon"][0]["street"], by["major tom"][0]["street"])
-        groups = restaurants.group_by_name(out)
-        self.assertEqual(len(groups["fontana sushi"]["addresses"]), 2)
 
-    def test_an_error_or_a_thin_answer_is_refused(self):
+    def test_a_commissary_never_takes_a_restaurants_pin_and_is_not_a_location(self):
+        rows = C.denver_rows([
+            # The commissary licence is the older, and still the restaurant's own wins the door.
+            lic("2023-BFN-0050804", "Retail Food - Commissary", "SNOWFOX", "890 S MONACO STREET PKWY"),
+            lic("2026-BFN-0010984", "Retail Food", "SNOWFOX", "890 S MONACO STREET PKWY 5", "890 S MONACO STREET PKWY"),
+            lic("2023-BFN-0046245", "Retail Food - Commissary", "SNOWFOX", "2727 W EVANS AVE"),
+            lic("2025-BFN-0028213", "Retail Food - Commissary", "Wild Taco", "1701 N BRYANT ST"),
+            lic("2025-BFN-0028214", "Retail Food - Commissary", "Wild Taco", "707 N FEDERAL BLVD")])
+        by = by_key(rows)
+        (snowfox,) = by["snowfox"]
+        self.assertEqual((snowfox["street"], snowfox["cuisine_description"]), ("890 S MONACO STREET PKWY 5", "Retail Food"))
+        self.assertIsNotNone(snowfox["lat"])
+        (truck,) = by["wild taco"]
+        self.assertEqual((truck["street"], truck["zipcode"], truck["lat"], truck["lng"]), ("", None, None, None))
+        groups = restaurants.group_by_name(rows)
+        self.assertEqual(groups["snowfox"]["addresses"][0]["address"], "890 S MONACO STREET PKWY 5")
+        self.assertEqual(len(groups["snowfox"]["addresses"]), 1)
+        self.assertEqual(groups["wild taco"]["addresses"], [])           # a listed name, at no address
+        self.assertEqual(C.rows_for("denverfood", "test", groups)[1][5], 1)
+
+    def test_shops_and_institutional_kitchens_are_left_out_and_counters_inside_them_stay(self):
+        lines = []
+        rows = C.denver_rows([
+            lic("1", "Retail Food", "Safeway Store 1614", "1 A ST"), lic("2", "Combined License", "7-ELEVEN #39504B", "2 A ST"),
+            lic("3", "Retail Food", "Federal Shell", "3 A ST"), lic("4", "Retail Food", "Walgreens 00356", "4 A ST"),
+            lic("5", "Combined License", "Joes Liquor Store", "5 A ST"), lic("6", "Retail Food", "Prime Now LLC- ZDV1", "6 A ST"),
+            lic("7", "Retail Food", "Denver Health Medical Ctr", "7 A ST"),
+            lic("8", "Retail Food", "Starbucks", "8 A ST", entity="Target Corporation"),
+            lic("9", "Retail Food", "Crab Shell Cajun Seafood", "9 A ST"),
+            lic("10", "Retail Food", "Oumi Sushi Sprouts 320", "10 A ST"),
+            lic("11", "Retail Food", "The Crawford Hotel", "11 A ST"),
+            lic("12", "Retail Food", None, "12 A ST", entity="99 INCORPORATED")], log=lines.append)
+        self.assertEqual(sorted(by_key(rows)), ["crab shell cajun seafood", "crawford hotel", "oumi sushi sprouts 320",
+                                                "starbucks"])
+        self.assertEqual(lines, ["  left out 7 licences: not somewhere to eat",
+                                 "  left out 1 licences: no name but a company's"])
+
+    def test_a_licence_with_no_trade_name_is_listed_under_its_company_without_the_llc(self):
+        (row,) = C.denver_rows([lic("1", "Retail Food", None, "1201 E COLFAX AVE 101", entity="Sadboy Creamery LLC")])
+        self.assertEqual(row["dba"], "Sadboy Creamery")
+
+    def test_the_fetch_pages_and_an_error_or_a_thin_answer_is_refused(self):
+        urls = []
+
+        def get(url, *a, **k):
+            urls.append(url)
+            return denver_page(lic("1", "Retail Food", "A Diner", "1 MAIN ST"))
+        with mock.patch.object(C, "_get", get):
+            self.assertEqual([r["dba"] for r in C.denver()], ["A Diner"])
+        self.assertEqual(len(urls), 1)                     # a short page is the last
         with mock.patch.object(C, "_get", return_value=denver_page(error={"code": 400})):
             with self.assertRaises(SystemExit):
                 C.denver()
-        thin = denver_page(("1", "Retail Food", "A Diner", None, "1 MAIN ST", "1 MAIN ST", 3140000, 1690000))
-        with mock.patch.object(C, "_get", return_value=thin):
+        with mock.patch.object(C, "_get", get):
             with self.assertRaises(C.TooFew):
                 C.checked(restaurants.group_by_name(C.denver()))
 
