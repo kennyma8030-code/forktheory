@@ -127,13 +127,6 @@ class Loading(unittest.TestCase):
         self.assertEqual(len(set(geo.FILES.values())), len(geo.FILES))
         self.assertTrue(set(geo.FILES) <= set(subreddits.SUBREDDITS))
 
-    def test_every_city_with_a_loader_has_coordinates(self):
-        # A city whose list is loaded is a city whose source names where each
-        # place is, so it has a map too. subreddits.LISTED is that list, which
-        # city_restaurants checks its SOURCES against when it is imported.
-        self.assertTrue(set(subreddits.LISTED) <= set(geo.FILES))
-        self.assertTrue(set(subreddits.LISTED) <= set(locations.FETCHERS))
-
     def test_the_committed_files_load_and_are_shaped_as_the_lookup_reads_them(self):
         for sub, path in geo.FILES.items():
             with self.subTest(sub=sub):

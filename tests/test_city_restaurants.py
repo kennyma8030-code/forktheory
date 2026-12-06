@@ -23,6 +23,14 @@ class Table(unittest.TestCase):
         for sub in C.SOURCES:
             subreddits.city(sub)
 
+    def test_every_city_with_a_loader_has_coordinates(self):
+        # A city whose list is loaded is a city whose source names where each
+        # place is, so it has a map too: one fetcher and one file per loader.
+        import locations
+        from app import geo
+        self.assertEqual(set(C.SOURCES), set(locations.FETCHERS) - {subreddits.HOME})
+        self.assertEqual(set(C.SOURCES), set(geo.FILES) - {subreddits.HOME})
+
 
 class Addresses(unittest.TestCase):
     def test_austin_splits_street_city_and_zip(self):
@@ -39,6 +47,11 @@ class Addresses(unittest.TestCase):
         self.assertEqual(C.toronto_address("100 Queen St W 2 M5H 2N2"), ("100 Queen St W 2", "M5H 2N2"))
         self.assertEqual(C.toronto_address("no postal code"), ("no postal code", None))
         self.assertEqual(C.toronto_address("19C Finch Ave W None None"), ("19C Finch Ave W", None))
+        # A postal code cut short goes with its placeholder, and leaves no unit.
+        self.assertEqual(C.toronto_address("361 SPADINA AVE None M5T 23"), ("361 SPADINA AVE", None))
+        self.assertEqual(C.toronto_street_unit(C.toronto_address("361 SPADINA AVE None M5T 23")[0]),
+                         ("361 SPADINA AVE", None))
+        self.assertEqual(C.toronto_address("23 Milliken Blvd B18 M1V 5H7"), ("23 Milliken Blvd B18", "M1V 5H7"))
 
     def test_toronto_street_is_upper_case_without_its_unit(self):
         for raw, street in [("21 DALHOUSIE ST, Flr-MAIN", "21 DALHOUSIE ST"),
@@ -60,10 +73,9 @@ class Addresses(unittest.TestCase):
                             ("6 Highway 27 Unit-4", "6 HIGHWAY 27"),
                             ("31 The Westway 105", "31 THE WESTWAY"),
                             ("1 Avenue Of The Islands", "1 AVENUE OF THE ISLANDS"),
-                            ("361 SPADINA AVE None M5T 23", "361 SPADINA AVE"),
                             ("", "")]:
             with self.subTest(raw=raw):
-                self.assertEqual(C.toronto_street(raw), street)
+                self.assertEqual(C.toronto_street_unit(raw)[0], street)
 
     def test_toronto_units_compare_across_the_two_systems_spellings(self):
         unit = lambda raw: C.toronto_street_unit(raw)[1]
@@ -325,6 +337,19 @@ class Coordinates(unittest.TestCase):
             self.rec("001VoAAAAAAAAAAAAA", "None", "TIM HORTONS", "220 Yonge St Unit-FC12 M5B 2H1", "2026-05-01"),
             self.rec("001VoBBBBBBBBBBBBB", "None", "Tim Hortons", "220 Yonge St Unit-B105 M5B 2H1", "2026-06-01"))
         self.assertEqual([r["street"] for r in out], ["220 Yonge St Unit-FC12", "220 Yonge St Unit-B105"])
+        # On the map each shows its unit, so the street is not listed twice.
+        self.assertEqual([r["pin_street"] for r in out], ["220 YONGE ST UNIT-FC12", "220 YONGE ST UNIT-B105"])
+
+    def test_toronto_pins_a_place_where_a_merged_record_has_coordinates(self):
+        # The record that names the place has none; the stale copy does, and
+        # its street goes with them.
+        out = self.toronto(
+            self.rec("10600000", "10600000", "TACO SPOT", "5 BLOOR ST W None M4W 1A8", "2025-06-01", lat="43.67",
+                     lng="-79.39"),
+            self.rec("001VoNEWNEWNEWNEWN", "10600000", "Taco Spot", "7 Bloor St W None M4W 1A8", "2026-07-01",
+                     lat="", lng=""))
+        self.assertEqual([(r["dba"], r["street"], r["lat"], r["lng"], r["pin_street"]) for r in out],
+                         [("Taco Spot", "7 Bloor St W", "43.67", "-79.39", "5 BLOOR ST W")])
 
     def test_toronto_never_matches_records_on_a_blank_address(self):
         out = self.toronto(

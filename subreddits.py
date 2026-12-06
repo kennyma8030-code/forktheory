@@ -60,12 +60,6 @@ CITIES = {
 }
 assert set(CITIES) == set(SUBREDDITS), "every collected subreddit needs a city, and only those"
 
-# The cities other than HOME whose health department's restaurant list
-# city_restaurants.py loads (its SOURCES, which it checks against this), and
-# so whose places locations.py can pin. Kept here, where both can read it,
-# because city_restaurants imports psycopg2 and the map's tests do not need it.
-LISTED = ("FoodLosAngeles", "austinfood", "chicagofood", "FoodToronto")
-
 
 def city(subreddit):
     """The city a subreddit is about. An unknown name is an error, not NYC:
