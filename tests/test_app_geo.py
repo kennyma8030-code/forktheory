@@ -199,5 +199,101 @@ class Writing(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
 
 
+def sd_row(rid, name, street, city="San Diego", zipcode="92101", lat=None, lng=None):
+    """A row as city_restaurants.san_diego gives it: no coordinates."""
+    return {"id": rid, "dba": name, "boro": city, "street": street, "pin_street": street,
+            "zipcode": zipcode, "lat": lat, "lng": lng}
+
+
+class Geocoding(unittest.TestCase):
+    """San Diego's addresses, placed by the Census geocoder (never called here)."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.cache = os.path.join(d.name, "cache", "census.json")
+        self.asked = []
+
+    def ask(self, chunk):
+        """A geocoder that knows only Main Street."""
+        self.asked.append(list(chunk))
+        return {i: (32.79499, -116.95758) for i, a in enumerate(chunk) if a[0] == "388 E MAIN ST"}
+
+    def geocode(self, rows):
+        return locations.geocode(rows, "CA", cache_path=self.cache, ask=self.ask, pause=0)
+
+    def test_the_address_is_sent_as_the_geocoder_reads_it(self):
+        self.assertEqual(locations.census_address(sd_row("1", "A", "3980  03rd Ave", "san diego ", "92103-1234"), "CA"),
+                         ("3980 3RD AVE", "SAN DIEGO", "CA", "92103"))
+        # Only an ordinal's padding goes: a house number or a unit keeps its zeros.
+        self.assertEqual(locations.census_address(sd_row("1", "A", "1007 05TH AVE 101"), "CA")[0], "1007 5TH AVE 101")
+        self.assertEqual(locations.census_address(sd_row("1", "A", "0100 PARK BLVD"), "CA")[0], "0100 PARK BLVD")
+
+    def test_matches_are_pinned_and_misses_drop_out_of_the_map(self):
+        rows = [sd_row("DEH2002-FFPP-1", "MAL AL SHAM", "388 E MAIN ST", "El Cajon", "92020"),
+                sd_row("DEH2003-FFPP-2", "NOWHERE CAFE", "1 NO ST")]
+        out = locations.group_by_name(self.geocode(rows), locations.BOXES["FoodSanDiego"])
+        self.assertEqual(out, {"mal al sham": [[32.79499, -116.95758, "388 E MAIN ST", "El Cajon"]]})
+        self.assertIsNone(rows[0]["lat"])                  # the fetcher's rows are not changed in place
+
+    def test_each_address_is_asked_once_and_only_misses_are_asked_again(self):
+        rows = [sd_row("1", "MAL AL SHAM", "388 E MAIN ST", "El Cajon", "92020"),
+                sd_row("2", "MAL AL SHAM BAKERY", "388 E MAIN ST", "El Cajon", "92020"),
+                sd_row("3", "NOWHERE CAFE", "1 NO ST"),
+                sd_row("4", "HAS ITS OWN", "2 OWN ST", lat="32.7", lng="-117.1")]
+        self.geocode(rows)
+        self.assertEqual([len(c) for c in self.asked], [2])    # one Main Street, one miss, no row with coordinates
+        self.asked.clear()
+        again = self.geocode(rows)
+        self.assertEqual(self.asked, [[("1 NO ST", "SAN DIEGO", "CA", "92101")]])
+        self.assertEqual([(r["lat"], r["lng"]) for r in again],
+                         [(32.79499, -116.95758)] * 2 + [(None, None), ("32.7", "-117.1")])
+
+    def test_addresses_go_in_batches(self):
+        rows = [sd_row(str(n), f"PLACE {n}", f"{n} A ST") for n in range(5)]
+        with mock.patch.object(locations, "CENSUS_BATCH", 2):
+            self.geocode(rows)
+        self.assertEqual([len(c) for c in self.asked], [2, 2, 1])
+
+    def test_a_failed_geocoder_leaves_the_cache_it_had(self):
+        self.geocode([sd_row("1", "MAL AL SHAM", "388 E MAIN ST", "El Cajon", "92020")])
+        with open(self.cache, encoding="utf-8") as f:
+            before = f.read()
+
+        def down(chunk):
+            raise OSError("census is down")
+        with self.assertRaises(OSError):
+            locations.geocode([sd_row("2", "NEW", "9 NEW ST")], "CA", cache_path=self.cache, ask=down, pause=0)
+        with open(self.cache, encoding="utf-8") as f:
+            self.assertEqual(f.read(), before)
+
+    def test_the_census_answer_is_read_for_matches_only(self):
+        answer = ('"0","388 E MAIN ST, EL CAJON, CA, 92020",Match,Exact,"388 E MAIN ST, EL CAJON, CA, 92020",'
+                  '"-116.957581,32.794990","1","L"\n'
+                  '"1","1 NO ST, SAN DIEGO, CA, 92101",No_Match\n'
+                  '"2","100 PARK BLVD, SAN DIEGO, CA, 92101",Tie\n')
+        sent = []
+
+        def urlopen(request, timeout):
+            sent.append(request.data.decode())
+            response = mock.MagicMock()
+            response.__enter__.return_value.read.return_value = answer.encode()
+            return response
+        addresses = [("388 E MAIN ST", "EL CAJON", "CA", "92020"), ("1 NO ST", "SAN DIEGO", "CA", "92101"),
+                     ("100 PARK BLVD", "SAN DIEGO", "CA", "92101")]
+        with mock.patch.object(locations.urllib.request, "urlopen", urlopen):
+            self.assertEqual(locations.census_batch(addresses), {0: (32.79499, -116.957581)})
+        self.assertIn("Public_AR_Current", sent[0])
+        self.assertIn("0,388 E MAIN ST,EL CAJON,CA,92020\n1,1 NO ST,SAN DIEGO,CA,92101\n", sent[0])
+
+    def test_san_diegos_fetcher_is_the_countys_list_geocoded(self):
+        import city_restaurants
+        rows = [sd_row("1", "MAL AL SHAM", "388 E MAIN ST", "El Cajon", "92020")]
+        with mock.patch.object(city_restaurants, "san_diego", return_value=rows), \
+                mock.patch.object(locations, "geocode", return_value=["geocoded"]) as geocode:
+            self.assertEqual(locations.FETCHERS["FoodSanDiego"](), ["geocoded"])
+        geocode.assert_called_once_with(rows, "CA")
+
+
 if __name__ == "__main__":
     unittest.main()

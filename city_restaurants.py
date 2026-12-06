@@ -31,8 +31,19 @@ Sources, each the fullest public list found for its city (2026-11):
   FoodToronto     Toronto Public Health's DineSafe (CKAN). City of Toronto
                   only, every inspected food premises: it has no facility
                   type either, and no neighbourhood.
+  FoodSanDiego    San Diego County Environmental Health and Quality's food
+                  facility permits (Socrata r2v4-ba3x, refreshed daily), the
+                  types that serve the public. The county is the health
+                  department for all of it, the City of San Diego and the
+                  other seventeen cities included, so this is the whole metro
+                  area. Its older copy (c5ez-ufrd) has latitude and longitude
+                  columns that are empty, and the county publishes no
+                  inspection results, so there is no date and no coordinates
+                  (locations.py geocodes the addresses). The area is the
+                  mailing city: La Jolla and Chula Vista, but North Park and
+                  Convoy are "San Diego".
 
-r/FoodSanDiego and r/denverfood have no loader yet.
+r/denverfood has no loader yet.
 
     python city_restaurants.py --dry-run            fetch and report, write nothing
     python city_restaurants.py                      every city above
@@ -299,12 +310,54 @@ def toronto():
     return out
 
 
+# ---------------------------------------------------------------- San Diego
+
+SAN_DIEGO = "https://data.sandiegocounty.gov/resource/r2v4-ba3x.json"
+# The county's permit types that sell food to the public, named exactly: an
+# allow-list, so a type the county adds later (another kind of school or
+# hospital kitchen) stays out until someone looks at it. Bakeries and
+# tortillerias are "Retail Food Processing", coffee and boba shops "Low Risk",
+# taco trucks "Mobile Food Facility Prep Unit", delis and markets with a
+# counter "Retail Market with Deli". Left out: schools, hospitals,
+# wholesalers, commissaries, vending, cottage food made at home, and stores
+# and carts that sell only packaged food.
+SAN_DIEGO_SERVES = frozenset((
+    "Restaurant Food Facility", "Low Risk Food Facility", "Retail Market with Deli", "Retail Food Processing",
+    "Mobile Food Facility Prep Unit", "Limited Food Prep Cart", "Limited Food Prep Truck", "Single Operating Site",
+    "Satellite Food Service Operation", "Miscellaneous Food Facility", "Caterer", "Caterer - Direct Sales",
+    "Microenterprise Home Kitchen", "Host Facility", "Multiple Kitchen Complex Operation",
+    "Restricted Food Service Facility", "Minimal Food Preparation"))
+
+
+def san_diego():
+    # The dataset is the permits in force; a facility that closes leaves it.
+    # "Expired" is kept: it is a renewal not yet paid, and in 2026-12 it
+    # covered places as busy as Mal Al Sham and Las Cuatro Milpas.
+    seen, out = set(), []
+    for r in _socrata(SAN_DIEGO, "record_id,record_name,business_type,address,city,zip",
+                      "record_id is not null", "record_id"):
+        kind = (r.get("business_type") or "").strip()
+        name, street = (r.get("record_name") or "").strip(), " ".join((r.get("address") or "").split())
+        if kind not in SAN_DIEGO_SERVES or not name:
+            continue
+        # One place can hold two permits (a restaurant and its bar, a market
+        # and its deli). Counted twice it would look like a second branch.
+        same = (" ".join(name.upper().split()), street.upper())
+        if same in seen:
+            continue
+        seen.add(same)
+        out.append(_row(name, (r.get("city") or "").strip().title() or None, street,
+                        (r.get("zip") or "")[:5] or None, kind, None, r.get("record_id")))
+    return out
+
+
 # subreddit -> (what the source is called in the `source` column, its fetcher)
 SOURCES = {
     "chicagofood": ("City of Chicago food inspections", chicago),
     "austinfood": ("Austin Public Health inspection scores", austin),
     "FoodLosAngeles": ("LA County Public Health restaurant inventory", los_angeles),
     "FoodToronto": ("Toronto Public Health DineSafe", toronto),
+    "FoodSanDiego": ("San Diego County food facility permits", san_diego),
 }
 assert set(SOURCES) <= set(subreddits.SUBREDDITS) - {subreddits.HOME}
 

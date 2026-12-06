@@ -18,6 +18,12 @@ the official record does. The other cities' rows come from
 city_restaurants.py's own fetchers, so what counts as a place there (Chicago's
 facility types, LA's restaurants only) is decided once.
 
+San Diego's list has no coordinates at all (city_restaurants.san_diego says
+why), so its addresses are sent to the US Census Bureau's free batch
+geocoder here, and only here: the loader and its table stay as the county
+publishes them. Matches are cached in .cache/census_geocode.json, so a
+rerun asks only for addresses it has not placed before.
+
 A name with several licences keeps them all, oldest licence first. Licence
 ids are handed out in order, so the first is the longest-standing location,
 which for most small groups is the original: Joe's Pizza on Carmine Street,
@@ -35,11 +41,15 @@ and writes every name.
 
 import argparse
 import collections
+import csv
+import io
 import json
 import os
+import re
 import time
 import urllib.parse
 import urllib.request
+import uuid
 
 import extract          # for normalize_entity, so keys match mentions.entity_key
 import subreddits
@@ -56,6 +66,7 @@ MAX_LOCATIONS = 20              # as restaurants.py caps addresses: a few chains
 BOXES = {
     subreddits.HOME: (40, 41.5, -75, -73),
     "FoodLosAngeles": (33.2, 34.95, -118.95, -117.6),   # the county, Catalina and Lancaster included
+    "FoodSanDiego": (32.5, 33.55, -117.65, -116.05),    # the county, the Mexican border to Riverside County
     "austinfood": (29.9, 30.8, -98.3, -97.2),           # Travis County and its neighbours
     "chicagofood": (41.6, 42.1, -88.0, -87.5),          # the city limits and the edge of its suburbs
 }
@@ -129,11 +140,116 @@ def _city(fetcher, **kw):
     return fetch
 
 
+# ---------------------------------------------------------------- geocoding
+
+CENSUS = "https://geocoding.geo.census.gov/geocoder/locations/addressbatch"
+# The service takes up to 10,000 addresses a file; a thousand answers in a
+# few seconds, and a failed one costs only itself on the retry.
+CENSUS_BATCH = 1000
+GEOCODE_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "census_geocode.json")
+# San Diego writes "03RD AVE" and "05TH AVE", which the geocoder does not
+# match; "3RD AVE" it does.
+_PADDED_ORDINAL = re.compile(r"\b0+(\d+(?:ST|ND|RD|TH))\b", re.I)
+
+
+def census_address(row, state):
+    """The address of a fetcher's row as one line of the geocoder's file
+    (street, city, state, zip), which is also its key in the cache."""
+    street = _PADDED_ORDINAL.sub(r"\1", " ".join((row.get("street") or "").split()))
+    return (street.upper(), (row.get("boro") or "").strip().upper(), state, (row.get("zipcode") or "")[:5])
+
+
+def census_batch(addresses, attempts=4):
+    """{index: (lat, lng)} for the addresses (census_address tuples) the
+    Census geocoder matches. A tie between two places or no match at all is
+    left out: a pin on a guess is worse than none."""
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    for i, address in enumerate(addresses):
+        writer.writerow((i,) + tuple(address))
+    boundary = uuid.uuid4().hex
+    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"benchmark\"\r\n\r\nPublic_AR_Current\r\n"
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"addressFile\"; filename=\"addresses.csv\"\r\n"
+            f"Content-Type: text/csv\r\n\r\n{buf.getvalue()}\r\n--{boundary}--\r\n").encode("utf-8")
+    request = urllib.request.Request(CENSUS, data=body, headers={
+        "Content-Type": f"multipart/form-data; boundary={boundary}", "User-Agent": "restaurant-map-geocoder/0.1"})
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(request, timeout=600) as r:
+                text = r.read().decode("utf-8", "replace")
+            break
+        except OSError as e:
+            if attempt == attempts - 1:
+                raise
+            wait = 5 * 2 ** attempt
+            print(f"    census geocoder: {type(e).__name__}: {e}, retrying in {wait}s")
+            time.sleep(wait)
+    found = {}
+    # id, the address sent, Match/No_Match/Tie, Exact/Non_Exact, the address
+    # matched, "lng,lat", the TIGER line and its side.
+    for line in csv.reader(io.StringIO(text)):
+        if len(line) >= 6 and line[2] == "Match":
+            try:
+                lng, lat = (float(x) for x in line[5].split(","))
+                found[int(line[0])] = (lat, lng)
+            except ValueError:
+                continue
+    return found
+
+
+def _read_cache(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_cache(path, cache):
+    """Written whole and swapped in, so a run stopped halfway leaves the old cache, not half of one."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(cache, f, separators=(",", ":"), sort_keys=True)
+    os.replace(path + ".tmp", path)
+
+
+def geocode(rows, state, cache_path=None, ask=census_batch, pause=1.0):
+    """`rows` with lat and lng filled in from the Census geocoder where they
+    were missing and it found the address. Only matches are cached: a miss
+    is asked again next time, in case the Census has since learned the
+    street. Batches go one at a time with a pause between, as a courtesy to
+    a free public service."""
+    cache_path = cache_path or GEOCODE_CACHE
+    cache = _read_cache(cache_path)
+    wanted = {census_address(r, state) for r in rows if r.get("lat") in (None, "")}
+    todo = sorted(a for a in wanted if a[0] and "|".join(a) not in cache)
+    print(f"  geocoding {len(todo):,} addresses the cache does not have")
+    for start in range(0, len(todo), CENSUS_BATCH):
+        if start:
+            time.sleep(pause)
+        chunk = todo[start:start + CENSUS_BATCH]
+        for i, (lat, lng) in ask(chunk).items():
+            cache["|".join(chunk[i])] = [round(lat, 6), round(lng, 6)]
+        _write_cache(cache_path, cache)
+        print(f"    {min(start + CENSUS_BATCH, len(todo)):,} of {len(todo):,} sent")
+    out = []
+    for r in rows:
+        hit = cache.get("|".join(census_address(r, state))) if r.get("lat") in (None, "") else None
+        out.append(dict(r, lat=hit[0], lng=hit[1]) if hit else r)
+    return out
+
+
+def _geocoded(fetch, state):
+    """A fetcher whose rows are geocoded before they are grouped."""
+    return lambda: geocode(fetch(), state)
+
+
 # subreddit -> its fetcher: rows of {id, dba, boro, street, lat, lng}, with
 # pin_street where the coordinates were measured at another address than street
 FETCHERS = {
     subreddits.HOME: fetch_all,
     "FoodLosAngeles": _city("los_angeles", geometry=True),
+    "FoodSanDiego": _geocoded(_city("san_diego"), "CA"),
     "austinfood": _city("austin"),
     "chicagofood": _city("chicago"),
 }
@@ -143,6 +259,9 @@ FETCHERS = {
 # for the loaders: an outage that answers 200 with a few rows must not
 # overwrite the committed file with a map that has no pins.
 MIN_NAMES = {subreddits.HOME: 10000, "FoodLosAngeles": 10000, "austinfood": 2500, "chicagofood": 3000}
+# San Diego in 2026-12: 11,093 of the county's 11,691 names geocoded. Too few
+# is a permit list cut short or a geocoder that matched nothing.
+MIN_NAMES["FoodSanDiego"] = 5500
 MIN_ON_BOARD = 100
 
 
