@@ -167,7 +167,6 @@ class Grouping(unittest.TestCase):
         out = locations.group_by_name(self.rows(), locations.BOXES["FoodLosAngeles"])
         self.assertEqual(list(out), ["far away"])
 
-
 class Writing(unittest.TestCase):
     def test_the_area_is_title_case_and_the_pin_street_is_the_one_measured(self):
         rows = [{"id": "1", "dba": "Cafe", "boro": "SANTA MONICA", "street": "2 NEW ST", "pin_street": "1 OLD ST",

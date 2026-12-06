@@ -23,6 +23,14 @@ class Table(unittest.TestCase):
         for sub in C.SOURCES:
             subreddits.city(sub)
 
+    def test_every_city_with_a_loader_has_coordinates(self):
+        # A city whose list is loaded is a city whose source names where each
+        # place is, so it has a map too: one fetcher and one file per loader.
+        import locations
+        from app import geo
+        self.assertEqual(set(C.SOURCES), set(locations.FETCHERS) - {subreddits.HOME})
+        self.assertEqual(set(C.SOURCES), set(geo.FILES) - {subreddits.HOME})
+
 
 class Addresses(unittest.TestCase):
     def test_austin_splits_street_city_and_zip(self):
@@ -38,7 +46,46 @@ class Addresses(unittest.TestCase):
         self.assertEqual(C.toronto_address("1871 O'Connor Dr None M4A 1X1"), ("1871 O'Connor Dr", "M4A 1X1"))
         self.assertEqual(C.toronto_address("100 Queen St W 2 M5H 2N2"), ("100 Queen St W 2", "M5H 2N2"))
         self.assertEqual(C.toronto_address("no postal code"), ("no postal code", None))
+        self.assertEqual(C.toronto_address("19C Finch Ave W None None"), ("19C Finch Ave W", None))
+        # A postal code cut short goes with its placeholder, and leaves no unit.
+        self.assertEqual(C.toronto_address("361 SPADINA AVE None M5T 23"), ("361 SPADINA AVE", None))
+        self.assertEqual(C.toronto_street_unit(C.toronto_address("361 SPADINA AVE None M5T 23")[0]),
+                         ("361 SPADINA AVE", None))
+        self.assertEqual(C.toronto_address("23 Milliken Blvd B18 M1V 5H7"), ("23 Milliken Blvd B18", "M1V 5H7"))
 
+    def test_toronto_street_is_upper_case_without_its_unit(self):
+        for raw, street in [("21 DALHOUSIE ST, Flr-MAIN", "21 DALHOUSIE ST"),
+                            ("21 Dalhousie St Flr-MAIN", "21 DALHOUSIE ST"),
+                            ("300 Borough Dr Unit FC-01", "300 BOROUGH DR"),
+                            ("65 Front St W Bsmt-CRU-435B", "65 FRONT ST W"),
+                            ("1883 Mcnicoll Ave 1-6", "1883 MCNICOLL AVE"),
+                            ("23 Milliken Blvd B18", "23 MILLIKEN BLVD"),
+                            ("2900 Warden Ave 224", "2900 WARDEN AVE"),
+                            ("100 Yonge St PH", "100 YONGE ST"),
+                            ("10 Bay St LL", "10 BAY ST"),
+                            ("1122B The Queensway", "1122B THE QUEENSWAY"),
+                            ("100 Queen St W", "100 QUEEN ST W"),
+                            ("1 St Clair Ave W Unit-3", "1 ST CLAIR AVE W"),
+                            ("2766 Victoria Park Ave", "2766 VICTORIA PARK AVE"),
+                            ("5 Ste Anne Dr", "5 STE ANNE DR"),
+                            ("5 Ste Anne Dr Ste-200", "5 STE ANNE DR"),
+                            ("6 Highway 27", "6 HIGHWAY 27"),
+                            ("6 Highway 27 Unit-4", "6 HIGHWAY 27"),
+                            ("31 The Westway 105", "31 THE WESTWAY"),
+                            ("1 Avenue Of The Islands", "1 AVENUE OF THE ISLANDS"),
+                            ("", "")]:
+            with self.subTest(raw=raw):
+                self.assertEqual(C.toronto_street_unit(raw)[0], street)
+
+    def test_toronto_units_compare_across_the_two_systems_spellings(self):
+        unit = lambda raw: C.toronto_street_unit(raw)[1]
+        self.assertEqual(unit("220 Yonge St Unit-FC12"), "FC12")
+        self.assertNotEqual(unit("220 Yonge St Unit-FC12"), unit("220 Yonge St Unit-B105"))
+        self.assertEqual(unit("1883 MCNICOLL AVE, Unit-1-6"), unit("1883 Mcnicoll Ave 1-6"))
+        self.assertEqual(unit("5 Ste Anne Dr Ste-200"), "200")
+        for none in ("100 Queen St W", "2151 St Clair Ave W Bldg-0", "1 Yonge St Bldg--", "5 Ste Anne Dr"):
+            with self.subTest(raw=none):
+                self.assertIsNone(unit(none))
 
 class Rows(unittest.TestCase):
     def test_branches_collapse_to_one_name_and_a_dozen_is_a_chain(self):
@@ -194,6 +241,132 @@ class Coordinates(unittest.TestCase):
         self.assertIn("returnGeometry=false", urls[0])
         self.assertIn("returnGeometry=true", urls[1])
 
+    @staticmethod
+    def dinesafe(*rows):
+        """A DineSafe dump with these rows, in the columns toronto() reads."""
+        import csv
+        import io
+        out = io.StringIO()
+        writer = csv.writer(out)        # quotes the old system's "21 DALHOUSIE ST, Flr-MAIN"
+        writer.writerow(["estId", "oldEstId", "estName", "address", "inspectionStatus", "inspectionDate",
+                         "latitude", "longitude"])
+        writer.writerows(rows)
+        # The real dump starts with a byte-order mark, which toronto() strips.
+        return ("\ufeff" + out.getvalue()).encode("utf-8")
+
+    def toronto(self, *rows):
+        with mock.patch.object(C, "_get", return_value=self.dinesafe(*rows)):
+            return sorted(C.toronto(), key=lambda r: r["id"])
+
+    @staticmethod
+    def rec(est, old, name, address, date, status="Pass", lat="43.65", lng="-79.38"):
+        return (est, old, name, address, status, date, lat, lng)
+
+    def test_toronto_carries_coordinates_and_an_id_that_orders_by_age(self):
+        out = self.toronto(
+            self.rec("001VoAAAAAAAAAAAAA", "10500000", "CAFE", "1 Queen St W Unit-2 M5H 2N2", "2026-05-01"),
+            self.rec("001VoAAAAAAAAAAAAA", "10500000", "CAFE", "1 Queen St W Unit-2 M5H 2N2", "2025-05-01"),
+            self.rec("001VoBBBBBBBBBBBBB", "None", "NEW PLACE", "2 King St E None M5C 1E9", "2026-06-01",
+                     lat="43.649", lng="-79.377"))
+        # The table keeps the street as the source writes it; the pin shows it
+        # without the unit, in upper case like the other cities.
+        self.assertEqual([(r["dba"], r["id"], r["lat"], r["lng"], r["street"], r["pin_street"], r["boro"])
+                          for r in out],
+                         [("CAFE", "0" + "10500000".zfill(18), "43.65", "-79.38", "1 Queen St W Unit-2",
+                           "1 QUEEN ST W", "Toronto"),
+                          ("NEW PLACE", "0001VoBBBBBBBBBBBBB", "43.649", "-79.377", "2 King St E", "2 KING ST E",
+                           "Toronto")])
+
+    def test_toronto_counts_a_place_copied_into_the_new_system_twice_once(self):
+        out = self.toronto(
+            self.rec("001VoOLDOLDOLDOLDO", "10600000", "TACO SPOT", "5 BLOOR ST W None M4W 1A8", "2025-06-01"),
+            self.rec("001VoNEWNEWNEWNEWN", "10600000", "Taco Spot", "5 Bloor St W None M4W 1A8", "2026-07-01",
+                     lat="43.67012"))
+        self.assertEqual([(r["dba"], r["street"], r["inspection_date"], r["lat"]) for r in out],
+                         [("Taco Spot", "5 Bloor St W", "2026-07-01", "43.67012")])
+
+    def test_toronto_takes_a_places_details_from_the_record_that_came_over_and_its_date_from_any(self):
+        # The stale copy the move left behind, still under its old number as
+        # its estId, was inspected last; the carried-over record names and
+        # pins the place, and the place was last seen on the copy's date.
+        out = self.toronto(
+            self.rec("10600000", "10600000", "TACO SPOT", "5 BLOOR ST W None M4W 1A8", "2025-10-01", lat="43.6"),
+            self.rec("001VoNEWNEWNEWNEWN", "10600000", "Taco Spot", "5 Bloor St W None M4W 1A8", "2025-08-01",
+                     lat="43.67"))
+        self.assertEqual([(r["id"], r["dba"], r["inspection_date"], r["lat"]) for r in out],
+                         [("0" + "10600000".zfill(18), "Taco Spot", "2025-10-01", "43.67")])
+
+    def test_toronto_keeps_a_place_active_on_a_newer_record_that_was_not_carried_over(self):
+        # A record the move carried over, last inspected before ACTIVE_SINCE,
+        # and the same name at the same door under an old number inspected
+        # since: one place, still active, with the carried record's details.
+        out = self.toronto(
+            self.rec("001VoAAAAAAAAAAAAA", "10500000", "Bar Wellington", "520 Wellington St W None M5V 0P5",
+                     "2023-06-01", lat="43.64"),
+            self.rec("10900000", "10900000", "BAR WELLINGTON", "520 WELLINGTON ST W None M5V 0P5", "2025-09-01",
+                     lat="43.6"))
+        self.assertEqual([(r["id"], r["dba"], r["inspection_date"], r["lat"]) for r in out],
+                         [("0" + "10500000".zfill(18), "Bar Wellington", "2025-09-01", "43.64")])
+
+    def test_toronto_never_carried_over_places_stay_but_are_pinned_after_the_current_ones(self):
+        import locations
+        out = self.toronto(
+            self.rec("9400000", "9400000", "TACO SPOT", "1 OLD RD None M1A 1A1", "2025-09-01"),
+            self.rec("001VoNEWNEWNEWNEWN", "None", "Taco Spot", "5 Bloor St W None M4W 1A8", "2026-07-01"),
+            self.rec("001VoCARRIEDCARRIE", "10800000", "Taco Spot", "9 King St W None M5H 1A1", "2026-07-01"))
+        self.assertEqual(len(out), 3)
+        pins = locations.group_by_name(out, locations.BOXES["FoodToronto"])["taco spot"]
+        # Oldest current branch, then the one opened since the move, then the
+        # one the move never carried over, whatever its number.
+        self.assertEqual([p[2] for p in pins], ["9 KING ST W", "5 BLOOR ST W", "1 OLD RD"])
+
+    def test_toronto_counts_a_place_registered_again_at_its_door_once(self):
+        # A unit on one record and none on the other is one door.
+        out = self.toronto(
+            self.rec("001VoAAAAAAAAAAAAA", "10500000", "BAR WELLINGTON", "520 WELLINGTON ST W, Unit-1 None M5V 0P5",
+                     "2025-04-01"),
+            self.rec("001VoBBBBBBBBBBBBB", "None", "Bar Wellington", "520 Wellington St W None M5V 0P5",
+                     "2026-08-01", lat="43.64351"),
+            self.rec("001VoCCCCCCCCCCCCC", "None", "Bar Wellington", "9 Other St None M5V 0P5", "2026-08-01"))
+        self.assertEqual([(r["id"], r["street"], r["inspection_date"], r["lat"]) for r in out],
+                         [("0" + "10500000".zfill(18), "520 Wellington St W", "2026-08-01", "43.64351"),
+                          ("0001VoCCCCCCCCCCCCC", "9 Other St", "2026-08-01", "43.65")])
+
+    def test_toronto_keeps_two_units_of_one_building_apart(self):
+        out = self.toronto(
+            self.rec("001VoAAAAAAAAAAAAA", "None", "TIM HORTONS", "220 Yonge St Unit-FC12 M5B 2H1", "2026-05-01"),
+            self.rec("001VoBBBBBBBBBBBBB", "None", "Tim Hortons", "220 Yonge St Unit-B105 M5B 2H1", "2026-06-01"))
+        self.assertEqual([r["street"] for r in out], ["220 Yonge St Unit-FC12", "220 Yonge St Unit-B105"])
+        # On the map each shows its unit, so the street is not listed twice.
+        self.assertEqual([r["pin_street"] for r in out], ["220 YONGE ST UNIT-FC12", "220 YONGE ST UNIT-B105"])
+
+    def test_toronto_pins_a_place_where_a_merged_record_has_coordinates(self):
+        # The record that names the place has none; the stale copy does, and
+        # its street goes with them.
+        out = self.toronto(
+            self.rec("10600000", "10600000", "TACO SPOT", "5 BLOOR ST W None M4W 1A8", "2025-06-01", lat="43.67",
+                     lng="-79.39"),
+            self.rec("001VoNEWNEWNEWNEWN", "10600000", "Taco Spot", "7 Bloor St W None M4W 1A8", "2026-07-01",
+                     lat="", lng=""))
+        self.assertEqual([(r["dba"], r["street"], r["lat"], r["lng"], r["pin_street"]) for r in out],
+                         [("Taco Spot", "7 Bloor St W", "43.67", "-79.39", "5 BLOOR ST W")])
+
+    def test_toronto_never_matches_records_on_a_blank_address(self):
+        out = self.toronto(
+            self.rec("001VoAAAAAAAAAAAAA", "None", "FOOD TRUCK", "", "2026-05-01"),
+            self.rec("001VoBBBBBBBBBBBBB", "None", "Food Truck", "", "2026-06-01"))
+        self.assertEqual(len(out), 2)
+
+    def test_toronto_drops_a_place_only_when_its_latest_inspection_closed_it(self):
+        # A closure order is an inspection's outcome: a place is closed when
+        # its latest inspection, on whichever of its records, closed it.
+        out = self.toronto(
+            self.rec("001VoSHUTSHUTSHUTS", "10700000", "GONE", "9 Bay St None M5J 2X2", "2026-01-01", "Closed"),
+            self.rec("001VoOPENOPENOPENO", "None", "Cafe", "1 A St None M5J 2X2", "2025-01-01", "Closed"),
+            self.rec("10750000", "10750000", "CAFE", "1 A ST None M5J 2X2", "2024-06-01"),
+            self.rec("001VoBACKBACKBACKB", "None", "Back", "2 B St None M5J 2X2", "2025-01-01", "Closed"),
+            self.rec("001VoBACKBACKBACKB", "None", "Back", "2 B St None M5J 2X2", "2025-03-01"))
+        self.assertEqual(sorted(r["dba"] for r in out), ["Back"])
 
 if __name__ == "__main__":
     unittest.main()

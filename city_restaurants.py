@@ -40,6 +40,7 @@ r/FoodSanDiego and r/denverfood have no loader yet.
 """
 
 import argparse
+import collections
 import csv
 import io
 import json
@@ -50,6 +51,7 @@ import urllib.parse
 import urllib.request
 
 import db
+import extract          # for normalize_entity, as restaurants.group_by_name keys names
 import restaurants
 import subreddits
 
@@ -117,9 +119,11 @@ def _socrata(base, select, where, order, pause=0.5):
 def _row(name, area, address, zipcode, category, date, ident=None, lat=None, lng=None):
     """One location in the shape restaurants.group_by_name reads. `ident`,
     `lat` and `lng` are for locations.py, which pins these places on the map;
-    group_by_name ignores them, so the table loaded from these rows is the same.
-    `pin_street` is the address of the row the coordinates came from, which
-    is not always the row the rest came from (see _pin)."""
+    group_by_name ignores them, so they never reach the table. (Which rows a
+    fetcher returns does reach it: toronto() leaving out records is a change
+    to the table as much as to the map.) `pin_street` is the address of the
+    row the coordinates came from, which is not always the row the rest came
+    from (see _pin), and Toronto's is the street without its unit."""
     return {"dba": name, "boro": area, "building": "", "street": address, "zipcode": zipcode,
             "cuisine_description": category, "inspection_date": date,
             "id": ident, "lat": lat, "lng": lng, "pin_street": address}
@@ -276,27 +280,183 @@ _TORONTO_ADDR = re.compile(r"^(.*?)\s+([A-Z]\d[A-Z]\s?\d[A-Z]\d)$")
 
 def toronto_address(raw):
     """(street, postal code) from DineSafe's "1871 O'Connor Dr None M4A 1X1";
-    "None" stands where a unit number would be."""
+    "None" stands where a unit number would be, and where the postal code
+    would be when it is missing too ("19C Finch Ave W None None"). A postal
+    code cut short ("361 SPADINA AVE None M5T 23") is dropped with it, so
+    neither is read as a unit."""
     text = " ".join((raw or "").split())
     m = _TORONTO_ADDR.match(text)
     street, postal = (m.group(1), m.group(2)) if m else (text, None)
-    return re.sub(r"\s+None$", "", street), postal
+    return re.sub(r"(\s+None)*(\s+M\d[A-Z](\s?[0-9A-Z]{1,3})?)?(\s+None)*$", "", street), postal
+
+
+# The words that end a street's name ("Ave", "Blvd", "The Queensway"), after
+# which come the compass letter and then the unit. Read from the dump in
+# 2026-12: with these and the -way names ("The Westway", "Leeward Glenway")
+# all but a few dozen of its addresses have one.
+_STREET_TYPES = frozenset(
+    "ST AVE RD BLVD DR CRES CRT CRCT CRCL CIR CIRCT WAY PL SQ LANE LN TRL GDNS HTS PKWY TER GATE GT GRN GRV "
+    "MALL PARK PK LINE WALK ROW PATH QUAY ESPLANADE QUEENSWAY KINGSWAY BOARDWALK CROSS MEWS WHARF PROMENADE "
+    "WOOD HILL".split())
+_UNIT = re.compile(r"^(UNIT|SUITE|STE|FLR|FLOOR|BLDG|BSMT|RM|LVL)\b|^#")
+
+
+def toronto_street_unit(street):
+    """(street, unit) from a DineSafe street: the street upper case, as the
+    other cities' sources write theirs, and the unit as a key to compare, or
+    None. The old system wrote "21 DALHOUSIE ST, Flr-MAIN" and the new one
+    "21 Dalhousie St Flr-MAIN": both are 21 DALHOUSIE ST, unit FLRMAIN.
+
+    The street ends at its last type word ("Ave", "Dr"), with the compass
+    letter after it; the rest is the unit, marked ("Unit-FC12", "Bldg-1") or
+    not ("1-6", "B18", "PH"). A type or a marker straight after the house
+    number starts the name instead: "St Clair Ave W", "5 Ste Anne Dr",
+    "Highway 27". An address with no type word keeps everything up to a
+    marker or the trailing numbers."""
+    head, _, rest = (street or "").partition(",")
+    words = head.upper().split()
+    end = None
+    for i in range(1, len(words)):
+        w = words[i]
+        if i == 1 and w in ("HWY", "HIGHWAY") and len(words) > 2:
+            end = 3
+        elif i >= 2 and end is not None and _UNIT.match(w):
+            break
+        elif i >= 2 and (w in _STREET_TYPES or (w.endswith("WAY") and len(w) > 4)):
+            end = i + 1
+    if end is not None and end < len(words) and words[end] in ("N", "E", "S", "W"):
+        end += 1
+    if end is None:
+        end = next((i for i in range(2, len(words)) if _UNIT.match(words[i])), len(words))
+        while end > 2 and any(c.isdigit() for c in words[end - 1]):
+            end -= 1
+    unit = [w for w in words[end:] + rest.upper().split() if w != "NONE"]
+    unit = re.sub(r"[^A-Z0-9]", "", re.sub(r"^(UNIT|SUITE|STE)\b|^#", "", " ".join(unit)))
+    # "Bldg-0" and "Bldg--" stand where there is no unit.
+    return " ".join(words[:end]), (None if re.fullmatch(r"(BLDG|FLR)?0*", unit) else unit)
+
+
+def toronto_id(row):
+    """Which place a DineSafe record is. estId is a record id from the system
+    DineSafe moved to in November 2025; oldEstId is the number the city
+    handed out, in order, before that. A record the move carried over keeps
+    that number beside its new estId, and so does the stale copy it left
+    behind under the number itself, so the two are one place. Places opened
+    since the move have none ("None") and are their estId."""
+    old = (row.get("oldEstId") or "").strip()
+    return old if old.isdigit() else row.get("estId")
+
+
+def _carried(row):
+    """Whether a record is the new system's: the records the move left behind
+    are still under their old number as their estId, and stop on 2025-11-07."""
+    return not (row.get("estId") or "").isdigit()
+
+
+def _same_doors(records):
+    """Records of one name at one street, in groups that are one place each:
+    a different unit on both sides keeps two records apart (two Tim Hortons
+    counters in the Eaton Centre), and a record with no unit is the place
+    the others are at when they agree on one. Where they do not, it cannot
+    be told which it belongs to, and it stays a place of its own."""
+    by_unit = collections.defaultdict(list)
+    for rec in records:
+        by_unit[rec["unit"]].append(rec)
+    plain = by_unit.pop(None, [])
+    if len(by_unit) == 1:
+        (only,) = by_unit.values()
+        return [only + plain]
+    return list(by_unit.values()) + ([plain] if plain else [])
 
 
 def toronto():
-    # One row per infraction or inspection; a place is its estId, at its latest inspection.
-    latest = {}
+    # One row per infraction or inspection. A record is its estId: its latest
+    # inspection, and that row's name, address and coordinates (every row of
+    # a record carries the same latitude and longitude, measured at its
+    # address). On the latest date an inspection that did not close the place
+    # outweighs one that did.
+    records = {}
     for r in csv.DictReader(io.StringIO(_get(TORONTO).decode("utf-8-sig"))):
-        eid, date = r.get("estId"), r.get("inspectionDate") or ""
-        if eid and (eid not in latest or date > latest[eid]["inspectionDate"]):
-            latest[eid] = dict(r, inspectionDate=date)
-    out = []
-    for r in latest.values():
-        if r["inspectionDate"] < ACTIVE_SINCE or (r.get("inspectionStatus") or "").lower() == "closed":
+        eid = r.get("estId")
+        if not eid:
             continue
+        last = (r.get("inspectionDate") or "", (r.get("inspectionStatus") or "").lower() != "closed")
+        if eid not in records or last > records[eid]["last"]:
+            records[eid] = {"last": last, "row": r, "eid": eid}
+    for rec in records.values():
+        r = rec["row"]
         street, postal = toronto_address(r.get("address"))
-        out.append(_row((r.get("estName") or "").strip(), "Toronto", street, postal, None, r["inspectionDate"]))
-    return out
+        base, unit = toronto_street_unit(street)
+        rec.update(pid=toronto_id(r), carried=_carried(r), name=(r.get("estName") or "").strip(),
+                   street=street, postal=postal, base=base, unit=unit,
+                   has_pin=all(r.get(k) not in (None, "", "None") for k in ("latitude", "longitude")))
+
+    # Records that are one place: the two copies of a place the move carried
+    # over (one toronto_id), and a place registered again at its door (a new
+    # licence, a new owner who kept the name), which is another record with
+    # the same name at the same house number and street. A record with no
+    # street is never matched by it.
+    parent = {eid: eid for eid in records}
+
+    def root(e):
+        while parent[e] != e:
+            parent[e] = e = parent[parent[e]]
+        return e
+
+    def join(group):
+        for e in group[1:]:
+            parent[root(e)] = root(group[0])
+
+    by_pid, by_street = collections.defaultdict(list), collections.defaultdict(list)
+    for eid, rec in records.items():
+        by_pid[rec["pid"]].append(eid)
+        if rec["base"]:
+            by_street[(extract.normalize_entity(rec["name"]), rec["base"])].append(rec)
+    for group in by_pid.values():
+        join(group)
+    for recs in by_street.values():
+        for door in _same_doors(recs):
+            join([rec["eid"] for rec in door])
+    places = collections.defaultdict(list)
+    for eid in records:
+        places[root(eid)].append(records[eid])
+
+    out, doors = [], collections.Counter()
+    for recs in places.values():
+        # Whether the place is still open is its latest inspection, whichever
+        # record it is on: a stale copy or an old registration closed by
+        # order must not hide the record inspected since, nor stand in for it.
+        date, is_open = max(rec["last"] for rec in recs)
+        if date < ACTIVE_SINCE or not is_open:
+            continue
+        # What the place is called and where it is pinned come from the
+        # record the city keeps now: the new system's, its latest.
+        rec = max(recs, key=lambda rec: (rec["carried"], rec["last"]))
+        # Pinned where that record was measured, or, when it has no
+        # coordinates, where the next record that has them was, with that
+        # record's street (as _pin does for the other cities).
+        at = rec if rec["has_pin"] else max(recs, key=lambda r: (r["has_pin"], r["carried"], r["last"]))
+        # The id orders a name's branches for locations.py, which pins the
+        # first by length and then text. The places the move carried over or
+        # opened since come first ("0"), then the 1,900 it never carried over
+        # ("1"): some have closed, but about half have nothing at their
+        # address in the new system, among them places plainly open (Bar
+        # Pompette, Buca on Scollard), so they stay on the list, but their
+        # low numbers must not pin a name ahead of the branches the city
+        # inspects now. Within each, oldest first: an old number padded to
+        # eighteen digits sorts before every eighteen-character new-system id.
+        oldest = min(r["pid"].zfill(18) for r in recs)
+        row = _row(rec["name"], "Toronto", rec["street"], rec["postal"], None, date,
+                   f"{0 if rec['carried'] else 1}{oldest}", at["row"].get("latitude"), at["row"].get("longitude"))
+        row["pin_street"] = at["base"]
+        out.append((row, at))
+        doors[(extract.normalize_entity(row["dba"]), at["base"])] += 1
+    # Places of one name kept apart by their units (two counters in one mall)
+    # would list the same street twice; those show their unit as well.
+    for row, at in out:
+        if at["base"] and doors[(extract.normalize_entity(row["dba"]), at["base"])] > 1:
+            row["pin_street"] = " ".join(w for w in at["street"].upper().replace(",", " ").split() if w != "NONE")
+    return [row for row, _ in out]
 
 
 # subreddit -> (what the source is called in the `source` column, its fetcher)
