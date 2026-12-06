@@ -30,6 +30,7 @@ FILES = {
     "austinfood": os.path.join(DATA, "austin_locations.json"),
     "chicagofood": os.path.join(DATA, "chicago_locations.json"),
     "FoodToronto": os.path.join(DATA, "toronto_locations.json"),
+    "denverfood": os.path.join(DATA, "denver_locations.json"),
 }
 
 

@@ -60,6 +60,7 @@ BOXES = {
     "austinfood": (29.9, 30.8, -98.3, -97.2),           # Travis County and its neighbours
     "chicagofood": (41.6, 42.1, -88.0, -87.5),          # the city limits and the edge of its suburbs
     "FoodToronto": (43.5, 43.95, -79.75, -79.0),        # the city limits, from Etobicoke to Scarborough
+    "denverfood": (39.5, 40.0, -105.3, -104.55),        # the city and county, the airport included
 }
 
 
@@ -141,6 +142,7 @@ FETCHERS = {
     "austinfood": _city("austin"),
     "chicagofood": _city("chicago"),
     "FoodToronto": _city("toronto"),
+    "denverfood": _city("denver"),
 }
 
 # The fewest names with coordinates a city's source can honestly give (about
@@ -149,7 +151,7 @@ FETCHERS = {
 # with a few rows must not overwrite the committed file with a map that has
 # no pins.
 MIN_NAMES = {subreddits.HOME: 10000, "FoodLosAngeles": 10000, "austinfood": 2500, "chicagofood": 3000,
-             "FoodToronto": 7000}
+             "FoodToronto": 7000, "denverfood": 1500}
 MIN_ON_BOARD = 100
 
 

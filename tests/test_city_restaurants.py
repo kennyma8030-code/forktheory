@@ -368,5 +368,225 @@ class Coordinates(unittest.TestCase):
             self.rec("001VoBACKBACKBACKB", "None", "Back", "2 B St None M5J 2X2", "2025-03-01"))
         self.assertEqual(sorted(r["dba"] for r in out), ["Back"])
 
+def lic(bfn, kind, trade, address, no_unit=None, x=3140000, y=1690000, entity="Some Company LLC"):
+    """One licence as Denver's table gives it."""
+    return {"BFN": bfn, "LICENSE_TYPE": kind, "TRADE_NAME": trade, "ENTITY_NAME": entity, "ADDRESS": address,
+            "AddressNoUnit": no_unit if no_unit is not None else address, "ZIP": "80202-1234",
+            "X_COORD": x, "Y_COORD": y}
+
+
+def arcgis_page(*attributes, error=None, more=False):
+    """The ArcGIS answer for a page of a layer or table."""
+    import json
+    if error:
+        return json.dumps({"error": error}).encode()
+    return json.dumps({"features": [{"attributes": a} for a in attributes],
+                       "exceededTransferLimit": more}).encode()
+
+
+def by_key(rows):
+    out = {}
+    for r in rows:
+        out.setdefault(C.extract.normalize_entity(r["dba"]), []).append(r)
+    return out
+
+
+FEET = 3937 / 1200      # US survey feet in a metre, the grid's unit
+
+
+class Denver(unittest.TestCase):
+    """Denver's licences: its grid coordinates, its doors and its names."""
+
+    def test_the_state_plane_point_is_where_the_city_puts_it(self):
+        # Liquor licences the city serves both in its grid and reprojected to
+        # degrees (ODC_BUSN_LIQUORLICENSES_P, outSR=2877 and outSR=4326).
+        for (x, y), (lat, lng) in [((3144294.9999254644, 1686905.9999999702), (39.71824091145025, -104.98705669357159)),
+                                   ((3158333.0000646412, 1694887.0001140535), (39.73992203241226, -104.93697946899557)),
+                                   ((3140929.0000957996, 1692612.0000708997), (39.733956565249414, -104.99891010409378))]:
+            got = C.colorado_central(x, y)
+            self.assertAlmostEqual(got[0], lat, places=7)
+            self.assertAlmostEqual(got[1], lng, places=7)
+        self.assertEqual(C.colorado_central(None, 1686906), (None, None))
+        self.assertEqual(C.colorado_central(0, 0), (None, None))
+
+    def test_a_unit_is_its_tokens_without_its_label(self):
+        unit = C.denver_unit
+        self.assertEqual(unit("5075 LEETSDALE DR UNIT C", "5075 LEETSDALE DR"), unit("5075 LEETSDALE DR C", "5075 LEETSDALE DR"))
+        self.assertEqual(unit("1 BROADWAY  B100", "1 BROADWAY "), unit("1 N BROADWAY 100B", "1 N BROADWAY"))
+        self.assertEqual(unit("1201 16TH ST #100", "1201 16TH ST"), frozenset({"100"}))
+        self.assertIsNone(unit("1745 -61 WAZEE ST ", "1745 -61 WAZEE ST"))
+        self.assertTrue(C.units_agree(unit("200 N QUEBEC St 800-119", "200 N QUEBEC St"), frozenset({"800"})))
+        self.assertTrue(C.units_agree(unit("2817 E 3RD AVE F&G", "2817 E 3RD AVE"), frozenset({"F"})))
+        self.assertFalse(C.units_agree(frozenset({"BC", "45"}), frozenset({"BC", "43"})))
+
+    def test_business_file_numbers_sort_by_year_then_number(self):
+        bfns = ["2005-BFN-43790", "2002-BFN-100000", "2002-BFN-43790", "2024-BFN-0000001"]
+        self.assertEqual(sorted(bfns, key=C._bfn_order),
+                         ["2002-BFN-43790", "2002-BFN-100000", "2005-BFN-43790", "2024-BFN-0000001"])
+        ids = [C._bfn_id(b) for b in bfns]
+        self.assertEqual(sorted(ids), [C._bfn_id(b) for b in sorted(bfns, key=C._bfn_order)])
+        self.assertEqual(len(set(map(len, ids))), 1)       # locations.group_by_name orders by length first
+
+    def test_a_door_is_decided_by_the_point_and_the_unit_not_the_spelling(self):
+        def doors(*licences):
+            return [[a["BFN"] for a in d] for d in C.denver_doors(list(licences))]
+        x, y = 3141000, 1699000
+        # S and N Tejon at one point; "UNIT 150" and "150"; a block-number range.
+        self.assertEqual(doors(lic("2011-BFN-1", "Combined License", "W", "3160 S TEJON ST", x=x, y=y),
+                               lic("2024-BFN-2", "Retail Food", "W", "3160 N TEJON ST", x=x + 0.2, y=y + 0.4)),
+                         [["2011-BFN-1", "2024-BFN-2"]])
+        self.assertEqual(doors(lic("2005-BFN-1", "Combined License", "I", "1801 WYNKOOP ST UNIT 150", "1801 WYNKOOP ST", x, y),
+                               lic("2024-BFN-2", "Retail Food", "I", "1801 WYNKOOP ST 150", "1801 WYNKOOP ST", x, y)),
+                         [["2005-BFN-1", "2024-BFN-2"]])
+        self.assertEqual(doors(lic("2001-BFN-1", "Combined License", "R", "1745 -61 WAZEE ST", x=x, y=y),
+                               lic("2024-BFN-2", "Retail Food", "R", "1745 WAZEE ST", x=x + 30, y=y + 40)),
+                         [["2001-BFN-1", "2024-BFN-2"]])
+        # Two units at one address are two doors, and so are two points too far apart.
+        self.assertEqual(len(C.denver_doors([
+            lic("2023-BFN-1", "Retail Food", "A", "535 16TH ST 110", "535 16TH ST", x, y),
+            lic("2023-BFN-2", "Retail Food", "A", "535 16TH ST 240", "535 16TH ST", x, y)])), 2)
+        far = (C.DENVER_DOOR_METRES + 5) * FEET
+        self.assertEqual(len(C.denver_doors([lic("2023-BFN-1", "Retail Food", "A", "6751 TOWER RD", x=x, y=y),
+                                             lic("2023-BFN-2", "Retail Food", "A", "6751 N TOWER RD", x=x + far, y=y)])), 2)
+        # The very same address is one door however far apart the city puts its points.
+        self.assertEqual(len(C.denver_doors([lic("2023-BFN-1", "Retail Food", "A", "700 WATER ST ", x=x, y=y),
+                                             lic("2023-BFN-2", "Retail Food", "A", "700 WATER ST", x=x + far, y=y)])), 1)
+
+    def test_a_licence_with_no_unit_joins_a_door_only_when_it_has_one_choice(self):
+        x, y = 3232500, 1738700
+        bc45 = lic("2023-BFN-28485", "Retail Food", "Club", "8900 PENA BLVD BC-45", "8900 PENA BLVD", x, y)
+        bc43 = lic("2023-BFN-39916", "Retail Food", "Club", "8900 PENA BLVD BC-43", "8900 PENA BLVD", x + 60, y)
+        bare = lic("2020-BFN-00001", "Retail Food", "Club", "8900 PENA BLVD", None, x + 30, y)
+        self.assertEqual(len(C.denver_doors([bc45, bc43, bare])), 3)
+        self.assertEqual([[a["BFN"] for a in d] for d in C.denver_doors([bc45, bare])],
+                         [["2020-BFN-00001", "2023-BFN-28485"]])
+        # The answer does not depend on the order the licences come in.
+        import itertools
+        for order in itertools.permutations([bc45, bc43, bare]):
+            self.assertEqual(sorted(sorted(a["BFN"] for a in d) for d in C.denver_doors(list(order))),
+                             [["2020-BFN-00001"], ["2023-BFN-28485"], ["2023-BFN-39916"]])
+
+    def test_the_company_around_a_name_is_dropped(self):
+        for raw, name in [("Sadboy Creamery LLC", "Sadboy Creamery"), ("Dijlah Restaurant LLC.", "Dijlah Restaurant"),
+                          ("Jordans Deli LLC,", "Jordans Deli"), ("Foo Bar Inc LLC", "Foo Bar"),
+                          ("7-ELEVEN, INC.", "7-ELEVEN"), ("Wendy's Properties, LLC", "Wendy's"),
+                          ("SIDHU, INC & 7-ELEVEN,INC.", "7-ELEVEN"), ("Prime Now LLC- ZDV1", "Prime Now"),
+                          ("O&B, LLC d/b/a Koco Street Food", "Koco Street Food"),
+                          ("POWANCO INC dba Taste of Thailand", "Taste of Thailand"),
+                          ("Rosie's Ice Cream, Limited Liability Company", "Rosie's Ice Cream"),
+                          ("Sushi Limited Express", "Sushi Limited Express"), ("LP's Tavern", "LP's Tavern"),
+                          ("Inc Burgers", "Inc Burgers"),
+                          ("Denver Biscuit Co.", "Denver Biscuit Co."), ("Noodles Company", "Noodles Company"),
+                          ("LLC", ""), (None, "")]:
+            self.assertEqual(C.denver_name(raw), name, raw)
+
+    def test_a_licence_for_several_concepts_names_each_of_them(self):
+        self.assertEqual(C.denver_names("Beckon/Major Tom"), ["Beckon", "Major Tom"])
+        self.assertEqual(C.denver_names("Atomic Cowboy/Denver Biscuit Co./Fat Sully's NY Pizza"),
+                         ["Atomic Cowboy", "Denver Biscuit Co.", "Fat Sully's NY Pizza"])
+        self.assertEqual(C.denver_names("DENCHU/DEN BAR; Kizaki at Denchu/Den Bar"),
+                         ["DENCHU", "DEN BAR", "Kizaki", "Den Bar"])
+        self.assertEqual(C.denver_names("SIDEBAR/REVISION COFFEE AT SIDEBAR"), ["SIDEBAR", "REVISION COFFEE"])
+        self.assertEqual(C.denver_names("Hotel Teatro/The Nickel"), ["Hotel Teatro", "The Nickel"])
+        self.assertEqual(C.denver_names("Union Station/Park Club Inn"), ["Union Station", "Park Club Inn"])
+        # A slash beside a company, a caterer or a hotel's Suites, or before
+        # only the city, leaves the name whole.
+        for name in ("N/A", "MUSEUM OF CONTEMPORARY ART/DENVER", "VIB BY BEST WESTERN DENVER/RINO",
+                     "HI/JH Speer Colorado LP", "HAMPTON INN & SUITES DENVER AIRPORT/GATEWAY PARK",
+                     "Sodexo/Liberty Global", "DRI/MAPLE 20TH STREET STATION LLC", "Joe's Pizza"):
+            self.assertEqual(C.denver_names(name), [name])
+
+    def test_one_restaurants_licences_are_one_location(self):
+        x, y = 3141000, 1699000
+        rows = C.denver_rows([
+            lic("2024-BFN-0027388", "Retail Food", "Fontana Sushi", "701 E 6TH AVE", None, x + 0.06, y + 0.08),
+            lic("2017-BFN-0008688", "Combined License", "FONTANA SUSHI", "701 E 6TH Ave", None, x, y),
+            lic("2023-BFN-0032205", "Retail Food", "Fontana Sushi", "534 E ALAMEDA AVE", None, x + 5000, y - 5000),
+            lic("2015-BFN-0004352", "Combined License", "Beckon/Major Tom", "2843 LARIMER ST")])
+        by = by_key(rows)
+        self.assertEqual(sorted(by), ["beckon", "fontana sushi", "major tom"])
+        sixth, alameda = by["fontana sushi"]
+        # The older licence is the one kept, its coordinates with its own address.
+        self.assertEqual((sixth["id"], sixth["street"], sixth["cuisine_description"]),
+                         (C._bfn_id("2017-BFN-0008688"), "701 E 6TH Ave", "Combined License"))
+        self.assertEqual((sixth["lat"], sixth["lng"]), C.colorado_central(x, y))
+        self.assertEqual((sixth["boro"], sixth["zipcode"], sixth["inspection_date"]), ("Denver", "80202", None))
+        self.assertEqual(alameda["street"], "534 E ALAMEDA AVE")
+        self.assertEqual(by["beckon"][0]["street"], by["major tom"][0]["street"])
+
+    def test_a_commissary_never_takes_a_restaurants_pin_and_is_not_a_location(self):
+        x, y = 3160000, 1680000
+        rows = C.denver_rows([
+            # The commissary licence is the older, and still the restaurant's own wins the door.
+            lic("2023-BFN-0050804", "Retail Food - Commissary", "SNOWFOX", "890 S MONACO STREET PKWY", None, x, y),
+            lic("2026-BFN-0010984", "Retail Food", "SNOWFOX", "890 S MONACO STREET PKWY 5", "890 S MONACO STREET PKWY", x, y),
+            lic("2023-BFN-0046245", "Retail Food - Commissary", "SNOWFOX", "2727 W EVANS AVE"),
+            lic("2025-BFN-0028213", "Retail Food - Commissary", "Wild Taco", "1701 N BRYANT ST"),
+            lic("2025-BFN-0028214", "Retail Food - Commissary", "Wild Taco", "707 N FEDERAL BLVD")])
+        by = by_key(rows)
+        (snowfox,) = by["snowfox"]
+        self.assertEqual((snowfox["street"], snowfox["cuisine_description"]), ("890 S MONACO STREET PKWY 5", "Retail Food"))
+        self.assertIsNotNone(snowfox["lat"])
+        (truck,) = by["wild taco"]
+        self.assertEqual((truck["street"], truck["zipcode"], truck["lat"], truck["lng"]), ("", None, None, None))
+        groups = restaurants.group_by_name(rows)
+        self.assertEqual([a["address"] for a in groups["snowfox"]["addresses"]], ["890 S MONACO STREET PKWY 5"])
+        self.assertEqual(groups["wild taco"]["addresses"], [])           # a listed name, at no address
+        self.assertEqual({r[2]: r[5] for r in C.rows_for("denverfood", "test", groups)}["wild taco"], 1)
+
+    def test_shops_and_institutional_kitchens_are_left_out_by_the_name_listed(self):
+        lines, dropped = [], []
+        names = ["Safeway Store 1614", "7-ELEVEN #39504B", "Federal Shell", "Walgreens 00356", "Joes Liquor Store",
+                 "Federal Liquors", "Prime Now LLC- ZDV1", "Denver Health Medical Ctr", "Target",
+                 "JAS Food Mart / Conoco", "PRESBYTERIAN/ST. LUKE'S MEDICAL CENTER",
+                 # these stay
+                 "Target Corporation dba Starbucks", "Crab Shell Cajun Seafood", "Oumi Sushi Sprouts 320",
+                 "The Crawford Hotel", "Health Nut Cafe", "Pizza Academy", "Liquor Lounge", "Grocery Bar & Grill"]
+        licences = [lic(f"2020-BFN-{i}", "Retail Food", n, f"{i} A ST", x=3140000 + 1000 * i) for i, n in enumerate(names)]
+        licences += [lic("2020-BFN-90", "Retail Food", "LLC", "90 A ST", entity="Safeway Inc"),
+                     lic("2020-BFN-91", "Retail Food", None, "91 A ST", entity="99 INCORPORATED")]
+        rows = C.denver_rows(licences, log=lines.append, dropped=dropped)
+        self.assertEqual(sorted(by_key(rows)), ["crab shell cajun seafood", "crawford hotel", "grocery bar grill",
+                                                "health nut cafe", "liquor lounge", "oumi sushi sprouts 320",
+                                                "pizza academy", "starbucks"])
+        self.assertEqual(lines, ["  left out 12 licences: not somewhere to eat",
+                                 "  left out 1 licences: no name but a company's"])
+        self.assertIn("Safeway", [n for n, _ in dropped])             # its company, cleaned, checked too
+
+    def test_a_licence_with_no_trade_name_is_listed_under_its_company_without_the_llc(self):
+        (row,) = C.denver_rows([lic("2024-BFN-1", "Retail Food", None, "1201 E COLFAX AVE 101",
+                                    entity="Sadboy Creamery LLC")])
+        self.assertEqual(row["dba"], "Sadboy Creamery")
+
+    def test_the_fetch_pages_and_an_error_or_a_thin_answer_is_refused(self):
+        urls = []
+
+        def get(url, *a, **k):
+            urls.append(url)
+            return arcgis_page(lic("2024-BFN-1", "Retail Food", "A Diner", "1 MAIN ST"))
+        with mock.patch.object(C, "_get", get):
+            self.assertEqual([r["dba"] for r in C.denver()], ["A Diner"])
+        self.assertEqual(len(urls), 1)                     # a short page is the last
+        with mock.patch.object(C, "_get", return_value=arcgis_page(error={"code": 400})):
+            with self.assertRaises(SystemExit):
+                C.denver()
+        with mock.patch.object(C, "_get", get):
+            with self.assertRaises(C.TooFew):
+                C.checked(restaurants.group_by_name(C.denver()))
+
+    def test_the_arcgis_pager_stops_on_an_empty_page_whatever_it_says(self):
+        pages = [arcgis_page({"n": 1}, {"n": 2}, more=True), arcgis_page(more=True), arcgis_page({"n": 3})]
+        urls = []
+
+        def get(url, *a, **k):
+            urls.append(url)
+            return pages[len(urls) - 1]
+        with mock.patch.object(C, "_get", get), mock.patch.object(C.time, "sleep"):
+            got = [f["attributes"]["n"] for f in C._arcgis("http://x/0", "test", {"where": "1=1"}, size=2)]
+        self.assertEqual(got, [1, 2])
+        self.assertEqual(len(urls), 2)
+        self.assertIn("resultOffset=2", urls[1])
+
+
 if __name__ == "__main__":
     unittest.main()
