@@ -1735,6 +1735,14 @@ def run(ctx, args):
                      "counts here are over all of them. Narrow with filters or a smaller per_query "
                      "to keep everything.")
 
+    sampled = [q.label for q in plan.queries if q.kind != "keyword" and q.capped]
+    if sampled:
+        notes.append(f"{', '.join(sampled)} hit the per_query cap: the set holds the "
+                     f"{plan.per_query} comments nearest each of those wordings, a sample, not "
+                     "everyone who said it. Counts and rankings over this set are within that "
+                     "sample. For how many people say something about a place, count in sql "
+                     "over mentions or place_voices.")
+
     comments = comments_of(rows)
     by_label = {}
     for c in comments:

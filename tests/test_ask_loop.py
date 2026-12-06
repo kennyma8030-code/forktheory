@@ -127,7 +127,7 @@ class OneRound(LoopCase):
         self.assertIn("2026-12-03", body["system"][1]["text"])
         self.assertEqual(body["cache_control"], {"type": "ephemeral"})
         self.assertEqual(body["thinking"], {"type": "adaptive"})
-        self.assertEqual(body["output_config"], {"effort": "medium"})
+        self.assertEqual(body["output_config"], {"effort": "high"})
         self.assertEqual(body["fallbacks"], "default")
         self.assertNotIn("tool_choice", body)
         self.assertEqual(body["messages"], QUESTION)
@@ -1450,7 +1450,7 @@ class Flow(LoopCase):
         self.assertEqual(t["tokens"], {"input": 900, "cache_read": 15000, "cache_write": 0, "output": 1200,
                                        "thinking": None})
         self.assertAlmostEqual(t["model_usd"], sum(w["model"]["usd"] for w in tr["waves"]))
-        self.assertEqual((t["model"], t["effort"], t["thinking"]), ("claude-sonnet-5-5", "medium", "adaptive"))
+        self.assertEqual((t["model"], t["effort"], t["thinking"]), ("claude-sonnet-5-5", "high", "adaptive"))
         self.assertEqual(t["daily_cap"], "shared")
         self.assertFalse(any(w["model"]["final"] for w in tr["waves"]))
         self.assertLessEqual(t["ms"] - t["model_ms"] - t["tool_ms"], 1000)

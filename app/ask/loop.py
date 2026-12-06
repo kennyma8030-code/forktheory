@@ -22,13 +22,14 @@ The loop never interprets tool output. Results go to the model as
 tool_result content and into the trace; the only thing read out of them is
 which ids they showed, to decide what may be cited.
 
-Thinking and effort. Adaptive thinking at effort "medium" by default
-(ASK_THINKING, ASK_EFFORT). The skill's guidance for Claude Sonnet 5.5 is
-"medium" for multistep tool use and "low" for chat and search; an Ask is a
-short plan (which searches to run together), a second look, and a synthesis
-that has to weigh people and cite them, which is the former. "low" is the
-lever if answers come back slower than people will wait; at "low" the model
-is likelier to stop early. Thinking blocks are passed back unchanged with
+Thinking and effort. Adaptive thinking at effort "high" by default
+(ASK_THINKING, ASK_EFFORT). At "medium" the eval (eval/ask) showed half the
+questions answered after a single round of tools, with the question's
+conditions never checked place by place; an Ask is a plan, a check of what
+came back against what was asked, and a synthesis that has to weigh people
+and cite them. "medium" or "low" is the lever if answers come back slower
+than people will wait, and the lower it is the likelier the model stops
+early. Thinking blocks are passed back unchanged with
 each assistant turn, as the API requires within a tool loop.
 
 Caching. The request is ordered tools -> system -> messages. The static
@@ -184,7 +185,7 @@ class Settings:
     max_rounds: int = 6
     max_usd: float = 0.25
     daily_usd: float = 5.0
-    effort: str = "medium"
+    effort: str = "high"
     thinking: str = "adaptive"
     max_tokens: int = 8000
     seconds: float = 120.0
@@ -1034,6 +1035,11 @@ def cite(answer, ctx, sub, store, report=None):
         # taken whole; comment ids have neither, so "[c:a, b]" is two.
         raw = m.group(2).split(",") if m.group(1) == "c" else [m.group(2)]
         ids = [x.strip() for x in raw if x.strip()]
+        if m.group(1) == "c":
+            # The model sometimes drops the "t1_" every comment id starts
+            # with. The id is still one it was shown, so it is restored
+            # rather than the citation stripped from a sourced claim.
+            ids = [i if i in ctx.seen or "t1_" + i not in ctx.seen else "t1_" + i for i in ids]
         marks.append((m, m.group(1), ids))
     cids = list(dict.fromkeys(i for _, kind, ids in marks if kind == "c" for i in ids if i in ctx.seen))
     keys = list(dict.fromkeys(i for _, kind, ids in marks if kind == "p" for i in ids if i in ctx.seen))
