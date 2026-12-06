@@ -128,16 +128,11 @@ class Loading(unittest.TestCase):
         self.assertTrue(set(geo.FILES) <= set(subreddits.SUBREDDITS))
 
     def test_every_city_with_a_loader_has_coordinates(self):
-        # A city whose list is loaded (city_restaurants.SOURCES) is a city
-        # whose source names where each place is, so it has a map too. The
-        # keys are read from the source rather than imported: city_restaurants
-        # imports psycopg2, which these tests do not need (see locations._city).
-        import ast
-        with open(os.path.join(ROOT, "city_restaurants.py"), encoding="utf-8") as f:
-            tree = ast.parse(f.read())
-        (sources,) = [n.value for n in tree.body if isinstance(n, ast.Assign)
-                      and any(getattr(t, "id", None) == "SOURCES" for t in n.targets)]
-        self.assertTrue({ast.literal_eval(k) for k in sources.keys} <= set(geo.FILES))
+        # A city whose list is loaded is a city whose source names where each
+        # place is, so it has a map too. subreddits.LISTED is that list, which
+        # city_restaurants checks its SOURCES against when it is imported.
+        self.assertTrue(set(subreddits.LISTED) <= set(geo.FILES))
+        self.assertTrue(set(subreddits.LISTED) <= set(locations.FETCHERS))
 
     def test_the_committed_files_load_and_are_shaped_as_the_lookup_reads_them(self):
         for sub, path in geo.FILES.items():
@@ -178,31 +173,6 @@ class Grouping(unittest.TestCase):
     def test_ungeocoded_and_out_of_area_rows_are_dropped(self):
         out = locations.group_by_name(self.rows(), locations.BOXES["FoodLosAngeles"])
         self.assertEqual(list(out), ["far away"])
-
-    def test_toronto_pins_its_oldest_number_and_places_opened_since_come_last(self):
-        # Toronto's old numbers are seven or eight digits, handed out in
-        # order; a place opened since DineSafe's move has only its eighteen-
-        # character record id, which must not jump ahead of the original.
-        def r(i, lat, street):
-            return {"id": i, "dba": "Banh Mi Boys", "boro": "Toronto", "street": street, "lat": lat, "lng": "-79.39"}
-        rows = [r("001VoAAAAAAAAAAAAA", "43.70", "3 NEW ST"), r("10800000", "43.66", "2 B ST"),
-                r("9400000", "43.65", "1 A ST")]
-        out = locations.group_by_name(rows, locations.BOXES["FoodToronto"])
-        self.assertEqual([row[2] for row in out["banh mi boys"]], ["1 A ST", "2 B ST", "3 NEW ST"])
-        self.assertEqual(out["banh mi boys"][0][3], "Toronto")
-
-    def test_a_place_marked_pin_last_is_pinned_only_when_its_name_has_nothing_else(self):
-        # Toronto's places DineSafe's move never carried over have the lowest
-        # numbers; they go behind the branches the city inspects now.
-        def r(i, street, last=False, name="Thai Express"):
-            return {"id": i, "dba": name, "boro": "Toronto", "street": street, "lat": "43.65",
-                    "lng": "-79.39", "pin_last": last}
-        rows = [r("10900000", "3300 BLOOR ST W"), r("9400000", "25 THE WEST MALL", True),
-                r("9500000", "1 ONLY ST", True), r("9600000", "2 X ST", True, "Gone Cafe")]
-        out = locations.group_by_name(rows, locations.BOXES["FoodToronto"])
-        self.assertEqual([row[2] for row in out["thai express"]], ["3300 BLOOR ST W", "25 THE WEST MALL", "1 ONLY ST"])
-        self.assertEqual(out["gone cafe"][0][2], "2 X ST")
-
 
 class Writing(unittest.TestCase):
     def test_the_area_is_title_case_and_the_pin_street_is_the_one_measured(self):
