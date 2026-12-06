@@ -127,6 +127,12 @@ class Loading(unittest.TestCase):
         self.assertEqual(len(set(geo.FILES.values())), len(geo.FILES))
         self.assertTrue(set(geo.FILES) <= set(subreddits.SUBREDDITS))
 
+    def test_every_city_with_a_loader_has_coordinates(self):
+        # A city whose list is loaded (city_restaurants.SOURCES) is a city
+        # whose source names where each place is, so it has a map too.
+        import city_restaurants
+        self.assertTrue(set(city_restaurants.SOURCES) <= set(geo.FILES))
+
     def test_the_committed_files_load_and_are_shaped_as_the_lookup_reads_them(self):
         for sub, path in geo.FILES.items():
             with self.subTest(sub=sub):
@@ -166,6 +172,18 @@ class Grouping(unittest.TestCase):
     def test_ungeocoded_and_out_of_area_rows_are_dropped(self):
         out = locations.group_by_name(self.rows(), locations.BOXES["FoodLosAngeles"])
         self.assertEqual(list(out), ["far away"])
+
+    def test_toronto_pins_its_oldest_number_and_places_opened_since_come_last(self):
+        # Toronto's old numbers are seven or eight digits, handed out in
+        # order; a place opened since DineSafe's move has only its eighteen-
+        # character record id, which must not jump ahead of the original.
+        def r(i, lat, street):
+            return {"id": i, "dba": "Banh Mi Boys", "boro": "Toronto", "street": street, "lat": lat, "lng": "-79.39"}
+        rows = [r("001VoAAAAAAAAAAAAA", "43.70", "3 NEW ST"), r("10800000", "43.66", "2 B ST"),
+                r("9400000", "43.65", "1 A ST")]
+        out = locations.group_by_name(rows, locations.BOXES["FoodToronto"])
+        self.assertEqual([row[2] for row in out["banh mi boys"]], ["1 A ST", "2 B ST", "3 NEW ST"])
+        self.assertEqual(out["banh mi boys"][0][3], "Toronto")
 
 
 class Writing(unittest.TestCase):

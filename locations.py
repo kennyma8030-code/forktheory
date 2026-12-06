@@ -10,7 +10,8 @@ sources again and writes a static lookup per city that the API serves from
     {"katzs delicatessen": [[40.72223, -73.98743, "205 EAST HOUSTON STREET", "Manhattan"]], ...}
 
 The last field is the part of the city the source names: a borough in New
-York, otherwise the city or town (Cedar Park, Pasadena).
+York, otherwise the city or town (Cedar Park, Pasadena). Toronto's source
+names none, so every place there is "Toronto", as its table rows are.
 
 Keys are extract.normalize_entity of the licence name, exactly as the
 loaders key their tables, so they meet the board's entity_key the same way
@@ -58,6 +59,7 @@ BOXES = {
     "FoodLosAngeles": (33.2, 34.95, -118.95, -117.6),   # the county, Catalina and Lancaster included
     "austinfood": (29.9, 30.8, -98.3, -97.2),           # Travis County and its neighbours
     "chicagofood": (41.6, 42.1, -88.0, -87.5),          # the city limits and the edge of its suburbs
+    "FoodToronto": (43.5, 43.95, -79.75, -79.0),        # the city limits, from Etobicoke to Scarborough
 }
 
 
@@ -136,13 +138,16 @@ FETCHERS = {
     "FoodLosAngeles": _city("los_angeles", geometry=True),
     "austinfood": _city("austin"),
     "chicagofood": _city("chicago"),
+    "FoodToronto": _city("toronto"),
 }
 
 # The fewest names with coordinates a city's source can honestly give (about
-# half of what each returned in 2026-11), as city_restaurants.MIN_NAMES does
-# for the loaders: an outage that answers 200 with a few rows must not
-# overwrite the committed file with a map that has no pins.
-MIN_NAMES = {subreddits.HOME: 10000, "FoodLosAngeles": 10000, "austinfood": 2500, "chicagofood": 3000}
+# half of what each returned in 2026-11, or Toronto's 14,545 in 2026-12), as
+# city_restaurants.MIN_NAMES does for the loaders: an outage that answers 200
+# with a few rows must not overwrite the committed file with a map that has
+# no pins.
+MIN_NAMES = {subreddits.HOME: 10000, "FoodLosAngeles": 10000, "austinfood": 2500, "chicagofood": 3000,
+             "FoodToronto": 7000}
 MIN_ON_BOARD = 100
 
 

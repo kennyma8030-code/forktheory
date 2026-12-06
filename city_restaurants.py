@@ -276,18 +276,37 @@ _TORONTO_ADDR = re.compile(r"^(.*?)\s+([A-Z]\d[A-Z]\s?\d[A-Z]\d)$")
 
 def toronto_address(raw):
     """(street, postal code) from DineSafe's "1871 O'Connor Dr None M4A 1X1";
-    "None" stands where a unit number would be."""
+    "None" stands where a unit number would be, and where the postal code
+    would be when it is missing too ("19C Finch Ave W None None")."""
     text = " ".join((raw or "").split())
     m = _TORONTO_ADDR.match(text)
     street, postal = (m.group(1), m.group(2)) if m else (text, None)
-    return re.sub(r"\s+None$", "", street), postal
+    return re.sub(r"(\s+None)+$", "", street), postal
+
+
+def toronto_id(row):
+    """Which place a DineSafe row is about. estId is a record id from the
+    system DineSafe moved to in late 2025, which copied about 1,600 places in
+    twice: the copy inspected before the move and the one inspected since,
+    with two estIds and the same oldEstId, the number the city handed out
+    before. So a place is its oldEstId. Places opened since the move have
+    none ("None") and are their estId.
+
+    The same id orders a name's branches for the map, oldest first
+    (locations.py): old numbers were handed out in order, and an estId, at
+    eighteen characters, sorts after every one of them."""
+    old = (row.get("oldEstId") or "").strip()
+    return old if old.isdigit() else row.get("estId")
 
 
 def toronto():
-    # One row per infraction or inspection; a place is its estId, at its latest inspection.
+    # One row per infraction or inspection; a place is its toronto_id, at its
+    # latest inspection. Every row of a record carries the same latitude and
+    # longitude, measured at its address, so the latest row's coordinates go
+    # with its street.
     latest = {}
     for r in csv.DictReader(io.StringIO(_get(TORONTO).decode("utf-8-sig"))):
-        eid, date = r.get("estId"), r.get("inspectionDate") or ""
+        eid, date = toronto_id(r), r.get("inspectionDate") or ""
         if eid and (eid not in latest or date > latest[eid]["inspectionDate"]):
             latest[eid] = dict(r, inspectionDate=date)
     out = []
@@ -295,7 +314,8 @@ def toronto():
         if r["inspectionDate"] < ACTIVE_SINCE or (r.get("inspectionStatus") or "").lower() == "closed":
             continue
         street, postal = toronto_address(r.get("address"))
-        out.append(_row((r.get("estName") or "").strip(), "Toronto", street, postal, None, r["inspectionDate"]))
+        out.append(_row((r.get("estName") or "").strip(), "Toronto", street, postal, None, r["inspectionDate"],
+                        toronto_id(r), r.get("latitude"), r.get("longitude")))
     return out
 
 

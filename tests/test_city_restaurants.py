@@ -38,6 +38,7 @@ class Addresses(unittest.TestCase):
         self.assertEqual(C.toronto_address("1871 O'Connor Dr None M4A 1X1"), ("1871 O'Connor Dr", "M4A 1X1"))
         self.assertEqual(C.toronto_address("100 Queen St W 2 M5H 2N2"), ("100 Queen St W 2", "M5H 2N2"))
         self.assertEqual(C.toronto_address("no postal code"), ("no postal code", None))
+        self.assertEqual(C.toronto_address("19C Finch Ave W None None"), ("19C Finch Ave W", None))
 
 
 class Rows(unittest.TestCase):
@@ -193,6 +194,42 @@ class Coordinates(unittest.TestCase):
             C.los_angeles(geometry=True)
         self.assertIn("returnGeometry=false", urls[0])
         self.assertIn("returnGeometry=true", urls[1])
+
+    @staticmethod
+    def dinesafe(*rows):
+        """A DineSafe dump with these rows, in the columns toronto() reads."""
+        head = "estId,oldEstId,estName,address,inspectionStatus,inspectionDate,latitude,longitude"
+        # The real dump starts with a byte-order mark, which toronto() strips.
+        return ("﻿" + "\n".join([head] + [",".join(r) for r in rows])).encode("utf-8")
+
+    def test_toronto_carries_coordinates_and_the_old_number_as_its_id(self):
+        dump = self.dinesafe(
+            ("001VoAAAAAAAAAAAAA", "10500000", "CAFE", "1 Queen St W None M5H 2N2", "Pass", "2026-05-01",
+             "43.65", "-79.38"),
+            ("001VoAAAAAAAAAAAAA", "10500000", "CAFE", "1 Queen St W None M5H 2N2", "Pass", "2025-05-01",
+             "43.65", "-79.38"),
+            ("001VoBBBBBBBBBBBBB", "None", "NEW PLACE", "2 King St E None M5C 1E9", "Pass", "2026-06-01",
+             "43.649", "-79.377"))
+        with mock.patch.object(C, "_get", return_value=dump):
+            out = sorted(C.toronto(), key=lambda r: r["dba"])
+        self.assertEqual([(r["dba"], r["id"], r["lat"], r["lng"], r["pin_street"], r["boro"]) for r in out],
+                         [("CAFE", "10500000", "43.65", "-79.38", "1 Queen St W", "Toronto"),
+                          ("NEW PLACE", "001VoBBBBBBBBBBBBB", "43.649", "-79.377", "2 King St E", "Toronto")])
+
+    def test_toronto_counts_a_place_copied_into_the_new_system_once(self):
+        # The same place under two estIds, before and after DineSafe's move,
+        # shares its old number: one location, as it was last inspected.
+        dump = self.dinesafe(
+            ("001VoOLDOLDOLDOLDO", "10600000", "TACO SPOT", "5 BLOOR ST W None M4W 1A8", "Pass", "2025-06-01",
+             "43.67", "-79.39"),
+            ("001VoNEWNEWNEWNEWN", "10600000", "Taco Spot", "5 Bloor St W None M4W 1A8", "Pass", "2026-07-01",
+             "43.67012", "-79.38995"),
+            ("001VoSHUTSHUTSHUTS", "10700000", "GONE", "9 Bay St None M5J 2X2", "Closed", "2026-01-01",
+             "43.64", "-79.37"))
+        with mock.patch.object(C, "_get", return_value=dump):
+            out = C.toronto()
+        self.assertEqual([(r["dba"], r["street"], r["inspection_date"], r["lat"]) for r in out],
+                         [("Taco Spot", "5 Bloor St W", "2026-07-01", "43.67012")])
 
 
 if __name__ == "__main__":
