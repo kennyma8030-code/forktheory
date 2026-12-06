@@ -87,6 +87,109 @@ class Addresses(unittest.TestCase):
             with self.subTest(raw=none):
                 self.assertIsNone(unit(none))
 
+class SanDiego(unittest.TestCase):
+    """The county's permit list: which permits are places, and one row per place."""
+
+    @staticmethod
+    def permit(rid, name, kind="Restaurant Food Facility", address="3002 IMPERIAL AVE", city="SAN DIEGO",
+               zipcode="92102-4128"):
+        return {"record_id": rid, "record_name": name, "business_type": kind, "address": address,
+                "city": city, "zip": zipcode}
+
+    def fetch(self, permits):
+        with mock.patch.object(C, "_socrata", return_value=iter(permits)) as socrata:
+            out = C.san_diego()
+        self.assertEqual(socrata.call_args[0][0], C.SAN_DIEGO)
+        return out
+
+    def test_only_permits_that_serve_the_public_are_places(self):
+        out = self.fetch([self.permit("DEH2002-FFPP-1", "FILIPPIS PIZZA GROTTO"),
+                          self.permit("DEH2003-FFPP-2", "SAIGON COFFEE", "Low Risk Food Facility", "3994 30TH ST"),
+                          self.permit("DEH2004-FFMP-3", "TACOS EL PRIMO", "Mobile Food Facility Prep Unit", "1 A ST"),
+                          self.permit("DEH2005-FFPP-4", "BALBOA ELEMENTARY", "School Processing Food Facility"),
+                          self.permit("DEH2006-FFPP-5", "QUICK STOP", "Pre-Packaged Retail Market"),
+                          self.permit("DEH2007-FCFO-6", "GRANDMAS JAM", "Class A Cottage Food Operation"),
+                          self.permit("DEH2008-FFPP-7", "A NEW KIND OF KITCHEN", "Some Type Added Later"),
+                          self.permit("DEH2009-FFPP-8", "  ")])
+        self.assertEqual([r["dba"] for r in out], ["FILIPPIS PIZZA GROTTO", "SAIGON COFFEE", "TACOS EL PRIMO"])
+
+    def test_a_home_kitchen_is_not_listed_at_all(self):
+        # A private home: neither its address nor its name may reach the site.
+        out = self.fetch([self.permit("DEH2024-FFPP-1", "VEES MALAYSIAN KITCHEN", "Microenterprise Home Kitchen",
+                                      "5240 GREAT MEADOW DR"),
+                          self.permit("DEH2024-FCFO-2", "GRANDMAS JAM", "Class B Cottage Food Operation", "1 HOME CT")])
+        self.assertEqual(out, [])
+        for kind in ("Microenterprise Home Kitchen", "Class A Cottage Food Operation", "Class B Cottage Food Operation"):
+            self.assertNotIn(kind, C.SAN_DIEGO_SERVES)
+
+    def test_a_truck_keeps_its_name_but_not_its_commissarys_address(self):
+        out = self.fetch([self.permit("DEH2019-FFMP-1", "LA PERLA", "Mobile Food Facility Prep Unit", "4637 MARKET ST"),
+                          self.permit("DEH2020-FFMP-2", "LA PERLA", "Limited Food Prep Cart", "1680 HILLTOP DR",
+                                      "CHULA VISTA"),
+                          self.permit("DEH2021-FFMP-3", "TACOS EL PRIMO", "Mobile Food Facility Prep Unit",
+                                      "4637 MARKET ST"),
+                          self.permit("DEH2022-FFPP-4", "TACOS EL PRIMO", address="2100 LOGAN AVE")])
+        groups = restaurants.group_by_name(out)
+        self.assertEqual(set(groups), {"la perla", "tacos el primo"})
+        # Two trucks of one name are one row, with no address, no area and nothing to geocode.
+        self.assertEqual((groups["la perla"]["addresses"], groups["la perla"]["boroughs"]), ([], set()))
+        self.assertEqual([(r["street"], r["boro"], r["zipcode"], r["geocode_street"]) for r in out
+                          if r["dba"] == "LA PERLA"], [("", None, None, "")])
+        (sub, _, _, _, areas, n, addresses, *_rest) = [r for r in C.rows_for("FoodSanDiego", "t", groups)
+                                                       if r[2] == "la perla"][0]
+        self.assertEqual((areas, n, addresses), (None, 1, "[]"))
+        # A truck beside a restaurant of the same name adds nothing to it.
+        self.assertEqual([a["address"] for a in groups["tacos el primo"]["addresses"]], ["2100 LOGAN AVE"])
+
+    def test_a_row_carries_the_city_title_cased_the_zip_and_the_permit(self):
+        (row,) = self.fetch([self.permit("DEH2002-FFPP-1", "MAL AL SHAM", address="388  E MAIN ST STE 4",
+                                         city="EL CAJON ")])
+        self.assertEqual((row["dba"], row["boro"], row["street"], row["zipcode"], row["cuisine_description"],
+                          row["id"], row["inspection_date"], row["lat"], row["geocode_street"]),
+                         ("MAL AL SHAM", "El Cajon", "388 E MAIN ST STE 4", "92102", "Restaurant Food Facility",
+                          "DEH2002-FFPP-1", None, None, "388 E MAIN ST"))
+
+    def test_the_address_splits_into_number_and_street_and_unit(self):
+        for raw, want in (("5664 MISSION CENTER RD 401", ("5664 MISSION CENTER RD", "401")),
+                          ("5664 MISSION CENTER RD", ("5664 MISSION CENTER RD", "")),
+                          ("16719 BERNARDO CENTER DR A", ("16719 BERNARDO CENTER DR", "A")),
+                          ("100 MAIN ST STE 200", ("100 MAIN ST", "200")),
+                          ("100 MAIN ST #7", ("100 MAIN ST", "7")),
+                          ("1410 N COAST HIGHWAY 101", ("1410 N COAST HIGHWAY 101", "")),
+                          ("642 SOUTH COAST HWY 101 B", ("642 SOUTH COAST HWY 101", "B")),
+                          ("12841 EL CAMINO REAL", ("12841 EL CAMINO REAL", "")),
+                          # A street with no suffix ends before a unit with a digit or a lone letter...
+                          ("609 BROADWAY B", ("609 BROADWAY", "B")),
+                          ("6965 EL CAMINO REAL 104", ("6965 EL CAMINO REAL", "104")),
+                          ("100 BROADWAY STE 5", ("100 BROADWAY", "5")),
+                          ("123 STATE ROUTE 76", ("123 STATE ROUTE 76", "")),
+                          # ...but not before a direction that is part of its name.
+                          ("1652 CAMINO DEL RIO N", ("1652 CAMINO DEL RIO N", "")),
+                          ("1652 CAMINO DEL RIO N FS16", ("1652 CAMINO DEL RIO N", "FS16")),
+                          ("  2707 boston ave  K14 ", ("2707 BOSTON AVE", "K14"))):
+            with self.subTest(raw=raw):
+                self.assertEqual(C.san_diego_address(raw), want)
+
+    def test_one_address_is_one_place_unless_both_permits_name_different_units(self):
+        name = "OLD TOWN MEXICAN CAFE"
+        out = self.fetch([self.permit("DEH2002-FFPP-1", name, address="5664 MISSION CENTER RD"),
+                          self.permit("DEH2003-FFPP-2", name, "Retail Market with Deli", "5664  MISSION CENTER RD 401"),
+                          self.permit("DEH2004-FFPP-3", name, address="1 PLAZA WAY A"),
+                          self.permit("DEH2005-FFPP-4", name, address="1 PLAZA WAY B"),
+                          self.permit("DEH2006-FFPP-5", name, address="1 PLAZA WAY A"),
+                          self.permit("DEH2007-FFPP-6", name, address="1 PLAZA WAY"),
+                          self.permit("DEH2008-FFPP-7", name, address="5664 MISSION CENTER RD", city="EL CAJON")])
+        # A suite on one permit and none on the other is one place; two
+        # suites in one plaza are two; the same street in another city is another place.
+        self.assertEqual([r["id"] for r in out], ["DEH2002-FFPP-1", "DEH2004-FFPP-3", "DEH2005-FFPP-4", "DEH2008-FFPP-7"])
+        (g,) = restaurants.group_by_name(out).values()
+        self.assertEqual(len(g["addresses"]), 4)
+
+    def test_san_diego_has_a_source(self):
+        self.assertIn("FoodSanDiego", C.SOURCES)
+        self.assertIs(C.SOURCES["FoodSanDiego"][1], C.san_diego)
+
+
 class Rows(unittest.TestCase):
     def test_branches_collapse_to_one_name_and_a_dozen_is_a_chain(self):
         places = [C._row("Joe's Pizza", "Chicago", f"{n} W Madison St", "60601", "Restaurant", "2026-01-0%d" % (n % 9 + 1))

@@ -1,5 +1,5 @@
-// Where each city is on the map, and which cities the landing page names. New York, Los Angeles, Austin, Chicago,
-// Toronto and Denver have coordinates for their places (app/geo.py); for any other city this is
+// Where each city is on the map, and which cities the landing page names. New York, Los Angeles, San Diego, Austin,
+// Chicago, Toronto and Denver have coordinates for their places (app/geo.py); for any other city this is
 // all the map knows: it opens centred here with no pins. Pure, so it can be
 // tested (frontend/tests).
 

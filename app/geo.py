@@ -27,6 +27,7 @@ DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 FILES = {
     subreddits.HOME: os.path.join(DATA, "nyc_locations.json"),
     "FoodLosAngeles": os.path.join(DATA, "la_locations.json"),
+    "FoodSanDiego": os.path.join(DATA, "sandiego_locations.json"),
     "austinfood": os.path.join(DATA, "austin_locations.json"),
     "chicagofood": os.path.join(DATA, "chicago_locations.json"),
     "FoodToronto": os.path.join(DATA, "toronto_locations.json"),

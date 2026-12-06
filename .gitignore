@@ -13,3 +13,6 @@ venv/
 eval/review_v6/.sealed/
 eval/review_v6r4/.sealed/
 eval/thread_v6/.sealed/
+
+# Census geocoder answers locations.py keeps between runs; rebuilt by any run.
+.cache/

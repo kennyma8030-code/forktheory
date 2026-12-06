@@ -46,8 +46,20 @@ Sources, each the fullest public list found for its city (2026-11):
                   (DENVER_NOT_FOOD). One restaurant often holds a Combined
                   and a Retail Food licence for the same door, and is listed
                   once (denver_doors); a commissary is listed by name only.
-
-r/FoodSanDiego has no loader yet.
+  FoodSanDiego   San Diego County Environmental Health and Quality's food
+                  facility permits (Socrata r2v4-ba3x, refreshed daily), the
+                  types that serve the public. The county is the health
+                  department for all of it, the City of San Diego and the
+                  other seventeen cities included, so this is the whole metro
+                  area. Its older copy (c5ez-ufrd) has latitude and longitude
+                  columns that are empty, and the county publishes no
+                  inspection results, so there is no date and no coordinates
+                  (locations.py geocodes the addresses). The area is the
+                  mailing city: La Jolla and Chula Vista, but North Park and
+                  Convoy are "San Diego". Trucks, carts and caterers are listed
+                  by name with no address and so no pin, since a truck's or
+                  cart's address is its commissary's and a caterer's its
+                  kitchen's; home kitchens are not listed at all.
 
     python city_restaurants.py --dry-run            fetch and report, write nothing
     python city_restaurants.py                      every city above
@@ -848,6 +860,103 @@ def denver():
     return denver_rows(_denver_licences(), log=print)
 
 
+# ---------------------------------------------------------------- San Diego
+
+SAN_DIEGO = "https://data.sandiegocounty.gov/resource/r2v4-ba3x.json"
+# The county's permit types that sell food to the public, named exactly: an
+# allow-list, so a type the county adds later (another kind of school or
+# hospital kitchen) stays out until someone looks at it. Bakeries and
+# tortillerias are "Retail Food Processing", coffee and boba shops "Low Risk",
+# delis and markets with a counter "Retail Market with Deli". Left out:
+# schools, hospitals, wholesalers, commissaries, vending, stores and carts
+# that sell only packaged food, and every permit held at a home -- cottage
+# food and Microenterprise Home Kitchens -- because a private address must
+# never reach the site.
+SAN_DIEGO_SERVES = frozenset((
+    "Restaurant Food Facility", "Low Risk Food Facility", "Retail Market with Deli", "Retail Food Processing",
+    "Mobile Food Facility Prep Unit", "Limited Food Prep Cart", "Limited Food Prep Truck", "Single Operating Site",
+    "Satellite Food Service Operation", "Miscellaneous Food Facility", "Caterer", "Caterer - Direct Sales",
+    "Host Facility", "Multiple Kitchen Complex Operation", "Restricted Food Service Facility",
+    "Minimal Food Preparation"))
+# Permits with no counter of their own. A truck or cart is recorded at the
+# commissary it parks at overnight (135 trucks at 4637 Market St), a caterer
+# at its kitchen, so the address is not where anyone eats. These keep their
+# name, which is still the official one, and lose the address and the city:
+# no pin, and no second "branch" at a commissary.
+SAN_DIEGO_NO_COUNTER = frozenset((
+    "Mobile Food Facility Prep Unit", "Limited Food Prep Cart", "Limited Food Prep Truck",
+    "Caterer", "Caterer - Direct Sales"))
+
+# The word a street name ends in. What follows it is a unit ("RD 401",
+# "DR A", "ST STE 100"), except after a highway, whose number is its name.
+_SD_SUFFIXES = frozenset((
+    "AVE", "AV", "AVENUE", "ST", "STREET", "RD", "ROAD", "DR", "DRIVE", "BLVD", "WAY", "LN", "LANE", "CT", "PL",
+    "CIR", "PKWY", "HWY", "HY", "HIGHWAY", "TER", "TRL", "LOOP", "SQ", "PLZ", "PLAZA", "ROW", "CTR", "WALK",
+    "MALL", "PT", "ALY", "XING", "CV", "GLN", "RDG", "RUN", "PASS", "ESPLANADE", "PROMENADE", "RTE", "ROUTE"))
+_SD_HIGHWAYS = frozenset(("HWY", "HY", "HIGHWAY", "RTE", "ROUTE"))
+_SD_UNIT_WORDS = frozenset(("STE", "SUITE", "UNIT", "SPC", "SP", "APT", "BLDG", "RM", "#"))
+
+
+def san_diego_address(raw):
+    """(house number and street, unit) from the county's one-string address:
+    "5664 MISSION CENTER RD 401" is ("5664 MISSION CENTER RD", "401"). A
+    street with no suffix (BROADWAY, EL CAMINO REAL) ends before a last word
+    that has a digit in it or is a lone letter other than a direction:
+    "609 BROADWAY B", "6965 EL CAMINO REAL 104", but "CAMINO DEL RIO N"."""
+    words = " ".join((raw or "").upper().split()).split()
+    cut = None
+    for i in range(len(words) - 1, 0, -1):
+        if words[i] in _SD_SUFFIXES:
+            cut = i + 1
+            if words[i] in _SD_HIGHWAYS and cut < len(words) and words[cut].isdigit():
+                cut += 1
+            break
+    if cut is None:
+        last = words[-1] if len(words) > 2 else ""
+        if any(c.isdigit() for c in last) or (len(last) == 1 and last not in "NSEW"):
+            cut = len(words) - 1
+            while cut > 2 and words[cut - 1] in _SD_UNIT_WORDS:
+                cut -= 1
+        else:
+            return " ".join(words), ""
+    unit = [w.lstrip("#") for w in words[cut:] if w not in _SD_UNIT_WORDS]
+    return " ".join(words[:cut]), " ".join(w for w in unit if w)
+
+
+def san_diego():
+    # The dataset is the permits in force; a facility that closes leaves it.
+    # "Expired" is kept: it is a renewal not yet paid, and in 2026-12 it
+    # covered places as busy as Mal Al Sham and Las Cuatro Milpas.
+    units, out = {}, []
+    for r in _socrata(SAN_DIEGO, "record_id,record_name,business_type,address,city,zip",
+                      "record_id is not null", "record_id"):
+        kind = (r.get("business_type") or "").strip()
+        name = (r.get("record_name") or "").strip()
+        if kind not in SAN_DIEGO_SERVES or not name:
+            continue
+        if kind in SAN_DIEGO_NO_COUNTER:
+            street, base, unit, city, zipcode = "", "", "", None, None
+        else:
+            street = " ".join((r.get("address") or "").split())
+            base, unit = san_diego_address(street)
+            city, zipcode = (r.get("city") or "").strip().title() or None, (r.get("zip") or "")[:5] or None
+        # One place can hold two permits (a restaurant and its bar, a market
+        # and its deli), and the county writes the suite on one and not the
+        # other. The same number and street in the same city is one place,
+        # unless both permits name a unit and the units differ: two shops in
+        # one plaza. Counted twice it would look like a second branch.
+        here = units.setdefault((" ".join(name.upper().split()), (city or "").upper(), base), set())
+        if here and (not unit or "" in here or unit in here):
+            continue
+        here.add(unit)
+        row = _row(name, city, street, zipcode, kind, None, r.get("record_id"))
+        # What locations.py sends the Census geocoder: without the unit, the
+        # building matches exactly where "RD 401" would only match roughly.
+        row["geocode_street"] = base
+        out.append(row)
+    return out
+
+
 # subreddit -> (what the source is called in the `source` column, its fetcher)
 SOURCES = {
     "chicagofood": ("City of Chicago food inspections", chicago),
@@ -855,6 +964,7 @@ SOURCES = {
     "FoodLosAngeles": ("LA County Public Health restaurant inventory", los_angeles),
     "FoodToronto": ("Toronto Public Health DineSafe", toronto),
     "denverfood": ("City and County of Denver food licences", denver),
+    "FoodSanDiego": ("San Diego County food facility permits", san_diego),
 }
 assert set(SOURCES) <= set(subreddits.SUBREDDITS) - {subreddits.HOME}
 
