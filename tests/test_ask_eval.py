@@ -19,7 +19,7 @@ import requests
 import fake_anthropic as fake
 from fakes import ROOT  # noqa: F401  (puts the repo root on sys.path)
 
-from eval.ask import cases, checks, client, judge, report, run, score
+from eval.ask import cases, checks, client, judge, report, run, score, tasks
 
 TODAY = dt.date(2026, 12, 4)
 
@@ -613,7 +613,8 @@ class Judge(unittest.TestCase):
 
 
 # --------------------------------------------------------------- the commands end to end
-class Commands(unittest.TestCase):
+class Fixtures:
+    """Two cases in a temporary folder, a stand-in endpoint and judge."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -658,6 +659,9 @@ class Commands(unittest.TestCase):
             code = run.main(self.argv("run", *extra), say=out.append, post=self.post, judge_client=cl,
                                      sleep=clock.sleep, clock=clock, today=TODAY)
         return code, "\n".join(out)
+
+
+class Commands(Fixtures, unittest.TestCase):
 
     def test_run_accept_and_compare(self):
         code, out = self.run_once({"decline-weather": {"label": "declined"}})
@@ -828,6 +832,262 @@ class Commands(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("1 cases × 1 = 1 questions", "\n".join(out))
         self.assertFalse(os.path.exists(self.runs_dir))
+
+
+# --------------------------------------------------------------- judging by agents
+class AgentJudging(Fixtures, unittest.TestCase):
+    """judge --export writes a task per answer; judge --import files what the
+    agents wrote."""
+
+    def asked(self):
+        out = []
+        clock = Clock()
+        code = run.main(self.argv("run", "--no-judge"), say=out.append, post=self.post, sleep=clock.sleep,
+                        clock=clock, today=TODAY)
+        self.assertEqual(code, 0, out)
+        return sorted(os.listdir(self.runs_dir))[-1]
+
+    def export(self, folder, *extra):
+        out = []
+        code = run.main(self.argv("judge", folder, "--export", *extra), say=out.append, today=TODAY)
+        self.assertEqual(code, 0, out)
+        tdir = extra[0] if extra and not extra[0].startswith("--") else \
+            os.path.join(self.runs_dir, folder, "judge_tasks")
+        return json.load(open(os.path.join(tdir, "manifest.json"), encoding="utf-8")), "\n".join(out)
+
+    def import_(self, folder, *extra):
+        out = []
+        code = run.main(self.argv("judge", folder, "--import", *extra), say=out.append, today=TODAY)
+        return code, "\n".join(out)
+
+    def write(self, path, value):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(value if isinstance(value, str) else json.dumps(value))
+
+    def case(self, cid):
+        return json.load(open(os.path.join(self.cases_dir, f"{cid}.json"), encoding="utf-8"))
+
+    def test_a_task_file_holds_everything_the_api_judge_is_sent(self):
+        folder = self.asked()
+        manifest, out = self.export(folder)
+        self.assertEqual([(t["case_id"], t["rep"]) for t in manifest["tasks"]],
+                         [("decline-weather", 1), ("downhill-east-village", 1)])
+        task = manifest["tasks"][1]
+        self.assertIn(task["task"], out)                                  # the list is printed
+        text = open(task["task"], encoding="utf-8").read()
+        body = json.load(open(os.path.join(self.runs_dir, folder, "responses", "downhill-east-village.1.json"),
+                              encoding="utf-8"))["body"]
+        self.assertIn(judge.SYSTEM, text)
+        self.assertIn(judge.user_text(make_case(), body), text)
+        self.assertIn(json.dumps(judge.SCHEMA, indent=1), text)
+        self.assertIn(f"Write only the verdict JSON to {task['verdict']}", text)
+        self.assertTrue(task["verdict"].endswith(os.path.join("judge_tasks", "downhill-east-village.1.verdict.json")))
+        self.assertFalse(os.path.exists(os.path.join(self.runs_dir, folder, "verdicts")))
+
+    def test_import_files_valid_verdicts_and_reports_bad_and_missing_ones(self):
+        folder = self.asked()
+        manifest, _ = self.export(folder)
+        weather, downhill = manifest["tasks"]
+        good = make_verdict(make_case(), facts={"f2": "absent"})
+        self.write(downhill["verdict"], "```json\n" + json.dumps(good) + "\n```\n")   # a fence is forgiven
+        bad = make_verdict(self.case("decline-weather"), label="declined")
+        del bad["summary"]
+        bad["facts"][0]["verdict"] = "maybe"
+        self.write(weather["verdict"], bad)
+        code, out = self.import_(folder)
+        self.assertEqual(code, 2, out)
+        self.assertIn("INVALID", out)
+        self.assertIn("decline-weather.1.verdict.json: does not match the schema: verdict: missing 'summary'; "
+                      "verdict.facts[0].verdict: 'maybe' must be one of present, absent, contradicted", out)
+        saved = json.load(open(os.path.join(self.runs_dir, folder, "verdicts", "downhill-east-village.1.json"),
+                               encoding="utf-8"))
+        self.assertEqual(saved["judge"]["judged_by"], "subagent")
+        self.assertEqual(saved["judge"]["usd"], 0.0)
+        self.assertEqual(saved["verdict"]["facts"]["f2"]["verdict"], "absent")       # through normalize
+        self.assertFalse(os.path.exists(os.path.join(self.runs_dir, folder, "verdicts", "decline-weather.1.json")))
+        data = json.load(open(os.path.join(self.runs_dir, folder, "run.json"), encoding="utf-8"))
+        self.assertEqual(data["cases"]["downhill-east-village"]["judged"], 1)
+        self.assertEqual(data["cases"]["decline-weather"]["judged"], 0)
+        self.assertEqual(data["summary"]["judge_usd"], 0)
+        md = open(os.path.join(self.runs_dir, folder, "report.md"), encoding="utf-8").read()
+        self.assertIn("judge claude-opus-5-5 subagents ×1", md)
+
+        # The missing one, written now, imports on a second pass; the first is not filed twice.
+        os.remove(weather["verdict"])
+        code, out = self.import_(folder)
+        self.assertEqual(code, 2)
+        self.assertIn("decline-weather.1.verdict.json: missing: no verdict was written", out)
+        self.assertIn("downhill-east-village run 1 already has a verdict", out)
+        self.write(weather["verdict"], make_verdict(self.case("decline-weather"), label="declined"))
+        code, out = self.import_(folder)
+        self.assertEqual(code, 0, out)
+        data = json.load(open(os.path.join(self.runs_dir, folder, "run.json"), encoding="utf-8"))
+        self.assertEqual(data["cases"]["decline-weather"]["pass_rate"], 1.0)
+
+    def test_only_unjudged_answers_are_exported_unless_again(self):
+        folder = self.asked()
+        with self.judge_server({}) as server:
+            cl = judge.client("sk-ant-test", server.base_url)
+            run.main(self.argv("judge", folder, "--case", "downhill-east-village"), say=[].append,
+                     judge_client=cl, today=TODAY)
+        api = json.load(open(os.path.join(self.runs_dir, folder, "verdicts", "downhill-east-village.1.json"),
+                             encoding="utf-8"))
+        self.assertEqual(api["judge"]["judged_by"], "api")
+        manifest, _ = self.export(folder)
+        self.assertEqual([t["case_id"] for t in manifest["tasks"]], ["decline-weather"])
+        manifest, _ = self.export(folder, "--again", "--case", "downhill-east-village")
+        self.assertEqual([(t["case_id"], t["replace"]) for t in manifest["tasks"]], [("downhill-east-village", True)])
+        self.write(manifest["tasks"][0]["verdict"], make_verdict(make_case(), facts={"f1": "absent"}))
+        code, out = self.import_(folder)
+        self.assertEqual(code, 0, out)
+        saved = json.load(open(os.path.join(self.runs_dir, folder, "verdicts", "downhill-east-village.1.json"),
+                               encoding="utf-8"))
+        self.assertEqual(saved["judge"]["judged_by"], "subagent")
+        md = open(os.path.join(self.runs_dir, folder, "report.md"), encoding="utf-8").read()
+        self.assertIn("judge claude-opus-5-5 subagents ×1", md)
+
+    def test_a_chosen_folder_and_an_answer_asked_again_after_export(self):
+        folder = self.asked()
+        tdir = os.path.join(self.tmp.name, "tasks")
+        manifest, out = self.export(folder, tdir)
+        self.assertIn(f"judge {folder} --import {tdir}", out)
+        for t in manifest["tasks"]:
+            cid = t["case_id"]
+            self.write(t["verdict"], make_verdict(make_case() if cid.startswith("downhill") else self.case(cid)))
+        # The weather answer is replaced (asked again) after the export.
+        rpath = os.path.join(self.runs_dir, folder, "responses", "decline-weather.1.json")
+        rec = json.load(open(rpath, encoding="utf-8"))
+        rec["asked_at"] = "2099-01-01T00:00:00"
+        self.write(rpath, rec)
+        code, out = self.import_(folder, tdir)
+        self.assertEqual(code, 2)
+        self.assertIn("the answer was asked again after the task was exported", out)
+        self.assertTrue(os.path.exists(os.path.join(self.runs_dir, folder, "verdicts",
+                                                    "downhill-east-village.1.json")))
+
+    def test_import_without_an_export(self):
+        folder = self.asked()
+        code, out = self.import_(folder)
+        self.assertEqual(code, 2)
+        self.assertIn("export the tasks first", out)
+
+    def test_the_schema_check(self):
+        case = make_case()
+        ok = make_verdict(case)
+        self.assertEqual(tasks.validate(ok, judge.SCHEMA), [])
+        bad = copy.deepcopy(ok)
+        bad["path_traits"][0]["met"] = "yes"
+        bad["extra"] = 1
+        bad["unsupported_claims"] = {}
+        self.assertEqual(tasks.validate(bad, judge.SCHEMA), [
+            "verdict: 'extra' is not in the schema", "verdict.path_traits[0].met: must be true or false",
+            "verdict.unsupported_claims: must be a list"])
+
+
+# --------------------------------------------------------------- resuming a run
+class Resume(Fixtures, unittest.TestCase):
+
+    def started(self, post, *extra):
+        out = []
+        clock = Clock()
+        run.main(self.argv("run", "--no-judge", *extra), say=out.append, post=post, sleep=clock.sleep,
+                 clock=clock, today=TODAY)
+        return sorted(os.listdir(self.runs_dir))[-1]
+
+    def resume(self, folder, post, *extra, judge_client=None):
+        out = []
+        clock = Clock()
+        code = run.main(self.argv("run", "--resume", folder, *extra), say=out.append, post=post,
+                        judge_client=judge_client, sleep=clock.sleep, clock=clock, today=TODAY)
+        return code, "\n".join(out)
+
+    def counting(self, inner):
+        asked = []
+
+        def post(url, params, json, timeout):
+            asked.append(json["messages"][-1]["content"])
+            return inner(url, params, json, timeout)
+        return post, asked
+
+    def files(self, folder):
+        d = os.path.join(self.runs_dir, folder)
+        return {os.path.relpath(os.path.join(r, n), d): open(os.path.join(r, n), "rb").read()
+                for r, _, ns in os.walk(d) for n in ns}
+
+    def test_a_stopped_run_asks_only_what_it_never_asked(self):
+        calls = iter([lambda: Response(200, make_body())])
+
+        def first(url, params, json, timeout):
+            nxt = next(calls, None)
+            if nxt is None:
+                raise requests.ConnectionError("server went away")
+            return nxt()
+        folder = self.started(first)                             # weather answered, downhill "not run"
+        before = self.files(folder)
+        post, asked = self.counting(self.post)
+        code, out = self.resume(folder, post, "--no-judge")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(asked, ["Which East Village places have gone downhill?"])
+        after = self.files(folder)
+        for name in ("meta.json", os.path.join("responses", "decline-weather.1.json")):
+            self.assertEqual(before[name], after[name])            # kept as they were
+        self.assertIn("resumes.json", after)
+        md = open(os.path.join(self.runs_dir, folder, "report.md"), encoding="utf-8").read()
+        self.assertNotIn("The run stopped early", md)              # the resume finished it
+        data = json.load(open(os.path.join(self.runs_dir, folder, "run.json"), encoding="utf-8"))
+        self.assertEqual(data["summary"]["errors"], 0)
+        code, out = self.resume(folder, post, "--no-judge")
+        self.assertIn("nothing left to ask", out)
+        self.assertEqual(len(asked), 1)
+
+    def test_a_missing_response_is_asked_and_repeats_are_kept(self):
+        folder = self.started(self.post, "--repeat", "2")
+        os.remove(os.path.join(self.runs_dir, folder, "responses", "downhill-east-village.2.json"))
+        post, asked = self.counting(self.post)
+        code, out = self.resume(folder, post, "--no-judge")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(asked, ["Which East Village places have gone downhill?"])
+        self.assertIn("1 questions left in run", out)
+        self.assertEqual(len(os.listdir(os.path.join(self.runs_dir, folder, "responses"))), 4)
+
+    def test_errors_are_asked_again_only_with_retry_errors(self):
+        def flaky(url, params, json, timeout):
+            if "weather" in json["messages"][-1]["content"]:
+                return Response(502, {"detail": "The model could not be reached just now."})
+            return Response(200, make_body())
+        folder = self.started(flaky)
+        post, asked = self.counting(self.post)
+        code, out = self.resume(folder, post, "--no-judge")
+        self.assertIn("nothing left to ask", out)
+        self.assertIn("only with --retry-errors", out)
+        self.assertEqual(asked, [])
+        code, out = self.resume(folder, post, "--no-judge", "--retry-errors")
+        self.assertEqual(asked, ["What's the weather tomorrow?"])
+        self.assertIn("1 of them ended in an error before", out)
+        replaced = os.listdir(os.path.join(self.runs_dir, folder, "replaced"))
+        self.assertEqual(len(replaced), 1)
+        self.assertTrue(replaced[0].startswith("decline-weather.1."))
+        rec = json.load(open(os.path.join(self.runs_dir, folder, "responses", "decline-weather.1.json"),
+                             encoding="utf-8"))
+        self.assertEqual(rec["status"], 200)
+
+    def test_a_resume_judges_what_it_asks_through_the_api(self):
+        def down(url, params, json, timeout):
+            raise requests.ConnectionError("refused")
+        folder = self.started(down)
+        with self.judge_server({"decline-weather": {"label": "declined"}}) as server:
+            cl = judge.client("sk-ant-test", server.base_url)
+            code, out = self.resume(folder, self.post, judge_client=cl)
+            judged = len(server.requests)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(judged, 2)
+        data = json.load(open(os.path.join(self.runs_dir, folder, "run.json"), encoding="utf-8"))
+        self.assertEqual(data["summary"]["passed_cases"], 2)
+
+    def test_retry_errors_needs_resume(self):
+        out = []
+        self.assertEqual(run.main(self.argv("run", "--retry-errors", "--no-judge"), say=out.append), 2)
+        self.assertIn("--retry-errors goes with --resume", "\n".join(out))
 
 
 if __name__ == "__main__":
