@@ -104,8 +104,15 @@ def group_by_name(rows, box):
     south, north, west, east = box
     groups = collections.defaultdict(list)
     # Ids are numbers in New York and Chicago and "FA0012345" in LA; by length
-    # and then text they order the same as by value.
-    for r in sorted(rows, key=lambda r: (len(str(r.get("id") or "")), str(r.get("id") or ""))):
+    # and then text they order the same as by value. Toronto's are its old
+    # seven- and eight-digit numbers, or, for a place opened since DineSafe's
+    # move, an eighteen-character record id ("001Vo000013QjdPIAS"), which by
+    # length comes after every number: the newest branches go last. Behind
+    # them all go the rows marked pin_last, Toronto's places that DineSafe's
+    # move never carried over, whose low numbers would otherwise pin a name
+    # at a branch the city no longer inspects (city_restaurants.toronto).
+    for r in sorted(rows, key=lambda r: (bool(r.get("pin_last")), len(str(r.get("id") or "")),
+                                         str(r.get("id") or ""))):
         key = extract.normalize_entity((r.get("dba") or "").strip())
         try:
             lat, lng = float(r["lat"]), float(r["lng"])
@@ -133,6 +140,8 @@ def _city(fetcher, **kw):
 
 # subreddit -> its fetcher: rows of {id, dba, boro, street, lat, lng}, with
 # pin_street where the coordinates were measured at another address than street
+# (or, in Toronto, where the map shows the street without its unit) and
+# pin_last on a location to pin only when its name has no other
 FETCHERS = {
     subreddits.HOME: fetch_all,
     "FoodLosAngeles": _city("los_angeles", geometry=True),
