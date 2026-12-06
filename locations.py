@@ -58,6 +58,7 @@ BOXES = {
     "FoodLosAngeles": (33.2, 34.95, -118.95, -117.6),   # the county, Catalina and Lancaster included
     "austinfood": (29.9, 30.8, -98.3, -97.2),           # Travis County and its neighbours
     "chicagofood": (41.6, 42.1, -88.0, -87.5),          # the city limits and the edge of its suburbs
+    "denverfood": (39.5, 40.0, -105.3, -104.55),        # the city and county, the airport included
 }
 
 
@@ -136,13 +137,15 @@ FETCHERS = {
     "FoodLosAngeles": _city("los_angeles", geometry=True),
     "austinfood": _city("austin"),
     "chicagofood": _city("chicago"),
+    "denverfood": _city("denver"),
 }
 
 # The fewest names with coordinates a city's source can honestly give (about
 # half of what each returned in 2026-11), as city_restaurants.MIN_NAMES does
 # for the loaders: an outage that answers 200 with a few rows must not
 # overwrite the committed file with a map that has no pins.
-MIN_NAMES = {subreddits.HOME: 10000, "FoodLosAngeles": 10000, "austinfood": 2500, "chicagofood": 3000}
+MIN_NAMES = {subreddits.HOME: 10000, "FoodLosAngeles": 10000, "austinfood": 2500, "chicagofood": 3000,
+             "denverfood": 1500}
 MIN_ON_BOARD = 100
 
 

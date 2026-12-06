@@ -167,6 +167,16 @@ class Grouping(unittest.TestCase):
         out = locations.group_by_name(self.rows(), locations.BOXES["FoodLosAngeles"])
         self.assertEqual(list(out), ["far away"])
 
+    def test_denvers_box_holds_the_city_from_the_southwest_corner_to_the_airport(self):
+        # Union Station, a Concourse B counter at the airport, and Southwest
+        # Plaza on the city's far edge, each where its licence's grid point puts it.
+        rows = [{"id": "1", "dba": "Station", "lat": 39.7527, "lng": -105.0002},
+                {"id": "2", "dba": "Concourse", "lat": 39.8597, "lng": -104.6737},
+                {"id": "3", "dba": "Plaza", "lat": 39.6150, "lng": -105.0925},
+                {"id": "4", "dba": "Boulder", "lat": 40.0150, "lng": -105.2705}]
+        self.assertEqual(set(locations.group_by_name(rows, locations.BOXES["denverfood"])),
+                         {"station", "concourse", "plaza"})
+
 
 class Writing(unittest.TestCase):
     def test_the_area_is_title_case_and_the_pin_street_is_the_one_measured(self):

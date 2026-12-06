@@ -195,5 +195,102 @@ class Coordinates(unittest.TestCase):
         self.assertIn("returnGeometry=true", urls[1])
 
 
+def denver_page(*licences, error=None):
+    """The ArcGIS answer for a page of Denver's licence table."""
+    import json
+    if error:
+        return json.dumps({"error": error}).encode()
+    keys = ("BFN", "LICENSE_TYPE", "TRADE_NAME", "ENTITY_NAME", "ADDRESS", "AddressNoUnit", "X_COORD", "Y_COORD")
+    return json.dumps({"features": [{"attributes": dict(zip(keys, lic), ZIP="80202-1234")}
+                                    for lic in licences]}).encode()
+
+
+class Denver(unittest.TestCase):
+    """Denver's licences: its grid coordinates, its doors and its names."""
+
+    def test_the_state_plane_point_is_where_the_city_puts_it(self):
+        # Liquor licences the city serves both in its grid and reprojected to
+        # degrees (ODC_BUSN_LIQUORLICENSES_P, outSR=2877 and outSR=4326).
+        for (x, y), (lat, lng) in [((3144294.9999254644, 1686905.9999999702), (39.71824091145025, -104.98705669357159)),
+                                   ((3158333.0000646412, 1694887.0001140535), (39.73992203241226, -104.93697946899557)),
+                                   ((3140929.0000957996, 1692612.0000708997), (39.733956565249414, -104.99891010409378))]:
+            got = C.colorado_central(x, y)
+            self.assertAlmostEqual(got[0], lat, places=7)
+            self.assertAlmostEqual(got[1], lng, places=7)
+        self.assertEqual(C.colorado_central(None, 1686906), (None, None))
+        self.assertEqual(C.colorado_central(0, 0), (None, None))
+
+    def test_one_door_is_one_site_however_its_licences_spell_it(self):
+        self.assertEqual(C.denver_site("8601 W CROSS"), C.denver_site("8601 W CROSS DR F4"))
+        self.assertEqual(C.denver_site("701 E 6TH Ave"), C.denver_site("701 E 6TH AVE"))
+        self.assertNotEqual(C.denver_site("701 E 6TH AVE"), C.denver_site("703 E 6TH AVE"))
+        self.assertEqual(C.denver_site(None), ("", ""))
+
+    def test_the_company_around_a_name_is_dropped(self):
+        self.assertEqual(C.denver_name("Sadboy Creamery LLC"), "Sadboy Creamery")
+        self.assertEqual(C.denver_name("7-ELEVEN, INC."), "7-ELEVEN")
+        self.assertEqual(C.denver_name("O&B, LLC d/b/a Koco Street Food"), "Koco Street Food")
+        self.assertEqual(C.denver_name("POWANCO INC dba Taste of Thailand"), "Taste of Thailand")
+        self.assertEqual(C.denver_name("Denver Biscuit Co."), "Denver Biscuit Co.")
+        self.assertEqual(C.denver_name(None), "")
+
+    def test_a_licence_for_several_concepts_names_each_of_them(self):
+        self.assertEqual(C.denver_names("Beckon/Major Tom"), ["Beckon", "Major Tom"])
+        self.assertEqual(C.denver_names("Atomic Cowboy/Denver Biscuit Co./Fat Sully's NY Pizza"),
+                         ["Atomic Cowboy", "Denver Biscuit Co.", "Fat Sully's NY Pizza"])
+        self.assertEqual(C.denver_names("DENCHU/DEN BAR; Kizaki at Denchu/Den Bar"),
+                         ["DENCHU", "DEN BAR", "Kizaki", "Den Bar"])
+        self.assertEqual(C.denver_names("SIDEBAR/REVISION COFFEE AT SIDEBAR"), ["SIDEBAR", "REVISION COFFEE"])
+        # A slash that does not separate names leaves the name whole.
+        for name in ("N/A", "MUSEUM OF CONTEMPORARY ART/DENVER", "VIB BY BEST WESTERN DENVER/RINO",
+                     "HI/JH Speer Colorado LP", "Joe's Pizza"):
+            self.assertEqual(C.denver_names(name), [name])
+
+    def test_two_licences_for_one_door_are_one_location_and_a_commissary_has_no_pin(self):
+        page = denver_page(
+            ("2024-BFN-0027388", "Retail Food", "Fontana Sushi", "Fontana Sushi 2, LLC", "8601 W CROSS DR F4",
+             "8601 W CROSS DR", 3114491.97, 1649478.29),
+            ("2008-BFN-1037639", "Combined License", "FONTANA SUSHI", "FONTANA SUSHI 2 LLC", "8601 W  CROSS ",
+             "8601 W CROSS", 3114804, 1649146),
+            ("2023-BFN-0032205", "Retail Food", "Fontana Sushi", "x", "534 E ALAMEDA AVE", "534 E ALAMEDA AVE",
+             3145000, 1680000),
+            ("2025-BFN-0028213", "Retail Food - Commissary", "Wild Taco", "Barbed Wire Reef LLC", "1701 N BRYANT ST",
+             "1701 N BRYANT ST", 3137000, 1697000),
+            ("2015-BFN-0004352", "Combined License", "Beckon/Major Tom", "PAIRED LLC", "2843 LARIMER ST",
+             "2843 LARIMER ST", 3146000, 1702000))
+        urls = []
+
+        def get(url, *a, **k):
+            urls.append(url)
+            return page
+        with mock.patch.object(C, "_get", get):
+            out = C.denver()
+        self.assertEqual(len(urls), 1)                     # a short page is the last
+        by = {}
+        for r in out:
+            by.setdefault(r["dba"].lower(), []).append(r)
+        self.assertEqual(sorted(by), ["beckon", "fontana sushi", "major tom", "wild taco"])
+        cross, alameda = by["fontana sushi"]
+        # The older licence is the one kept, its coordinates with its own address.
+        self.assertEqual((cross["id"], cross["street"], cross["cuisine_description"]),
+                         ("2008-BFN-1037639", "8601 W CROSS", "Combined License"))
+        self.assertEqual((cross["lat"], cross["lng"]), C.colorado_central(3114804, 1649146))
+        self.assertEqual((cross["boro"], cross["zipcode"], cross["inspection_date"]), ("Denver", "80202", None))
+        self.assertEqual(alameda["street"], "534 E ALAMEDA AVE")
+        self.assertEqual((by["wild taco"][0]["lat"], by["wild taco"][0]["lng"]), (None, None))
+        self.assertEqual(by["beckon"][0]["street"], by["major tom"][0]["street"])
+        groups = restaurants.group_by_name(out)
+        self.assertEqual(len(groups["fontana sushi"]["addresses"]), 2)
+
+    def test_an_error_or_a_thin_answer_is_refused(self):
+        with mock.patch.object(C, "_get", return_value=denver_page(error={"code": 400})):
+            with self.assertRaises(SystemExit):
+                C.denver()
+        thin = denver_page(("1", "Retail Food", "A Diner", None, "1 MAIN ST", "1 MAIN ST", 3140000, 1690000))
+        with mock.patch.object(C, "_get", return_value=thin):
+            with self.assertRaises(C.TooFew):
+                C.checked(restaurants.group_by_name(C.denver()))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -32,7 +32,18 @@ Sources, each the fullest public list found for its city (2026-11):
                   only, every inspected food premises: it has no facility
                   type either, and no neighbourhood.
 
-r/FoodSanDiego and r/denverfood have no loader yet.
+  denverfood      The City and County of Denver's active business licences
+                  (ArcGIS table), its Retail Food, Combined (food with liquor
+                  or tobacco) and commissary licences. Denver publishes no
+                  inspections, and the licences are the places allowed to
+                  sell food now. City and county limits only: Aurora,
+                  Lakewood and Boulder are other health departments, and no
+                  open list of their premises was found (Jefferson County's
+                  is a map of its inspectors' rounds). One restaurant often
+                  holds a Combined and a Retail Food licence for the same
+                  door, and is listed once (denver_site).
+
+r/FoodSanDiego has no loader yet.
 
     python city_restaurants.py --dry-run            fetch and report, write nothing
     python city_restaurants.py                      every city above
@@ -43,6 +54,7 @@ import argparse
 import csv
 import io
 import json
+import math
 import re
 import threading
 import time
@@ -50,6 +62,7 @@ import urllib.parse
 import urllib.request
 
 import db
+import extract
 import restaurants
 import subreddits
 
@@ -299,12 +312,168 @@ def toronto():
     return out
 
 
+# ---------------------------------------------------------------- Denver
+
+DENVER = ("https://services1.arcgis.com/zdB7qR0BtYrg0Xpl/arcgis/rest/services/"
+          "ODC_active_business_licenses/FeatureServer/42")
+# A Combined License bundles a place's food licence with its liquor or
+# tobacco one, so most restaurants with a bar hold one, often beside a newer
+# Retail Food licence for the same door. A commissary licence is a kitchen
+# that supplies trucks, carts, caterers and counters inside other shops.
+DENVER_TYPES = ("Retail Food", "Combined License", "Retail Food - Commissary")
+DENVER_COMMISSARY = "Retail Food - Commissary"
+
+# The table gives each licence's point in the city's own grid, Colorado
+# Central state plane (EPSG:2877, US survey feet), not in degrees, and as a
+# table rather than a layer it cannot be asked to reproject. The inverse
+# Lambert conformal conic below turns it into latitude and longitude; it
+# agrees with the city's own reprojection of its liquor licences to well
+# under a millimetre.
+_FT = 1200 / 3937
+_A, _F = 6378137.0, 1 / 298.257222101           # GRS 80, NAD83's ellipsoid
+_E = (2 * _F - _F * _F) ** 0.5
+_LAT1, _LAT2, _LAT0, _LNG0 = (math.radians(d) for d in (39.75, 38.45, 37 + 50 / 60, -105.5))
+_X0, _Y0 = 3000000 * _FT, 1000000 * _FT
+
+
+def _lcc_m(lat):
+    return math.cos(lat) / math.sqrt(1 - (_E * math.sin(lat)) ** 2)
+
+
+def _lcc_t(lat):
+    es = _E * math.sin(lat)
+    return math.tan(math.pi / 4 - lat / 2) / ((1 - es) / (1 + es)) ** (_E / 2)
+
+
+_N = (math.log(_lcc_m(_LAT1)) - math.log(_lcc_m(_LAT2))) / (math.log(_lcc_t(_LAT1)) - math.log(_lcc_t(_LAT2)))
+_AF = _A * _lcc_m(_LAT1) / (_N * _lcc_t(_LAT1) ** _N)
+_RHO0 = _AF * _lcc_t(_LAT0) ** _N
+
+
+def colorado_central(x, y):
+    """(lat, lng) of a Colorado Central state plane point in US survey feet,
+    or (None, None) for a missing or zero one."""
+    if not x or not y:
+        return None, None
+    dx, dy = x * _FT - _X0, _RHO0 - (y * _FT - _Y0)
+    t = (math.hypot(dx, dy) / _AF) ** (1 / _N)
+    lat = math.pi / 2 - 2 * math.atan(t)
+    for _ in range(6):                      # converges to a micron in three
+        es = _E * math.sin(lat)
+        lat = math.pi / 2 - 2 * math.atan(t * ((1 - es) / (1 + es)) ** (_E / 2))
+    return math.degrees(lat), math.degrees(math.atan2(dx, dy) / _N + _LNG0)
+
+
+def denver_site(address):
+    """A licence's door, as its house number and first street word: the two
+    licences of one restaurant spell its address differently ("8601 W CROSS"
+    and "8601 W CROSS DR F4", "701 E 6TH Ave" and "701 E 6TH AVE")."""
+    words = (address or "").upper().split()
+    street = [w for w in words[1:] if w not in ("N", "S", "E", "W")]
+    return (words[0] if words else "", street[0] if street else "")
+
+
+# What makes a piece of a licence name something other than a restaurant's
+# name: a word that marks a company ("HI/JH Speer Colorado LP"), or being
+# only the city or a neighbourhood ("MUSEUM OF CONTEMPORARY ART/DENVER",
+# "VIB BY BEST WESTERN DENVER/RINO"), which as a name would answer for every
+# mention of the place.
+_DENVER_COMPANY = {"llc", "lp", "inc", "dba"}
+_DENVER_PLACES = {"denver", "rino"}
+
+
+def _denver_is_name(piece):
+    key = extract.normalize_entity(piece)
+    return len(key) >= 3 and key not in _DENVER_PLACES and not _DENVER_COMPANY & set(key.split())
+
+
+_DENVER_DBA = re.compile(r"\s(?:dba|d/b/a)\s+(.+)$", re.I)
+_DENVER_SUFFIX = re.compile(r"[\s,]+(?:llc|l\.l\.c\.?|pllc|llp|inc\.?|incorporated|corp\.?|corporation|ltd\.?)$", re.I)
+
+
+def denver_name(raw):
+    """The name a licence trades under, without the company around it. A
+    licence with no trade name is listed under its company ("Sadboy
+    Creamery LLC"), some trade names carry one ("Jordans Deli LLC",
+    "O&B, LLC d/b/a Koco Street Food"), and no door says LLC."""
+    name = " ".join((raw or "").split())
+    m = _DENVER_DBA.search(name)
+    if m:
+        name = m.group(1)
+    return _DENVER_SUFFIX.sub("", name).strip(" ,")
+
+
+def denver_names(name):
+    """The names one licence covers. A building with several concepts holds
+    one licence for all of them, written "Beckon/Major Tom" or "DENCHU/DEN
+    BAR; KIZAKI AT DENCHU", and each is a restaurant people name on its own.
+    Split only when every piece looks like a name, so "N/A", "d/b/a" and a
+    company or a neighbourhood after the slash leave the name whole. A piece
+    that is one concept inside another piece ("Kizaki at Denchu",
+    "SIDEBAR/REVISION COFFEE AT SIDEBAR") is the concept's own name."""
+    pieces = [" ".join(p.split()) for p in re.split(r"[/;]", name)]
+    if len(pieces) < 2 or not all(_denver_is_name(p) for p in pieces):
+        return [name]
+    keys = {extract.normalize_entity(p) for p in pieces}
+    out = []
+    for p in pieces:
+        m = re.match(r"(.+?)\s+at\s+(.+)$", p, re.I)
+        if m and extract.normalize_entity(m.group(2)) in keys and _denver_is_name(m.group(1)):
+            p = m.group(1)
+        out.append(p)
+    return out
+
+
+def denver():
+    # Oldest business file number first ("2002-BFN-43790" before
+    # "2026-BFN-0019387"; the year leads, and the older numbers are the
+    # shorter), so of a restaurant's two licences the one kept is the
+    # longer-standing, and its coordinates stay paired with its own address.
+    rows = []
+    offset, size = 0, 2000
+    kinds = ",".join(f"'{t}'" for t in DENVER_TYPES)
+    while True:
+        q = urllib.parse.urlencode({
+            "f": "json", "where": f"LICENSE_TYPE IN ({kinds})", "orderByFields": "OBJECTID",
+            "outFields": "BFN,LICENSE_TYPE,ENTITY_NAME,TRADE_NAME,ADDRESS,AddressNoUnit,ZIP,X_COORD,Y_COORD",
+            "resultOffset": offset, "resultRecordCount": size})
+        page = json.loads(_get(f"{DENVER}/query?{q}"))
+        if page.get("error"):
+            raise SystemExit(f"Denver business licences: {page['error']}")
+        feats = page.get("features", [])
+        rows.extend(f["attributes"] for f in feats)
+        if len(feats) < size and not page.get("exceededTransferLimit"):
+            break
+        offset += len(feats)
+        time.sleep(0.2)
+    rows.sort(key=lambda a: (len(a.get("BFN") or ""), a.get("BFN") or ""))
+    out, seen = [], set()
+    for a in rows:
+        address = " ".join((a.get("ADDRESS") or "").split())
+        kind = a.get("LICENSE_TYPE")
+        # A commissary's address is where the food is made, not where it is
+        # bought: a taco truck would be pinned at a shared kitchen on Federal
+        # Boulevard. So it is listed, for its name, without a pin.
+        lat, lng = (None, None) if kind == DENVER_COMMISSARY else colorado_central(a.get("X_COORD"), a.get("Y_COORD"))
+        # The name on the door; a licence without one is listed under its company.
+        for name in denver_names(denver_name(a.get("TRADE_NAME") or a.get("ENTITY_NAME"))):
+            door = (extract.normalize_entity(name), denver_site(a.get("AddressNoUnit") or address))
+            if door in seen:
+                continue
+            seen.add(door)
+            # Active licences carry no inspection date, like LA's inventory.
+            out.append(_row(name, "Denver", address, (a.get("ZIP") or "")[:5] or None, kind, None,
+                            a.get("BFN"), lat, lng))
+    return out
+
+
 # subreddit -> (what the source is called in the `source` column, its fetcher)
 SOURCES = {
     "chicagofood": ("City of Chicago food inspections", chicago),
     "austinfood": ("Austin Public Health inspection scores", austin),
     "FoodLosAngeles": ("LA County Public Health restaurant inventory", los_angeles),
     "FoodToronto": ("Toronto Public Health DineSafe", toronto),
+    "denverfood": ("City and County of Denver food licences", denver),
 }
 assert set(SOURCES) <= set(subreddits.SUBREDDITS) - {subreddits.HOME}
 
