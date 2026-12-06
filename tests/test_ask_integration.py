@@ -206,6 +206,52 @@ ROW = {"official_name": "KATZ'S DELICATESSEN", "cuisine": "Deli", "boroughs": ["
        "location_count": 1}
 
 
+class SearchDownThroughTheLoop(TS.Case):
+    """The real search module in the real loop: every way the embedding
+    provider can fail ends the question the same way, and a call that needs
+    no embedding, or a city that has none, does not notice."""
+
+    def ask(self, args, embed, sub=subreddits.HOME):
+        script = fake.Script(fake.turn(fake.tool_use("search", args)), fake.turn("Lilia [c:t1_a]."))
+        with mock.patch.object(S, "embed_texts", side_effect=embed), mock.patch.object(S.log, "warning"), \
+                mock.patch.object(loop.log, "warning"), fake.FakeAnthropic(answer=script) as api, \
+                mock.patch.object(loop, "BASE_URL", api.base_url):
+            res = loop.ask(sub, QUESTION, settings=loop.Settings(key=KEY), registry=tools.Registry([S]),
+                           store=NoStore(), ledger=loop.Ledger(), write_log=False)
+        return res, api.requests
+
+    @staticmethod
+    def failing(why, timed_out=False):
+        def embed(texts, budget=None, seconds=None):
+            raise S.EmbedDown(why, timed_out=timed_out)
+        return embed
+
+    def test_a_timeout_an_error_and_a_refusal_each_end_the_question(self):
+        for why, timed_out in (("the embedding provider did not answer within 10.0 s", True),
+                               ("the embedding provider failed 3 attempts: http 503: busy", False),
+                               ("the embedding provider refused the key or account: http 401", False)):
+            with self.subTest(why):
+                res, requests = self.ask({"queries": ["celebration"], "keywords": ["birthday"]},
+                                         self.failing(why, timed_out))
+                self.assertEqual((res.outcome, res.answer), ("search_unavailable", loop.SEARCH_DOWN))
+                self.assertEqual(len(requests), 1)
+                [step] = res.steps
+                self.assertEqual((step["status"], step["message"]), ("search_unavailable", why))
+
+    def test_a_keyword_only_call_is_unaffected_by_a_failing_provider(self):
+        res, requests = self.ask({"keywords": ["birthday"]}, self.failing("http 503"))
+        self.assertEqual(res.outcome, "answered")
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(res.steps[0]["status"], "ok")
+
+    def test_another_city_is_keyword_only_whatever_the_provider(self):
+        res, requests = self.ask({"queries": ["celebration"], "keywords": ["birthday"]},
+                                 self.failing("http 503"), sub="FoodToronto")
+        self.assertEqual(res.outcome, "answered")
+        statuses = [q["status"] for q in res.steps[0]["result"]["queries"]]
+        self.assertEqual(statuses, ["unavailable", "ok"])
+
+
 class PlaceShapes(unittest.TestCase):
     """place.run over a stand-in database, its real code shaping the reply."""
 
@@ -378,7 +424,9 @@ class EndToEnd(AppCase):
             fake.turn(fake.tool_use("place", {"places": ["katzs"], "include": [], "comments": {"limit": 10}}),
                       fake.tool_use("read", {"ids": ["t1_c5"]})),
             fake.turn(answer))
-        # Meaning queries would embed, a paid call: here the provider "fails".
+        # Meaning queries would embed, a paid call: here they are refused as past
+        # the question's embedding budget, which fails only them (a provider
+        # failure would end the question: test_ask_loop SearchDown).
         no_vectors = {t: S.EmbedFailed("no paid calls in tests") for t in ("birthday dinner",
                                                                            "somewhere to celebrate")}
         with mock.patch.dict(os.environ, {sql.DATABASE_URL_ENV: self.ask_url}), \

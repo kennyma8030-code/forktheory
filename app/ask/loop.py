@@ -50,6 +50,13 @@ ASK_FALLBACKS=off: a category the API reroutes (cyber, frontier_llm) is
 retried on another model inside the same call; anything else comes back as
 stop_reason "refusal" and the reader is told the question was declined.
 A fallback answer is priced at the model that actually answered.
+
+Search down. When the search tool cannot embed the meaning or thread
+queries it was asked for (tools.SearchUnavailable: the provider timed out,
+failed or refused the key), the question ends there: the round's other
+calls are abandoned, no answer is written from what was found, and the
+reader gets SEARCH_DOWN with outcome "search_unavailable", the usage spent,
+and in a trace the call that failed and why.
 """
 
 import concurrent.futures
@@ -461,7 +468,8 @@ class Result:
     outcome: str = "failed"
     # Why the loop stopped asking: "finished" (the model wrote its answer),
     # one of FINAL_NOTES' reasons or "empty" (a final call was forced), or
-    # "no_answer" / "client_left" when it ended without one.
+    # "no_answer" / "client_left" / "search_unavailable" when it ended
+    # without one.
     stopped: str = ""
     daily_cap: str = "unknown"                      # shared | per_process
     tools_left_out: list = field(default_factory=list)  # unavailable here (dev traces only)
@@ -482,7 +490,11 @@ class Result:
                 "output_tokens": self.output_tokens, "usd": round(self.usd, 6)}
 
     def public(self):
-        return {"answer": self.answer, "citations": self.citations, "places": self.places,
+        """`outcome` lets a client tell an answer from a question that ended
+        without one but still returned 200 with its usage: "refused", and
+        "search_unavailable", whose `answer` is only SEARCH_DOWN."""
+        return {"answer": self.answer, "outcome": self.outcome, "citations": self.citations,
+                "places": self.places,
                 "steps": [{k: s[k] for k in ("tool", "args", "ms", "summary", "error")} for s in self.steps],
                 "usage": self.usage(), "notes": self.notes}
 
@@ -717,6 +729,8 @@ NOT_STARTED_BUSY = ("Not run: the server was busy with other lookups. Trying the
 NOT_STARTED_TIME = ("Not run: this round's time ran out before the call could start. Trying it "
                     "again is reasonable, or ask for fewer things at once.")
 OUT_OF_TIME = "Not run: this question is out of time. Answer with what you have."
+SEARCH_DOWN_STEP = "Search could not run."
+STOPPED_SEARCH_DOWN = "Stopped: search could not run, so the question ended."
 
 
 def _survivors(call):
@@ -778,8 +792,10 @@ TRANSIENT_LIMIT = 2
 
 def _run_one(registry, ctx, name, call, args):
     """(status, value) for one call, on a worker thread. status is "ok",
-    "error" (value is the message for the model), "busy" (no tool slot came
-    free in time) or "abandoned" (given up on before it finished)."""
+    "error" (value is the message for the model), "unavailable" (value is
+    the tool), "busy" (no tool slot came free in time), "abandoned" (given
+    up on before it finished) or "search_down" (value is why search could
+    not run; the question ends)."""
     call.waiting = True
     if not TOOL_SLOTS.acquire(timeout=max(0.0, call.deadline - time.monotonic())):
         return "busy", None
@@ -797,6 +813,9 @@ def _run_one(registry, ctx, name, call, args):
             return "ok", module.run(call, args)
         except Abandoned:
             return "abandoned", None
+        except tools.SearchUnavailable as e:
+            # Not for the model: the round stops and the question ends (_round).
+            return "search_down", str(e)[:500] or "the embedding provider failed"
         except ValueError as e:
             return "error", str(e)[:1000] or "The tool could not use those arguments."
         except (NotImplementedError, RecursionError):
@@ -837,16 +856,23 @@ def _timed(registry, ctx, name, call, args):
 
 
 def _round(settings, registry, ctx, calls, deadline, round_no):
-    """Run one turn's tool calls together; return (tool_result blocks, steps).
-    Results come back in the order the model asked for them.
+    """Run one turn's tool calls together; return (tool_result blocks,
+    steps, down). Results come back in the order the model asked for them.
 
     Each step says how it ended (`status`): "ok"; "error", a message the
     model can act on; "unavailable", the tool cannot run here; "timed_out",
     it started and ran past the round's time; "not_started", it never got to
-    run. `message` is what the model was told for any but "ok", `chars` the
-    size of the reply it was sent, `saved` the sets the call kept, `read`
-    the sets it read (session.Call.note_read)."""
+    run; "search_unavailable", search could not embed its queries; "stopped",
+    given up on because of that. `message` is what the model was told for
+    any but "ok" (for the last two, why the call ended, which nobody tells
+    the model), `chars` the size of the reply it was sent, `saved` the sets
+    the call kept, `read` the sets it read (session.Call.note_read).
+
+    `down` is None, or why search could not run: then the round stops as
+    soon as that call returns, the calls still running are abandoned as a
+    round that ran out of time abandons them, and the question ends (ask)."""
     blocks, steps = [], []
+    down = None
 
     def at(t):
         return max(0, int((t - ctx.started) * 1000))
@@ -857,8 +883,12 @@ def _round(settings, registry, ctx, calls, deadline, round_no):
         if not ok:
             block["is_error"] = True
         blocks.append(block)
+        # The provider's own words for why search could not run are for the
+        # trace's message and the log, not the steps every reader is sent.
+        summary = (summarize(result) if ok else
+                   SEARCH_DOWN_STEP if status == "search_unavailable" else value[:200])
         step = {"round": round_no, "id": b.id, "tool": b.name, "args": b.input, "ms": ms,
-                "summary": summarize(result) if ok else value[:200], "error": not ok,
+                "summary": summary, "error": not ok,
                 "result": result, "status": status, "at": at(start),
                 "chars": len(text if ok else value)}
         if not ok:
@@ -879,7 +909,7 @@ def _round(settings, registry, ctx, calls, deadline, round_no):
         now = time.monotonic()
         for b in calls:
             add(b, "not_started", OUT_OF_TIME, 0, now)
-        return blocks, steps
+        return blocks, steps, down
     wave_deadline = min(time.monotonic() + settings.tool_seconds, deadline - FINAL_RESERVE)
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=min(len(calls), settings.tool_workers),
                                                  thread_name_prefix="ask-tool")
@@ -889,9 +919,17 @@ def _round(settings, registry, ctx, calls, deadline, round_no):
         call = ctx.call(wave_deadline)
         jobs.append((b, call, pool.submit(_timed, registry, ctx, b.name, call, b.input)))
     try:
-        # One wait for the whole round, not one per call.
-        concurrent.futures.wait([f for _, _, f in jobs],
-                                timeout=max(0.0, wave_deadline - time.monotonic()) + WAVE_GRACE)
+        # One wait for the whole round, woken as calls finish only so that
+        # a search that cannot run ends the round at once.
+        pending = {f for _, _, f in jobs}
+        until = wave_deadline + WAVE_GRACE
+        while pending and down is None:
+            done, pending = concurrent.futures.wait(pending, timeout=max(0.0, until - time.monotonic()),
+                                                    return_when=concurrent.futures.FIRST_COMPLETED)
+            if not done:
+                break
+            down = next((r[1] for r in (f.result() for f in done if not f.cancelled())
+                         if r[0] == "search_down"), None)
         for b, call, fut in jobs:
             ms = int((time.monotonic() - started) * 1000)
             start = started
@@ -903,6 +941,8 @@ def _round(settings, registry, ctx, calls, deadline, round_no):
                     ABANDONED.add(1)
                 # Still waiting for a slot when the round ended: the server was busy.
                 status, value = ("busy" if call.waiting and not call.started else "abandoned", None)
+                if down is not None:
+                    status = "stopped"
             if status == "ok":
                 text = json.dumps(value, ensure_ascii=False, default=str)
                 cut = len(text) > RESULT_CEILING
@@ -924,6 +964,10 @@ def _round(settings, registry, ctx, calls, deadline, round_no):
             elif status == "unavailable":
                 ctx.disabled.add(value)
                 add(b, "unavailable", _unavailable(value), ms, start, call)
+            elif status == "search_down":
+                add(b, "search_unavailable", value, ms, start, call)
+            elif status == "stopped":
+                add(b, "stopped", STOPPED_SEARCH_DOWN, ms, start, call)
             elif status == "busy":
                 add(b, "not_started", NOT_STARTED_BUSY, ms, start, call)
             elif call.started:
@@ -932,7 +976,7 @@ def _round(settings, registry, ctx, calls, deadline, round_no):
                 add(b, "not_started", NOT_STARTED_TIME, ms, start, call)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
-    return blocks, steps
+    return blocks, steps, down
 
 
 # --------------------------------------------------------------- citations
@@ -1099,6 +1143,11 @@ FINAL_NOTES = {
     "time": "Looking stopped early to stay within this question's time limit.",
 }
 REFUSED = "I can't help with that question."
+# What the reader is told when search could not embed its queries
+# (tools.SearchUnavailable). Generic on purpose: the reason is the
+# provider's, nothing the reader can act on but waiting, and it is in the
+# trace and the log.
+SEARCH_DOWN = "Search is having trouble right now. Please try again in a minute."
 OUT_OF_TIME_ANSWER = "Ask ran out of time before the model could write an answer. Try a narrower question."
 EMPTY_ANSWER = "The model did not write an answer. Try again."
 
@@ -1184,7 +1233,9 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
 
     A model call that fails after tools have run does not fail the request:
     the reply says no answer was written and keeps the steps and the places
-    found (_partial), since that work was paid for.
+    found (_partial), since that work was paid for. A search that cannot
+    embed its queries is the exception: the Result's outcome is then
+    "search_unavailable" and its answer only SEARCH_DOWN.
     """
     settings = settings or Settings.from_env()
     store = store or STORE
@@ -1308,9 +1359,17 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
             if stop == "tool_use" and reason is None:
                 calls = [b for b in content if b.type == "tool_use"]
                 convo.append({"role": "assistant", "content": content})
-                blocks, steps = _round(settings, registry, ctx, calls, deadline, result.rounds)
+                blocks, steps, down = _round(settings, registry, ctx, calls, deadline, result.rounds)
                 result.steps += steps
                 tool_spend()
+                if down is not None:
+                    # No answer from what the other tools found: one written
+                    # without meaning search is worse than none, and the
+                    # reader is better told to ask again.
+                    log.warning("ask: search could not run, so the question ends: %s", down)
+                    result.answer, result.outcome = SEARCH_DOWN, "search_unavailable"
+                    result.stopped = "search_unavailable"
+                    break
                 convo.append({"role": "user", "content": blocks})
                 new_chars = _chars(blocks)
                 continue
@@ -1354,9 +1413,9 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
             result.answer = text
             break
 
-        result.stopped = reason or "finished"
+        result.stopped = result.stopped or reason or "finished"
         still_wanted()
-        if result.outcome != "refused":
+        if result.outcome not in ("refused", "search_unavailable"):
             text, citations, places, notes = cite(result.answer, ctx, sub, store,
                                                   report=result.citation_check)
             result.answer, result.citations, result.places = text, citations, places

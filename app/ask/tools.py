@@ -40,6 +40,16 @@ class ToolUnavailable(RuntimeError):
     error): an error the model may retry once."""
 
 
+class SearchUnavailable(Exception):
+    """Search was asked for meaning or thread queries and the embedding
+    provider would not embed them: it timed out, failed, or refused the key
+    or the account. The question ends here with one generic sentence
+    (loop.SEARCH_DOWN); the model is not told and asked to answer around it,
+    because an answer from keywords alone is silently worse than none. Not
+    a RuntimeError, so no tool's passing-fault handling can catch it. The
+    message is the real reason, for the log and the trace only."""
+
+
 class Registry:
     def __init__(self, modules):
         self.modules = list(modules)

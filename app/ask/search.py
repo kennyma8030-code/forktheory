@@ -47,7 +47,7 @@ import logging
 import re
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from concurrent.futures import TimeoutError as FutureTimeout
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -64,6 +64,7 @@ from .. import search as site_search
 from ..db import POOL_TIMEOUT, STATEMENT_TIMEOUT_MS, PoolTimeout, fetch_all, fetch_value, transaction
 from ..rankcache import RankCache
 from .common import PERSON, badge_wording, pooled
+from .tools import SearchUnavailable
 
 log = logging.getLogger("uvicorn.error")
 
@@ -887,8 +888,6 @@ def forget():
     and drop the index under a running process."""
     _INDEX.clear()
     site_search.forget_vectors()
-    with _refused_lock:
-        _refused["until"], _refused["why"] = 0.0, None
 
 
 def expand(conn, sub, ids, f, v6=True):
@@ -966,32 +965,42 @@ def ratings(conn, sub, keys):
 # --- embedding ---------------------------------------------------------------
 
 class EmbedFailed:
-    """What embed_texts gives for a text it could not embed. `refused` when
-    the service said no outright (a bad key, no credit), which asking again
-    in this question will not change."""
+    """What embed_texts gives for a text this question may not pay to embed
+    (its embedding budget is used up). Not the provider's doing, so the
+    query fails on its own and the call goes on."""
 
-    def __init__(self, why, refused=False):
+    def __init__(self, why):
         self.why = why
-        self.refused = refused
 
 
-# How long a refusal is believed (per process): a call within it fails at
-# once instead of asking again. A rejected key or an empty account does not
-# mend itself within a question, and each ask costs a round trip the model
-# waits on; a minute is short enough that a fixed key is used soon after.
-REFUSED_FOR = 60.0
-_refused = {"until": 0.0, "why": None}
-_refused_lock = threading.Lock()
+class EmbedDown(Exception):
+    """The provider would not embed the texts: it timed out, failed every
+    attempt, or refused the key or the account. `timed_out` when the
+    request's window ran out rather than its attempts; `why` is for the log
+    and the trace, never the reader."""
 
-# The embedding request's own bounds on this path, tighter than
-# embedding.embed_query's (2 attempts of up to 10 s each, 1 s apart): a
-# search waits on it, and a provider that is slow or failing should cost a
-# few seconds, not twenty. Each attempt also gets at most its share of the
-# time the call has left.
-EMBED_ATTEMPTS = 2
-EMBED_TIMEOUT = 3.0
+    def __init__(self, why, timed_out=False):
+        super().__init__(why)
+        self.why = why
+        self.timed_out = timed_out
+
+
+# The embedding request's bounds on this path: one window of EMBED_SECONDS
+# for the whole request, retries included. The first attempt may use all of
+# it, so a provider that takes 6-8 s still answers (OpenRouter answered
+# slower than 3 s on 2026-12-04 and 12-05, when each attempt had 3 s and
+# every question went without meaning search). One that fails fast (a
+# dropped connection, a 5xx) leaves the rest of the window for another
+# attempt, up to EMBED_ATTEMPTS, and none starts with less than
+# EMBED_MIN_ATTEMPT left. A search call has ASK_TOOL_SECONDS (20 by default)
+# less FINISH_RESERVE and MIN_START, about 18 s once its pre-flight has run,
+# so the window fits with time after it for the vector scans and the
+# finishing statements; a call with less time left gets a shorter window
+# (_run_queries).
+EMBED_SECONDS = 10.0
+EMBED_ATTEMPTS = 3
 EMBED_PAUSE = 0.5
-REFUSED_WHY = "the embedding service refused the request"
+EMBED_MIN_ATTEMPT = 2.0
 
 
 # The most one question may spend on embedding its wordings. At $0.01 per
@@ -1002,7 +1011,7 @@ REFUSED_WHY = "the embedding service refused the request"
 EMBED_USD_PER_REQUEST = 0.001
 
 
-def _embed_for(ctx, texts):
+def _embed_for(ctx, texts, seconds):
     """embed_texts under this question's embedding cap, with what it cost
     reported to the loop (ctx.spend), so it reaches usage.usd, the log row
     and the daily total. A ctx without spend (a test's) is not capped by
@@ -1010,36 +1019,28 @@ def _embed_for(ctx, texts):
     spent = getattr(ctx, "spent", None)
     room = EMBED_USD_PER_REQUEST - (spent("embedding") if callable(spent) else 0.0)
     budget = embedding.Budget(max(0.0, room))
-    left = ctx.deadline - FINISH_RESERVE - MIN_START - time.monotonic()
     try:
-        return embed_texts(texts, budget, seconds=left)
+        return embed_texts(texts, budget, seconds=seconds)
     finally:
         spend = getattr(ctx, "spend", None)
         if callable(spend) and budget.spent:
             spend(budget.spent, "embedding")
 
 
-def _refused_now():
-    with _refused_lock:
-        return _refused["why"] if time.monotonic() < _refused["until"] else None
-
-
-def _remember_refusal(why):
-    with _refused_lock:
-        _refused["until"], _refused["why"] = time.monotonic() + REFUSED_FOR, why
-
-
-def embed_texts(texts, budget=None, seconds=None):
+def embed_texts(texts, budget=None, seconds=EMBED_SECONDS):
     """{text: pgvector literal or EmbedFailed} for distinct `texts`, in one
     request for every text not already kept. Same model, instruction and cut
-    as embedding.embed_query, which embeds one text a request, under this
-    path's tighter bounds (EMBED_ATTEMPTS, EMBED_TIMEOUT, EMBED_PAUSE), each
-    attempt held to its share of `seconds` when given. Vectors are kept in
-    app/search.py's store (peek_vector, put_vector), so a wording the search
-    box or an earlier call embedded costs nothing, and a model that retries
-    a wording does not pay for it again. A refusal is remembered for
-    REFUSED_FOR seconds, in which no request is made. `budget`
-    (embedding.Budget) caps and records the spend."""
+    as embedding.embed_query, which embeds one text a request, within a
+    window of `seconds` for every attempt together (EMBED_ATTEMPTS,
+    EMBED_PAUSE, EMBED_MIN_ATTEMPT). Vectors are kept in app/search.py's
+    store (peek_vector, put_vector), so a wording the search box or an
+    earlier call embedded costs nothing, and a model that retries a wording
+    does not pay for it again. `budget` (embedding.Budget) caps and records
+    the spend.
+
+    Raises EmbedDown when the provider will not give the vectors. Attempts
+    are made here, one embed_batch attempt at a time, because each gets the
+    time the window has left rather than a fixed share of it."""
     out, todo = {}, []
     for t in dict.fromkeys(texts):
         vec = site_search.peek_vector(t)
@@ -1049,35 +1050,54 @@ def embed_texts(texts, budget=None, seconds=None):
             todo.append(t)
     if not todo:
         return out
-    if _refused_now():
-        return dict(out, **{t: EmbedFailed(REFUSED_WHY, refused=True) for t in todo})
-    timeout = EMBED_TIMEOUT
-    if seconds is not None:
-        share = (seconds - EMBED_PAUSE * (EMBED_ATTEMPTS - 1)) / EMBED_ATTEMPTS
-        timeout = max(1.0, min(EMBED_TIMEOUT, share))
-    try:
-        pairs = embedding.embed_batch([embedding.format_query(t) for t in todo],
-                                      budget or embedding.Budget(EMBED_USD_PER_REQUEST),
-                                      attempts=EMBED_ATTEMPTS, timeout=timeout,
-                                      sleep=lambda s: time.sleep(min(s, EMBED_PAUSE)))
-    except embedding.BudgetExceeded as e:
-        log.warning("ask search embedding cap reached: %s", e)
-        return dict(out, **{t: EmbedFailed("this question's embedding budget is used up") for t in todo})
-    except embedding.ServiceError as e:
-        log.warning("ask search embedding failed: %s: %s", type(e).__name__, str(e)[:200])
-        if e.refused:
-            _remember_refusal(str(e))
-            return dict(out, **{t: EmbedFailed(REFUSED_WHY, refused=True) for t in todo})
-        return dict(out, **{t: EmbedFailed(str(e)) for t in todo})
-    except (embedding.EmbedError, ValueError) as e:
-        log.warning("ask search embedding failed: %s: %s", type(e).__name__, str(e)[:200])
-        return dict(out, **{t: EmbedFailed(str(e)) for t in todo})
+    budget = budget or embedding.Budget(EMBED_USD_PER_REQUEST)
+    inputs = [embedding.format_query(t) for t in todo]
+    end = time.monotonic() + seconds
+    # `answered` is whether the provider ever came back with an error before
+    # its attempt's time was up: then running out of window afterwards is
+    # still the provider failing, not only being slow.
+    pairs, last, ran_out, answered, tries = None, None, False, False, 0
+    for attempt in range(EMBED_ATTEMPTS):
+        if attempt:
+            if end - time.monotonic() - EMBED_PAUSE < EMBED_MIN_ATTEMPT:
+                ran_out = True
+                break
+            time.sleep(EMBED_PAUSE)
+        left = end - time.monotonic()
+        if left <= 0:
+            ran_out = True
+            break
+        sent = time.monotonic()
+        tries += 1
+        try:
+            pairs = embedding.embed_batch(inputs, budget, attempts=1, timeout=left)
+            break
+        except embedding.BudgetExceeded as e:
+            log.warning("ask search embedding cap reached: %s", e)
+            return dict(out, **{t: EmbedFailed("this question's embedding budget is used up") for t in todo})
+        except embedding.InputRejected as e:
+            raise EmbedDown(f"the embedding provider rejected the request: {str(e)[:200]}") from None
+        except embedding.ServiceError as e:
+            if e.refused:
+                raise EmbedDown(f"the embedding provider refused the key or account: {str(e)[:200]}") from None
+            last = str(e)[:200]
+        except (embedding.EmbedError, ValueError) as e:
+            last = f"{type(e).__name__}: {str(e)[:200]}"
+        answered = answered or time.monotonic() - sent < left - 0.1
+    if pairs is None:
+        if ran_out and not answered:
+            raise EmbedDown(f"the embedding provider did not answer within {seconds:.1f} s"
+                            + (f" (last error: {last})" if last else ""), timed_out=True)
+        raise EmbedDown(f"the embedding provider failed {tries} attempt{'s' if tries != 1 else ''}: {last}")
+    bad = None
     for t, (vec, err) in zip(todo, pairs):
         if err:
-            out[t] = EmbedFailed(err)
+            bad = bad or f"the embedding provider sent an unusable vector: {err}"
             continue
         out[t] = embedding.to_pgvector(vec)
         site_search.put_vector(t, out[t])
+    if bad:
+        raise EmbedDown(bad)
     return out
 
 
@@ -1102,21 +1122,35 @@ def _names_vectors(e):
     return any(s in said for s in ("comment_embeddings", "thread_embeddings", "vector", "hnsw"))
 
 
-def _run_one(q, sub, plan, finish_by, exact, vectors):
+def _run_one(q, sub, plan, finish_by, exact, vectors, short):
     """One query from start to end. Waits for the call's one embedding
     request holding no connection, and starts no statement once the call
-    is out of time."""
+    is out of time.
+
+    A meaning or thread query whose embedding the provider would not give
+    comes back "down", which ends the call (_run_queries). Only when the
+    window was cut short by the call's own deadline (`short`) is running out
+    of time this call's problem rather than the provider's, and then it is
+    an ordinary "timeout"."""
     f = plan.filters
     vec = None
     if q.kind in ("meaning", "thread"):
         try:
             vec = vectors.result(timeout=max(0.0, finish_by - MIN_START - time.monotonic()))[q.text]
         except FutureTimeout:
-            return Outcome("timeout", "the embedding provider did not answer in the time this call had")
+            # The request overran its own window (a timeout bounds each read,
+            # not the whole response).
+            down = EmbedDown("the embedding provider did not answer in time", timed_out=True)
+        except EmbedDown as e:
+            down = e
+        else:
+            down = None
+        if down is not None:
+            if down.timed_out and short:
+                return Outcome("timeout", "the embedding did not come back in the time this call had left")
+            return Outcome("down", down.why)
         if isinstance(vec, EmbedFailed):
-            if vec.refused:
-                return Outcome("unavailable", f"meaning search is unavailable: {REFUSED_WHY}")
-            return Outcome("failed", "the embedding provider did not answer; try again or use keywords")
+            return Outcome("failed", vec.why)
     if time.monotonic() > finish_by - MIN_START:
         return Outcome("skipped", "no time left in this call")
     out = Outcome()
@@ -1156,10 +1190,6 @@ def _run_one(q, sub, plan, finish_by, exact, vectors):
     return out
 
 
-REFUSED_NOTE = ("Meaning and thread search are unavailable: the embedding service refused the "
-                "request (its key or account, not the query). Do not send queries or thread_queries "
-                "again in this question; keywords, restaurants, place, read and sql still work.")
-
 TIME_NOTE = ("Some queries did not finish in the time this call had; send them again in another "
              "call, or with fewer queries or a smaller per_query.")
 
@@ -1196,27 +1226,50 @@ def _run_queries(ctx, plan, notes, exact, indexed):
 
     runnable.sort(key=lambda q: q.kind != "keyword")
     texts = list(dict.fromkeys(q.text for q in runnable if q.kind != "keyword"))
+    # The embedding gets its whole window when the call has time for it,
+    # else what the call has left; only then is its running out of time the
+    # call's, not the provider's (_run_one).
+    window = min(EMBED_SECONDS, finish_by - MIN_START - time.monotonic())
+    short = window < EMBED_SECONDS
     embedder = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ask-search-embed")
     pool = ThreadPoolExecutor(max_workers=CONCURRENCY, thread_name_prefix="ask-search")
-    vectors = embedder.submit(_embed_for, ctx, texts) if texts else None
-    futures = {pool.submit(_run_one, q, ctx.sub, plan, finish_by, exact, vectors): q for q in runnable}
+    vectors = embedder.submit(_embed_for, ctx, texts, window) if texts else None
+    futures = {pool.submit(_run_one, q, ctx.sub, plan, finish_by, exact, vectors, short): q
+               for q in runnable}
+    done, pending, down = [], set(futures), None
     try:
-        done, pending = wait(futures, timeout=max(0.0, finish_by - time.monotonic()))
+        # Each query as it finishes, so a provider failure ends the call at
+        # once instead of after the keyword queries it would throw away.
+        while pending and down is None:
+            finished, pending = wait(pending, timeout=max(0.0, finish_by - time.monotonic()),
+                                     return_when=FIRST_COMPLETED)
+            if not finished:
+                break
+            for fut in finished:
+                done.append(fut)
+                out = fut.result()              # a bug in a query surfaces here
+                if out.status == "down":
+                    down = out.why
     finally:
         # Running ones finish on their own, under their statement timeout;
         # nothing waits for them.
         pool.shutdown(wait=False, cancel_futures=True)
         embedder.shutdown(wait=False)
+    if down is not None:
+        # Meaning search was asked for and cannot be had. The question ends
+        # here (loop.SEARCH_DOWN) rather than going on with keywords alone,
+        # which answered every question silently worse while the provider
+        # was slow.
+        log.warning("ask search: no embedding, so the question ends: %s", down)
+        raise SearchUnavailable(down)
     for fut in pending:
         q = futures[fut]
         q.status, q.why = "timeout", "did not finish in the time this call had"
     for fut in done:
-        q, out = futures[fut], fut.result()     # a bug in a query surfaces here
+        q, out = futures[fut], fut.result()
         q.status, q.why, q.threads = out.status, out.why, out.threads
         q.found = dict(out.found)
         q.capped = out.status == "capped"
-    if any(q.why and REFUSED_WHY in q.why for q in plan.queries):
-        notes.append(REFUSED_NOTE)
     if any(q.status in ("timeout", "skipped") and q.why and "time" in q.why for q in plan.queries):
         notes.append(TIME_NOTE)
     if not exact and any(q.kind == "keyword" and q.status == "timeout" for q in plan.queries):

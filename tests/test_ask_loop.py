@@ -834,12 +834,96 @@ class ToolSpend(LoopCase):
         with mock.patch.object(embedding, "embed_batch", side_effect=batch), \
                 mock.patch.object(S.site_search, "peek_vector", return_value=None), \
                 mock.patch.object(S.site_search, "put_vector"):
-            S._embed_for(call, ["a", "b"])
+            S._embed_for(call, ["a", "b"], 5.0)
             self.assertAlmostEqual(sess.tool_usd, 0.00002)
             # Past the question's cap nothing more is asked for.
             sess.spend(S.EMBED_USD_PER_REQUEST, "embedding")
-            out = S._embed_for(call, ["c"])
+            out = S._embed_for(call, ["c"], 5.0)
         self.assertIsInstance(out["c"], S.EmbedFailed)
+
+
+DOWN = "the embedding provider failed 3 attempts: failed after 1 attempts: http 503: busy"
+
+
+def search_down(ctx, args):
+    raise tools.SearchUnavailable(DOWN)
+
+
+class SearchDown(LoopCase):
+    """A search that cannot embed its queries ends the question: no answer
+    from what else was found, one generic sentence, the usage spent, and
+    the reason in the trace and the log only."""
+
+    def tearDown(self):
+        for _ in range(100):
+            if loop.ABANDONED.count == 0:
+                break
+            time.sleep(0.02)
+        self.assertEqual(loop.ABANDONED.count, 0)
+
+    def test_the_question_ends_with_the_generic_sentence(self):
+        script = fake.Script(fake.turn(fake.tool_use("search", {"queries": ["birthday"]})),
+                             fake.turn("an answer that must never be asked for"))
+        with self.assertLogs("uvicorn.error", "WARNING") as logs:
+            res = self.ask(script, registry(fake_tool("search", search_down)))
+        self.assertEqual((res.outcome, res.stopped, res.answer),
+                         ("search_unavailable", "search_unavailable", loop.SEARCH_DOWN))
+        self.assertEqual(len(self.api.requests), 1)            # the model is not asked to write around it
+        self.assertEqual(res.rounds, 1)
+        self.assertGreater(res.usd, 0)
+        self.assertEqual((res.citations, res.places, res.notes), ({}, {}, []))
+        [step] = res.steps
+        self.assertEqual((step["status"], step["message"], step["summary"]),
+                         ("search_unavailable", DOWN, loop.SEARCH_DOWN_STEP))
+        self.assertIn(DOWN, "\n".join(logs.output))
+        public = res.public()
+        self.assertEqual((public["outcome"], public["answer"]), ("search_unavailable", loop.SEARCH_DOWN))
+        self.assertEqual(public["usage"]["rounds"], 1)
+        self.assertNotIn("503", json.dumps(public))             # the reason is not the reader's
+        row = self.store.rows[0]
+        self.assertEqual((row["outcome"], row["usd"]), ("search_unavailable", res.usd))
+        self.assertEqual(row["trace"]["steps"][0]["message"], DOWN)
+
+    def test_the_rest_of_the_round_is_abandoned_at_once(self):
+        gate = threading.Event()
+
+        def stuck(ctx, args):
+            gate.wait(5)
+            return {"late": True}
+        calls = [fake.tool_use("stuck"), fake.tool_use("search"), fake.tool_use("quick"), fake.tool_use("stuck")]
+        script = fake.Script(fake.turn(*calls), fake.turn("never"))
+        reg = registry(fake_tool("stuck", stuck), fake_tool("search", search_down),
+                       fake_tool("quick", lambda c, a: {"ok": True}))
+        t = time.monotonic()
+        try:
+            with mock.patch.object(loop.log, "warning"):
+                res = self.ask(script, reg, tool_seconds=5, tool_workers=4)
+            took = time.monotonic() - t
+        finally:
+            gate.set()
+        self.assertLess(took, 2.0)                             # not the round's 5 s
+        self.assertEqual(len(self.api.requests), 1)
+        status = {s["tool"] + str(i): s["status"] for i, s in enumerate(res.steps)}
+        self.assertEqual(status, {"stuck0": "stopped", "search1": "search_unavailable",
+                                  "quick2": "ok", "stuck3": "stopped"})
+        self.assertEqual(res.steps[0]["message"], loop.STOPPED_SEARCH_DOWN)
+        self.assertEqual(res.outcome, "search_unavailable")
+
+    def test_the_trace_shows_where_it_stopped_and_why(self):
+        script = fake.Script(fake.turn(fake.tool_use("search")), fake.turn("never"))
+        with mock.patch.object(loop.log, "warning"):
+            res = self.ask(script, registry(fake_tool("search", search_down)))
+        tr = flow.view(res)
+        self.assertEqual((tr["totals"]["outcome"], tr["totals"]["stopped"]),
+                         ("search_unavailable", "search_unavailable"))
+        [call] = tr["waves"][0]["calls"]
+        self.assertEqual((call["status"], call["message"]), ("search_unavailable", DOWN))
+
+    def test_a_search_that_needs_no_embedding_goes_on_as_before(self):
+        res = self.ask(fake.Script(fake.turn(fake.tool_use("search", {"keywords": ["pastrami"]})),
+                                   fake.turn("ok")),
+                       registry(fake_tool("search", lambda c, a: {"comments": []})))
+        self.assertEqual(res.outcome, "answered")
 
 
 class StoppedCalls(LoopCase):
@@ -1055,7 +1139,8 @@ class Endpoint(EndpointCase):
         r = self.post(QUESTION)
         self.assertEqual(r.status_code, 200, r.text)
         body = r.json()
-        self.assertEqual(set(body), {"answer", "citations", "places", "steps", "usage", "notes"})
+        self.assertEqual(set(body), {"answer", "outcome", "citations", "places", "steps", "usage", "notes"})
+        self.assertEqual(body["outcome"], "answered")
         self.assertEqual(body["answer"], "Katz's [c:t1_a].")
         self.assertEqual(body["citations"]["t1_a"]["permalink"], "/r/FoodNYC/comments/a/x/")
         self.assertEqual(body["steps"][0]["tool"], "search")
@@ -1249,6 +1334,24 @@ class Endpoint(EndpointCase):
         self.assertEqual(r.headers.get("content-encoding"), "gzip")
         self.assertTrue(r.json()["answer"].endswith("[c:t1_a]"))
 
+class SearchDownEndpoint(EndpointCase):
+    def test_a_200_the_frontend_and_the_eval_can_tell_from_an_answer(self):
+        with mock.patch.object(tools, "_default", registry(fake_tool("search", search_down))), \
+                mock.patch.object(loop.log, "warning"):
+            r = self.post(QUESTION, query="trace=true")
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        self.assertEqual((body["outcome"], body["answer"]), ("search_unavailable", loop.SEARCH_DOWN))
+        self.assertEqual(body["usage"]["rounds"], 1)
+        self.assertGreater(body["usage"]["usd"], 0)
+        self.assertEqual(body["citations"], {})
+        self.assertEqual(body["steps"][0]["summary"], loop.SEARCH_DOWN_STEP)
+        call = body["trace"]["waves"][0]["calls"][0]
+        self.assertEqual((call["status"], call["message"]), ("search_unavailable", DOWN))
+        self.assertEqual(body["trace"]["totals"]["outcome"], "search_unavailable")
+        self.assertEqual(len(self.api.requests), 1)
+
+
 
 # --------------------------------------------------------------- the dev view's flow (app/ask/flow.py)
 class FlowEndpoint(EndpointCase):
@@ -1263,7 +1366,7 @@ class FlowEndpoint(EndpointCase):
         r = self.post(QUESTION, query="trace=true")
         self.assertEqual(r.status_code, 200, r.text)
         body = r.json()
-        self.assertEqual(set(body), {"answer", "citations", "places", "steps", "usage", "notes", "trace"})
+        self.assertEqual(set(body), {"answer", "outcome", "citations", "places", "steps", "usage", "notes", "trace"})
         tr = body["trace"]
         self.assertEqual([w["n"] for w in tr["waves"]], [1, 2])
         self.assertEqual(tr["waves"][0]["calls"][0]["tool"], "search")

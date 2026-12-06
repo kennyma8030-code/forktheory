@@ -11,6 +11,7 @@ import json
 import re
 import threading
 import time
+import types
 import unittest
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -28,6 +29,7 @@ import subreddits
 from app import queries
 from app import search as site_search
 from app.ask import search as S
+from app.ask import tools
 from app.db import PoolTimeout
 from app.search import Term, Vocabulary
 
@@ -91,6 +93,7 @@ class World:
         self.v6 = True
         self.calls = []
         self.embedded = []                 # the text lists embed_texts was called with
+        self.windows = []                  # and the seconds it was given for each
         self.expanded = []                 # (filters, v6) expand was called with
         self.delay = {}
         self.hoods, self.ratings, self.titles = {}, {}, {}
@@ -125,6 +128,7 @@ class World:
 
     def _embed(self, texts, budget=None, seconds=None):
         self.embedded.append(list(texts))
+        self.windows.append(seconds)
         return {t: f"vec:{t}" for t in texts}
 
     def _expand(self, conn, sub, ids, f, v6=True):
@@ -526,14 +530,87 @@ class Degrading(Case):
         self.assertEqual((out["queries"][0]["status"], out["queries"][0]["why"]), ("skipped", "only stop words"))
         self.assertEqual(out["queries"][1]["status"], "ok")
 
-    def test_a_failed_embedding_fails_only_its_query(self):
+    def test_a_spent_embedding_budget_fails_only_the_meaning_queries(self):
+        """The question's own cap on a runaway, not the provider: the call
+        goes on with what needs no embedding."""
         def embed(texts, budget=None, seconds=None):
-            return {t: S.EmbedFailed("down") if t == "birthday" else f"vec:{t}" for t in texts}
+            return {t: S.EmbedFailed("this question's embedding budget is used up") for t in texts}
         with mock.patch.object(S, "embed_texts", side_effect=embed):
-            out = self.run_tool({"queries": ["birthday", "celebration"]})
+            out = self.run_tool({"queries": ["birthday", "celebration"], "keywords": ["birthday"]})
         q = {x["id"]: x for x in out["queries"]}
-        self.assertEqual((q["m1"]["status"], q["m2"]["status"]), ("failed", "ok"))
-        self.assertEqual(out["matched"]["comments"], 4)
+        self.assertEqual((q["m1"]["status"], q["m2"]["status"], q["k1"]["status"]), ("failed", "failed", "ok"))
+        self.assertIn("budget", q["m1"]["why"])
+        self.assertEqual(out["matched"]["comments"], 2)
+
+
+class ProviderDown(Case):
+    """Meaning or thread queries whose embedding cannot be had end the call
+    with SearchUnavailable, which ends the question (loop.SEARCH_DOWN)."""
+
+    def down(self, why="the embedding provider failed 3 attempts: http 503", timed_out=False):
+        def embed(texts, budget=None, seconds=None):
+            self.w.embedded.append(list(texts))
+            raise S.EmbedDown(why, timed_out=timed_out)
+        return mock.patch.object(S, "embed_texts", side_effect=embed)
+
+    def test_a_provider_failure_ends_the_call(self):
+        with self.down(), mock.patch.object(S.log, "warning"):
+            with self.assertRaises(tools.SearchUnavailable) as e:
+                self.run_tool({"queries": ["celebration"], "thread_queries": ["where to celebrate"],
+                               "keywords": ["birthday"]})
+        self.assertIn("http 503", str(e.exception))
+        self.assertEqual(self.ctx.sets, {})                   # nothing saved for a call that ended
+        self.assertNotIn("meaning", [c[0] for c in self.w.calls])
+
+    def test_it_does_not_wait_for_the_keyword_queries(self):
+        self.w.delay = {"birthday": 3.0}
+        started = time.monotonic()
+        with self.down(), mock.patch.object(S.log, "warning"), self.assertRaises(tools.SearchUnavailable):
+            self.run_tool({"queries": ["celebration"], "keywords": ["birthday"]})
+        self.assertLess(time.monotonic() - started, 1.5)
+
+    def test_a_timeout_over_the_whole_window_ends_the_call(self):
+        with self.down("the embedding provider did not answer within 10.0 s", timed_out=True),                 mock.patch.object(S.log, "warning"), self.assertRaises(tools.SearchUnavailable):
+            self.run_tool({"queries": ["celebration"]})
+
+    def test_a_timeout_in_a_window_the_call_cut_short_is_only_a_timeout(self):
+        """With less than EMBED_SECONDS left in the call, running out of time
+        is the call's, so the rest of the call goes on as on any timeout."""
+        with self.down("the embedding provider did not answer within 3.0 s", timed_out=True):
+            out = self.run_tool({"queries": ["celebration"], "keywords": ["birthday"]},
+                                FakeCtx(seconds=S.FINISH_RESERVE + S.MIN_START + 3.0))
+        q = {x["id"]: x for x in out["queries"]}
+        self.assertEqual((q["m1"]["status"], q["k1"]["status"]), ("timeout", "ok"))
+        self.assertIn(S.TIME_NOTE, out["notes"])
+
+    def test_an_error_in_a_short_window_still_ends_the_call(self):
+        with self.down(timed_out=False), mock.patch.object(S.log, "warning"),                 self.assertRaises(tools.SearchUnavailable):
+            self.run_tool({"queries": ["celebration"]}, FakeCtx(seconds=S.FINISH_RESERVE + S.MIN_START + 3.0))
+
+    def test_keyword_only_calls_never_embed_and_are_unaffected(self):
+        with self.down():
+            out = self.run_tool({"keywords": ["birthday", "pastrami"]})
+        self.assertEqual([q["status"] for q in out["queries"]], ["ok", "ok"])
+        self.assertEqual(self.w.embedded, [])
+
+    def test_another_city_is_keyword_only_as_designed_whatever_the_provider(self):
+        with self.down():
+            out = self.run_tool({"queries": ["birthday"], "keywords": ["birthday"]}, FakeCtx(sub="FoodToronto"))
+        q = {x["id"]: x for x in out["queries"]}
+        self.assertEqual((q["m1"]["status"], q["k1"]["status"]), ("unavailable", "ok"))
+        self.assertEqual(self.w.embedded, [])
+
+    def test_the_embedding_gets_its_whole_window_in_a_call_of_the_default_length(self):
+        """A round's calls have ASK_TOOL_SECONDS (20 by default); a search's
+        embedding must get its full EMBED_SECONDS within that, with time
+        left after it to run the vector scans and finish."""
+        from app.ask import loop
+        tool_seconds = loop.Settings().tool_seconds
+        self.assertGreaterEqual(tool_seconds - S.FINISH_RESERVE - S.MIN_START - S.EMBED_SECONDS, 5.0)
+        self.run_tool({"queries": ["celebration"]}, FakeCtx(seconds=tool_seconds))
+        self.assertEqual(self.w.windows, [S.EMBED_SECONDS])
+        self.run_tool({"queries": ["birthday"]}, FakeCtx(seconds=6.0))
+        self.assertLess(self.w.windows[-1], 6.0 - S.FINISH_RESERVE - S.MIN_START + 0.01)
 
     def test_a_statement_timeout_marks_its_query(self):
         def slow(*a):
@@ -841,70 +918,182 @@ class Embedding(Case):
         self.assertEqual(first["a b"], again["a b"])
         self.assertTrue(first["a b"].startswith("["))
 
-    def test_a_failed_request_fails_every_text_in_it(self):
+    def test_a_request_that_keeps_failing_raises_after_its_attempts(self):
         S.forget()
-        with mock.patch.object(embedding, "embed_batch", side_effect=embedding.EmbedError("down")), \
-                self.assertLogs("uvicorn.error", "WARNING"):
-            out = REAL_EMBED_TEXTS(["a", "b"])
-        self.assertTrue(all(isinstance(v, S.EmbedFailed) for v in out.values()))
+        with mock.patch.object(embedding, "embed_batch", side_effect=embedding.EmbedError("down")) as batch, \
+                mock.patch.object(S.time, "sleep", lambda s: None):
+            with self.assertRaises(S.EmbedDown) as e:
+                REAL_EMBED_TEXTS(["a", "b"])
+        self.assertEqual(batch.call_count, S.EMBED_ATTEMPTS)
+        self.assertFalse(e.exception.timed_out)
 
-    def through_openrouter(self, handler, args, sleep=None):
-        """A whole call with the real embed_texts and embed_batch against the
-        fake provider; (reply, requests made, seconds taken)."""
+    def on_a_clock(self, handler, seconds=S.EMBED_SECONDS):
+        """The real embed_texts against the fake provider, on a clock that
+        moves only when the handler or a pause moves it: (vectors or the
+        EmbedDown raised, requests made, pauses)."""
         import fakes
+        clock = types.SimpleNamespace(t=1000.0)
+        paused = []
+
+        def sleep(s):
+            paused.append(s)
+            clock.t += s
+        fake_time = types.SimpleNamespace(monotonic=lambda: clock.t, sleep=sleep)
+        S.forget()
+        with mock.patch.object(S, "time", fake_time), \
+                mock.patch.object(embedding, "api_key", return_value="sk-test"), \
+                fakes.FakeOpenRouter(lambda p: handler(p, clock)) as api:
+            try:
+                out = REAL_EMBED_TEXTS(["date night"], seconds=seconds)
+            except S.EmbedDown as e:
+                out = e
+        return out, api.requests, paused
+
+    def test_a_slow_provider_inside_the_window_answers(self):
+        """7.5 s: past the 3 s an attempt used to get, inside the window."""
+        import fakes
+
+        def slow(p, clock):
+            clock.t += 7.5
+            return fakes.FakeResponse(200, fakes.ok_body(p))
+        out, requests, _ = self.on_a_clock(slow)
+        self.assertTrue(out["date night"].startswith("["))
+        self.assertEqual([r["timeout"] for r in requests], [S.EMBED_SECONDS])
+
+    def test_a_quick_failure_is_retried_with_what_the_window_has_left(self):
+        import fakes
+        answers = iter([fakes.FakeResponse(503, text="busy"), None])
+
+        def flaky(p, clock):
+            clock.t += 0.2
+            return next(answers) or fakes.FakeResponse(200, fakes.ok_body(p))
+        out, requests, paused = self.on_a_clock(flaky)
+        self.assertTrue(out["date night"].startswith("["))
+        self.assertEqual(paused, [S.EMBED_PAUSE])
+        self.assertEqual([round(r["timeout"], 3) for r in requests],
+                         [S.EMBED_SECONDS, round(S.EMBED_SECONDS - 0.2 - S.EMBED_PAUSE, 3)])
+
+    def test_a_timeout_takes_the_window_and_is_not_retried(self):
+        import requests as http
+
+        def hang(p, clock):
+            clock.t += S.EMBED_SECONDS
+            return http.ReadTimeout("read timed out")
+        out, requests, _ = self.on_a_clock(hang)
+        self.assertIsInstance(out, S.EmbedDown)
+        self.assertTrue(out.timed_out)
+        self.assertEqual(len(requests), 1)
+
+    def test_errors_every_time_stop_after_the_attempts(self):
+        import fakes
+
+        def busy(p, clock):
+            clock.t += 0.1
+            return fakes.FakeResponse(503, text="busy")
+        out, requests, _ = self.on_a_clock(busy)
+        self.assertIsInstance(out, S.EmbedDown)
+        self.assertFalse(out.timed_out)
+        self.assertEqual(len(requests), S.EMBED_ATTEMPTS)
+        self.assertIn("503", out.why)
+
+    def test_errors_that_use_up_a_short_window_are_still_errors(self):
+        """Two quick 503s and no time for a third: the provider failed, it
+        was not merely slow, so even a cut-short window ends the call."""
+        import fakes
+
+        def busy(p, clock):
+            clock.t += 0.3
+            return fakes.FakeResponse(503, text="busy")
+        out, requests, _ = self.on_a_clock(busy, seconds=3.5)
+        self.assertEqual(len(requests), 2)
+        self.assertFalse(out.timed_out)
+
+    def test_no_attempt_starts_with_too_little_time(self):
+        import requests as http
+
+        def drop(p, clock):
+            clock.t += 8.0
+            return http.ConnectionError("reset")
+        out, requests, _ = self.on_a_clock(drop)
+        self.assertEqual(len(requests), 1)                     # 2 s left, less the pause: under the minimum
+        self.assertIsInstance(out, S.EmbedDown)
+
+    def test_a_refusal_is_not_retried_or_remembered(self):
+        import fakes
+        refuse = lambda p, clock: fakes.FakeResponse(401, text='{"error":{"message":"User not found.","code":401}}')
+        out, requests, _ = self.on_a_clock(refuse)
+        self.assertIsInstance(out, S.EmbedDown)
+        self.assertIn("refused", out.why)
+        self.assertEqual(len(requests), 1)
+        # A fixed key works on the next call: nothing about the refusal is kept.
+        out, requests, _ = self.on_a_clock(lambda p, clock: fakes.FakeResponse(200, fakes.ok_body(p)))
+        self.assertTrue(out["date night"].startswith("["))
+
+    def through_openrouter(self, handler, args, ctx=None):
+        """A whole call with the real embed_texts and embed_batch against the
+        fake provider, in real time; (reply or the SearchUnavailable raised,
+        requests made, seconds taken)."""
+        import fakes
+        S.forget()
         with mock.patch.object(S, "embed_texts", REAL_EMBED_TEXTS), \
                 mock.patch.object(embedding, "api_key", return_value="sk-test"), \
-                mock.patch.object(S.time, "sleep", sleep or (lambda s: None)), \
                 fakes.FakeOpenRouter(handler) as api, mock.patch.object(S.log, "warning"):
             start = time.monotonic()
-            out = self.run_tool(args)
+            try:
+                out = self.run_tool(args, ctx)
+            except tools.SearchUnavailable as e:
+                out = e
             took = time.monotonic() - start
         return out, api.requests, took
 
-    def test_a_refusal_fails_at_once_is_said_and_is_remembered(self):
+    def test_a_refusal_ends_the_call_at_once(self):
         import fakes
-        S.forget()
         refuse = lambda p: fakes.FakeResponse(401, text='{"error":{"message":"User not found.","code":401}}')
-        args = {"queries": ["celebration", "birthday"], "thread_queries": ["where to celebrate"],
-                "keywords": ["birthday"]}
-        out, requests, took = self.through_openrouter(refuse, args)
-        self.assertEqual(len(requests), 1)                     # one request, no retry
+        out, requests, took = self.through_openrouter(refuse, {
+            "queries": ["celebration", "birthday"], "thread_queries": ["where to celebrate"],
+            "keywords": ["birthday"]})
+        self.assertIsInstance(out, tools.SearchUnavailable)
+        self.assertIn("refused", str(out))
+        self.assertEqual(len(requests), 1)
         self.assertLess(took, 1.0)
-        q = {x["id"]: x for x in out["queries"]}
-        for label in ("m1", "m2", "t1"):
-            self.assertEqual(q[label]["status"], "unavailable")
-            self.assertIn("embedding service refused", q[label]["why"])
-        self.assertEqual(q["k1"]["status"], "ok")              # keywords still ran
-        self.assertGreater(out["matched"]["comments"], 0)
-        self.assertIn(S.REFUSED_NOTE, out["notes"])
-        # The next call in the same minute does not ask again.
-        out, requests, _ = self.through_openrouter(refuse, {"queries": ["date night"], "keywords": ["pastrami"]})
-        self.assertEqual(requests, [])
-        self.assertEqual([x["status"] for x in out["queries"]], ["unavailable", "ok"])
-        # After it, it does.
-        with mock.patch.object(S.time, "monotonic", return_value=time.monotonic() + S.REFUSED_FOR + 1):
-            self.assertIsNone(S._refused_now())
 
-    def test_a_server_error_is_retried_within_bounds_and_not_remembered(self):
+    def test_server_errors_end_the_call_after_their_retries(self):
         import fakes
-        S.forget()
-        paused = []
-        out, requests, _ = self.through_openrouter(lambda p: fakes.FakeResponse(503, text="busy"),
-                                                   {"queries": ["celebration"], "keywords": ["birthday"]},
-                                                   sleep=paused.append)
+        with mock.patch.object(S, "EMBED_PAUSE", 0.01):
+            out, requests, _ = self.through_openrouter(lambda p: fakes.FakeResponse(503, text="busy"),
+                                                       {"queries": ["celebration"], "keywords": ["birthday"]})
+        self.assertIsInstance(out, tools.SearchUnavailable)
         self.assertEqual(len(requests), S.EMBED_ATTEMPTS)
-        self.assertTrue(all(r["timeout"] <= S.EMBED_TIMEOUT for r in requests))
-        self.assertTrue(all(s <= S.EMBED_PAUSE for s in paused))
-        q = {x["id"]: x for x in out["queries"]}
-        self.assertEqual((q["m1"]["status"], q["k1"]["status"]), ("failed", "ok"))
-        self.assertNotIn(S.REFUSED_NOTE, out["notes"])
-        self.assertIsNone(S._refused_now())
-        # A call with little time left gives each attempt only its share.
-        with mock.patch.object(embedding, "api_key", return_value="sk-test"), \
-                fakes.FakeOpenRouter(lambda p: fakes.FakeResponse(503, text="busy")) as api, \
-                mock.patch.object(S.time, "sleep", lambda s: None), self.assertLogs("uvicorn.error", "WARNING"):
-            REAL_EMBED_TEXTS(["x"], seconds=3.0)
-        self.assertEqual([r["timeout"] for r in api.requests], [1.25, 1.25])
+        self.assertTrue(all(r["timeout"] <= S.EMBED_SECONDS for r in requests))
+
+    def test_a_provider_slower_than_the_old_share_still_answers(self):
+        """The first attempt has the whole window: here 1 s, and a provider
+        that takes 0.6 s, which the old even split of the window (about
+        0.25 s an attempt) would have cut off."""
+        import fakes
+
+        def slow(p):
+            threading.Event().wait(0.6)
+            return fakes.FakeResponse(200, fakes.ok_body(p))
+        with mock.patch.object(S, "EMBED_SECONDS", 1.0):
+            out, requests, _ = self.through_openrouter(slow, {"queries": ["celebration"]})
+        self.assertEqual(out["queries"][0]["status"], "ok")
+        self.assertEqual(len(requests), 1)
+        self.assertAlmostEqual(requests[0]["timeout"], 1.0, delta=0.05)
+
+    def test_a_provider_that_overruns_the_window_ends_the_call(self):
+        import requests as http
+
+        def hang(p):
+            threading.Event().wait(0.6)
+            return http.ReadTimeout("read timed out")
+        with mock.patch.object(S, "EMBED_SECONDS", 0.5):
+            out, requests, took = self.through_openrouter(hang, {"queries": ["celebration"],
+                                                                 "keywords": ["birthday"]})
+        self.assertIsInstance(out, tools.SearchUnavailable)
+        self.assertIn("did not answer within", str(out))
+        self.assertEqual(len(requests), 1)
+        self.assertLess(took, 2.0)
 
 
 class DeletedLater(Case):
