@@ -23,6 +23,10 @@ export interface AskFailure {
   detail: string | null;
   /** Whether asking the same thing again could go differently. */
   retry: boolean;
+  /** The request's flow, for ?dev=1, when a failure still came with one
+   *  (search unavailable), or the server's note that it could not be built. */
+  trace?: unknown;
+  trace_error?: string;
 }
 
 /**
@@ -124,6 +128,28 @@ export function askNudge(query: string, data: SearchResponse | null): "question"
  *  other JSON in it is as unreadable as one with none. */
 export const isReply = (r: unknown): r is AskResponse =>
   typeof r === "object" && r !== null && typeof (r as AskResponse).answer === "string";
+
+/** What the reader is told when search could not run (the server's
+ *  app/ask/loop.py SEARCH_DOWN). The reason is in the flow, not here. */
+export const SEARCH_DOWN = "Search is having trouble right now. Please try again in a minute.";
+
+/**
+ * The turn a 200 makes. An answer is done, with the reader told when earlier
+ * turns were not sent (`dropped`, trimHistory). A reply that ended because
+ * search could not run is a failure the reader may retry, never an answer:
+ * it is not drawn as one, not sent back as the conversation, and not kept
+ * for a reload. Its flow rides along for ?dev=1, to show where it stopped.
+ */
+export function turnFor(question: string, reply: unknown, dropped = 0): Turn {
+  if (!isReply(reply)) return { question, state: "failed", failure: failureOf(200, null, true) };
+  if (reply.outcome === "search_unavailable") {
+    const failure: AskFailure = { status: 200, message: SEARCH_DOWN, detail: null, retry: true };
+    if (reply.trace != null) failure.trace = reply.trace;
+    if (reply.trace_error) failure.trace_error = reply.trace_error;
+    return { question, state: "failed", failure };
+  }
+  return { question, state: "done", reply: dropped ? { ...reply, notes: [trimmedNote(dropped), ...(reply.notes ?? [])] } : reply };
+}
 
 /** A place the answer names but the reply has no entry for: its key, in
  *  capitals as the site shows a key with no stored name (lib/search.ts).

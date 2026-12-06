@@ -10,7 +10,7 @@ import type { AskCallStatus, AskTokens, AskTrace, AskTraceCall, AskTraceTurn, As
 // it: a field missing or of another type than expected becomes an empty
 // value of the right type here, so every part below can rely on the types.
 
-const STATUSES: AskCallStatus[] = ["ok", "error", "unavailable", "timed_out", "not_started"];
+const STATUSES: AskCallStatus[] = ["ok", "error", "unavailable", "timed_out", "not_started", "search_unavailable", "stopped"];
 const n0 = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const nOrNull = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const sOrNull = (v: unknown) => (typeof v === "string" ? v : null);
@@ -111,7 +111,13 @@ export const pct = (part: number, whole: number) => (whole > 0 ? Math.round((100
 
 export const STATUS_WORDS: Record<AskCallStatus, string> = {
   ok: "OK", error: "Error", unavailable: "Unavailable", timed_out: "Timed out", not_started: "Not started",
+  search_unavailable: "Search unavailable", stopped: "Stopped",
 };
+
+/** Whether a call's message went to the model. A search that could not run,
+ *  and the calls stopped because of it, ended the question instead: their
+ *  message is why, for this view and the log only. */
+export const toldModel = (s: AskCallStatus) => s !== "search_unavailable" && s !== "stopped";
 
 const STOPPED_WORDS: Record<string, string> = {
   finished: "the model finished",
@@ -121,12 +127,13 @@ const STOPPED_WORDS: Record<string, string> = {
   empty: "an empty reply was asked again",
   no_answer: "no answer was written",
   client_left: "the reader left",
+  search_unavailable: "search could not run",
 };
 export const stoppedWords = (s: string | null) => (s ? STOPPED_WORDS[s] ?? s : "unknown");
 
 const OUTCOME_WORDS: Record<string, string> = {
   answered: "Answered", incomplete: "Incomplete", abandoned: "Abandoned", refused: "Refused", cut_off: "Cut off",
-  failed: "Failed",
+  failed: "Failed", search_unavailable: "Search unavailable",
 };
 export const outcomeWords = (s: string | null) => (s ? OUTCOME_WORDS[s] ?? s : "Unknown");
 

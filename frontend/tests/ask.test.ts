@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AskMessage, AskResponse, SearchResponse } from "../src/api/types.ts";
 import {
-  arrival, askNudge, citationMention, failureOf, isReply, loadTurns, MAX_MESSAGES, messagesFor, placeLabel, saveTurns, storeKey, trimHistory, trimmedNote, type Turn,
+  arrival, askNudge, citationMention, failureOf, isReply, loadTurns, MAX_MESSAGES, messagesFor, placeLabel, saveTurns, SEARCH_DOWN, storeKey, trimHistory, trimmedNote, turnFor, type Turn,
 } from "../src/lib/ask.ts";
 import { citationOrder, glue, inline, parseAnswer, resolve } from "../src/lib/askMarkup.ts";
 import { applyPatch, formatRoute, HOME_ROUTE, parseRoute, type Route } from "../src/state/route.ts";
@@ -306,4 +306,54 @@ test("a kept turn leaves the dev view's trace behind: it is large, and the store
   assert.ok(kept && kept.state === "done");
   assert.equal(kept.reply.answer, "A");
   assert.equal("trace" in kept.reply, false);
+});
+
+// ---- Search unavailable ----
+
+const searchDown = (extra: Partial<AskResponse> = {}) =>
+  ({ ...reply("Search is having trouble right now. Please try again in a minute."), outcome: "search_unavailable", ...extra }) as AskResponse;
+
+test("a reply that ended because search could not run is a failure to retry, never an answer", () => {
+  const t = turnFor("date night", searchDown());
+  assert.equal(t.state, "failed");
+  assert.ok(t.state === "failed");
+  assert.equal(t.failure.message, SEARCH_DOWN);
+  assert.equal(t.failure.retry, true);
+  assert.equal(t.failure.detail, null);
+  assert.equal(t.failure.trace, undefined);
+  // On ?dev=1 its flow rides along, to show where it stopped.
+  const traced = turnFor("date night", searchDown({ trace: { version: 1, waves: [] } }));
+  assert.ok(traced.state === "failed");
+  assert.deepEqual(traced.failure.trace, { version: 1, waves: [] });
+  const untraced = turnFor("date night", searchDown({ trace_error: "The flow of this answer could not be built." }));
+  assert.ok(untraced.state === "failed");
+  assert.equal(untraced.failure.trace_error, "The flow of this answer could not be built.");
+});
+
+test("a search failure is neither kept for a reload nor sent back as the conversation", () => {
+  const s = new Memory();
+  const key = storeKey("FoodNYC", "date night");
+  const turns: Turn[] = [
+    { question: "date night", state: "done", reply: reply("A") },
+    turnFor("cheaper?", searchDown()),
+    { question: "cheaper?", state: "waiting", started: 0 },
+  ];
+  saveTurns(s, key, turns);
+  assert.deepEqual(loadTurns(s, key)?.map((t) => t.question), ["date night"]);
+  assert.deepEqual(messagesFor(turns, 2).map((m) => m.content), ["date night", "A", "cheaper?"]);
+  saveTurns(s, storeKey("FoodNYC", "q"), [turnFor("q", searchDown())]);
+  assert.equal(loadTurns(s, storeKey("FoodNYC", "q")), null);
+});
+
+test("other replies are answers as before, with the trimmed note, or unreadable", () => {
+  const done = turnFor("q", { ...reply("A"), outcome: "answered" }, 2);
+  assert.ok(done.state === "done");
+  assert.equal(done.reply.answer, "A");
+  assert.match(done.reply.notes[0], /2 earliest follow-ups/);
+  // A server older than the outcome field answers as it always did.
+  assert.equal(turnFor("q", reply("A")).state, "done");
+  assert.equal(turnFor("q", { ...reply("A"), outcome: "refused" }).state, "done");
+  const bad = turnFor("q", "<html>");
+  assert.ok(bad.state === "failed");
+  assert.match(bad.failure.message, /could not be read/);
 });

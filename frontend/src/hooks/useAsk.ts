@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { AskStatus } from "../api/types";
-import { arrival, failureOf, isReply, messagesFor, saveTurns, storeKey, trimHistory, trimmedNote, type Turn } from "../lib/ask";
+import { arrival, failureOf, messagesFor, saveTurns, storeKey, trimHistory, turnFor, type Turn } from "../lib/ask";
 import { useFetch } from "./useFetch";
 
 const sessionStore = (): Storage | null => {
@@ -83,10 +83,7 @@ export function useAsk(city: string, question: string | null, dev = false) {
     // Trimmed as the server would trim it, and the reader told when it was.
     const { messages, dropped } = trimHistory(messagesFor(turns, index));
     api.ask({ messages }, c.signal, where, traced.current).then(
-      (reply) => settle(isReply(reply)
-        ? { question: q, state: "done",
-            reply: dropped ? { ...reply, notes: [trimmedNote(dropped), ...(reply.notes ?? [])] } : reply }
-        : { question: q, state: "failed", failure: failureOf(200, null, true) }),
+      (reply) => settle(turnFor(q, reply, dropped)),
       (e: unknown) => {
         if (c.signal.aborted) return;
         // A TypeError from fetch is the network; anything else that is not

@@ -146,11 +146,16 @@ function TurnView({ turn, first, last, enabled, dev, placeHref, onOpen, onAgain,
       ) : turn.state === "done" ? (
         <Answer reply={turn.reply} dev={dev} placeHref={placeHref} onOpen={onOpen} onAgain={can ? onAgain : undefined} />
       ) : turn.state === "failed" ? (
-        <div className="ask-msg" role="alert">
-          <p>{turn.failure.message}</p>
-          {turn.failure.detail && <p className="board-msg-sub">{turn.failure.detail}</p>}
-          {can && turn.failure.retry && <button type="button" className="pill" onClick={onAgain}>Try again</button>}
-        </div>
+        <>
+          <div className="ask-msg" role="alert">
+            <p>{turn.failure.message}</p>
+            {turn.failure.detail && <p className="board-msg-sub">{turn.failure.detail}</p>}
+            {can && turn.failure.retry && <button type="button" className="pill" onClick={onAgain}>Try again</button>}
+          </div>
+          {dev && (turn.failure.trace != null || turn.failure.trace_error) && (
+            <StoppedFlow trace={turn.failure.trace} error={turn.failure.trace_error} />
+          )}
+        </>
       ) : (
         <div className="ask-msg">
           <p>Stopped before an answer came.</p>
@@ -328,6 +333,24 @@ function Answer({ reply, dev, placeHref, onOpen, onAgain }: AnswerProps) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** ?dev=1 under a question that ended without an answer but with a flow
+ *  (search unavailable): where it stopped and why, folded as the answer's
+ *  own flow is. The reader's sentence above it stays generic. */
+function StoppedFlow({ trace, error }: { trace: unknown; error?: string }) {
+  const [how, setHow] = useState(false);
+  return (
+    <div className="ask-how">
+      <div className="ask-how-row">
+        <button type="button" className="ask-how-btn" aria-expanded={how} onClick={() => setHow((v) => !v)}>
+          Where it stopped
+          <Icon name="right" size={12} stroke={2.4} className="chip-go" />
+        </button>
+      </div>
+      {how && (trace != null ? <FlowPanel trace={trace} /> : <p className="sr-note">{error}</p>)}
     </div>
   );
 }

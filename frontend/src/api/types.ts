@@ -472,9 +472,15 @@ export interface AskUsage {
   usd: number;
 }
 
+/** How a question ended. "search_unavailable" is not an answer: search
+ *  could not run, and `answer` only says to try again (lib/ask.ts turnFor
+ *  shows it as a failure). Absent from a server older than the field. */
+export type AskOutcome = "answered" | "cut_off" | "incomplete" | "refused" | "search_unavailable";
+
 export interface AskResponse {
   /** Plain text in the small markup lib/askMarkup.ts reads. */
   answer: string;
+  outcome?: AskOutcome;
   citations: Record<string, AskCitation>;
   places: Record<string, AskPlace>;
   steps: AskStep[];
@@ -501,8 +507,9 @@ export interface AskTokens {
   thinking: number | null;
 }
 
-/** How a tool call ended. */
-export type AskCallStatus = "ok" | "error" | "unavailable" | "timed_out" | "not_started";
+/** How a tool call ended. search_unavailable: search could not embed its
+ *  queries, which ended the question; stopped: given up on because of it. */
+export type AskCallStatus = "ok" | "error" | "unavailable" | "timed_out" | "not_started" | "search_unavailable" | "stopped";
 
 /** One model call. */
 export interface AskTraceTurn {

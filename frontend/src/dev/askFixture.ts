@@ -17,6 +17,8 @@
 //   #422      a body the server refuses
 //   #slow     a twenty-second wait, for trying the waiting state and Stop
 //   #thin     an answer with little behind it and a dropped citation
+//   #searchdown  search could not run (the embedding provider failed): a 200
+//                the page shows as a failure to retry, with its flow on ?dev=1
 //
 // With ?dev=1 every reply carries a four-wave trace (fakeTrace) for the flow
 // view, and three more tags try its edges:
@@ -99,6 +101,7 @@ function reply(req: AskRequest, thin: boolean): AskResponse {
   const answer = thin ? THIN : asked > 1 ? FOLLOW : FIRST;
   return {
     answer,
+    outcome: "answered",
     citations: CITATIONS,
     places: PLACES,
     steps: [
@@ -314,6 +317,39 @@ function fakeTrace(answer: string, odd = false, crash = false): AskTrace {
   return trace;
 }
 
+/** A question that ended because search could not embed its queries: the
+ *  server's generic sentence, the one round it paid for, and on ?dev=1 the
+ *  flow up to the search that failed. */
+function searchDown(trace: boolean): AskResponse {
+  const why = "the embedding provider did not answer within 10.0 s";
+  const r: AskResponse = {
+    answer: "Search is having trouble right now. Please try again in a minute.", outcome: "search_unavailable",
+    citations: {}, places: {}, notes: [],
+    steps: [{ tool: "search", ms: 10012, error: true, args: { queries: ["celebration dinner"] }, summary: "Search could not run." }],
+    usage: { rounds: 1, input_tokens: 10330, output_tokens: 410, usd: 0.0055 },
+  };
+  if (!trace) return r;
+  const w1 = turn(0, 3850, "tool_use", [120, 0, 9800, 410], "I'll search for celebration dinners.", 1);
+  const t: AskTrace = {
+    version: 1,
+    totals: {
+      ms: 13880, model_ms: w1.ms, tool_ms: 10012, rounds: 1, tool_calls: 1, failed_calls: 1, usd: w1.usd, model_usd: w1.usd,
+      embedding_usd: 0, tokens: w1.tokens, model: "claude-sonnet-5-5", answered_by: [], effort: "medium", thinking: "adaptive",
+      outcome: "search_unavailable", stopped: "search_unavailable", daily_cap: "per_process",
+    },
+    waves: [{
+      n: 1, model: w1, calls: [call({
+        id: "toolu_01", tool: "search", at: 3862, ms: 10012, status: "search_unavailable", args: { queries: ["celebration dinner"] },
+        message: why, summary: "Search could not run.",
+      })],
+    }],
+    citations: { kept: [], removed: [], lookup_failed: false },
+    notes: [], left_out: [], limits: { result_ceiling: 32_000, reply_cap: 12_000, total_cap: 300_000 }, size: 0,
+  };
+  t.size = JSON.stringify(t).length;
+  return { ...r, trace: t };
+}
+
 export async function fakeAsk(req: AskRequest, signal?: AbortSignal, trace = false): Promise<AskResponse> {
   // Counted, so a check in the browser can see how many requests were made
   // (window.__askCalls): arriving at a question must make none.
@@ -329,6 +365,7 @@ export async function fakeAsk(req: AskRequest, signal?: AbortSignal, trace = fal
   if (once("#502")) throw new ApiError("The model call failed.", 502);
   if (once("#network")) throw new TypeError("Failed to fetch");
   if (once("#bad")) throw new ApiError(UNREADABLE, 200, true);
+  if (has("#searchdown")) return searchDown(trace);
   const r = reply(req, has("#thin"));
   if (!trace) return r;
   if (has("#notrace")) return { ...r, trace_error: "The flow of this answer could not be built." };

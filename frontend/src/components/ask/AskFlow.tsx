@@ -3,7 +3,7 @@ import type { AskTrace, AskTraceCall, AskTraceTurn, AskTraceWave } from "../../a
 import {
   asTrace, callAnchor, callLabel, callName, cellText, clip, facts, finalWords, fmtInt, fmtMs, fmtTick, fmtUsd, formatSql, isCount, isObj,
   objectsTable, otherArgs, placeRequest, plural, prettyJson, readRequest, removedWhy, replySet, searchFilters, searchGrouping, searchQueries,
-  setLinks, sqlResult, STATUS_WORDS, stopWords, tableOf, timeline, tokenLine, toolSpan, usersOf, type Table,
+  setLinks, sqlResult, STATUS_WORDS, stopWords, tableOf, timeline, toldModel, tokenLine, toolSpan, usersOf, type Table,
 } from "../../lib/askFlow";
 import { Icon } from "../Icon";
 import "./AskFlow.css";
@@ -294,7 +294,9 @@ function CallDetail({ call: c, ceiling }: { call: AskTraceCall; ceiling: number 
     <div className="flow-detail">
       {c.status !== "ok" && (
         <div className="flow-error" role="note">
-          <p className="flow-label">{STATUS_WORDS[c.status]}: what the model was told</p>
+          <p className="flow-label">
+            {STATUS_WORDS[c.status]}: {toldModel(c.status) ? "what the model was told" : "why the question ended (the model was not told)"}
+          </p>
           <p>{c.message}</p>
         </div>
       )}
@@ -304,7 +306,7 @@ function CallDetail({ call: c, ceiling }: { call: AskTraceCall; ceiling: number 
         : c.tool === "read" ? <Request lines={readRequest(c.args)} reply={c.reply} />
         : <Request lines={[]} reply={c.reply} />}
       <p className="flow-quiet">
-        {c.chars !== null && `${fmtInt(c.chars)} characters sent to the model`}
+        {c.chars !== null && toldModel(c.status) && `${fmtInt(c.chars)} characters sent to the model`}
         {c.cut_for_model && (ceiling ? `; cut at ${fmtInt(ceiling)} by the loop` : "; cut by the loop")}
         {c.usd ? `; ${fmtUsd(c.usd)} embedding` : ""}
         {`; started at ${fmtMs(c.at)}`}

@@ -6,7 +6,8 @@ import { test } from "node:test";
 import type { AskTrace, AskTraceCall, AskTraceTurn } from "../src/api/types.ts";
 import {
   asTrace, axisOf, barOf, callAnchor, callLabel, callName, cellText, isCount, otherArgs, clip, facts, fmtInt, fmtMs, fmtTick, fmtUsd, formatSql, MIN_BAR, objectsTable, overlap, placeRequest, prettyJson,
-  readRequest, replySet, searchFilters, searchGrouping, searchQueries, setLinks, sqlResult, tableOf, ticks, timeline, toolSpan, usersOf,
+  outcomeWords, readRequest, replySet, searchFilters, searchGrouping, searchQueries, setLinks, sqlResult, STATUS_WORDS, stoppedWords, tableOf, ticks, timeline,
+  toldModel, toolSpan, usersOf,
 } from "../src/lib/askFlow.ts";
 
 const turnAt = (at: number, ms: number, extra: Partial<AskTraceTurn> = {}): AskTraceTurn => ({
@@ -289,4 +290,25 @@ test("arguments that are not an object are said, never read as fields", () => {
   }
   assert.deepEqual(otherArgs(undefined, []), []);
   assert.deepEqual(otherArgs({ sql: "x", max_rows: 5 }, ["sql"]), ["max rows: 5"]);
+});
+
+test("a search that could not run is shown as where the question stopped, and what the model was never told", () => {
+  const t = asTrace({
+    version: 1,
+    totals: { outcome: "search_unavailable", stopped: "search_unavailable" },
+    waves: [{ n: 1, model: {}, calls: [
+      { id: "a", tool: "search", status: "search_unavailable", message: "the embedding provider did not answer within 10.0 s" },
+      { id: "b", tool: "place", status: "stopped", message: "Stopped: search could not run, so the question ended." },
+    ] }],
+  });
+  assert.ok(t);
+  assert.deepEqual(t.waves[0].calls.map((c) => c.status), ["search_unavailable", "stopped"]);
+  assert.equal(t.waves[0].calls[0].message, "the embedding provider did not answer within 10.0 s");
+  assert.equal(STATUS_WORDS.search_unavailable, "Search unavailable");
+  assert.equal(outcomeWords("search_unavailable"), "Search unavailable");
+  assert.equal(stoppedWords("search_unavailable"), "search could not run");
+  assert.equal(toldModel("search_unavailable"), false);
+  assert.equal(toldModel("stopped"), false);
+  assert.equal(toldModel("error"), true);
+  assert.equal(toldModel("ok"), true);
 });
