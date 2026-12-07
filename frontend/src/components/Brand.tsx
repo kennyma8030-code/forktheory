@@ -2,7 +2,7 @@ import { BRAND } from "../brand";
 
 /** The name as it is drawn everywhere: "for", a k whose upright is a fork
  *  (handle at the foot, three tines where the ascender would be), then
- *  "cast" in the accent. The drawn k is a picture, so the letter itself is
+ *  "theory" in the accent. The drawn k is a picture, so the letter itself is
  *  kept beside it for a screen reader and for copying. Sized in em and
  *  filled with the text's colour, so it follows whatever sets the type. */
 export function Brand() {

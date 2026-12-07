@@ -69,7 +69,7 @@ def page(status: int, message: str, link: str = "") -> HTMLResponse:
     """A plain page from fixed text only: nothing a visitor sent is ever
     written into it. no-store, so no cache replays a sign-in step."""
     html = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
-            "<meta name=robots content=noindex><title>forkcast</title>"
+            "<meta name=robots content=noindex><title>forktheory</title>"
             "<body style='font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:20vh auto;padding:0 1rem'>"
             f"<p>{message}</p><p>{link}</p>")
     return HTMLResponse(html, status_code=status, headers=auth.NO_STORE)
