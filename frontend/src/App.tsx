@@ -36,6 +36,8 @@ import {
 import MapView, { type MapPin, type MapTarget } from "./map/MapView";
 import { HOME, setCurrentCity } from "./state/city";
 import { useMine } from "./state/mine";
+import { Profile } from "./components/profile/Profile";
+import { ProfileMenu } from "./components/ProfileMenu";
 import "./components/city/City.css";
 
 
@@ -62,6 +64,7 @@ export default function App() {
   // request made below is this city's (state/city.ts).
   setCurrentCity(route.city);
   const inCity = route.screen === "city";
+  const onProfile = route.screen === "profile";
   const view = useViewport();
   // Night or day, for the page and the map together.
   const [theme, flipTheme] = useTheme();
@@ -395,8 +398,9 @@ export default function App() {
 
   useEffect(() => {
     const here = [inCity && item && key ? item.name : null, inCity ? scope.name : null].filter(Boolean).join(", ");
-    document.title = here ? `${here} | ${BRAND_NAME}` : BRAND_NAME;
-  }, [inCity, item, key, scope.name]);
+    const title = onProfile ? "My profile" : here;
+    document.title = title ? `${title} | ${BRAND_NAME}` : BRAND_NAME;
+  }, [inCity, onProfile, item, key, scope.name]);
 
   const grab = view.phone && (
     <button
@@ -427,8 +431,10 @@ export default function App() {
       <Home
         cities={cities.data} pool={wall.pool} citiesError={cities.error} active={preview} onActive={setPreview}
         onOpen={openCity} onPlace={(city, place) => go({ city, place })} onSearch={(city, q) => go({ city, q })}
-        hidden={inCity} theme={theme} onTheme={flipTheme}
+        hidden={inCity || onProfile} theme={theme} onTheme={flipTheme}
       />
+
+      {onProfile && <Profile cities={cities.data} theme={theme} onTheme={flipTheme} go={go} />}
 
       {inCity && (
         <div className={fromPick ? "city from-pick" : "city"} style={widths}>
@@ -459,6 +465,8 @@ export default function App() {
             />
           )}
           <MapCredit />
+          {/* On a desk the corner over the map; a phone has it in the panel's own top row. */}
+          <div className="city-profile"><ProfileMenu /></div>
         </div>
       )}
     </>

@@ -117,3 +117,20 @@ a:hover { color: var(--ink) }
 /* The fork-shaped k of the name (components/Brand.tsx): as tall as the
    type's ascender, standing on the baseline, in the text's own colour. */
 .fork-k { display: inline-block; height: .74em; width: auto; margin: 0 -.03em 0 .03em; vertical-align: baseline; fill: currentColor; overflow: visible }
+
+/* The profile icon and what it opens (ProfileMenu.tsx), in the top right of
+   every screen beside the switch between night and day. */
+.bar-tools { display: flex; align-items: center; gap: 2px }
+.profile-menu { position: relative; display: flex }
+.profile-pop {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; width: 184px; padding: 8px;
+  border-radius: var(--r-card); background: var(--raise); border: 1px solid var(--line); box-shadow: var(--shadow-card);
+  display: flex; flex-direction: column;
+}
+.profile-item {
+  width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-item); background: none;
+  display: flex; align-items: center; color: var(--ink); font-size: 15px; font-weight: 500; text-align: left; text-decoration: none;
+}
+.profile-item:hover { background: var(--wash) }
+.account-in { padding: 0 8px; font-size: 13px; font-weight: 700; color: var(--ink-2); text-underline-offset: 3px }
+.account-in:hover { color: var(--accent-text) }

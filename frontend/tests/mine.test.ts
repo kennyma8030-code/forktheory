@@ -1,7 +1,7 @@
 // The rules for a reader's own places, without a browser. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NO_RATINGS, dayWords, hiddenKeys, isoDay, keptAs, keptLine, levelLabel, withRating, withStatus } from "../src/lib/mine.ts";
+import { NO_RATINGS, dayShort, dayWords, hiddenKeys, isoDay, keptAs, keptLine, levelLabel, withRating, withStatus } from "../src/lib/mine.ts";
 import { HOME_ROUTE, applyPatch, formatRoute, parseRoute, type Route } from "../src/state/route.ts";
 import type { MyPlace } from "../src/api/types.ts";
 
@@ -92,4 +92,21 @@ test("leaving out where the reader has been outlasts sorts, filters and searches
   assert.equal(applyPatch(hiding, { sort: "gems" }).mine, "hide");
   assert.equal(applyPatch(hiding, { q: "tacos" }).mine, "hide");
   assert.equal(applyPatch(hiding, { city: "austinfood" }).mine, "");
+});
+
+test("the profile page has a link of its own, and leaving it starts clean", () => {
+  const profile = parseRoute("?profile=1");
+  assert.equal(profile.screen, "profile");
+  assert.equal(formatRoute(profile), "?profile=1");
+  assert.equal(applyPatch(HOME_ROUTE, { screen: "profile" }).screen, "profile");
+  assert.equal(applyPatch(profile, { screen: "home" }).screen, "home");
+  const opened = applyPatch(profile, { city: "austinfood", place: "franklin" });
+  assert.equal(opened.screen, "city");
+  assert.equal(opened.place, "franklin");
+});
+
+test("a visit's day in a list drops the year when it is this one", () => {
+  assert.equal(dayShort("2026-11-02", 2026), "Nov 2");
+  assert.equal(dayShort("2025-11-02", 2026), "Nov 2, 2025");
+  assert.equal(dayShort(null, 2026), null);
 });

@@ -67,7 +67,7 @@
 }
 
 /* The switch between night and day, where the cities screen has it. */
-.hero-bar { position: absolute; top: 20px; right: 24px; z-index: 3 }
+.hero-bar { position: absolute; top: 20px; right: 24px; z-index: 3; pointer-events: auto }
 
 .hero-front {
   position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center;

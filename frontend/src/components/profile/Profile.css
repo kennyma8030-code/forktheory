@@ -1,0 +1,56 @@
+/* The reader's own page. It covers the map and the landing page rather than
+   sitting over them: nothing on it is about a place on the map. */
+.profile { position: fixed; inset: 0; z-index: 40; overflow-y: auto; background: var(--ground); color: var(--ink) }
+
+.profile-bar { display: flex; align-items: center; justify-content: space-between; height: 72px; padding: 0 24px 0 clamp(20px, 5vw, 64px) }
+.profile-bar .wordmark { padding: 0; border: 0; background: none; color: var(--ink); font-size: 22px }
+
+.profile-main { max-width: 760px; margin: 0 auto; padding: 40px 20px 64px }
+.profile-title { font-family: var(--display); font-weight: 800; font-size: 40px; line-height: 1.1; letter-spacing: -.02em }
+.profile-who { margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--muted); overflow-wrap: anywhere }
+
+/* The two lists, one shown at a time. The pressed one is underlined in the accent. */
+.profile-tabs { display: flex; gap: 28px; margin-top: 36px; border-bottom: 1px solid var(--line) }
+.profile-tab {
+  height: 44px; margin-bottom: -1px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none;
+  display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 15px; font-weight: 700;
+}
+.profile-tab:hover, .profile-tab[aria-pressed="true"] { color: var(--ink) }
+.profile-tab[aria-pressed="true"] { border-bottom-color: var(--accent) }
+.profile-n { font-weight: 600; color: var(--muted) }
+
+/* A place to a row: its name over its cuisine and city, then the day of the
+   visit and what they made of it, each in a column of its own width so the
+   rows line up whatever the names are. */
+.profile-rows { margin: 0; padding: 0; list-style: none }
+.profile-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 88px 56px; column-gap: 20px; align-items: center; min-height: 72px;
+  border-bottom: 1px solid var(--line);
+}
+.profile-row:last-child { border-bottom: 0 }
+.profile-place { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px }
+.profile-name {
+  max-width: 100%; padding: 0; border: 0; background: none; color: var(--ink); text-align: left;
+  font-family: var(--display); font-weight: 700; font-size: 18px; letter-spacing: -.01em;
+}
+button.profile-name:hover { color: var(--accent-text) }
+.profile-name.gone { color: var(--muted) }
+.profile-sub, .profile-date { font-size: 13px; font-weight: 600; color: var(--muted) }
+.profile-date, .profile-rating { text-align: right; white-space: nowrap }
+.profile-rating { font-size: 14px; font-weight: 700 }
+.profile-empty { padding: 28px 0; font-size: 14px; font-weight: 600; color: var(--muted) }
+
+.profile-account { margin-top: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px }
+.profile-link {
+  min-height: 44px; padding: 0; border: 0; background: none; display: inline-flex; align-items: center;
+  color: var(--ink-2); font-size: 14px; font-weight: 600; text-decoration: none;
+}
+.profile-link:hover { color: var(--accent-text) }
+.profile-note { flex-basis: 100%; font: var(--small); color: var(--small-ink) }
+
+@media (max-width: 720px) {
+  .profile-bar { height: 60px; padding: 0 8px 0 16px }
+  .profile-main { padding: 24px 16px 48px }
+  .profile-title { font-size: 32px }
+  .profile-row { grid-template-columns: minmax(0, 1fr) 64px 48px; column-gap: 12px }
+}

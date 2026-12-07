@@ -11,6 +11,7 @@ import { Icon } from "../Icon";
 import { MapCredit } from "../MapCredit";
 import { Search, type Scope } from "../Search";
 import { ThemeButton } from "../ThemeButton";
+import { ProfileMenu } from "../ProfileMenu";
 import { Wall } from "./Wall";
 import "./Home.css";
 
@@ -296,8 +297,9 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
     <div className={hidden ? "home gone" : "home"} ref={root} aria-hidden={hidden}>
       <section className="hero" ref={hero}>
         <Wall pool={pool} />
-        <div className="hero-bar">
+        <div className="hero-bar bar-tools">
           <ThemeButton theme={theme} onFlip={onTheme} />
+          <ProfileMenu />
         </div>
         <div className="hero-front">
           <h1 className="hero-title">
@@ -325,7 +327,10 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
       <section className="cities" ref={list} aria-label="Cities">
         <div className="cities-bar">
           <span className="wordmark"><Brand /></span>
-          <ThemeButton theme={theme} onFlip={onTheme} />
+          <span className="bar-tools">
+            <ThemeButton theme={theme} onFlip={onTheme} />
+            <ProfileMenu />
+          </span>
         </div>
         <div className={picked ? "cities-list picked" : "cities-list"}>
           <p className="cities-kicker">

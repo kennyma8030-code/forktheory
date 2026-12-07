@@ -12,8 +12,9 @@ import { isMineView, isOwnList, type MineView } from "../lib/mine.ts";
 export type SortId = "loved" | "talked" | "gems";
 
 export interface Route {
-  /** home is the landing page and the list of cities; city is the map. */
-  screen: "home" | "city";
+  /** home is the landing page and the list of cities; city is the map;
+   *  profile is the signed-in reader's own page, which belongs to no city. */
+  screen: "home" | "city" | "profile";
   /** The city's subreddit. On the home screen it is New York, which nothing shows. */
   city: string;
   sort: SortId;
@@ -75,6 +76,7 @@ function own(named: string | null, q: string): MineView {
 export function parseRoute(search: string): Route {
   const p = new URLSearchParams(search);
   const dev = p.get("dev") === "1";
+  if (p.has("profile")) return { ...HOME_ROUTE, screen: "profile", dev };
   if (!CITY_PARAMS.some((k) => p.has(k))) return { ...HOME_ROUTE, dev };
   const f = filtersFromQuery(search, null);
   const named = p.get("sort");
@@ -103,6 +105,7 @@ export function parseRoute(search: string): Route {
  *  link from the landing page. */
 export function formatRoute(r: Route): string {
   const p = new URLSearchParams();
+  if (r.screen === "profile") p.set("profile", "1");
   if (r.screen === "city") {
     p.set("subreddit", r.city);
     if (r.sort !== DEFAULT_SORT) p.set("sort", r.sort);
@@ -141,6 +144,7 @@ const RANKING_KEYS = ["sort", "window", "topic", "cuisine", "borough", "needs", 
  *  pair), so the one just ticked wins. */
 export function applyPatch(r: Route, patch: Partial<Route>): Route {
   if (patch.screen === "home") return { ...HOME_ROUTE, dev: r.dev };
+  if (patch.screen === "profile") return { ...HOME_ROUTE, dev: r.dev, screen: "profile" };
   if (patch.city != null && (patch.city !== r.city || r.screen === "home")) {
     return settle({ ...HOME_ROUTE, dev: r.dev, ...patch, screen: "city" }, patch.sort ?? null);
   }

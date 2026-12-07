@@ -854,6 +854,13 @@ moderating.
   those rows and pins out and keeps every other place's rank. All of it is
   in the link as `?mine=`, which means nothing to a reader who is not
   signed in.
+- **The profile.** A profile icon sits in the top right of every screen
+  beside the theme switch (`ProfileMenu.tsx`); on a phone's city screen it
+  is in the panel's top row. Its menu has "My profile", "Settings" (which
+  does nothing yet) and "Sign out". The profile page is `?profile=1`: the
+  reader's visited places and wishlist, every city together, asked of
+  `/api/me/places` once per city, with the download and the account's
+  deletion at its foot.
 - **Not built:** recommendations from what a reader keeps (issue tracked
   separately), reviews, photos, shared or public lists, corrections.
 

@@ -53,6 +53,15 @@ export function dayWords(iso: string | null | undefined): string | null {
   return month ? `${Number(m[3])} ${month} ${m[1]}` : null;
 }
 
+/** "Nov 2" from "2026-11-02", with the year only when it is not `thisYear`:
+ *  a visit's date in a list, where the year is nearly always this one. */
+export function dayShort(iso: string | null | undefined, thisYear: number): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? "");
+  const month = m && MONTHS[Number(m[2]) - 1];
+  if (!m || !month) return null;
+  return Number(m[1]) === thisYear ? `${month} ${Number(m[3])}` : `${month} ${Number(m[3])}, ${m[1]}`;
+}
+
 /** What to send to keep a place as `status`, starting from how it is kept
  *  now. Marking a place as been to for the first time dates the visit today;
  *  moving it to "want to go" drops the visit and the rating, as the API does. */

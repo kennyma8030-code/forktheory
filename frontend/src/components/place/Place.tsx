@@ -11,6 +11,7 @@ import { commentTotal } from "../../lib/results";
 import { currentCity } from "../../state/city";
 import { Icon } from "../Icon";
 import { ThemeButton } from "../ThemeButton";
+import { ProfileMenu } from "../ProfileMenu";
 import { CommentsPane, type MatchView, type VoiceView } from "./Comments";
 import { Yours } from "./Yours";
 import "./Place.css";
@@ -163,7 +164,12 @@ export function PlacePanels({
                 <Icon name="left" />
                 Full list
               </button>
-              {theme && onTheme && <ThemeButton theme={theme} onFlip={onTheme} />}
+              {theme && onTheme && (
+                <span className="bar-tools">
+                  <ThemeButton theme={theme} onFlip={onTheme} />
+                  <ProfileMenu />
+                </span>
+              )}
             </div>
             {!item ? (
               error ? (

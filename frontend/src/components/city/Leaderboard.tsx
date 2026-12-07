@@ -17,7 +17,7 @@ import { Icon } from "../Icon";
 import { Search, type Scope } from "../Search";
 import { SearchResults } from "../search/SearchResults";
 import { ThemeButton } from "../ThemeButton";
-import { AccountButton, AccountPanel } from "../Account";
+import { ProfileMenu } from "../ProfileMenu";
 import { MyPlaces } from "./MyPlaces";
 
 interface Props {
@@ -71,7 +71,6 @@ export function Leaderboard({
 }: Props) {
   const compact = selected !== null;
   const [menu, setMenu] = useState<MenuId | null>(null);
-  const [account, setAccount] = useState(false);
   const signedIn = !!mine.me?.email;
   // The reader's places are this city's once they have come; until then no
   // row is marked, rather than marked with another city's.
@@ -236,11 +235,10 @@ export function Leaderboard({
               {mineButton("hide", "Hide been")}
             </div>
           )}
-          {account && <AccountPanel mine={mine} />}
           <div className="rail-foot">
             <span className="wordmark"><Brand /></span>
             <span className="rail-foot-tools">
-              <AccountButton mine={mine} open={account} onToggle={() => setAccount((a) => !a)} />
+              <ProfileMenu />
               <ThemeButton theme={theme} onFlip={onTheme} />
             </span>
           </div>
