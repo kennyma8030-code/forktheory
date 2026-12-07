@@ -1292,6 +1292,7 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
         if client_gone is not None and client_gone():
             raise Gone("the client went away")
 
+    lost_once = False
     try:
         while True:
             still_wanted()
@@ -1323,6 +1324,13 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
                     result.usd += guess           # a timeout may have been billed
                     ledger.update(token, result.usd)
                 log.warning("ask: model call failed: %s", str(e)[:300])
+                early = deadline - time.monotonic() >= FINAL_RESERVE + 2 * MIN_CALL
+                if billed and reason is None and not lost_once and early:
+                    # A connection lost early leaves most of the question's
+                    # time unspent. The same call is sent once more instead
+                    # of forcing an answer from whatever one round found.
+                    lost_once = True
+                    continue
                 if billed and reason is None and deadline - time.monotonic() >= MIN_CALL:
                     # A call that timed out (or lost its connection) stopped
                     # at the reserve; one final call is what the reserve is for.
