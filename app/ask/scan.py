@@ -10,10 +10,13 @@ conditions taken from the first search's previews, never checked place by
 place).
 
 Here the check is one call. For each place the comments that mention it are
-taken (nearest the question first when there are more than the call may
-read), cut into batches, and each batch is read by Claude Haiku, which
-returns only the comments that speak to the question, what each says, and a
-quote. What goes back to the answering model is evidence, never a verdict:
+taken (nearest the questions first when there are more than the call may
+read), cut into batches, and each batch is read once by Claude Haiku for up
+to four questions together, which returns only the comments that speak to a
+question, what each says, and a quote. One reading for all the questions is
+what keeps a question with four conditions from costing four readings: the
+first eval run with one question a call sent 75 batches in one turn and the
+API turned a third of them away. What goes back to the answering model is evidence, never a verdict:
 how many different people say yes and no, and the comments with their ids,
 so it reads and cites them like any other comment.
 
@@ -28,11 +31,14 @@ Three things keep a cheap reader honest:
     were never read (out of time, or over the spending limit).
 
 Cost and time. Haiku reads a batch for about a tenth of a cent, so a place's
-hundred nearest comments cost about half a cent; a question may spend
+sixty nearest comments cost about a third of a cent; a question may spend
 SCAN_USD on scans in all, counted into its own cap and the daily total
 through ctx.spend like search's embedding. The batches of a call run
-together and each is held to the time the call has left; a batch that does
-not come back is reported as not read, and the rest of the reply stands.
+together, within SLOTS across the whole process so that several questions
+at once do not send more than the API's rate limit takes, and each is held
+to the time the call has left; one the API turns away for the rate is tried
+once more. A batch that does not come back is reported as not read, and the
+rest of the reply stands.
 """
 
 import concurrent.futures
@@ -40,6 +46,7 @@ import difflib
 import logging
 import os
 import re
+import threading
 import time
 
 import anthropic_v6
@@ -60,18 +67,27 @@ EFFORT = os.environ.get("ASK_SCAN_EFFORT") or "medium"                   # TUNE
 MAX_TOKENS = 3000
 
 MAX_PLACES = 6
-PER_PLACE_DEFAULT = 100
-PER_PLACE_MAX = 200
-# Comments one call reads across all its places: thirty batches at once is
-# as many requests as it is fair to send in one burst.
-MAX_COMMENTS = 600
+MAX_QUESTIONS = 4
+# Read nearest the questions first, so the first sixty hold most of what a
+# place's comments say about them; a busy place has thousands.           TUNE
+PER_PLACE_DEFAULT = 60
+PER_PLACE_MAX = 150
+# Comments one call reads across all its places.
+MAX_COMMENTS = 480
 BATCH = 20
 # Characters of each comment the reader is shown. Nine in ten comments are
 # shorter; the rest say what they think of a place early.
-COMMENT_CHARS = 1200
-CONCURRENCY = 12
-EVIDENCE_DEFAULT = 6
-EVIDENCE_MAX = 15
+COMMENT_CHARS = 1000
+# Reader calls in flight at once in this process, every Ask request
+# together. A call's batches wait here for a turn (within the call's time),
+# which is what keeps three scans in one turn from being a burst the API
+# answers with 429.                                                      TUNE
+SLOT_COUNT = int(os.environ.get("ASK_SCAN_SLOTS", "24"))
+SLOTS = threading.BoundedSemaphore(SLOT_COUNT)
+# Seconds before the one retry of a batch the API turned away for the rate.
+RETRY_WAIT = 1.5
+EVIDENCE_DEFAULT = 4
+EVIDENCE_MAX = 12
 QUOTE_CHARS = 240
 # The most one question may spend on scans.                              TUNE
 SCAN_USD = 0.06
@@ -85,9 +101,11 @@ SAYS = ("yes", "no", "mixed", "info")
 
 SYSTEM = """\
 You read Reddit comments about one restaurant for a research assistant. You \
-are given the restaurant, a question about it, and numbered comments that \
-mention it. Return only the comments that answer the question about this \
-restaurant: each one's number, what it says, and a quote.
+are given the restaurant, one or more numbered questions about it, and \
+numbered comments that mention it. Return only the comments that answer a \
+question about this restaurant: the comment's number (n), the question's \
+number (q), what the comment says, and a quote. A comment that answers two \
+questions is returned twice, once for each.
 
 says:
 - yes: the comment says or shows that the answer is yes: the place has, does \
@@ -95,8 +113,8 @@ or suits what is asked.
 - no: the comment says the answer is no: the place lacks, fails or does not \
 suit what is asked.
 - mixed: both, or yes with a serious reservation about the thing asked.
-- info: only for a question that has no yes or no (what to order, how long \
-the wait is, when to go): a fact that answers it.
+- info: only for a question that has no yes or no (what to order, what it \
+costs, how long the wait is): a fact that answers it.
 
 quote: the words of the comment that show it, copied exactly as written, at \
 most 30 words. The quote must be about this restaurant and must itself hold \
@@ -117,7 +135,7 @@ is no.
 Test each one before you return it: a reader shown only your quote and the \
 question should see at once what the comment says about the thing asked. If \
 they would not, leave the comment out. Read sarcasm and negation as they are \
-meant. Most comments will not answer the question, and an empty list is the \
+meant. Most comments will not answer any question, and an empty list is the \
 correct answer when none does. A short, exact list is worth more than a \
 long one.
 
@@ -133,10 +151,11 @@ SCHEMA = {
                 "type": "object",
                 "properties": {
                     "n": {"type": "integer"},
+                    "q": {"type": "integer"},
                     "says": {"type": "string", "enum": list(SAYS)},
                     "quote": {"type": "string"},
                 },
-                "required": ["n", "says", "quote"],
+                "required": ["n", "q", "says", "quote"],
                 "additionalProperties": False,
             },
         },
@@ -148,25 +167,28 @@ SCHEMA = {
 TOOL = {
     "name": "scan",
     "description": (
-        "Have a fast reader go through the comments about each of up to 6 places for one "
-        "question, and get back the comments that speak to it. This is how to check a "
-        "condition place by place (good for a group of eight? somewhere to sit alone at the "
+        "Have a fast reader go through the comments about each of up to 6 places for up to 4 "
+        "questions, and get back the comments that answer them. This is how to check "
+        "conditions place by place (good for a group of eight? somewhere to sit alone at the "
         "bar? safe for a coeliac? still good since the move? what do people order?) when the "
-        "comments that answer it share no particular wording, so search would miss them.\n\n"
+        "comments that answer them share no particular wording, so search would miss them.\n\n"
         "For each place it reads the comments that mention it: all of them, or when there "
-        "are more than per_place, the ones nearest the question in meaning (`sample` says "
-        "so, with how many there are). Each place comes back with `people`: how many "
-        "different commenters say yes, no, mixed, or give a relevant fact (info); and "
-        "`evidence`: the comments, each with id, says, a quote in the comment's own words, "
-        "upvotes and date. The ids can be cited and read like any other comment's. "
-        "`people` counts are over the comments read, so with `sample` they are a floor, not "
-        "a census. No evidence for a place means nobody in the comments read spoke to the "
-        "question: say it is unverified, do not take it as a no.\n\n"
-        "Ask one clear question about the place, with its conditions spelled out (\"is it "
-        "good for a quiet dinner for two, and can you hear each other?\"), not keywords. "
-        "One question per call; send several calls in the same turn for several questions. "
-        "It reads what people wrote: it cannot count across the whole city (sql does), "
-        "check an address (place does), or know opening hours and availability."
+        "are more than per_place, the ones nearest the questions in meaning (`sample` says "
+        "so, with how many there are). Each place comes back with one entry per question in "
+        "`answers`: `people`, how many different commenters say yes, no, mixed, or give a "
+        "relevant fact (info); and `evidence`, the comments, each with id, says, a quote in "
+        "the comment's own words, upvotes and date. The ids can be cited and read like any "
+        "other comment's. `people` counts are over the comments read, so with `sample` they "
+        "are a floor, not a census. No evidence means nobody in the comments read spoke to "
+        "the question: say it is unverified, do not take it as a no.\n\n"
+        "Write each question as a plain question about the place with its condition spelled "
+        "out (\"is it good for a quiet dinner for two, where you can hear each other?\"), not "
+        "keywords. Put every condition you need checked, and all the candidates, into ONE "
+        "call: the comments are read once for all the questions, so one call with three "
+        "questions is three times cheaper and faster than three calls, and several scans in "
+        "one turn slow each other down. It reads what people wrote: it cannot count across "
+        "the whole city (sql does), check an address (place does), or know opening hours "
+        "and availability."
     ),
     "input_schema": {
         "type": "object",
@@ -174,19 +196,20 @@ TOOL = {
             "places": {"type": "array", "minItems": 1, "maxItems": MAX_PLACES,
                        "items": {"type": "string"},
                        "description": "Entity keys (or names) of the places, up to 6."},
-            "question": {"type": "string", "minLength": 5, "maxLength": 300,
-                         "description": "What to look for in each place's comments, as a "
-                                        "plain question."},
+            "questions": {"type": "array", "minItems": 1, "maxItems": MAX_QUESTIONS,
+                          "items": {"type": "string", "minLength": 5, "maxLength": 300},
+                          "description": "What to look for in each place's comments: up to 4 "
+                                         "plain questions, one condition each."},
             "per_place": {"type": "integer", "minimum": 10, "maximum": PER_PLACE_MAX,
                           "description": f"Comments read per place, default {PER_PLACE_DEFAULT}."},
-            "evidence_per_place": {"type": "integer", "minimum": 1, "maximum": EVIDENCE_MAX,
-                                   "description": f"Comments returned per place, default "
-                                                  f"{EVIDENCE_DEFAULT}; the count in `people` "
-                                                  "covers all that were found."},
+            "evidence_per_question": {"type": "integer", "minimum": 1, "maximum": EVIDENCE_MAX,
+                                      "description": f"Comments returned per place and question, "
+                                                     f"default {EVIDENCE_DEFAULT}; the count in "
+                                                     "`people` covers all that were found."},
             "since": {"type": "string",
                       "description": "Only comments from this day on (YYYY-MM-DD)."},
         },
-        "required": ["places", "question"],
+        "required": ["places", "questions"],
     },
 }
 
@@ -238,8 +261,10 @@ def _vector(ctx, question):
         return None, "the question could not be embedded"
 
 
-def _user(name, question, batch):
-    lines = [f"Restaurant: {name}", f"Question: {question}", "", "<comments>"]
+def _user(name, questions, batch):
+    lines = [f"Restaurant: {name}", "Questions:"]
+    lines += [f"{i}. {q}" for i, q in enumerate(questions, 1)]
+    lines += ["", "<comments>"]
     for n, r in batch:
         up = r["score"] if r["score"] is not None else 0
         lines.append(f"[{n}] ({day(r['created_utc'])}, {up} upvotes) {' '.join((r['body'] or '').split())}")
@@ -247,10 +272,10 @@ def _user(name, question, batch):
     return "\n".join(lines)
 
 
-def _params(name, question, batch):
+def _params(name, questions, batch):
     return {"model": MODEL, "max_tokens": MAX_TOKENS,
             "system": SYSTEM,
-            "messages": [{"role": "user", "content": _user(name, question, batch)}],
+            "messages": [{"role": "user", "content": _user(name, questions, batch)}],
             "thinking": {"type": "adaptive"},
             "output_config": {"effort": EFFORT,
                               "format": {"type": "json_schema", "schema": SCHEMA}}}
@@ -306,29 +331,50 @@ def _checked_quote(quote, body):
     return clip(piece, QUOTE_CHARS)[0]
 
 
-def _read_batch(client, name, question, batch, finish_by, ctx):
-    """One Haiku call. Returns (findings by comment row, None) or (None,
-    why): a batch that fails is reported, never raised, so one bad batch
-    does not cost the call its others."""
+def _call(client, params, finish_by, ctx):
+    """The reader's Message for one batch, or (None, why). It waits its turn
+    among the process's reader calls, and a call the API turns away for the
+    rate (not billed) is sent once more after a pause, when the time allows."""
+    for attempt in (0, 1):
+        if not SLOTS.acquire(timeout=max(0.0, finish_by - MIN_BATCH_SECONDS - time.monotonic())):
+            return None, "out of time"
+        try:
+            left = finish_by - time.monotonic()
+            if left < MIN_BATCH_SECONDS:
+                return None, "out of time"
+            try:
+                return anthropic_v6.call(client.with_options(timeout=left), params, attempts=1,
+                                         log=lambda line: log.warning("ask scan:%s", line),
+                                         retry_ok=lambda: False), None
+            except (anthropic_v6.TransientAPIError, anthropic_v6.CapReached) as e:
+                billed = getattr(e, "maybe_billed", False)
+                if billed:
+                    ctx.spend(_worst_case(params), "scan")
+                again = (not attempt and not billed
+                         and finish_by - time.monotonic() - RETRY_WAIT >= MIN_BATCH_SECONDS)
+                if not again:
+                    log.warning("ask scan: a batch was not read: %s", str(e)[:200])
+                    return None, "the reader did not answer in time"
+            except anthropic_v6.FatalAPIError as e:
+                log.warning("ask scan: the reader refused a batch: %s", str(e)[:300])
+                if getattr(e, "status", None) in (401, 403):
+                    raise ToolUnavailable(f"the scan model refused the key: {str(e)[:200]}") from None
+                return None, "the reader could not take the batch"
+        finally:
+            SLOTS.release()
+        time.sleep(RETRY_WAIT)
+    return None, "the reader did not answer in time"
+
+
+def _read_batch(client, name, questions, batch, finish_by, ctx):
+    """One batch read. Returns ([(comment row, question index, says,
+    quote)], None) or (None, why): a batch that fails is reported, never
+    raised, so one bad batch does not cost the call its others."""
     from . import loop
-    left = finish_by - time.monotonic()
-    if left < MIN_BATCH_SECONDS:
-        return None, "out of time"
-    params = _params(name, question, batch)
-    try:
-        msg = anthropic_v6.call(client.with_options(timeout=left), params, attempts=1,
-                                log=lambda line: log.warning("ask scan:%s", line),
-                                retry_ok=lambda: False)
-    except (anthropic_v6.TransientAPIError, anthropic_v6.CapReached) as e:
-        log.warning("ask scan: a batch was not read: %s", str(e)[:200])
-        if getattr(e, "maybe_billed", False):
-            ctx.spend(_worst_case(params), "scan")
-        return None, "the reader did not answer in time"
-    except anthropic_v6.FatalAPIError as e:
-        log.warning("ask scan: the reader refused a batch: %s", str(e)[:300])
-        if getattr(e, "status", None) in (401, 403):
-            raise ToolUnavailable(f"the scan model refused the key: {str(e)[:200]}") from None
-        return None, "the reader could not take the batch"
+    params = _params(name, questions, batch)
+    msg, problem = _call(client, params, finish_by, ctx)
+    if msg is None:
+        return None, problem
     ctx.spend(loop.price(anthropic_v6.usage_of(msg), getattr(msg, "model", None) or MODEL), "scan")
     try:
         found = anthropic_v6.answer_json(msg, MAX_TOKENS)
@@ -341,12 +387,15 @@ def _read_batch(client, name, question, batch, finish_by, ctx):
         if not isinstance(f, dict):
             continue
         r = by_n.get(f.get("n"))
-        if r is None or r["id"] in seen or f.get("says") not in SAYS:
+        q = f.get("q")
+        if r is None or f.get("says") not in SAYS or not isinstance(q, int) or not 1 <= q <= len(questions):
             continue
-        seen.add(r["id"])
+        if (r["id"], q) in seen:
+            continue
+        seen.add((r["id"], q))
         quote = _checked_quote(str(f.get("quote") or ""), r["body"])
         if quote is not None:
-            out.append((r, f["says"], quote))
+            out.append((r, q - 1, f["says"], quote))
     return out, None
 
 
@@ -354,14 +403,14 @@ def _pick(found, n):
     """Up to n findings to show, taken in turn from each verdict, the most
     upvoted of each first, so a place with forty yeses and two noes shows
     both sides and not the forty."""
-    by = {s: sorted((x for x in found if x[1] == s), key=lambda x: -(x[0]["score"] or 0)) for s in SAYS}
+    by = {s: sorted((x for x in found if x[2] == s), key=lambda x: -(x[0]["score"] or 0)) for s in SAYS}
     keep = []
     while len(keep) < n and any(by.values()):
         for s in SAYS:
             if by[s] and len(keep) < n:
                 keep.append(by[s].pop(0))
     order = {s: i for i, s in enumerate(SAYS)}
-    return sorted(keep, key=lambda x: (order[x[1]], -(x[0]["score"] or 0)))
+    return sorted(keep, key=lambda x: (order[x[2]], -(x[0]["score"] or 0)))
 
 
 def available():
@@ -369,6 +418,25 @@ def available():
     call itself says so. Always offered, so the tool list is the same on
     every request."""
     return True
+
+
+def _questions(args):
+    """The questions asked: `questions`, or a lone `question`, which is what
+    a model writes when it has one."""
+    v = args.get("questions")
+    if v is None and args.get("question") is not None:
+        v = [args["question"]]
+    if isinstance(v, str):
+        v = [v]
+    if not isinstance(v, list) or not v or not all(isinstance(q, str) for q in v):
+        raise ValueError("questions must be a list of plain questions about the places")
+    out = list(dict.fromkeys(" ".join(q.split()) for q in v))
+    if len(out) > MAX_QUESTIONS:
+        raise ValueError(f"at most {MAX_QUESTIONS} questions per call")
+    for q in out:
+        if not 5 <= len(q) <= 300:
+            raise ValueError("each question must say what to look for, in 5 to 300 characters")
+    return out
 
 
 def run(ctx, args):
@@ -382,11 +450,9 @@ def run(ctx, args):
     refs = list(dict.fromkeys(r.strip() for r in refs))
     if len(refs) > MAX_PLACES:
         raise ValueError(f"at most {MAX_PLACES} places per call; scan the rest in another call")
-    question = arg_str(args, "question", 300)
-    if not question or len(question) < 5:
-        raise ValueError("question must say what to look for in the comments")
+    questions = _questions(args)
     per_place = arg_int(args, "per_place", PER_PLACE_DEFAULT, 10, PER_PLACE_MAX)
-    n_evidence = arg_int(args, "evidence_per_place", EVIDENCE_DEFAULT, 1, EVIDENCE_MAX)
+    n_evidence = arg_int(args, "evidence_per_question", EVIDENCE_DEFAULT, 1, EVIDENCE_MAX)
     since = arg_date(args, "since")
     key = getattr(ctx, "model_key", None)
     if not key:
@@ -398,7 +464,7 @@ def run(ctx, args):
         per_place = MAX_COMMENTS // len(refs)
         notes.append(f"Read at most {per_place} comments per place, to keep the call to "
                      f"{MAX_COMMENTS} comments.")
-    vec, why = _vector(ctx, question)
+    vec, why = _vector(ctx, " ".join(questions))
 
     unknown, places = [], []
     with bounded(ctx) as conn:
@@ -434,7 +500,7 @@ def run(ctx, args):
         numbered = list(enumerate(p["rows"], 1))
         for i in range(0, len(numbered), BATCH):
             batch = numbered[i:i + BATCH]
-            cost = _worst_case(_params(p["name"], question, batch))
+            cost = _worst_case(_params(p["name"], questions, batch))
             if cost > room:
                 p["unread"] += len(batch)
                 unpaid += len(batch)
@@ -447,10 +513,10 @@ def run(ctx, args):
     started = time.monotonic()
     failed = 0
     if jobs:
-        pool = concurrent.futures.ThreadPoolExecutor(max_workers=min(CONCURRENCY, len(jobs)),
+        pool = concurrent.futures.ThreadPoolExecutor(max_workers=len(jobs),
                                                      thread_name_prefix="ask-scan")
         try:
-            futures = {pool.submit(_read_batch, client, p["name"], question, batch, finish_by, ctx):
+            futures = {pool.submit(_read_batch, client, p["name"], questions, batch, finish_by, ctx):
                        (p, batch) for p, batch in jobs}
             done, _ = concurrent.futures.wait(futures, timeout=max(0.0, finish_by - time.monotonic()) + 0.3)
             for fut, (p, batch) in futures.items():
@@ -469,13 +535,22 @@ def run(ctx, args):
 
     out = []
     for p in places:
-        people = {s: len({r["person"] for r, says, _ in p["found"] if says == s}) for s in SAYS}
+        answers = []
+        for i, q in enumerate(questions):
+            found = [x for x in p["found"] if x[1] == i]
+            people = {s: len({r["person"] for r, _, says, _ in found if says == s}) for s in SAYS}
+            answer = {"question": q, "people": people,
+                      "evidence": [dict({"id": r["id"], "says": says, "quote": quote,
+                                         "upvotes": r["score"], "date": day(r["created_utc"])},
+                                        **({"cut": True} if r["body_chars"] > COMMENT_CHARS else {}))
+                                   for r, _, says, quote in _pick(found, n_evidence)]}
+            if len(found) > len(answer["evidence"]):
+                answer["more_found"] = len(found) - len(answer["evidence"])
+            if not found and p["read"]:
+                answer["note"] = "Nobody in the comments read spoke to this: unverified, not a no."
+            answers.append(answer)
         item = {"entity_key": p["key"], "name": p["name"], "comments": p["total"],
-                "read": p["read"], "people": people,
-                "evidence": [dict({"id": r["id"], "says": says, "quote": quote,
-                                   "upvotes": r["score"], "date": day(r["created_utc"])},
-                                  **({"cut": True} if r["body_chars"] > COMMENT_CHARS else {}))
-                             for r, says, quote in _pick(p["found"], n_evidence)]}
+                "read": p["read"], "answers": answers}
         if p["total"] > len(p["rows"]):
             item["sample"] = True
         if p["unread"]:
@@ -484,13 +559,8 @@ def run(ctx, args):
                 item["not_read_because"] = sorted(p["why"])
         if not p["total"]:
             item["note"] = "No comments mention this place" + (" since then." if since else ".")
-        elif not p["found"] and p["read"]:
-            item["note"] = ("Nobody in the comments read spoke to the question: unverified, "
-                            "not a no.")
-        if len(p["found"]) > len(item["evidence"]):
-            item["more_found"] = len(p["found"]) - len(item["evidence"])
         out.append(item)
-    reply = {"question": question, "places": out,
+    reply = {"places": out,
              "scan": {"model": MODEL, "batches": len(jobs), "failed": failed,
                       "ms": int((time.monotonic() - started) * 1000)}}
     if unknown:

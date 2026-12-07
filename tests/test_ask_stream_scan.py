@@ -183,17 +183,18 @@ class Quotes(unittest.TestCase):
 
 class Picking(unittest.TestCase):
     def test_both_sides_are_shown(self):
-        found = [(row(i, "x", score=100 - i), "yes", "q") for i in range(40)]
-        found += [(row(50, "x", score=1), "no", "q"), (row(51, "x", score=0), "no", "q")]
+        found = [(row(i, "x", score=100 - i), 0, "yes", "q") for i in range(40)]
+        found += [(row(50, "x", score=1), 0, "no", "q"), (row(51, "x", score=0), 0, "no", "q")]
         picked = scan._pick(found, 6)
-        self.assertEqual([says for _, says, _ in picked], ["yes"] * 4 + ["no"] * 2)
+        self.assertEqual([says for _, _, says, _ in picked], ["yes"] * 4 + ["no"] * 2)
         self.assertEqual(picked[0][0]["id"], "t1_c0")                   # the most upvoted yes first
         self.assertEqual(len(scan._pick(found[:2], 6)), 2)
 
 
 class ScanCase(unittest.TestCase):
     """scan.run with the database and the reader faked. The reader's answer
-    is made from the request, by `finder`: {comment number: (says, quote)}."""
+    is made from the request, by `finder`: {comment number: (says, quote)}
+    for the first question, or {(comment number, question number): ...}."""
 
     def setUp(self):
         self.rows = {}
@@ -226,11 +227,13 @@ class ScanCase(unittest.TestCase):
         text = body["messages"][0]["content"]
         name = text.split("\n", 1)[0].removeprefix("Restaurant: ")
         numbered = {int(m[1]): m[2] for m in re.finditer(r"^\[(\d+)\] \([^)]*\) (.*)$", text, re.M)}
+        self.asked = re.findall(r"^(\d)\. (.*)$", text, re.M)
         found = self.finder(name, numbered)
         if isinstance(found, tuple):
             return found
-        return 200, fake.message(json.dumps({"findings": [{"n": n, "says": s, "quote": q}
-                                                          for n, (s, q) in found.items()]}))
+        keyed = {(k if isinstance(k, tuple) else (k, 1)): v for k, v in found.items()}
+        return 200, fake.message(json.dumps({"findings": [{"n": n, "q": qn, "says": s, "quote": q}
+                                                          for (n, qn), (s, q) in keyed.items()]}))
 
     def scan(self, args, seconds=10):
         with fake.FakeAnthropic(answer=self.answer) as api, mock.patch.object(loop, "BASE_URL", api.base_url):
@@ -254,11 +257,13 @@ class Scans(ScanCase):
             5: ("yes", "It is wonderful for solo diners"),                  # not the comment's words
             9: ("yes", "no such comment"),
         }
-        out = self.scan({"places": ["via carota"], "question": "Is it good for eating alone at the bar?"})
+        out = self.scan({"places": ["via carota"], "questions": ["Is it good for eating alone at the bar?"]})
         p = out["places"][0]
         self.assertEqual((p["entity_key"], p["name"], p["comments"], p["read"]), ("via carota", "Via Carota", 5, 5))
-        self.assertEqual(p["people"], {"yes": 1, "no": 0, "mixed": 1, "info": 0})   # ann twice is one person
-        self.assertEqual([(e["id"], e["says"]) for e in p["evidence"]],
+        (a,) = p["answers"]
+        self.assertEqual(a["question"], "Is it good for eating alone at the bar?")
+        self.assertEqual(a["people"], {"yes": 1, "no": 0, "mixed": 1, "info": 0})   # ann twice is one person
+        self.assertEqual([(e["id"], e["says"]) for e in a["evidence"]],
                          [("t1_c1", "yes"), ("t1_c2", "yes"), ("t1_c3", "mixed")])
         self.assertNotIn("sample", p)
         self.assertEqual(out["scan"]["batches"], 1)
@@ -276,22 +281,85 @@ class Scans(ScanCase):
     def test_a_sample_says_so_and_batches_run_together(self):
         self.rows["katzs"] = [row(i, f"comment {i} about the line") for i in range(1, 251)]
         self.finder = lambda name, numbered: {n: ("info", text) for n, text in numbered.items() if n % 50 == 0}
-        out = self.scan({"places": ["katzs"], "question": "How long is the line?", "per_place": 60,
-                         "evidence_per_place": 2})
+        out = self.scan({"places": ["katzs"], "questions": ["How long is the line?"], "per_place": 60,
+                         "evidence_per_question": 2})
         p = out["places"][0]
         self.assertEqual((p["comments"], p["read"], p["sample"]), (250, 60, True))
         self.assertEqual(out["scan"]["batches"], 3)
         self.assertEqual(len(self.api.requests), 3)
-        self.assertEqual(p["people"]["info"], 1)
+        self.assertEqual(p["answers"][0]["people"]["info"], 1)
         self.assertIn("most upvoted were read", " ".join(out["notes"]))
+
+    def test_several_questions_are_read_in_one_pass(self):
+        self.rows["a"] = [
+            row(1, "We brought ten people for a birthday and they gave us the back room.", "ann"),
+            row(2, "It is very loud, we had to shout across the table.", "bo"),
+            row(3, "Loud but the big round table worked for our group of eight.", "cy"),
+        ]
+        self.finder = lambda name, numbered: {
+            (1, 1): ("yes", "We brought ten people for a birthday and they gave us the back room."),
+            (3, 1): ("yes", "the big round table worked for our group of eight"),
+            (2, 2): ("no", "It is very loud, we had to shout across the table."),
+            (3, 2): ("no", "Loud but the big round table worked"),
+            (3, 3): ("yes", "there is no third question"),
+            (3, 0): ("yes", "nor a question nought"),
+        }
+        out = self.scan({"places": ["a"], "questions": ["Is it good for a group of eight or more?",
+                                                         "Is it quiet enough to talk?"]})
+        self.assertEqual(len(self.api.requests), 1)             # one reading for both
+        self.assertEqual(self.asked, [("1", "Is it good for a group of eight or more?"),
+                                      ("2", "Is it quiet enough to talk?")])
+        group, quiet = out["places"][0]["answers"]
+        self.assertEqual((group["people"]["yes"], group["people"]["no"]), (2, 0))
+        self.assertEqual((quiet["people"]["yes"], quiet["people"]["no"]), (0, 2))
+        self.assertEqual([e["id"] for e in quiet["evidence"]], ["t1_c2", "t1_c3"])
+
+    def test_a_lone_question_is_taken_too(self):
+        self.rows["a"] = [row(1, "fine for one at the bar")]
+        self.finder = lambda name, numbered: {1: ("yes", "fine for one at the bar")}
+        out = self.scan({"places": ["a"], "question": "Can one person eat at the bar?"})
+        self.assertEqual(out["places"][0]["answers"][0]["people"]["yes"], 1)
+
+    def test_a_batch_turned_away_for_the_rate_is_tried_again(self):
+        self.rows["a"] = [row(1, "fine for one at the bar")]
+        calls = []
+
+        def finder(name, numbered):
+            calls.append(1)
+            return fake.error(429, "rate_limit_error") if len(calls) == 1 else {1: ("yes", "fine for one at the bar")}
+        self.finder = finder
+        with mock.patch.object(scan, "RETRY_WAIT", 0.05):
+            out = self.scan({"places": ["a"], "questions": ["Can one person eat at the bar?"]})
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(out["scan"]["failed"], 0)
+        self.assertEqual(out["places"][0]["answers"][0]["people"]["yes"], 1)
+
+    def test_reader_calls_wait_their_turn(self):
+        self.rows["a"] = [row(i, f"comment {i}") for i in range(1, 101)]
+        running, most = [0], [0]
+        lock = scan.threading.Lock()
+
+        def finder(name, numbered):
+            with lock:
+                running[0] += 1
+                most[0] = max(most[0], running[0])
+            time.sleep(0.05)
+            with lock:
+                running[0] -= 1
+            return {}
+        self.finder = finder
+        with mock.patch.object(scan, "SLOTS", scan.threading.BoundedSemaphore(2)):
+            out = self.scan({"places": ["a"], "questions": ["Is it good for groups?"], "per_place": 100})
+        self.assertEqual(out["scan"]["batches"], 5)
+        self.assertLessEqual(most[0], 2)
 
     def test_nobody_spoke_to_it_is_unverified_not_no(self):
         self.rows["margon"] = [row(1, "Great cuban sandwich near Times Square.")]
         self.rows["empty"] = []
-        out = self.scan({"places": ["margon", "empty", "no such place"], "question": "Is it near Penn Station?"})
+        out = self.scan({"places": ["margon", "empty", "no such place"], "questions": ["Is it near Penn Station?"]})
         margon, empty = out["places"]
-        self.assertEqual(margon["evidence"], [])
-        self.assertIn("unverified, not a no", margon["note"])
+        self.assertEqual(margon["answers"][0]["evidence"], [])
+        self.assertIn("unverified, not a no", margon["answers"][0]["note"])
         self.assertIn("No comments mention", empty["note"])
         self.assertEqual(out["unknown"][0]["asked"], "no such place")
         self.assertEqual(len(self.api.requests), 1)                  # nothing to read for the empty place
@@ -305,7 +373,7 @@ class Scans(ScanCase):
             return {1: ("yes", "the bar is fine for one")}
         self.finder = finder
         with self.assertLogs("uvicorn.error", "WARNING"):
-            out = self.scan({"places": ["a"], "question": "Can one person eat at the bar?"})
+            out = self.scan({"places": ["a"], "questions": ["Can one person eat at the bar?"]})
         p = out["places"][0]
         self.assertEqual((p["read"], p["not_read"]), (20, 20))
         self.assertEqual(p["not_read_because"], ["the reader did not answer in time"])
@@ -315,22 +383,22 @@ class Scans(ScanCase):
         self.rows["a"] = [row(1, "fine")]
         self.finder = lambda name, numbered: fake.error(529, "overloaded_error")
         with self.assertLogs("uvicorn.error", "WARNING"), self.assertRaises(ValueError):
-            self.scan({"places": ["a"], "question": "Is it good for groups?"})
+            self.scan({"places": ["a"], "questions": ["Is it good for groups?"]})
 
     def test_an_unusable_answer_is_a_failed_batch(self):
         self.rows["a"] = [row(1, "fine"), ]
         self.rows["b"] = [row(2, "the bar is fine for one")]
         self.finder = lambda name, numbered: ((200, fake.message("not json")) if name == "A"
                                               else {1: ("yes", "the bar is fine for one")})
-        out = self.scan({"places": ["a", "b"], "question": "Can one person eat at the bar?"})
+        out = self.scan({"places": ["a", "b"], "questions": ["Can one person eat at the bar?"]})
         a, b = out["places"]
         self.assertEqual(a["not_read_because"], ["the reader's answer was unusable (invalid_json)"])
-        self.assertEqual(b["people"]["yes"], 1)
+        self.assertEqual(b["answers"][0]["people"]["yes"], 1)
 
     def test_the_spending_cap_holds(self):
         self.rows["a"] = [row(i, "x" * 1000) for i in range(1, 101)]
         with mock.patch.object(scan, "SCAN_USD", 0.004):
-            out = self.scan({"places": ["a"], "question": "Is it good for groups?"})
+            out = self.scan({"places": ["a"], "questions": ["Is it good for groups?"], "per_place": 100})
         p = out["places"][0]
         self.assertLess(p["read"], 100)
         self.assertEqual(p["read"] + p["not_read"], 100)
@@ -339,12 +407,14 @@ class Scans(ScanCase):
 
     def test_bad_arguments(self):
         self.rows["a"] = []
-        for args in ({"question": "Is it good for groups?"},
-                     {"places": [], "question": "Is it good for groups?"},
+        for args in ({"questions": ["Is it good for groups?"]},
+                     {"places": [], "questions": ["Is it good for groups?"]},
                      {"places": ["a"]},
-                     {"places": ["a"], "question": "hm"},
-                     {"places": [str(i) for i in range(7)], "question": "Is it good for groups?"},
-                     {"places": ["a"], "question": "Is it good for groups?", "since": "last year"}):
+                     {"places": ["a"], "questions": ["hm"]},
+                     {"places": ["a"], "questions": []},
+                     {"places": ["a"], "questions": [f"Is it good for groups of {i}?" for i in range(5)]},
+                     {"places": [str(i) for i in range(7)], "questions": ["Is it good for groups?"]},
+                     {"places": ["a"], "questions": ["Is it good for groups?"], "since": "last year"}):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 self.scan(args)
 
@@ -352,13 +422,13 @@ class Scans(ScanCase):
         self.sess = session.Session(sub=SUB)
         self.rows["a"] = [row(1, "fine")]
         with self.assertRaises(tools.ToolUnavailable):
-            self.scan({"places": ["a"], "question": "Is it good for groups?"})
+            self.scan({"places": ["a"], "questions": ["Is it good for groups?"]})
 
     def test_a_refused_key_takes_the_tool_out(self):
         self.rows["a"] = [row(1, "fine")]
         self.finder = lambda name, numbered: fake.error(401, "authentication_error")
         with self.assertLogs("uvicorn.error", "WARNING"), self.assertRaises(tools.ToolUnavailable):
-            self.scan({"places": ["a"], "question": "Is it good for groups?"})
+            self.scan({"places": ["a"], "questions": ["Is it good for groups?"]})
 
 
 class ScanInTheLoop(LoopCase):

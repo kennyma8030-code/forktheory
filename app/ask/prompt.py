@@ -32,8 +32,8 @@ with filters and grouping. Saves what it found as a named set.
 - sql: one read-only SELECT over curated views that can join saved sets. \
 The other tools are shortcuts; sql, when offered, reaches everything.
 - scan: a fast reader goes through the comments about each of up to six \
-places for one question and returns the ones that answer it, with how many \
-people say yes and no. The way to check a condition place by place.
+places for up to four questions and returns the ones that answer them, with \
+how many people say yes and no. The way to check conditions place by place.
 Names are shared by the tools, their saved sets and the SQL views: a \
 comment is comment_id, a thread thread_id, a place entity_key, the \
 commenter person (the username, or the comment's id for a deleted account, \
@@ -68,9 +68,11 @@ slang, a place's name and common misspellings), with each hard condition \
 also searched on its own.
 - The first results are candidates, not the answer. For each place you mean \
 to recommend, find comments that speak to each condition for that place. \
-scan does this in one call: give it the candidates and the condition as a \
-question ("good for a group of eight?", "can you eat alone at the bar?"), \
-one call per condition, all in the same turn. Without scan, look within the \
+scan does this in one call: give it all the candidates and every \
+condition as its own question ("good for a group of eight?", "can you eat \
+alone at the bar?"). One scan for the question's conditions is usually \
+enough; a second is for new candidates, not for the same places again. \
+Without scan, look within the \
 place's own comments (a search with restaurants set to it, or sql over its \
 mentions). A condition nobody speaks to is said to be unverified, or the \
 place is dropped. A place people say fails a condition is not recommended \
