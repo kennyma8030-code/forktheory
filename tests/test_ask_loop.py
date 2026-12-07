@@ -385,9 +385,10 @@ class Limits(LoopCase):
                 return 200, fake.turn("Short answer.")
             return 200, fake.turn(fake.tool_use("echo"))
         res = self.ask(model, registry(fake_tool("echo", lambda c, a: {"ok": 1})), max_usd=0.05)
-        self.assertEqual(len(self.api.requests), 2)
-        self.assertEqual(self.api.requests[1]["tool_choice"], {"type": "none"})
-        self.assertIn("spending limit", self.api.requests[1]["messages"][-1]["content"])
+        # Well before the round limit, and with the answer still affordable.
+        self.assertLess(len(self.api.requests), 6)
+        self.assertEqual(self.api.requests[-1]["tool_choice"], {"type": "none"})
+        self.assertIn("spending limit", self.api.requests[-1]["messages"][-1]["content"])
         self.assertIn(loop.FINAL_NOTES["spend"], res.notes)
         self.assertLess(res.usd, 0.05)
 

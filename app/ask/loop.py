@@ -1159,11 +1159,18 @@ EMPTY_ANSWER = "The model did not write an answer. Try again."
 
 
 def _estimate(settings, last_in, last_out, new_chars, max_out):
-    """A conservative guess at the next call's cost: every input token at the
-    uncached rate, and as much output as the most any call wrote so far."""
+    """A conservative guess at the next call's cost. What the last call read
+    is in the cache for the rest of this request (the cache outlives a
+    question many times over), so it is priced as a cached read; what was
+    added since (the last reply and the new tool results) is priced as a
+    cache write, the dearest input rate; output is as much as the most any
+    call wrote so far. Pricing all of it uncached, as this once did, put the
+    guess at three to four times the real cost by the fifth round and
+    stopped hard questions at half their cap."""
     p = rates(settings.model)
-    tokens_in = last_in + last_out + new_chars / CHARS_PER_TOKEN
-    return tokens_in * p["in"] + max(max_out, ASSUMED_OUTPUT) * p["out"]
+    added = last_out + new_chars / CHARS_PER_TOKEN
+    return (last_in * p["cache_read"] + added * max(p["cache_write"], p["in"])
+            + max(max_out, ASSUMED_OUTPUT) * p["out"])
 
 
 def _chars(value):
