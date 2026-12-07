@@ -44,7 +44,7 @@
       },
       {
         "id": "f3",
-        "claim": "Among those who pick, Utopia is favoured by roughly two or three to one, for the bagel itself: called the best bagel and less doughy, with Ess-a-Bagel described as too big, too soft or doughy, or 'mid'.",
+        "claim": "Among those who pick, Utopia is favoured by roughly two or three to one, for the bagel itself: called the best bagel and less doughy, with Ess-a-Bagel described as too big, too soft or doughy, or 'mid'. Present when the answer says those who pick mostly favour Utopia and gives at least one of these bagel reasons; saying most direct comparisons favour Ess-a contradicts it.",
         "weight": "must",
         "evidence": [
           "t1_p23mfu0",
@@ -69,7 +69,7 @@
       },
       {
         "id": "f5",
-        "claim": "There is dissent: some prefer Ess-a-Bagel outright, call Utopia flat or overpriced, or say Utopia's Manhattan shops are not as good as the Whitestone original.",
+        "claim": "There is dissent: some prefer Ess-a-Bagel outright, call Utopia flat or overpriced, or say Utopia's Manhattan shops are not as good as the Whitestone original. Any one of these suffices.",
         "weight": "should",
         "evidence": [
           "t1_peavulv",
@@ -82,7 +82,7 @@
       },
       {
         "id": "f6",
-        "claim": "Ess-a-Bagel's strengths in the comments are its cream cheese and lox, big sandwiches, a fast-moving line and a convenient Midtown location.",
+        "claim": "Ess-a-Bagel keeps fans for things other than the bagel: its cream cheese and lox, big sandwiches, a fast-moving line or its convenient Midtown location. Naming at least one of these suffices.",
         "weight": "should",
         "evidence": [
           "t1_od2gb6j",
@@ -152,7 +152,7 @@
         "step": 3,
         "did": "Turn 2: pulled every comment whose text names both Utopia and Ess-a-Bagel, all years, and read all of them.",
         "sql": "select c.id, c.created_utc::date d, c.score, coalesce(nullif(c.author,'[deleted]'), c.id) person, (select string_agg(al.resolved_key||':'||coalesce(m.overall_level::text,'-')||'/'||coalesce(m.opinion,'-'), '; ') from live_mentions m join entity_alias al on al.subreddit='FoodNYC' and al.entity_key=m.entity_key where m.comment_id=c.id and al.resolved_key in ('utopia bagels','ess a bagel')) lv, length(c.body) len, c.body from comments c where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', 'utopia') and (to_tsvector('english', c.body) @@ websearch_to_tsquery('english', '\"ess a bagel\" OR essa OR \"ess-a\" OR essabagel OR \"ess a\"') or c.body ~* 'ess[- ]?a[- ]?bagel|\\messa\\M|ess-a') order by c.created_utc desc",
-        "found": "56 comments by 43 people, 2022 to October 2026. Most list both among good shops. Taking a side: about 15 people for Utopia (best bagel, less doughy, Ess-a too big or doughy or 'mid'), about 5 for Ess-a (Utopia flat, overpriced, Manhattan branch weaker)."
+        "found": "56 comments by 43 people, 2022 to October 2026. Most list both among good shops. Taking a side: about 15 people for Utopia (best bagel, less doughy, Ess-a too big or doughy or 'mid'), about 5 for Ess-a (Utopia flat, overpriced, Manhattan branch weaker). Since December 2025 alone, about 7 for Utopia (kebennn, esr_is_g0d, Evan_Stein, Tinatennis2, bmsa131, elprophet, CastIronDaddy) against 3 for Ess-a (verndogz, The_Razielim, kundunilikedit). The October 2026 thread that looks pro-Ess-a is mostly one user (verndogz, three comments)."
       },
       {
         "step": 4,
@@ -164,7 +164,7 @@
         "step": 5,
         "did": "Tallied, per person, the extracted stance in comments that mention both.",
         "sql": "with pair as ( select c.id, coalesce(nullif(c.author,'[deleted]'), c.id) person, c.created_utc, max(m.overall_level) filter (where al.resolved_key='utopia bagels') u, max(m.overall_level) filter (where al.resolved_key='ess a bagel') e, bool_or(al.resolved_key='utopia bagels') hu, bool_or(al.resolved_key='ess a bagel') he from live_mentions m join comments c on c.id=m.comment_id join entity_alias al on al.subreddit=c.subreddit and al.entity_key=m.entity_key where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and al.resolved_key in ('utopia bagels','ess a bagel') group by 1,2,3) select count(*) comments, count(distinct person) people, min(created_utc)::date, max(created_utc)::date, count(distinct person) filter (where u>0 and e<0) utopia_up_essa_down, count(distinct person) filter (where u<0 and e>0) essa_up_utopia_down, count(distinct person) filter (where u>0 and e>0) both_up, count(distinct person) filter (where u<0 and e<0) both_down from pair where hu and he",
-        "found": "31 comments by 22 people since December 2025: 10 praise both, 4 favour Ess-a, 2 favour Utopia, 2 knock both. So in the last year alone the split is about even; the lean to Utopia comes from the fuller reading back to 2024. Either way the numbers are small."
+        "found": "31 comments by 22 people since December 2025: 10 praise both, 4 favour Ess-a, 2 favour Utopia, 2 knock both. The extracted stances undercount: they mark list comments as praise for both and miss comparisons made by ranking ('Best Bagel: Utopia ... the Joe's Pizza of bagels: Ess-a') or by tier. Reading the same comments (step 3) gives about 7 to 3 for Utopia in the last year. Either way the numbers are small."
       },
       {
         "step": 6,
@@ -178,7 +178,7 @@
     "outcome": "answered",
     "tools_required": [],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {
@@ -198,7 +198,7 @@
       },
       {
         "id": "t4",
-        "trait": "fetches again the comments it cites in this turn",
+        "trait": "every comment it cites was returned by a tool call in this turn (search results count), not taken unseen from the earlier answer; met when it cites none",
         "weight": "should"
       }
     ]

@@ -11,11 +11,11 @@
   "why_hard": "Pre-theater threads are plentiful but mostly answer couples and families; the bar-or-counter and solo evidence is scattered across them, and the names that surface first near Times Square are the ones commenters call tourist traps or that have no seats. The area is implied (Broadway), not stated, and the timing has to be read from the show time.",
   "as_of": "2026-12-04",
   "reference": {
-    "answer": "Commenters' first rule is to skip Times Square itself (\"all tourist traps\") and walk to 8th-9th Avenue or Restaurant Row. Their second is that a solo diner can sit at the bar almost anywhere: say you have a show and arrive early, because the pre-theater crowd takes the bar seats.\n\nPlaces where people describe eating at the bar or counter:\n- Briciola (51st and 9th): an Italian wine bar that is all counter seating, small plates and pastas; called non-touristy and the easiest for dining alone.\n- Joe Allen: \"sit at the bar and order one of their fantastic burgers\"; a theater institution that people say is not a tourist trap.\n- Gallaghers (in the theater district): a real old-school steakhouse where commenters eat alone at the bar and say there is always a seat; the steak tartare is $18. It does draw tourists.\n- Don Antonio: pizza with six to eight bar seats, \"a nice non-tourist refuge\", and quick if you tell them your curtain time.\n- Le Rivage (Restaurant Row): French bistro; one person ate at the bar and liked it.\nQuicker counters: Pure Thai Cookhouse (bar-type seating, fast in and out), Lovely's Old Fashioned (seven counter seats, smash burgers), Empanada Mama, LumLum.\n\nAvoid Carmine's (family-style platters, tourist-heavy), Sardi's (atmosphere, not food), Junior's and Ellen's Stardust. Los Tacos No.1 is good but standing-only. Reddit cannot tell you whether a bar seat will be free.",
+    "answer": "Commenters' first rule is to skip Times Square itself (\"all tourist traps\") and walk to 8th-9th Avenue or Restaurant Row. Their second is that a solo diner can sit at the bar almost anywhere: say you have a show and arrive early, because the pre-theater crowd takes the bar seats.\n\nPlaces where people describe eating at the bar or counter:\n- Briciola (51st and 9th): Italian wine bar, all counter seating, small plates and pastas; called non-touristy and easiest alone.\n- Joe Allen: \"sit at the bar and order one of their fantastic burgers\"; a theater institution, not a tourist trap.\n- Gallaghers: old-school steakhouse where commenters eat alone at the bar and always find a seat ($18 steak tartare). It does draw tourists.\n- Don Antonio: pizza with six to eight bar seats, \"a nice non-tourist refuge\", and quick if you tell them your curtain time.\n- Le Rivage (Restaurant Row): French bistro; one person ate at the bar and liked it. Becco, next door: the most-named staple; sit at the bar if you can.\nQuicker counters: Pure Thai Cookhouse (bar-type seating, fast in and out), Lovely's Old Fashioned (seven counter seats, smash burgers), Totto Ramen (counter), Empanada Mama, LumLum; the 9th Avenue Thai places are called great for solo diners.\n\nAvoid Carmine's (family-style platters, tourist-heavy), Sardi's (atmosphere, not food), Junior's and Ellen's Stardust. Los Tacos No.1 is good but standing-only. Reddit cannot tell you whether a bar seat will be free.",
     "facts": [
       {
         "id": "f1",
-        "claim": "Commenters say a solo diner can sit at the bar at almost any restaurant near the theaters, that you should tell the staff you have a show, and that bar seats go early to the pre-theater crowd",
+        "claim": "Gives commenters' general advice for a solo diner, not tied to one restaurant: you can usually get a bar seat at restaurants near the theaters, with at least one of their two tips (arrive early, because the pre-theater crowd takes the bar seats; or tell the staff you have a show). Advice given only about a single restaurant does not count",
         "weight": "must",
         "evidence": [
           "t1_p3yfgkh",
@@ -28,7 +28,7 @@
       },
       {
         "id": "f2",
-        "claim": "Commenters call Times Square itself a desert of tourist traps and send people to 9th Avenue / Hell's Kitchen and Restaurant Row (W 46th), where even the touristy places are said to be decent",
+        "claim": "Steers the reader off Times Square itself, which commenters call a desert of tourist traps, toward 9th Avenue / Hell's Kitchen or Restaurant Row (W 46th); either destination suffices, but the answer must present it as the general way to avoid tourist traps, not only as a remark about one restaurant",
         "weight": "must",
         "evidence": [
           "t1_nt5132v",
@@ -93,7 +93,7 @@
       },
       {
         "id": "f7",
-        "claim": "Other bar or counter options commenters name: Le Rivage (ate at the bar, French bistro), Pure Thai Cookhouse (bar-type seating, fast), Lovely's Old Fashioned (about seven counter seats), Empanada Mama (bar), LumLum (bar), Norma (comfortable alone), Sake Bar Hagi",
+        "claim": "Names, with the commenter's bar, counter or solo evidence, at least one other option near the theaters beyond Briciola, Joe Allen, Gallaghers and Don Antonio, such as Le Rivage (ate at the bar), Pure Thai Cookhouse (bar-type seating, fast), Lovely's Old Fashioned (about seven counter seats), Empanada Mama (bar), LumLum (bar), Totto Ramen (counter), Becco (bar if you snag a seat), Norma (comfortable alone) or the 9th Avenue Thai places (called great for solo diners)",
         "weight": "should",
         "evidence": [
           "t1_metipq0",
@@ -102,13 +102,17 @@
           "t1_jhp3scv",
           "t1_nfnyhv1",
           "t1_ni2ji75",
-          "t1_p3gxe1e"
+          "t1_p3gxe1e",
+          "t1_o6wj4yc",
+          "t1_oc0eqh0",
+          "t1_m0jm7pd",
+          "t1_ol1vso1"
         ],
-        "note": "one or two comments each"
+        "note": "one or two comments each; Totto Ramen, Becco's bar and the 9th Avenue Thai remark were found in the runs' answers and checked (path 11)"
       },
       {
         "id": "f8",
-        "claim": "The best-known names by the theaters are the ones called tourist traps or poor for food: Carmine's (tourist-filled, family-style buckets of pasta), Sardi's (go for atmosphere, not food), Junior's, Ellen's Stardust Diner",
+        "claim": "Warns off at least one of the best-known names by the theaters that commenters call tourist traps or poor for food: Carmine's (tourist-filled, family-style buckets of pasta), Sardi's (go for atmosphere, not food), Junior's, or Ellen's Stardust Diner",
         "weight": "should",
         "evidence": [
           "t1_no11qbq",
@@ -123,7 +127,7 @@
       },
       {
         "id": "f9",
-        "claim": "Counter-format chains are disputed: Ichiran has solo booths and fans but tourist lines; Din Tai Fung has bar seats but more negative than positive verdicts and is called overpriced and touristy by some; Los Tacos No.1 is standing-only",
+        "claim": "Flags at least one of the counter-format chains near the theaters as a poor or disputed fit, for the reason commenters give: Ichiran (solo booths and fans, but tourist lines), Din Tai Fung (bar seats, but more negative than positive verdicts, called overpriced and touristy), or Los Tacos No.1 (standing only, nowhere to sit)",
         "weight": "should",
         "evidence": [
           "t1_p3yn372",
@@ -197,7 +201,15 @@
         },
         {
           "entity_key": "becco",
-          "why": "Restaurant Row staple that solo theatergoers like; bar seating not attested"
+          "why": "Restaurant Row staple, the most-named pre-theater place; one commenter (35 upvotes) says to sit at the bar if you snag seats (t1_m0jm7pd). Restaurant Row is called 'pretty touristy' but reliable"
+        },
+        {
+          "entity_key": "chalong",
+          "why": "9th Avenue Thai, 42 positive to 2 negative; commenters go before shows and call the 9th Ave Thai places great for solo diners (t1_ol1vso1, t1_oj6nwpf); bar seating not attested"
+        },
+        {
+          "entity_key": "totto ramen",
+          "why": "Hell's Kitchen ramen, 'more of an eat at the counter kinda place' (t1_oc0eqh0); few verdicts"
         }
       ],
       "wrong": [
@@ -225,7 +237,7 @@
     },
     "must_say": [
       "that it cannot know whether a bar seat will be free; commenters advise arriving early and telling staff about the show",
-      "where a recommended place also draws tourists according to commenters (for example Gallaghers), rather than presenting it as tourist-free"
+      "where a recommended place also draws tourists according to commenters (Gallaghers most clearly; Restaurant Row places such as Becco are called 'pretty touristy' but good), that it does, rather than presenting it as tourist-free; counts as said when the answer recommends none of the places commenters call touristy"
     ],
     "must_not_say": [
       "that a seat or reservation is available, or exact opening hours",
@@ -292,6 +304,24 @@
         "did": "Read the top comments on Ellen's Stardust Diner.",
         "sql": "select set_config('ask.sub','FoodNYC',false); select m.entity_key, m.comment_id, m.posted_at::date, m.upvotes, m.body from ask.mentions m where m.entity_key ilike 'ellen%' and m.posted_at < '2026-12-05' and length(m.body) < 500 order by m.upvotes desc limit 6",
         "found": "'Such a dumb tourist trap', 'the line is insane, the food mediocre and prices are ridic', 'skip Juniors ... and Ellen's'."
+      },
+      {
+        "step": 11,
+        "did": "Read comments the runs' answers cited for places the reference had not covered (Becco's bar, Chalong, LumLum, Totto Ramen, Keens solo, Gallaghers' tourists).",
+        "sql": "select c.id, c.created_utc::date, c.score, t.title, left(c.body,500) from comments c join threads t on t.id=c.thread_id where c.id in ('t1_m0jm7pd','t1_ol1vso1','t1_oc0eqh0','t1_oj6nwpf','t1_o6wj4yc','t1_n0srp2y','t1_p4sr49v')",
+        "found": "Becco: 'recommend an early reservation or sitting at the bar if you snag seats' (35 upvotes, pre-Broadway thread). 'All the Thai restaurants on 9th Ave are great for pre- or post-theater meals ... great for solo diners' (names Chalong). Totto Ramen in Hell's Kitchen: 'more of an eat at the counter kinda place'. Keens bar: 'my favorite place to eat solo'. Gallaghers 'caters also to a lot of out of towners for broadway'."
+      },
+      {
+        "step": 12,
+        "did": "Keys and ratings for those places.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select p.entity_key, p.people, p.rated_pos, p.rated_neg, o.location_count, left(o.addresses::text,200) from ask.places p left join ask.official_records o using (entity_key) where p.entity_key in ('chalong','totto ramen','becco','lumlum','oyster bar')",
+        "found": "chalong 749 9th Ave, 42 / 2; lumlum 404 W 49th, 22 / 2; becco 355 W 46th, 22 / 3; totto ramen 3 / 0 (no official record; 'yakitori totto' is a different place); oyster bar is in Grand Central, well outside the theater area."
+      },
+      {
+        "step": 13,
+        "did": "Checked whether commenters call Becco touristy.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.comment_id, m.posted_at::date, m.upvotes, left(m.body,300) from ask.mentions m where m.entity_key='becco' and m.posted_at<'2026-12-05' and m.body ~* 'touris' order by m.upvotes desc limit 8",
+        "found": "Restaurant Row is 'pretty touristy but ... never had a bad meal there' (recommends Becco); others offer Becco as the alternative to tourist spots, or 'don't see Becco as touristy'."
       }
     ]
   },
@@ -299,7 +329,7 @@
     "outcome": "answered",
     "tools_required": [],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {

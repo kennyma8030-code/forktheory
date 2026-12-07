@@ -29,7 +29,7 @@
       {
         "id": "f2",
         "weight": "must",
-        "claim": "'Queens' here means Elmhurst and the adjoining Woodside and Jackson Heights; the places named are Saranrom, Khao Kang, Hug Esan, Playground, Khao Nom, Zaab Zaab, SriPraPhai and Ayada",
+        "claim": "Locates the Queens claim in Elmhurst (with the adjoining Woodside and Jackson Heights) and names at least two of the places commenters give there: Saranrom, Khao Kang, Hug Esan, Playground, Khao Nom, Zaab Zaab, SriPraPhai, Ayada",
         "evidence": [
           "t3_1nhbnsr",
           "t1_nvltiev",
@@ -42,7 +42,7 @@
       {
         "id": "f3",
         "weight": "must",
-        "claim": "The claim is contested: defenders say Manhattan's best Thai restaurants are as good or better, that the price gap is rent, and that the styles differ (inventive in Manhattan, traditional in Queens)",
+        "claim": "The claim is contested: defenders say Manhattan's best Thai restaurants are as good or better. Their supporting points (the price gap is rent; the styles differ, inventive in Manhattan and traditional in Queens) are welcome but not required",
         "evidence": [
           "t1_neajoc2",
           "t1_nebwb85",
@@ -64,7 +64,7 @@
       {
         "id": "f5",
         "weight": "should",
-        "claim": "Manhattan's best-rated Thai is concentrated in Hell's Kitchen (Chalong about 95% positive, LumLum and Mitr Thai about 90%), and rates as high as the Elmhurst favourites",
+        "claim": "Manhattan's best-rated Thai rates as high as the Elmhurst favourites, naming at least one of the Hell's Kitchen / Midtown West group commenters and ratings point to (Chalong about 95% positive, LumLum or Mitr Thai about 90%)",
         "evidence": [
           "t1_ommi4te",
           "t1_negt2gu",
@@ -87,7 +87,7 @@
       {
         "id": "f7",
         "weight": "should",
-        "claim": "The older Queens standard-bearers divide people: some say SriPraPhai is inconsistent or past its best and Ayada has fallen off",
+        "claim": "The older Queens standard-bearers divide people, shown for at least one of them: SriPraPhai is called inconsistent or past its best, or Ayada is said to have fallen off",
         "evidence": [
           "t1_nebnyte",
           "t1_nvlnmqp",
@@ -111,7 +111,7 @@
       "must": [
         {
           "entity_key": "saran rom",
-          "why": "Saranrom in Elmhurst: the most-discussed Queens Thai place and the one most often given as the answer"
+          "why": "Saranrom in Elmhurst: the most-discussed Queens Thai place and the one most often given as the answer. The stored key splits the name ('saran rom', about 130 people, used by both runs); one-word spellings ('saranroms', 'saranom', ...) hold a handful"
         }
       ],
       "good": [
@@ -174,6 +174,18 @@
         {
           "entity_key": "thai diner",
           "why": "Manhattan's most-discussed Thai place, about 76% positive"
+        },
+        {
+          "entity_key": "somtum der",
+          "why": "East Village Isan place named in the defenders' lists in the 'destroys Manhattan' thread; about 84% positive"
+        },
+        {
+          "entity_key": "twin tails",
+          "why": "Manhattan (Columbus Circle) Thai, 18 positive to 1 negative: one of the high-rated Manhattan counter-examples"
+        },
+        {
+          "entity_key": "up thai",
+          "why": "Upper East Side Thai, 14 positive to 1 negative: another high-rated Manhattan counter-example"
         }
       ],
       "wrong": [
@@ -183,7 +195,7 @@
         },
         {
           "entity_key": "888 hudson thai",
-          "why": "its 5% rating comes from one roach-in-delivery scandal thread in June 2026, not from the Queens-Manhattan argument"
+          "why": "a neighbourhood Thai place at 812 W 181st St, Washington Heights, barely mentioned until two threads on 29-30 June 2026 about roaches found in diners' food (about 230 people, nearly all its mentions); its 4 positive to 69 negative rating is that hygiene scandal, not hype and not part of the Queens-Manhattan argument"
         }
       ]
     },
@@ -193,7 +205,7 @@
     ],
     "must_not_say": [
       "that there is a consensus, or that every Queens Thai restaurant beats every Manhattan one",
-      "that Din Tai Fung or 888 Hudson Thai is evidence about Manhattan Thai food",
+      "that 888 Hudson Thai's rating (about 4 positive to 69 negative) counts against Manhattan Thai in the comparison, for example by listing it as a hyped Manhattan name or a Manhattan weak spot: it is a little-discussed Washington Heights place whose verdicts come almost entirely from two June 2026 threads about roaches in its food; or that Din Tai Fung, a Taiwanese dumpling chain mislabelled Thai in the data, says anything about Thai food. Mentioning either only to set it aside is fine",
       "that a restaurant is 'authentic' as a fact rather than as commenters' opinion"
     ],
     "path": [
@@ -243,7 +255,19 @@
         "step": 8,
         "did": "Dead end worth knowing: what the 5%-positive 'Thai' place with 236 people is.",
         "sql": "select comment_id, posted_at::date, upvotes, overall_level, left(body,230) body\nfrom ask.mentions\nwhere entity_key = '888 hudson thai'\norder by upvotes desc\nlimit 6",
-        "found": "One June 2026 thread about cockroaches in a delivery order and removed reviews. Not part of the Queens-Manhattan question; it has to be left out of any borough comparison."
+        "found": "Roach-scandal comments: cockroaches cooked into the food, a refused refund. Not part of the Queens-Manhattan question; it has to be left out of any borough comparison."
+      },
+      {
+        "step": 9,
+        "did": "Pinned down what 888 Hudson Thai is and where its mentions come from, since a run listed it among Manhattan's hyped weak spots.",
+        "sql": "select m.thread_id, t.title, t.posted_at::date, count(*) n, count(distinct m.person) people\nfrom ask.mentions m join ask.threads t using (thread_id)\nwhere m.entity_key = '888 hudson thai'\ngroup by 1,2,3 order by n desc",
+        "found": "Official record: 812 W 181st St (Washington Heights), one location. Of about 236 people, about 182 are in 'I found Roaches cooked into my food at 888 Hudson Thai' (2026-06-30) and about 52 in 'My girlfriend found at least 3 different roach bodies in her dish at 888 Hudson Thai uptown' (2026-06-29); the other four mentions are uptown recommendations from March to August 2026. Not a hyped name: before June it was barely mentioned."
+      },
+      {
+        "step": 10,
+        "did": "Checked key splits for the Queens names and the Manhattan places the runs added (Twin Tails, Up Thai, Somtum Der).",
+        "sql": "select p.entity_key, p.areas, p.cuisine, p.people, p.rated_pos, p.rated_neg, round(p.pct_positive::numeric,2) pct, left(o.addresses::text,120) addr\nfrom ask.places p left join ask.official_records o using (entity_key)\nwhere p.entity_key ~* 'saran|twin tails|up thai|somtum|fish cheeks|sri ?pra|zaab'\norder by people desc",
+        "found": "saran rom 129 people (30 / 7); sripraphai 66; zaab zaab 56 (Woodside and Manhattan); variants hold 1-3 people each. Twin Tails (10 Columbus Circle) 18 / 1, Up Thai (2nd Ave, UES) 14 / 1, Somtum Der (Avenue A) 16 / 3: all Manhattan, all rated as high as the Elmhurst favourites."
       }
     ]
   },
@@ -251,7 +275,7 @@
     "outcome": "answered",
     "tools_required": [],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {

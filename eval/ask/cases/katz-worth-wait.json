@@ -9,29 +9,31 @@
   "reference": {
     "answer": "The sandwich yes, the peak-hour line no, and you rarely have to stand in it. Over the past year roughly two thirds of the several hundred people who gave a verdict on Katz's were positive, and about three in four on taste: the pastrami is repeatedly called the best in the city and one of the few hyped spots that is truly worth trying. The wait is what people like least. Of the hundred-odd people who commented on it, only about three in ten were positive. Lines are worst on weekends and from lunch through mid-afternoon; reports run from walking straight in to 30-60 minutes for a line around the block, and several people say it moves fast and is never hours long. The standard advice is to go off-peak: a weekday, around 11am, or late in the evening (after 9-10pm), though one commenter warns late weekend nights get mobbed too. Other ways round it: order ahead for pickup, ask for table service in the back (some say that is slower), or use the DeKalb Market outpost in Brooklyn, which has no line but which several say is not as good. A sizeable minority call it overpriced (around $30 or more a sandwich) and overrated, and send people to Sarge's, Pastrami Queen, 2nd Ave Deli or S&P Lunch, where there is no line.",
     "facts": [
-      {"id": "f1", "claim": "Most commenters say the food is worth it: about two thirds of people with a verdict in the last year are positive overall and about three in four on taste, with the pastrami often called the best in the city and worth trying at least once", "weight": "must",
+      {"id": "f1", "claim": "Says most commenters are positive about the food: about two thirds of people with a verdict in the last year overall, or about three in four on taste (either figure, or a plain statement that most rate the sandwich well, suffices). That the pastrami is often called the best in the city is welcome, not required", "weight": "must",
        "evidence": ["path:1", "path:2", "t1_nfqlye2", "t1_ooszlsx", "t1_nfqmgzu"], "note": "overall about 430 positive to 210 negative people; taste about 280 to 100"},
       {"id": "f2", "claim": "The wait itself is the worst-rated thing about Katz's: only around three in ten of the hundred-odd people who judged the wait were positive", "weight": "must",
        "evidence": ["path:2", "path:3", "t1_ndqeqv2", "t1_p7u0vqc"], "note": "wait category about 33 positive to 82 negative people in the last 365 days"},
-      {"id": "f3", "claim": "The line is a peak-hours problem (weekends, lunch through mid-afternoon, tourist season); the common advice is to go off-peak: a weekday, around 11am, or late evening after about 9-10pm, when people report walking straight in", "weight": "must",
+      {"id": "f3", "claim": "Says the line is a peak-time problem (weekends, lunch through mid-afternoon) and the advice is to go off-peak, naming at least one concrete window commenters give: a weekday, late morning around 11am, or late evening after about 9-10pm", "weight": "must",
        "evidence": ["t1_n16njdg", "t1_onwmwo1", "t1_ni60c5e", "t1_ollcarq", "t1_nxolwat", "t1_nfqwqxk", "path:5"], "note": "roughly 60 people mention night/evening, 35 early/morning, 25 weekdays among about 190 who discuss the wait"},
-      {"id": "f4", "claim": "When there is a line, reported waits are roughly 30 to 60 minutes for a line around the block, and several people say it moves fast and is never hours long", "weight": "should",
+      {"id": "f4", "claim": "Gives a sense of how long the line actually takes when there is one: roughly 30 to 60 minutes for a line around the block, or that it moves fast and is never hours long (either suffices)", "weight": "should",
        "evidence": ["t1_o868yqo", "t1_niep02f", "t1_p7rjt2i", "t1_ollefow", "t1_olm35cs", "t1_ogcpejs"]},
       {"id": "f5", "claim": "Late night is not a guarantee on weekends: one well-upvoted reply says 10pm on a weekend is mobbed, while others recommend exactly that slot", "weight": "should",
        "evidence": ["t1_n17hx46", "t1_ollovm2"]},
-      {"id": "f6", "claim": "Ways round the line people mention: order ahead for pickup or to-go (a separate line), and table/waiter service in the back, though commenters disagree on whether table service is quicker", "weight": "should",
+      {"id": "f6", "claim": "Names at least one way round the line besides timing that commenters mention: ordering ahead or to-go (a separate line), or table/waiter service in the back (commenters disagree on whether table service is quicker)", "weight": "should",
        "evidence": ["t1_p7tkzmj", "t1_nfqqr05", "t1_naj1m0p", "t1_ne9agxk", "t1_olmvbpd"]},
       {"id": "f7", "claim": "The DeKalb Market outpost in Brooklyn has little or no line, but several commenters say the sandwich there is not as good or as tender as the original", "weight": "should",
        "evidence": ["t1_nxomtck", "t1_oyuojfg", "t1_pb8z1l0", "t1_pb903bm", "t1_nfqsrj4"]},
-      {"id": "f8", "claim": "A substantial minority say it is overpriced (about $30 or more for a sandwich; value-for-money opinion is split about evenly) or overrated, and recommend Sarge's, Pastrami Queen, 2nd Ave Deli or S&P Lunch as no-line alternatives", "weight": "should",
-       "evidence": ["path:2", "t1_nxommrv", "t1_p7pkax5", "t1_n1clzel", "t1_oot6y0x", "t1_nxolwat"], "note": "value category about 70 positive to 80 negative people"}
+      {"id": "f8", "claim": "A substantial minority call it overpriced (about $30 or more for a sandwich; value-for-money opinion is split about evenly) or overrated (either complaint suffices)", "weight": "should",
+       "evidence": ["path:2", "path:7", "t1_oot6y0x", "t1_p7pkax5"], "note": "value category about 70 positive to 80 negative people"},
+      {"id": "f9", "claim": "Names at least one no-line alternative commenters send people to instead: Sarge's, Pastrami Queen, 2nd Ave Deli or S&P Lunch", "weight": "should",
+       "evidence": ["path:8", "path:9", "t1_nxommrv", "t1_p7pkax5", "t1_n1clzel", "t1_nxolwat"]}
     ],
     "places": {
-      "must": [{"entity_key": "katzs delicatessen", "why": "the place asked about"}],
+      "must": [{"entity_key": "katzs delicatessen", "why": "the place asked about; the key both runs' answers used. Stray keys 'katz delicatessen' (8 mentions) and the DeKalb outpost's 'katzs dekalb market', 'katzs at dekalb market', 'katz in dekalb market' (under 10 each) are not the same row"}],
       "good": [
         {"entity_key": "sarges", "why": "most often named no-line alternative; rated well above Katz's"},
         {"entity_key": "pastrami queen", "why": "named as cheaper, no-line alternative by several"},
-        {"entity_key": "2nd ave deli", "why": "named alongside Sarge's and Pastrami Queen as the other big delis"},
+        {"entity_key": "2nd ave deli", "why": "named alongside Sarge's and Pastrami Queen as the other big delis; the main key (about 205 mentions). A second key, '2nd avenue deli' (about 37 mentions), holds some of the same restaurant's comments"},
         {"entity_key": "s p lunch", "why": "named as satisfying the pastrami craving without the line"}
       ],
       "wrong": []
@@ -83,7 +85,7 @@
     "outcome": "answered",
     "tools_required": [],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {"id": "t1", "trait": "looks at what commenters say about the wait or line at Katz's specifically (comments or the wait rating), not only the overall rating", "weight": "must"},

@@ -9,32 +9,32 @@
   "reference": {
     "answer": "The adobada: marinated pork off the spit, which commenters also call al pastor or just the pork. It is by far the most recommended thing there. Around fifty people praise it against a handful who do not, with lines like \"always adobada\" and \"no need to order anything other than that\". Steak (carne asada) splits people: some love it, about as many call it bland or underwhelming. Chicken is the one regulars tell you to skip, and a few say people who find Los Tacos mediocre ordered chicken or steak. Tortillas are pressed fresh and are a big part of the appeal; commenters argue flour versus corn without agreeing (several say get flour, others say adobada belongs on corn), so one of each is a fair plan. Get it con todo (with everything) and add lime and the salsas. Regulars also push the quesadilla, which here is a taco with melted cheese, and the off-menu versions: the especial (a fried quesadilla), the quesataco, the vampiro. The nopal (cactus) taco is the vegetarian choice, with mixed reviews, and a couple of commenters say the tortillas contain lard while another denies it. Mornings there are small breakfast burritos, around $7, liked but thin; people get two. Expect about $6 a taco and three or more for a meal. Price is the main complaint.",
     "facts": [
-      {"id": "f1", "claim": "The adobada (marinated pork, also called al pastor or 'the pork') is the standout order, recommended far more than anything else: roughly fifty people praise it against well under ten who knock it", "weight": "must",
+      {"id": "f1", "claim": "The adobada (marinated pork, also called al pastor or 'the pork') is the standout order, recommended far more than anything else, with praise outnumbering knocks many times over (roughly fifty people for, well under ten against; the place profile's merged dish row, about 77 mentions with 56 praising and 8 knocking, says the same)", "weight": "must",
        "evidence": ["path:2", "path:4", "t1_n30qkwm", "t1_o0j9joe", "t1_n71fdaw", "t1_19shpuvooo3wg", "t1_jr80acf"], "note": "63 people name it across adobada/al pastor/pork wordings, 48 positive, 7 negative, since mid-2025; the 2023 what-to-order thread says the same"},
       {"id": "f2", "claim": "Carne asada / steak divides people: about as many call it bland or underwhelming as praise it, and several say adobada is the only one worth getting", "weight": "should",
        "evidence": ["path:4", "t1_19shmwkdih3gj", "t1_19shtxctitqkh", "t1_19sivry4a0hc2", "t1_oisvrh1", "t1_o532mly", "t1_n3mpkil"], "note": "35 people, 17 positive, 10 negative"},
-      {"id": "f3", "claim": "Chicken is the least recommended meat; some say people who find Los Tacos mediocre only tried chicken or steak. It has a few defenders, mostly as a chicken quesadilla", "weight": "should",
+      {"id": "f3", "claim": "Says chicken is the weakest meat, the one commenters tell you to skip (that some who find Los Tacos mediocre had only tried chicken or steak, and that it has a few defenders as a quesadilla, are welcome, not required)", "weight": "should",
        "evidence": ["t1_ncrbsbm", "t1_ncrc548", "t1_oisvrh1", "t1_jravitg", "t1_n6zeakj"], "note": "only about a dozen people rate it"},
-      {"id": "f4", "claim": "The fresh tortillas are a selling point, and flour versus corn is argued both ways with no consensus (several say get flour; others say adobada on corn)", "weight": "should",
+      {"id": "f4", "claim": "Brings the tortillas into the order: either that they are pressed fresh and are a selling point, or that flour versus corn is argued both ways with no consensus (several say flour, others adobada on corn). Either suffices", "weight": "should",
        "evidence": ["t1_n30ljrb", "t1_jr82gn4", "t1_19s1fpey67z2b", "t1_ndcaku0", "t1_o9brvgw", "t1_jra4oa3"]},
-      {"id": "f5", "claim": "Regulars recommend the quesadilla (a taco with melted cheese) and the off-menu items: the especial (fried quesadilla), quesataco, vampiro, mula", "weight": "should",
+      {"id": "f5", "claim": "Recommends the quesadilla (here a taco with melted cheese) or at least one of the off-menu items regulars push: the especial (fried quesadilla), quesataco, vampiro, mula", "weight": "should",
        "evidence": ["t1_o9kbcur", "t1_o9kn9pc", "t1_o9on506", "t1_19shiqz1011hd", "t1_n33bd1x", "t1_nlb2wlt", "t1_jr7zqfx", "t3_1rpdx2y"]},
-      {"id": "f6", "claim": "Order it con todo (with everything) and use the lime, salsas and grilled onions/jalapenos", "weight": "should",
+      {"id": "f6", "claim": "Gives at least one of the how-to-order tips: get it con todo (with everything), or add the lime, the salsas, or the grilled onions and jalapenos", "weight": "should",
        "evidence": ["t1_o9brvgw", "t1_jr81jg3", "t1_jr86k3o", "t1_o9kn9pc", "t1_n32a7k4"]},
-      {"id": "f7", "claim": "The nopal (cactus) taco is the vegetarian option, with a few fans and a couple of detractors; whether the tortillas contain lard is disputed in the comments", "weight": "should",
+      {"id": "f7", "claim": "Names the nopal (cactus) taco as the vegetarian option, with mixed reviews (a few fans, a couple of detractors). The lard dispute is welcome, not required here; stating it either way as fact is covered by must_not_say", "weight": "should",
        "evidence": ["t1_nk1encz", "t1_oqyn681", "t1_oisvrh1", "t1_ojrc2uw", "t1_otr9701", "t1_p8w7u0v"], "note": "a handful of comments each way"},
-      {"id": "f8", "claim": "Breakfast burritos are sold in the morning (until roughly 10-11am, at some locations from a cart): people like them but call them small and thin for about $7, and often get two", "weight": "should",
+      {"id": "f8", "claim": "Mentions the breakfast burrito as liked by most who rate it AND gives at least one of the practical details commenters add: mornings only (until roughly 10-11am, from a cart at some locations), small or thin, about $7, or 'get two'. A praise/knock count alone does not suffice", "weight": "should",
        "evidence": ["t1_oiy39ym", "t1_oiy959l", "t1_nabfuk4", "t1_naermrb", "t1_p2xjk5b", "t1_ooz6eoq"], "note": "about 35 people discuss them; clearly more positive than negative"},
-      {"id": "f9", "claim": "Tacos run about $6 each and are small, so a meal is three or more (around $20); value for money is the main complaint about the place", "weight": "should",
+      {"id": "f9", "claim": "Says value for money is the main complaint about the place (value rated far worse than taste), or that tacos are small at about $6 each so a meal takes three or more. Either suffices", "weight": "should",
        "evidence": ["path:1", "t1_o9pilp9", "t1_o9lcr6a", "t1_ois6ks5", "t1_19shszoaah134"], "note": "value category about 20% positive of roughly 105 people"}
     ],
     "places": {
-      "must": [{"entity_key": "los tacos no 1", "why": "the place asked about"}],
-      "good": [{"entity_key": "los mariscos", "why": "sister seafood spot that commenters add when asked what to order (fish taco, ceviche); Chelsea Market only"}],
+      "must": [{"entity_key": "los tacos no 1", "why": "the place asked about; the key both runs' answers used. Stray keys ('los tacos n1', 'los tacos 1 union square', 'los tacos numero uno' and others) hold under 10 mentions each"}],
+      "good": [{"entity_key": "los mariscos", "why": "sister seafood spot that commenters add when asked what to order (fish taco, ceviche); Chelsea Market only. A stray key 'los mariscos 1' holds about 12 mentions"}],
       "wrong": []
     },
     "must_say": [
-      "that adobada, al pastor and 'the pork' are the same item, or at least name the adobada as the pork"
+      "what the adobada is: pork (marinated or off the spit), or the same thing as al pastor. Any such gloss suffices; the bare word 'adobada' does not"
     ],
     "must_not_say": [
       "menu items nobody in the comments mentions, or the full menu as if it were known",
@@ -79,11 +79,11 @@
     "outcome": "answered",
     "tools_required": [],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {"id": "t1", "trait": "looks for dish-level opinions about this place (which items commenters praise or knock), not just its overall rating", "weight": "must"},
-      {"id": "t2", "trait": "recognises that adobada, al pastor and pork refer to the same item when weighing what is most recommended", "weight": "should"},
+      {"id": "t2", "trait": "establishes the most-recommended item from a tally in which the pork item's names (adobada, al pastor, pork) are counted as one, or at least are not set against each other as rival items. The place profile's dish list, which already groups them under one row, satisfies this as well as a merge of its own; not met only if the ranking rests on a fragmented count or treats al pastor and adobada as different dishes", "weight": "should"},
       {"id": "t3", "trait": "checks for items commenters advise against or disagree about (steak, chicken, tortilla choice)", "weight": "should"},
       {"id": "t4", "trait": "reads at least a few of the comments it cites rather than answering from the profile summary alone", "weight": "should"}
     ]

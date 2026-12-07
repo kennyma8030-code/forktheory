@@ -192,11 +192,21 @@ def _missed(line, first, case):
     places = ch.get("places") or {}
     if places.get("good_missed"):
         out.append("good places not named: " + ", ".join(places["good_missed"]))
-    if places.get("wrong_named"):
-        out.append("wrong places named: " + ", ".join(places["wrong_named"]))
-    if places.get("wrong_in_text"):
-        out.append("wrong places mentioned without a link (check whether recommended or ruled out): "
-                   + ", ".join(places["wrong_in_text"]))
+    judged_wrong = (v or {}).get("wrong_places")
+    if judged_wrong is None:
+        # No judge's word on them: what the markers show, and the names a
+        # reader has to check.
+        if places.get("wrong_named"):
+            out.append("wrong places named: " + ", ".join(places["wrong_named"]))
+        if places.get("wrong_in_text"):
+            out.append("wrong places mentioned without a link (check whether recommended or ruled out): "
+                       + ", ".join(places["wrong_in_text"]))
+    else:
+        for how, words in (("recommended", "wrong place recommended"),
+                           ("ruled_out", "wrong place named only to rule it out (not counted)")):
+            for k, w in sorted(judged_wrong.items()):
+                if w.get("named_as") == how:
+                    out.append(f"{words}: {k}" + (f" ({w['evidence']})" if w.get("evidence") else ""))
     if v:
         from eval.ask import judge as judge_mod
         say, not_say = judge_mod.say_ids(case)

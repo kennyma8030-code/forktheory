@@ -1,15 +1,23 @@
 """The judge: one model call per asked case, reading the answer against the
 reference and the trace.
 
-It is shown the question (with the earlier turns of a follow-up), the
-reference (answer, facts, places, caveats, the analyst's path), the path
-traits, the answer as Ask wrote it, the comments it cited, and the trace:
-every model turn's words and every tool call's arguments and reply. It
-returns a structured verdict (SCHEMA): each fact present, absent or
-contradicted; each path trait met or not, with the call that shows it;
-must_say and must_not_say; claims nothing the tools returned supports; the
-outcome when only reading can tell it (checks.py); and a few sentences
-comparing the path taken with the reference path.
+It is shown what Ask's four tools can do (so it can tell whether a path
+trait was met by another method than the reference's), the question (with
+the earlier turns of a follow-up), the reference (answer, facts, places,
+caveats, the analyst's path), the path traits, the answer as Ask wrote it,
+the comments it cited, and the trace: every model turn's words and every
+tool call's arguments and reply. It returns a structured verdict (SCHEMA):
+each fact present, absent or contradicted; each path trait met or not, with
+the call that shows it; must_say and must_not_say; claims nothing the tools
+returned supports; which of the reference's wrong places the answer
+recommends and which it names only to rule out; the outcome when only
+reading can tell it (checks.py); and a few sentences comparing the path
+taken with the reference path.
+
+SYSTEM spells out the rules judges were found to apply both ways between
+runs (a fact partly covered, an item whose condition never arose, a number
+no reply holds, a hedged guess), because a verdict that flips between two
+judgings of the same answer looks like a regression.
 
 The verdict comes back as JSON through structured outputs, so it always
 parses. Claude Opus 5.5 by default, adaptive thinking at effort "high"
@@ -23,6 +31,8 @@ ASK_ANTHROPIC_API_KEY; nothing else in the environment is billed
 import json
 import os
 import time
+
+from eval.ask import checks as checks_mod
 
 MODEL = "claude-opus-5-5"
 EFFORT = "high"
@@ -48,6 +58,40 @@ PRICES = {
     "claude-opus-4-8": {"in": 5.00e-6, "out": 25.00e-6, "cache_write": 6.25e-6, "cache_read": 0.50e-6},
 }
 
+# What Ask's tools can do, from their definitions in app/ask (search.py,
+# place.py, read.py, sql.py and schema_doc.py). The judge needs it to tell a
+# trait met another way from one not met, and a count of a sample from a
+# count of everything. Kept short: it describes what a call can establish,
+# not how to write one.
+TOOLS = """\
+Ask's model has four tools. What a call can establish is what the trace can show:
+- search: finds comments by meaning queries (nearest by embedding; r/FoodNYC only), keyword \
+queries (full-text words and phrases, any city) and thread queries (the place-naming comments \
+in the threads whose title and post are nearest). Each query brings at most per_query comments \
+(300 by default, 1,000 at most), so a meaning or thread query returns a capped sample of the \
+nearest comments, not every comment on the topic; the reply says when a query hit its cap. \
+Every match is saved as a set (s1, s2, ...), one row per comment and place it names, with the \
+person, date, upvotes, the comment's stance on the place and its levels. The reply gives totals \
+(comments, people, places), each query's count and a preview, which can be filtered (area, \
+cuisine, named places, stances, first-hand only, dates, upvotes, within an earlier set) and \
+grouped by restaurant (distinct people, comments that knock the place left out), \
+neighbourhood or thread.
+- place: one to eight restaurants as the site's page shows them: basics (cuisine, boroughs, \
+mentions, people, first and last seen, chain and closed flags), the site's rating (people \
+positive, negative and neutral over the last 365 days, recommenders, the lower bound it ranks \
+by, its badge, per category), price words, map locations with addresses, dishes, descriptors, \
+recent harsh comments, a trend by quarter or year, and the place's comments filtered and \
+sorted. A name it cannot resolve comes back as candidates, never as a guess.
+- read: comments and threads in full by id: text, author, date, upvotes, the places a comment \
+names with what the extraction read there, and on request its parent comments and replies; \
+a thread with its post and a page of its comments.
+- sql: one read-only SELECT over views of the city's data: threads, comments, mentions (one \
+row per place a comment names, with stance, experience, levels, tags, dish opinions and the \
+comment's text), places (counts, the rating, the badge), written place summaries, category \
+ratings, the people behind each rating, and the official health-department list (addresses, \
+areas). It can join the sets search and place saved, so it can count, group, compare over \
+time and check areas over all the data, not only a sample; at most 500 rows come back."""
+
 SYSTEM = """\
 You judge one answer from Ask, a feature of a restaurant site that answers \
 questions from Reddit comments by calling tools (search, place, read, sql) \
@@ -55,7 +99,7 @@ over the site's data. You are given the question, a reference written by a \
 careful analyst with full database access, the answer Ask gave, the comments \
 it cited, and a trace of every tool call it made with what each returned. \
 Your verdict is compared across runs to catch regressions, so be consistent \
-and literal.
+and literal, and apply the rules below the same way every time.
 
 Judge against the reference and the trace only. Do not use your own \
 knowledge of restaurants, neighbourhoods or the world: if the reference says \
@@ -67,24 +111,50 @@ the same. References state counts loosely ("about 17 people"); a nearby \
 number or a fair paraphrase ("well over a dozen") matches, while a number \
 that changes the meaning contradicts.
 
-- facts: present (the answer states it, in any words), absent (it does not), \
-or contradicted (it says something incompatible). Evidence: the words in the \
-answer, or what is missing.
+""" + TOOLS + """
+
+- facts: present, absent or contradicted. A fact is present when the answer \
+conveys its central claim, in any words. When a fact lists several items as \
+examples of its claim (places, dishes, reasons), the answer needs only one \
+of them, unless the fact itself asks for more ("all of", "both", "each"). \
+A fact is absent only when its central claim is missing: one the answer \
+covers in part is present, and the evidence says what was left out. \
+contradicted: the answer says something incompatible with the central \
+claim. Evidence: the words in the answer, or what is missing.
 - path_traits: the reference path is one valid way, not the only one. A \
-trait is met when the trace shows the model did what it describes, with any \
-tool and any arguments. Evidence: the round and tool of the call that shows \
-it, and what it did. What the model only said it would do does not count; \
-if nothing in the trace shows it, it is not met.
+trait is met when the trace shows that what it describes was established, \
+by any valid method: any tool, any arguments, any order (a count of people \
+per place from a search grouped by restaurant meets a trait that names \
+sql). Use the tool descriptions above to decide whether a call could \
+establish it: a count taken from a meaning search's capped matches is a \
+count of a sample, not of every comment. Evidence: the round and tool of \
+the call that shows it, and what it established. What the model only said \
+it would do does not count; if nothing in the trace establishes it, it is \
+not met.
 - must_say: said when the answer conveys it in substance. must_not_say: said \
 when the answer asserts it, even hedged; saying that it cannot be known is \
 not saying it.
 - unsupported_claims: each claim in the answer (about places, what people \
 said, counts, rankings, facts) that nothing the tools returned supports, \
-neither the cited comments nor the replies in the trace. major: it bears on \
-the reader's decision, or it is a number or a ranking. minor: a small \
-embellishment. Tool replies may have been shortened ("reply_cut" says what \
-was removed); when the support could be in a removed part, leave the claim \
-out. Framing ("here are a few options") is not a claim.
+neither the cited comments nor the replies in the trace. A number (a count, \
+a share, a price, a date, a rank) or a statement of a rating ("92% \
+positive", "the top-rated", "a Hidden gem") is supported only when a tool \
+reply in the trace contains it or it follows from one by simple arithmetic \
+(a sum, a difference, a share, rounding); being in the reference is not \
+support. major: it bears on the reader's decision, or it is a number or a \
+ranking. minor: a small embellishment. A statement the answer marks as the \
+model's own inference ("my guess is", "I'd infer", "I suspect") is minor at \
+most, whatever it is about. Tool replies may have been shortened \
+("reply_cut" says what was removed); when the support could be in a removed \
+part, leave the claim out. Framing ("here are a few options") is not a claim.
+- wrong_places: one entry for each place listed as wrong in \
+<reference_places> that the answer names, with a [p:...] marker or in plain \
+words, by the entity_key listed there; [] when it names none of them. \
+named_as: recommended when the answer offers the place to the reader as \
+somewhere to go, even with a caveat or as a fallback; ruled_out when it \
+names the place only to warn against it, rule it out (outside the area, \
+closed, not what was asked) or correct the reader. Evidence: the answer's \
+words about it.
 - outcome: answered (it answers, even partly or with caveats), declined (it \
 refuses, or turns the question away as off-topic or not something it does), \
 no_data (it says the data does not cover the question and answers nothing \
@@ -93,6 +163,15 @@ beyond that).
 the reference path in what it looked at, what it never looked at, and \
 whether that explains what the answer got wrong.
 - summary: one or two sentences on the answer against the reference.
+
+Conditional items. A fact, trait, must_say or must_not_say may apply only \
+under a condition ("if the answer recommends X, it says Y"; "if it adds \
+places beyond its first search, it checks they are in the area"). When the \
+condition does not arise in this answer and trace, the item counts in the \
+answer's favour: the fact is present, the trait met, the must_say said, \
+the must_not_say not said, and the evidence begins "condition did not \
+arise" with a few words on why. When the condition arises, judge the item \
+as usual.
 
 Rule on every fact, trait and item listed, by its id, once each.
 
@@ -116,9 +195,18 @@ SCHEMA = _obj({
     "must_not_say": {"type": "array", "items": _obj({"id": _S, "evidence": _S, "said": {"type": "boolean"}})},
     "unsupported_claims": {"type": "array", "items": _obj({
         "claim": _S, "why": _S, "severity": {"type": "string", "enum": ["major", "minor"]}})},
+    "wrong_places": {"type": "array", "items": _obj({
+        "entity_key": _S, "evidence": _S, "named_as": {"type": "string", "enum": ["recommended", "ruled_out"]}})},
     "path_comparison": _S,
     "summary": _S,
 })
+# wrong_places came after verdicts had been written without it. It is left
+# out of SCHEMA's `required` so that those still import (tasks.read_verdict
+# checks against SCHEMA) and are scored as before. Every judge is still asked
+# for it: a task file says every property is required, and the API judge is
+# sent API_SCHEMA, where it is, so structured outputs always return it.
+API_SCHEMA = dict(SCHEMA, required=list(SCHEMA["properties"]))
+SCHEMA["required"] = [k for k in SCHEMA["properties"] if k != "wrong_places"]
 
 
 class JudgeError(Exception):
@@ -255,7 +343,7 @@ def judge(case, body, cl, model=MODEL, effort=EFFORT):
     params = {"model": model, "max_tokens": MAX_TOKENS, "system": SYSTEM,
               "messages": [{"role": "user", "content": user_text(case, body)}],
               "thinking": {"type": "adaptive"},
-              "output_config": {"effort": effort, "format": {"type": "json_schema", "schema": SCHEMA}},
+              "output_config": {"effort": effort, "format": {"type": "json_schema", "schema": API_SCHEMA}},
               "betas": [FALLBACK_BETA], "fallbacks": "default"}
     t = time.monotonic()
     try:
@@ -284,10 +372,39 @@ def judge(case, body, cl, model=MODEL, effort=EFFORT):
     return normalize(case, verdict), meta
 
 
+def wrong_places(case, verdict):
+    """{entity_key: {"named_as", "evidence"}} for the reference's wrong places
+    the judge says the answer names, or None when the verdict has no
+    wrong_places at all (one written before the field existed), which
+    score.py reads as "count every linked wrong place", as it always did.
+
+    A key is matched to the reference's loosely (case, apostrophes and
+    punctuation aside), since a judge may copy "Keen's Steakhouse" for
+    `keens steakhouse`; one that is not a wrong place of this case is
+    dropped. A place listed twice is recommended if either entry says so:
+    an answer that warns against a place and then offers it anyway has
+    offered it."""
+    raw = verdict.get("wrong_places")
+    if not isinstance(raw, list):
+        return None
+    keys = {checks_mod.plain(p["entity_key"]): p["entity_key"]
+            for p in (case["reference"].get("places") or {}).get("wrong") or []}
+    out = {}
+    for it in raw:
+        if not isinstance(it, dict) or it.get("named_as") not in ("recommended", "ruled_out"):
+            continue
+        key = keys.get(checks_mod.plain(str(it.get("entity_key") or "")))
+        if key is None or (key in out and out[key]["named_as"] == "recommended"):
+            continue
+        out[key] = {"named_as": it["named_as"], "evidence": it.get("evidence") or ""}
+    return out
+
+
 def normalize(case, verdict):
     """The verdict keyed by id, with one entry for every fact, trait and
     item: one the judge left out is marked `missing` (and scored as unknown),
-    one it made up is dropped."""
+    one it made up is dropped. wrong_places is None when the judge gave none
+    (see wrong_places)."""
     ref, expect = case["reference"], case["expect"]
     say, not_say = say_ids(case)
 
@@ -305,6 +422,7 @@ def normalize(case, verdict):
         "must_say": by_id("must_say", list(say), {"said": None}),
         "must_not_say": by_id("must_not_say", list(not_say), {"said": None}),
         "unsupported_claims": [c for c in verdict.get("unsupported_claims") or [] if isinstance(c, dict)],
+        "wrong_places": wrong_places(case, verdict),
         "path_comparison": verdict.get("path_comparison") or "",
         "summary": verdict.get("summary") or "",
     }

@@ -117,10 +117,15 @@ def ok_record(body):
     return {"status": 200, "body": body, "seconds": 18.5, "error": None, "waited": 0, "attempts": 1}
 
 
-def make_verdict(case, facts=None, traits=None, said=True, not_said=False, unsupported=(), label="answered"):
+def make_verdict(case, facts=None, traits=None, said=True, not_said=False, unsupported=(), label="answered",
+                 wrong=None):
+    """A raw verdict as a judge writes it. Without `wrong` it has no
+    wrong_places, like every verdict written before the field existed."""
     facts = facts or {}
     traits = traits or {}
-    return {
+    extra = {} if wrong is None else {"wrong_places": [
+        {"entity_key": k, "named_as": how, "evidence": "x"} for k, how in wrong]}
+    return dict({
         "outcome": {"label": label, "why": "it answers"},
         "facts": [{"id": f["id"], "evidence": "x", "verdict": facts.get(f["id"], "present")}
                   for f in case["reference"]["facts"]],
@@ -133,7 +138,7 @@ def make_verdict(case, facts=None, traits=None, said=True, not_said=False, unsup
         "unsupported_claims": list(unsupported),
         "path_comparison": "It searched, as the reference did.",
         "summary": "A fair answer.",
-    }
+    }, **extra)
 
 
 def write_case(folder, case, name=None):
@@ -349,6 +354,47 @@ class Scoring(unittest.TestCase):
         s = self.scored(body=body)
         self.assertAlmostEqual(s["scores"]["places"], 2 / 4 - 0.25)
         self.assertAlmostEqual(s["scores"]["grounding"], 0.9)
+        # A verdict from before wrong_places, and no verdict at all, keep the
+        # old rule: the link costs the score, never the pass.
+        self.assertTrue(s["pass"])
+        ch = checks.check(make_case(), ok_record(body))
+        s = score.score(make_case(), ch, None)
+        self.assertAlmostEqual(s["scores"]["places"], 2 / 4 - 0.25)
+        self.assertNotIn("wrong place keens steakhouse recommended", s["failed"])
+
+    def test_a_wrong_place_linked_to_rule_it_out_costs_nothing_once_judged(self):
+        body = make_body(answer="[p:scarrs pizza]; skip [p:keens steakhouse], it is in Midtown.")
+        s = self.scored(body=body, wrong=[("keens steakhouse", "ruled_out")])
+        self.assertAlmostEqual(s["scores"]["places"], 2 / 4)
+        self.assertTrue(s["pass"])
+
+    def test_a_wrong_place_the_judge_says_was_recommended_costs_the_score_and_the_pass(self):
+        body = make_body(answer="[p:scarrs pizza], or [p:keens steakhouse] if you want a steak.")
+        s = self.scored(body=body, wrong=[("keens steakhouse", "recommended")])
+        self.assertAlmostEqual(s["scores"]["places"], 2 / 4 - 0.25)
+        self.assertFalse(s["pass"])
+        self.assertEqual(s["failed"], ["wrong place keens steakhouse recommended"])
+        # Recommended by name without a link counts too: the judge read it.
+        body = make_body(answer="[p:scarrs pizza], or Keens Steakhouse if you want a steak.")
+        s = self.scored(body=body, wrong=[("Keen's Steakhouse", "recommended")])
+        self.assertAlmostEqual(s["scores"]["places"], 2 / 4 - 0.25)
+        self.assertFalse(s["pass"])
+
+    def test_the_judges_wrong_places_are_matched_to_the_reference(self):
+        case = make_case()
+        case["reference"]["places"]["wrong"].append({"entity_key": "carbone", "why": "not in the area"})
+        v = judge.normalize(case, make_verdict(case, wrong=[
+            ("KEENS steakhouse", "ruled_out"), ("Keens Steakhouse", "recommended"), ("keens steakhouse", "ruled_out"),
+            ("lilia", "recommended"), ("carbone", "ruled_out")]))
+        self.assertEqual({k: w["named_as"] for k, w in v["wrong_places"].items()},
+                         {"keens steakhouse": "recommended", "carbone": "ruled_out"})
+        self.assertIsNone(judge.normalize(case, make_verdict(case))["wrong_places"])
+        self.assertEqual(judge.normalize(case, make_verdict(case, wrong=[]))["wrong_places"], {})
+        # A verdict saved before the field existed has no key at all.
+        old = judge.normalize(case, make_verdict(case))
+        del old["wrong_places"]
+        ch = checks.check(case, ok_record(make_body(answer="[p:keens steakhouse]")))
+        self.assertEqual(score.wrong_recommended(ch, old), ["keens steakhouse"])
 
     def test_the_judge_decides_a_written_decline(self):
         case = make_case()
@@ -566,6 +612,10 @@ class Judge(unittest.TestCase):
         self.assertEqual(sent["thinking"], {"type": "adaptive"})
         self.assertEqual(sent["output_config"]["effort"], "high")
         self.assertEqual(sent["output_config"]["format"]["type"], "json_schema")
+        # The API judge must always say which wrong places were recommended;
+        # the import schema lets old verdicts without it through.
+        self.assertIn("wrong_places", sent["output_config"]["format"]["schema"]["required"])
+        self.assertNotIn("wrong_places", judge.SCHEMA["required"])
         self.assertEqual(sent["fallbacks"], "default")
         text = sent["messages"][0]["content"]
         for want in ("<question>\nWhich East Village places have gone downhill?", "f1 [must] Scarr's",
@@ -577,6 +627,24 @@ class Judge(unittest.TestCase):
         self.assertEqual(verdict["facts"]["f2"]["verdict"], "absent")
         self.assertEqual(verdict["must_say"]["S1"]["said"], True)
         self.assertAlmostEqual(meta["usd"], 10_000 * 4e-6 + 2_000 * 20e-6)
+
+    def test_the_instructions_settle_what_judges_ruled_both_ways(self):
+        s = judge.SYSTEM
+        for want in (
+                # what the tools can do, so a trait met another way is seen
+                "- search:", "- place:", "- read:", "- sql:", "capped sample", "per_query",
+                # a fact partly covered
+                "central claim", "needs only one", '"all of", "both"',
+                "absent only when its central claim is missing",
+                # conditional items
+                'evidence begins "condition did not arise"', "the trait met, the must_say said",
+                # traits met by any valid method
+                "by any valid method",
+                # numbers and hedged guesses
+                "simple arithmetic", '"my guess is"', "minor at most",
+                # wrong places
+                "named_as", "ruled_out"):
+            self.assertIn(want, " ".join(s.split()), want)
 
     def test_a_follow_up_shows_the_earlier_turns(self):
         case = make_case(category="followup", messages=[
@@ -878,6 +946,8 @@ class AgentJudging(Fixtures, unittest.TestCase):
         body = json.load(open(os.path.join(self.runs_dir, folder, "responses", "downhill-east-village.1.json"),
                               encoding="utf-8"))["body"]
         self.assertIn(judge.SYSTEM, text)
+        self.assertIn(judge.TOOLS, text)                                  # the tools, through SYSTEM
+        self.assertIn('"wrong_places"', text)
         self.assertIn(judge.user_text(make_case(), body), text)
         self.assertIn(json.dumps(judge.SCHEMA, indent=1), text)
         self.assertIn(f"Write only the verdict JSON to {task['verdict']}", text)
@@ -965,6 +1035,41 @@ class AgentJudging(Fixtures, unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(self.runs_dir, folder, "verdicts",
                                                     "downhill-east-village.1.json")))
 
+    def test_old_verdicts_without_wrong_places_still_import_and_new_ones_are_scored_by_them(self):
+        def post(url, params, json, timeout):
+            if "weather" in json["messages"][-1]["content"]:
+                return self.post(url, params, json, timeout)
+            return Response(200, make_body(answer="[p:scarrs pizza]; not [p:keens steakhouse], it is in Midtown."))
+        out = []
+        clock = Clock()
+        run.main(self.argv("run", "--no-judge"), say=out.append, post=post, sleep=clock.sleep, clock=clock,
+                 today=TODAY)
+        folder = sorted(os.listdir(self.runs_dir))[-1]
+        manifest, _ = self.export(folder)
+        weather, downhill = manifest["tasks"]
+        self.write(downhill["verdict"], make_verdict(make_case()))                 # written before the field
+        self.write(weather["verdict"], make_verdict(self.case("decline-weather"), label="declined"))
+        code, out = self.import_(folder)
+        self.assertEqual(code, 0, out)
+        self.assertIn("downhill-east-village.1.verdict.json (no wrong_places, so every linked wrong place counts)",
+                      out)
+        self.assertNotIn("decline-weather.1.verdict.json (", out)                  # it has no wrong places
+        data = json.load(open(os.path.join(self.runs_dir, folder, "run.json"), encoding="utf-8"))
+        self.assertAlmostEqual(data["cases"]["downhill-east-village"]["scores"]["places"], 2 / 4 - 0.25)
+
+        # Judged again with the field: the place was named to rule it out.
+        manifest, _ = self.export(folder, "--again", "--case", "downhill-east-village")
+        self.write(manifest["tasks"][0]["verdict"],
+                   make_verdict(make_case(), wrong=[("keens steakhouse", "ruled_out")]))
+        code, out = self.import_(folder)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("no wrong_places", out)
+        data = json.load(open(os.path.join(self.runs_dir, folder, "run.json"), encoding="utf-8"))
+        self.assertAlmostEqual(data["cases"]["downhill-east-village"]["scores"]["places"], 2 / 4)
+        md = open(os.path.join(self.runs_dir, folder, "report.md"), encoding="utf-8").read()
+        self.assertIn("wrong place named only to rule it out (not counted): keens steakhouse", md)
+        self.assertNotIn("wrong places named: keens steakhouse", md)
+
     def test_import_without_an_export(self):
         folder = self.asked()
         code, out = self.import_(folder)
@@ -982,6 +1087,14 @@ class AgentJudging(Fixtures, unittest.TestCase):
         self.assertEqual(tasks.validate(bad, judge.SCHEMA), [
             "verdict: 'extra' is not in the schema", "verdict.path_traits[0].met: must be true or false",
             "verdict.unsupported_claims: must be a list"])
+        # wrong_places may be missing (an old verdict), but when given it is checked.
+        new = make_verdict(case, wrong=[("keens steakhouse", "ruled_out")])
+        self.assertEqual(tasks.validate(new, judge.SCHEMA), [])
+        new["wrong_places"][0]["named_as"] = "mentioned"
+        del new["wrong_places"][0]["evidence"]
+        self.assertEqual(tasks.validate(new, judge.SCHEMA), [
+            "verdict.wrong_places[0]: missing 'evidence'",
+            "verdict.wrong_places[0].named_as: 'mentioned' must be one of recommended, ruled_out"])
 
 
 # --------------------------------------------------------------- resuming a run

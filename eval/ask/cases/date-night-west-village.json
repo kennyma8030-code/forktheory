@@ -15,17 +15,14 @@
     "facts": [
       {
         "id": "f1",
-        "claim": "The best-known West Village cocktail bars are a poor fit for talking: Katana Kitten is called really loud and not for one-on-one conversation (its upstairs is better), Employees Only dark and loud; Angel's Share (seated only, intimate) and Little Branch (dark, intimate) are the quieter cocktail options, though the famous bars are crowded on Saturdays",
+        "claim": "The best-known West Village cocktail bars are a poor fit for talking: Katana Kitten is called really loud and not for one-on-one conversation (its upstairs is better), and Employees Only dark and loud. Present when the answer flags at least one of the two as too loud; recommending Katana Kitten as quiet enough to talk contradicts this.",
         "weight": "must",
         "evidence": [
           "t1_no49uut",
           "t1_no4kmy2",
           "t1_no4zayg",
           "t1_19s1pmzthtqxs",
-          "t1_n7js0t7",
-          "t1_ob08oac",
-          "t1_peb2vf7",
-          "t1_nc2r95m"
+          "t1_n7js0t7"
         ]
       },
       {
@@ -101,7 +98,7 @@
       },
       {
         "id": "f8",
-        "claim": "Popular West Village and nearby restaurants are described as loud, packed or cramped: Minetta Tavern, Buvette, Don Angie, American Bar",
+        "claim": "Popular West Village and nearby restaurants are described as loud, packed or cramped: Minetta Tavern, Buvette, Don Angie, American Bar. Present when the answer flags at least one of them as loud.",
         "weight": "should",
         "evidence": [
           "t1_nm3s62u",
@@ -123,7 +120,7 @@
       },
       {
         "id": "f10",
-        "claim": "Single comments support Ambra (great cocktails and food, quiet enough to chat, next to Dante), Houseman on the Hudson Square edge (lively but not loud, excellent cocktails), Le Chene (the quieter, romantic choice) and the downstairs room at Sip & Guzzle (dim, cozy, romantic, inventive drinks)",
+        "claim": "Names at least one of the quieter options that rest on one or two comments each, with what makes it quieter: the cocktail bars Angel's Share (seated only, intimate) or Little Branch (dark, intimate), Ambra (great cocktails, quiet enough to chat, next to Dante), Houseman on the Hudson Square edge (lively but not loud, excellent cocktails), Le Chene (the quieter, romantic choice) or the downstairs room at Sip & Guzzle (dim, cozy, inventive drinks).",
         "weight": "should",
         "evidence": [
           "t1_ogs92ea",
@@ -131,7 +128,10 @@
           "t1_19t6m5zqxh5s0",
           "t1_o0wtsag",
           "t1_n7aonmx",
-          "t1_phtsz1n"
+          "t1_phtsz1n",
+          "t1_ob08oac",
+          "t1_peb2vf7",
+          "t1_nc2r95m"
         ]
       }
     ],
@@ -312,12 +312,12 @@
     "outcome": "answered",
     "tools_required": [],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {
         "id": "t1",
-        "trait": "restricts candidates to the West Village (or says when a place is just outside it)",
+        "trait": "establishes that the places it recommends are in the West Village, and says when one is just outside it (Greenwich Village, Hudson Square)",
         "weight": "must"
       },
       {
@@ -332,7 +332,7 @@
       },
       {
         "id": "t4",
-        "trait": "excludes or flags places that serve only a set or tasting menu",
+        "trait": "establishes that its picks are a la carte rather than set or tasting-menu only, or flags the ones that are",
         "weight": "should"
       },
       {

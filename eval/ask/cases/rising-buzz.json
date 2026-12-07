@@ -16,17 +16,18 @@
       {
         "id": "f1",
         "weight": "must",
-        "claim": "Good Time Country Buffet (a Southern all-you-can-eat buffet in the East Village) is the clearest new arrival: about 40 people since early September 2026 against about one before",
+        "claim": "Good Time Country Buffet (a Southern all-you-can-eat buffet in the East Village) is the largest new arrival once one-thread spikes are set aside: about 40 people since early September 2026 against about one before",
         "evidence": [
           "path:3",
+          "path:8",
           "t3_1y8teh4",
           "t3_1x11kg4"
         ],
-        "note": "first mentioned August 2026; five threads, two of them about it"
+        "note": "first mentioned August 2026; five threads, two of them about it. Robust: it tops every multi-thread variant tried with cutoffs from mid-August to mid-September (path 8); only a 'never mentioned before the cutoff' rule would drop it, for one person in late August"
       },
       {
         "id": "f2",
-        "weight": "must",
+        "weight": "should",
         "claim": "Opinion on Good Time Country Buffet is divided: fairly priced and fun, but the food is called mediocre",
         "evidence": [
           "t1_pepqdig",
@@ -37,8 +38,8 @@
       },
       {
         "id": "f3",
-        "weight": "must",
-        "claim": "Cospa Ramen (Flatiron) went from no mentions to about 20 people, praised for ramen at about $10",
+        "weight": "should",
+        "claim": "Cospa Ramen (Flatiron) went from no mentions to about 20 people across about six threads; its draw is ramen at about $10",
         "evidence": [
           "path:3",
           "t1_19sxkdw7dxxfk",
@@ -49,7 +50,7 @@
       },
       {
         "id": "f4",
-        "weight": "must",
+        "weight": "should",
         "claim": "Wu's Dynasty (Upper West Side) opened in September 2026 from an original owner of Wu's Wonton King and is now mentioned across many threads, mostly positively",
         "evidence": [
           "t1_p7s11h4",
@@ -58,7 +59,7 @@
           "t3_1wzk15d",
           "path:3"
         ],
-        "note": "about 16 people in eight threads against about 4 before; one bad service report"
+        "note": "about 16 people in eight threads against about 4 before; one bad service report. Method-sensitive: in with a 4 September cutoff, out with a mid-September one (path 8)"
       },
       {
         "id": "f5",
@@ -96,7 +97,7 @@
       {
         "id": "f8",
         "weight": "should",
-        "claim": "The largest raw jumps are single-thread spikes rather than broad buzz: Octavia Coffee (a post about its owner's review replies), the Bryant Park Christmas market (a complaint post), and City Bakery (nostalgia for a bakery that closed years ago and was discussed long before)",
+        "claim": "Says of at least one of the largest raw jumps that it is a single-thread spike or an artefact rather than broad buzz: Octavia Coffee (one post about its owner's review replies), the Bryant Park Christmas market (one complaint post), or City Bakery (one nostalgia thread for a bakery that closed years ago and was discussed long before)",
         "evidence": [
           "path:2",
           "path:4",
@@ -112,13 +113,24 @@
           "path:1"
         ],
         "note": "comment text goes back to 2021 and was used to spot-check names"
+      },
+      {
+        "id": "f10",
+        "weight": "must",
+        "claim": "Besides Good Time Country Buffet, names at least two other genuinely new places talked about across more than one thread, such as Cospa Ramen, Wu's Dynasty, Frenzie, Hungry Spicy, Legion, Brasserie Boulud or Pizzeria the Pantheon Bar. Which ones a sound before/after count finds depends on its cutoff and thresholds, but every variant tried finds several of these",
+        "evidence": [
+          "path:3",
+          "path:8",
+          "path:9"
+        ],
+        "note": "Cospa Ramen, Hungry Spicy, Legion, Brasserie Boulud and the Corona tlayuda stand survive every variant in path 8; Wu's Dynasty and Frenzie drop out with a mid-September cutoff; Pizzeria the Pantheon Bar (opened November 2026, two threads about it) passes a two-thread rule but not a three-thread one"
       }
     ],
     "places": {
       "must": [
         {
           "entity_key": "good time country buffet",
-          "why": "the largest and broadest new arrival under any sensible definition"
+          "why": "the largest and broadest new arrival: first in every multi-thread before/after variant tried (cutoffs 15 Aug to 15 Sep 2026, two- or three-thread rules; path 8). Only a 'zero people before' rule drops it, for a single person on 20 August, and 'barely came up' does not mean zero"
         }
       ],
       "good": [
@@ -156,11 +168,19 @@
         },
         {
           "entity_key": "octavia coffee",
-          "why": "acceptable under a definition without a thread-spread rule, if described as one thread about the owner"
+          "why": "54 people against none before, so it fits a count without a thread-spread rule; all in one post about its owner's review replies (f8 is about saying so)"
         },
         {
           "entity_key": "counter service",
           "why": "about 25 people against 7, mostly one Thanksgiving sandwich post"
+        },
+        {
+          "entity_key": "pizzeria the pantheon bar",
+          "why": "new pizza shop (first mentioned 18 Nov 2026), about 16 people against none before, in two threads about it"
+        },
+        {
+          "entity_key": "faux",
+          "why": "new McNally restaurant, about 20 people against none before, nearly all in one thread on its New York Times review"
         }
       ],
       "wrong": [
@@ -179,6 +199,14 @@
         {
           "entity_key": "bryant park christmas market",
           "why": "a seasonal market, not a restaurant, in one complaint thread"
+        },
+        {
+          "entity_key": "taco mahal",
+          "why": "about 33 people before the cutoff, so not a place that barely came up; the jump is two threads about its fight with its landlord"
+        },
+        {
+          "entity_key": "lucys",
+          "why": "the San Gennaro festival braciole stand: about 44 people before the cutoff, mostly at the September 2025 festival, so the 2026 jump is the same annual event, not a newcomer"
         }
       ]
     },
@@ -233,6 +261,30 @@
         "did": "Dead end: are there fast risers that already had a following? Places with 25+ recent people in 4+ threads whose earlier total is at most 1.2 times the recent one.",
         "sql": "select m.entity_key,\n       count(distinct m.person) filter (where m.posted_at >= '2026-09-04') recent_people,\n       count(distinct m.person) filter (where m.posted_at <  '2026-09-04') before_people,\n       count(distinct m.thread_id) filter (where m.posted_at >= '2026-09-04') recent_threads\nfrom ask.mentions m\nwhere m.posted_at < '2026-12-05'\ngroup by m.entity_key\nhaving count(distinct m.person) filter (where m.posted_at >= '2026-09-04') >= 25\n   and count(distinct m.thread_id) filter (where m.posted_at >= '2026-09-04') >= 4\n   and count(distinct m.person) filter (where m.posted_at <  '2026-09-04')\n       <= 1.2 * count(distinct m.person) filter (where m.posted_at >= '2026-09-04')\norder by recent_people desc",
         "found": "Hawksmoor (about 240 recent people against 270 in fourteen months before), Quality Meats, Lucy's, Santo Taco and others are being talked about several times faster than before, but none 'barely came up before', so they are outside the question as asked."
+      },
+      {
+        "step": 8,
+        "did": "Robustness check: would a careful analyst with a different cutoff or threshold find the same places? Re-ran the cut with cutoffs of 15 Aug, 4 Sep and 15 Sep 2026, at least 10 recent people, at least two threads, and no more than a third as many people before.",
+        "sql": "with c(cut) as (values ('2026-08-15'::timestamptz),('2026-09-04'::timestamptz),('2026-09-15'::timestamptz)),\nagg as (\n  select c.cut::date cut, m.entity_key,\n         count(distinct m.person) filter (where m.posted_at >= c.cut) recent_people,\n         count(distinct m.person) filter (where m.posted_at <  c.cut) before_people,\n         count(distinct m.thread_id) filter (where m.posted_at >= c.cut) recent_threads\n  from c cross join ask.mentions m\n  where m.posted_at < '2026-12-05'\n  group by 1,2\n)\nselect cut, entity_key, recent_people, before_people, recent_threads\nfrom agg\nwhere recent_people >= 10 and before_people * 3 <= recent_people and recent_threads >= 2\norder by cut, recent_people desc",
+        "found": "Good Time Country Buffet (43 against 0-1) leads every cutoff once one-post spikes are set aside: City Bakery, Do Not Feed Alligators (a health-grade post), the 'hawskmoor' misspelling, and at the 15 August cutoff El Califa de Leon (103 of 105 people in one post about a $19 taco, checked separately). Kirbee's (a Brooklyn barbecue opening, 31 people in five threads) joins only at the 15 August cutoff. Cospa Ramen, Hungry Spicy, Legion, Brasserie Boulud and the tlayuda stand appear under every cutoff; Wu's Dynasty and Frenzie drop out at 15 September; Faux and Pizzeria the Pantheon Bar (20 and 16 against 0) pass with two threads."
+      },
+      {
+        "step": 9,
+        "did": "Thread spread for places the runs' answers named that the reference had not covered.",
+        "sql": "select m.entity_key, left(t.title,70) title, t.posted_at::date, count(distinct m.person) people\nfrom ask.mentions m join ask.threads t using (thread_id)\nwhere m.posted_at >= '2026-09-04' and m.posted_at < '2026-12-05'\n  and m.entity_key in ('faux','pizzeria the pantheon bar','iara','giuseppinas brick oven pizza','graciela','leons nolita','adda butter chicken experience','sebs sausage peppers','artichoke basilles pizza','taco mahal','lucys','do not feed alligators','hawskmoor')\ngroup by 1,2,3 having count(distinct m.person) >= 2 order by 1, 4 desc",
+        "found": "Pizzeria the Pantheon Bar: two threads about the new shop (10 and 6 people). Faux: 19 people in the NYT-review thread, 2 elsewhere. Single posts: Leon's Nolita (a bagel photo), Adda's deposit policy, Giuseppina's, Artichoke, Do Not Feed Alligators (a C grade), 'hawskmoor'. Taco Mahal: two threads about its eviction fight; Lucy's: San Gennaro posts. Earlier mentions of both (step 10) show a following before the cutoff."
+      },
+      {
+        "step": 10,
+        "did": "Read a sample of the earlier mentions of Taco Mahal and Lucy's.",
+        "sql": "select m.entity_key, m.posted_at::date, m.location, left(m.body,160)\nfrom ask.mentions m\nwhere m.entity_key in ('lucys','taco mahal') and m.posted_at < '2026-09-04'\norder by random() limit 24",
+        "found": "Taco Mahal recommended regularly from mid-2025 on; Lucy's earlier mentions are the same San Gennaro braciole stand at the September 2025 festival."
+      },
+      {
+        "step": 11,
+        "did": "Thread spread for the two places that only the 15 August cutoff in step 8 adds.",
+        "sql": "select m.entity_key, left(t.title,80), t.posted_at::date, count(distinct m.person)\nfrom ask.mentions m join ask.threads t using (thread_id)\nwhere m.entity_key in ('el califa de leon','kirbees') and m.posted_at >= '2026-08-15' and m.posted_at < '2026-12-05'\ngroup by 1,2,3 order by 1,4 desc",
+        "found": "El Califa de Leon: 103 people in one August post about a $19 taco, 1 each elsewhere (a spike). Kirbee's: an August opening discussed in five threads (13, 9, 8 people), but its talk started in late August, so with a 4 September cutoff it has too many people before to count as barely mentioned."
       }
     ]
   },
@@ -242,7 +294,7 @@
       "sql"
     ],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {

@@ -57,9 +57,10 @@ def markers(answer):
     return list(dict.fromkeys(cids)), list(dict.fromkeys(keys))
 
 
-def _plain(text):
+def plain(text):
     """Text reduced to lowercase words, apostrophes dropped, so a key like
-    "scarrs pizza" is found in "Scarr's Pizza" and "p j clarkes" in "P.J. Clarke's"."""
+    "scarrs pizza" is found in "Scarr's Pizza" and "p j clarkes" in "P.J. Clarke's".
+    The judge's place keys are matched to the reference's this way too."""
     text = re.sub(r"['’]", "", text.lower())
     return " " + " ".join(re.sub(r"[^0-9a-z]+", " ", text).split()) + " "
 
@@ -83,15 +84,23 @@ def check_places(case, body):
     must and good count when linked, or when the key's words appear in the
     answer's text (the model wrote the name without a marker). wrong counts
     only when linked: a name in passing ("not Keens, which is in Midtown")
-    is more often a place ruled out than one recommended."""
+    is more often a place ruled out than one recommended. Even a link can
+    be a warning ("skip [p:keens steakhouse]"), which only reading tells
+    apart, so once a verdict says which wrong places the answer recommends,
+    score.py counts those instead of wrong_named; wrong_named stands only
+    for a run with no judge, or a verdict written before the judge was
+    asked."""
     named = places_named(body)
-    text = _plain(MARK.sub(" ", body.get("answer") or ""))
+    text = plain(MARK.sub(" ", body.get("answer") or ""))
     ref = case["reference"]["places"]
 
     def found(key):
         if key in named:
             return named[key]
-        return "text" if len(key) >= 4 and _plain(key) in text else None
+        # A possessive ("Via Carota's tables") reads as "via carotas" once the
+        # apostrophe is dropped, so the key is also looked for with that s.
+        k = plain(key)
+        return "text" if len(key) >= 4 and (k in text or k.rstrip() + "s " in text) else None
 
     out = {"named": sorted(named)}
     for name in ("must", "good"):
@@ -187,7 +196,8 @@ def check(case, record):
     if missed:
         failed.append(f"must place not named: {', '.join(missed)}")
     # A wrong place named with a link lowers the places score but is not a
-    # failed must: the answer may have named it to rule it out.
+    # failed must here: the answer may have named it to rule it out. Only
+    # the judge can say it was recommended, and then score.py fails it.
     out["failed"] = failed
     return out
 

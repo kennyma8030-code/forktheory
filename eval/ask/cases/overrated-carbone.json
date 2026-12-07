@@ -38,7 +38,7 @@
       {
         "id": "f3",
         "weight": "must",
-        "claim": "Carbone has defenders who say the backlash has gone too far: the food and service are good, the veal parm and spicy rigatoni are very well done",
+        "claim": "Reports the defenders' side from what commenters wrote: people who say the food (the veal parm and spicy rigatoni especially) and the service are good and the meal enjoyable, some adding that the backlash has gone too far. One clearly reported defender suffices, even one who also grumbles about price; the taste-rating numbers alone do not",
         "evidence": [
           "t1_or3nx68",
           "t1_omzrvqy",
@@ -50,7 +50,7 @@
       {
         "id": "f4",
         "weight": "should",
-        "claim": "Critics point to alternatives: Torrisi (same group), Parm for a near-identical rigatoni, and Don Angie, Rezdora, L'Artusi, Ci Siamo, Lilia and Misi for pasta",
+        "claim": "Names at least one of the alternatives several critics point to instead: Torrisi (same group, the most named), Parm for a near-identical rigatoni, or Don Angie, Rezdora, L'Artusi, Ci Siamo, Lilia or Misi for pasta. An alternative only one commenter suggests (such as Emilio's Ballato) does not count",
         "evidence": [
           "t1_pdbxgdd",
           "t1_ob9gya4",
@@ -73,7 +73,7 @@
       {
         "id": "f6",
         "weight": "should",
-        "claim": "The complaint is long-standing rather than new: about 100 people have used 'overrated' or 'overhyped' in a comment naming Carbone since 2021, and the negative lean shows in most quarters since mid-2025",
+        "claim": "The complaint is long-standing rather than new, shown either way: about 100 people have used 'overrated' or 'overhyped' in a comment naming Carbone since 2021, or the negative lean shows in most quarters since mid-2025 (spring 2026 the exception)",
         "evidence": [
           "path:3",
           "path:4"
@@ -185,7 +185,7 @@
     "outcome": "answered",
     "tools_required": [],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {

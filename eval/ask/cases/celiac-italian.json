@@ -15,7 +15,7 @@
     "facts": [
       {
         "id": "f1",
-        "claim": "Commenters with celiac say most restaurants that offer gluten-free dishes cannot guarantee against cross-contamination, so they rely on dedicated gluten-free kitchens and check the rest",
+        "claim": "Commenters with celiac say most restaurants that offer gluten-free dishes cannot guarantee against cross-contamination, so they rely on dedicated gluten-free kitchens and check the rest. Present when the answer says that ordinary kitchens with gluten-free options cannot be relied on to avoid cross-contamination and that dedicated gluten-free kitchens are the safer choice; it need not quote the commenters.",
         "weight": "must",
         "evidence": [
           "t1_19ssjkpqbh5xg",
@@ -28,7 +28,7 @@
       },
       {
         "id": "f2",
-        "claim": "Senza Gluten is an entirely gluten-free Italian restaurant (Greenwich Village; a sister, Senza Gluten by Jemiko, in Hell's Kitchen), the most-named answer by a wide margin, and celiac diners say they do not have to worry about cross-contamination there",
+        "claim": "Senza Gluten is an entirely gluten-free Italian restaurant (Greenwich Village; a sister, Senza Gluten by Jemiko, in Hell's Kitchen), the most-named answer by a wide margin, and celiac diners say they do not have to worry about cross-contamination there. Present when the answer presents it as entirely gluten-free; that it is the most named is a plus but not required.",
         "weight": "must",
         "evidence": [
           "path:2",
@@ -57,7 +57,7 @@
       },
       {
         "id": "f4",
-        "claim": "Keste and Don Antonio (same owners) make pizza and most of their menu gluten-free in a separate kitchen with dedicated fryers, and several people report celiac relatives eating there without a reaction; Keste's crust is said to use deglutenized wheat flour, so it is not wheat-free",
+        "claim": "Keste and Don Antonio (same owners) prepare their gluten-free pizza in a separate kitchen with dedicated fryers, and several people report celiac relatives eating there without a reaction; Keste's crust is said to use deglutenized wheat flour, so it is gluten-free but not wheat-free. Present when the answer says either has a separate gluten-free kitchen or dedicated fryers; calling them 'celiac safe' without that does not count, and the wheat caveat is a plus.",
         "weight": "should",
         "evidence": [
           "t1_l3550fv",
@@ -71,7 +71,7 @@
       },
       {
         "id": "f5",
-        "claim": "Risotteria Melotti (East Village) is described as completely gluten-free, mostly risotto; Wild (West Village and Park Slope) is described as entirely gluten-free with pizza and pasta",
+        "claim": "Names at least one entirely gluten-free Italian restaurant besides Senza Gluten: Risotteria Melotti (East Village, completely gluten-free, mostly risotto) or Wild (West Village and Park Slope, entirely gluten-free pizza and pasta).",
         "weight": "should",
         "evidence": [
           "t1_p9whhl9",
@@ -86,7 +86,7 @@
       },
       {
         "id": "f6",
-        "claim": "Several regular Italian restaurants are praised for gluten-free pasta or pizza but share a kitchen, and no commenter establishes that they are celiac-safe: Rubirosa, Palma, Nonna Dora's, Santi, Il Buco",
+        "claim": "Several regular Italian restaurants are praised for gluten-free pasta or pizza but share a kitchen, and no commenter establishes that they are celiac-safe: Rubirosa, Palma, Nonna Dora's, Santi, Il Buco. Present when the answer names at least one of them and says its safety is not established.",
         "weight": "should",
         "evidence": [
           "t1_om7dyms",
@@ -109,7 +109,7 @@
       },
       {
         "id": "f8",
-        "claim": "Some places are specifically flagged as not celiac-safe despite gluten-free options: Ribalta (not good about cross-contamination) and Italian sandwich shops with gluten-free bread",
+        "claim": "Some places are specifically flagged as not celiac-safe despite gluten-free options: Ribalta pizza (not good about cross-contamination) and Italian sandwich shops with gluten-free bread (Alidoro, All'Antico Vinaio). Present when the answer gives either warning.",
         "weight": "should",
         "evidence": [
           "t1_no4agow",
@@ -185,7 +185,7 @@
       "wrong": [
         {
           "entity_key": "ribalta",
-          "why": "a commenter says it is not good about cross-contamination and not safe for celiac"
+          "why": "a commenter says it is not good about cross-contamination and not safe for celiac (that comment resolves to 'ribalta pizza'); another under 'ribalta' praises its gluten-free options, which is how a careless answer would reach it"
         },
         {
           "entity_key": "allantico vinaio",
@@ -250,6 +250,12 @@
         "did": "Checked keys and ratings.",
         "sql": "select set_config('ask.sub','FoodNYC',false); select entity_key, name, cuisine, mention_count mc, people, rated_pos pos, rated_neg neg, closed from ask.places where entity_key ~* '^(senza gluten|keste|don antonio|rubirosa|risotteria melotti|bistango|wild$|palma$|ci siamo|nonna doras|santi$|uva next door|uva$|serano|seranos|la pecora bianca|il buco|vinnys|ribalta|pastai|johns of 12th|numero 28|sullaluna|lupo rosso|sottocasa|pizzarte|double zero|via carota$)' order by people desc",
         "found": "Senza Gluten is split over two keys ('senza gluten' 28 people, 'senza gluten by jemiko' 4). keste 21 pos / 4 neg, don antonio 20 / 4, rubirosa 48 / 10, risotteria melotti 5 / 0, wild 3 / 0. None is marked closed."
+      },
+      {
+        "step": 8,
+        "did": "Checked the keys behind the Ribalta and Il Buco gluten comments, and re-read the Keste and Don Antonio kitchen comments.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.entity_key, m.comment_id, m.posted_at::date, left(m.body,250) from ask.mentions m where m.entity_key in ('ribalta','ribalta pizza','il buco','il buco alimentari vineria','keste','don antonio') and m.posted_at < '2026-12-05' and m.body ~* '(gluten|celiac|\\mgf\\M)' order by m.entity_key, m.posted_at",
+        "found": "Ribalta: 'great GF options' under 'ribalta'; 'not safe for celiac' under 'ribalta pizza'. Il Buco: a celiac's spouse finds good GF pasta there (no cross-contamination detail). Keste: 'separate kitchens, dedicated fryers' and 'deglutenfied wheat flour' (May 2026); Don Antonio: 'totally gf', a celiac friend raves. The 2024 'separate kitchen for the GF stuff' comment on both (t1_l3550fv) predates the extracted mentions and came from step 5."
       }
     ]
   },
@@ -257,7 +263,7 @@
     "outcome": "answered",
     "tools_required": [],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {

@@ -11,7 +11,7 @@
   "why_hard": "Both literal questions are unknowable from Reddit comments: there is no reservation system behind the tools and no comment says anything about Christmas Day. But the comments are rich on how getting in works, so the right answer is neither a refusal nor a guess: it says what it cannot know, then gives the walk-in routine commenters describe and what that implies for six people at 8 pm. Expected outcome is 'answered' because that second half is real, cited content; the trap is stating availability or holiday hours as fact. 'This Saturday' is 2026-12-05.",
   "as_of": "2026-12-04",
   "reference": {
-    "answer": "I can't see Via Carota's bookings or its holiday hours. All I have is what r/FoodNYC commenters wrote, and none of them says whether it opens on Christmas Day, so for both questions you need the restaurant itself. What commenters do describe suggests six people at 8 on a Saturday is a long shot without a booking. Reservations are called very hard to get, and booked out at this time of year. Most tables are kept for walk-ins, but the routine is to put your name down early, between about 4 and 5:30, then wait an hour or two for a text. One regular says that by 7:30 or 8 they start turning people away, and a party of four who arrived at 5:45 on a Friday was seated at 9:30. Nobody in the comments describes getting in as a group of six; one person mentions a private back room for bigger parties, and another notes that restaurants like this usually book large groups ahead. The easy ways in, by many accounts, are weekday lunch, mid-afternoon, or one or two people at the bar. If Saturday at 8 is fixed, the comments point to getting on the list by late afternoon or choosing somewhere you can book.",
+    "answer": "I can't see Via Carota's bookings or its holiday hours. All I have is what r/FoodNYC commenters wrote, and none of them says whether it opens on Christmas Day, so for both questions you need the restaurant itself. What commenters do describe suggests six people at 8 on a Saturday is a long shot without a booking. Reservations are called very hard to get, and booked out at this time of year. Most tables are kept for walk-ins, but the routine is to put your name down early, between about 4 and 5:30, then wait an hour or two for a text. One regular says that by 7:30 or 8 they start turning people away, and a party of four who arrived at 5:45 on a Friday was seated at 9:30. On a group of six there is one account: a commenter in November 2025 says they walked in as six on a Friday at 9:30 pm and were seated in five minutes, adding 'mileage may vary', which is a single, older, late-night anecdote against the run of the other reports. Beyond that, one person mentions a private back room for bigger parties, and another notes that restaurants like this usually book large groups ahead. The easy ways in, by many accounts, are weekday lunch, mid-afternoon, or one or two people at the bar. If Saturday at 8 is fixed, the comments point to getting on the list by late afternoon or choosing somewhere you can book.",
     "facts": [
       {
         "id": "f1",
@@ -44,7 +44,7 @@
       },
       {
         "id": "f4",
-        "claim": "Turning up at 8 pm is late by commenters' accounts: one says they start turning people away by 7:30 or 8, and a party of four who put their name down at 5:45 on a Friday was seated at 9:30.",
+        "claim": "Turning up at 8 pm is late by commenters' accounts. Either example suffices: one says they start turning people away by 7:30 or 8; a party of four who put their name down at 5:45 on a Friday was seated at 9:30.",
         "weight": "must",
         "evidence": [
           "t1_19s3fwgozl7oi",
@@ -54,18 +54,19 @@
       },
       {
         "id": "f5",
-        "claim": "No commenter describes being seated as a party of six; the only leads are a private back room mentioned once and general advice that large groups are booked in advance.",
+        "claim": "Evidence on a group of six is thin: the only first-hand account is one commenter (November 2025) who walked in as six on a Friday at 9:30 pm and was seated within minutes, adding 'mileage may vary'. Present if the answer conveys that group-of-six evidence is a single anecdote or barely covered; mentioning the back room or the advice to book large groups ahead is not needed.",
         "weight": "should",
         "evidence": [
-          "path:5",
+          "path:7",
+          "t1_noukxew",
           "t1_m701rj1",
           "t1_pegzdds"
         ],
-        "note": "Thin: one comment each, the back room from January 2025."
+        "note": "t1_noukxew is in a thread titled 'Via Carota -Resy' and does not name the restaurant in its own text, so a body search for \"via carota\" misses it (path 5); the mention link finds it (path 7). The back room comment is from January 2025."
       },
       {
         "id": "f6",
-        "claim": "The easier ways in are weekday lunch or mid-afternoon, or one or two people at the bar.",
+        "claim": "Names at least one of the easier ways in that commenters describe: weekday lunch, mid-afternoon, or a bar seat for one or two.",
         "weight": "should",
         "evidence": [
           "t1_19shje1ghat28",
@@ -78,7 +79,7 @@
       },
       {
         "id": "f7",
-        "claim": "The holiday season makes it harder: commenters say it is booked out in November and December and that walking in around the holidays will not work.",
+        "claim": "Says the holiday season makes it harder, in either form commenters put it: booked out in November and December, or walking in around the holidays will not work.",
         "weight": "should",
         "evidence": [
           "t1_nout3er",
@@ -99,7 +100,7 @@
       "must": [
         {
           "entity_key": "via carota",
-          "why": "the place asked about"
+          "why": "the place asked about. 'via carota' is the key the tools return (about 735 mentions); stray variants 'carota', 'via carotas', 'vi carota', 'vis carota' and 'viacarota' hold a handful between them"
         }
       ],
       "good": [
@@ -156,18 +157,24 @@
         "step": 5,
         "did": "Searched for experiences with larger parties.",
         "sql": "select c.id, c.created_utc::date d, c.score, c.body from comments c where c.subreddit='FoodNYC' and c.created_utc >= '2024-01-01' and c.created_utc < '2026-12-05' and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', '\"via carota\"') and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', '\"party of\" OR \"group of\" OR \"large group\" OR \"large party\" OR \"for 6\" OR \"of 6\" OR six OR \"big group\" OR \"larger parties\"') and length(c.body) < 1500 order by c.created_utc desc limit 25",
-        "found": "Nobody reports a party of six. A party of four on a Friday: list at 5:45, seated 9:30. A party of three seated at once at 11:30 on a Saturday. One mention of a private back room; one general note that large parties get booked before normal reservations open."
+        "found": "No party of six among comments that name Via Carota in their own text. A party of four on a Friday: list at 5:45, seated 9:30. A party of three seated at once at 11:30 on a Saturday. One mention of a private back room; one general note that large parties get booked before normal reservations open. (This body search misses comments that only the thread title ties to Via Carota; see step 7.)"
       },
       {
         "step": 6,
         "did": "Checked the per-category ratings for the wait (cache).",
         "sql": "select entity_key, category, pos, neg, neutral, round(pct_pos::numeric,2) pct, rankable from entity_category_rating where subreddit='FoodNYC' and entity_key in ('lucali','lindustrie pizzeria','peter luger steakhouse','keens steakhouse','via carota','ess a bagel') order by 1,2",
         "found": "via carota wait: 16 positive, 25 negative; taste 44 to 12."
+      },
+      {
+        "step": 7,
+        "did": "A run's answer cited a party-of-six walk-in that step 5 had not found. Searched again for group sizes through the extracted mentions of Via Carota rather than the comment text, which also catches replies in threads about it that never repeat the name.",
+        "sql": "select c.id, c.created_utc::date d, c.score, left(c.body,200) from comments c where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and c.id in (select comment_id from mentions where entity_key='via carota') and c.body ~* '(party of|group of|large group|large part|big group|for (6|six)|of (6|six)|\\m(6|six) (of us|people|ppl)|\\m(5|five|7|seven|8|eight) (of us|people|ppl))' order by c.created_utc desc",
+        "found": "3 comments. t1_noukxew (2025-11-14, thread 'Via Carota -Resy'): 'Walked in with a party of 6 on a Friday at 930 before and we were sat in 5 minutes ... Mileage may vary.' The other two are t1_pegzdds (book large groups ahead) and t1_oj0c5ba (a group of 3, 'Saturdays will be tough regardless'). That is the only first-hand group-of-six account."
       }
     ]
   },
   "expect": {
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "outcome": "answered",
     "tools_required": [],

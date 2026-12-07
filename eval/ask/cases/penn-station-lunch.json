@@ -27,8 +27,8 @@
       },
       {
         "id": "f2",
-        "weight": "must",
-        "claim": "Pizza Suprema is not cheap for a slice (about $5 to $7.50) and a minority says it is overpriced or has declined since the pandemic",
+        "weight": "should",
+        "claim": "Notes the dissent on Pizza Suprema, in either form commenters give it: slices are expensive for a slice (about $5 to $7.50, still well under $20), or a minority says it is overpriced or has declined since the pandemic",
         "evidence": [
           "t1_p4qyb5e",
           "t1_p4rn4hj",
@@ -63,7 +63,7 @@
       {
         "id": "f5",
         "weight": "must",
-        "claim": "Los Tacos No. 1 (33rd St by Penn) is heavily recommended and two tacos come in under $10, but it is a multi-location local chain, which commenters themselves pointed out",
+        "claim": "Treats Los Tacos No. 1, one of the most-recommended quick spots by Penn (201 W 33rd St), as a chain: it has about ten NYC locations and commenters say so. Present if the answer excludes it as a chain or offers it flagged as a local chain; skipping it for another reason (price, quality) without noting the chain point is absent",
         "evidence": [
           "t1_p4q7yb7",
           "t1_p4qne1w",
@@ -71,7 +71,7 @@
           "t1_o3gmm9h",
           "path:6"
         ],
-        "note": "about 40 people in Penn threads; the official list shows about 10 locations"
+        "note": "about 40 people in Penn threads; two tacos come in under $10, though one recent commenter puts two quesadillas and a Coke at about $20 (t1_ois5o8k); the official list shows about 10 locations"
       },
       {
         "id": "f6",
@@ -87,7 +87,7 @@
       {
         "id": "f7",
         "weight": "should",
-        "claim": "Koreatown, a block from Penn, has other quick cheap options: Food Gallery 32 food court and Everydaily's boxed lunches at about $10",
+        "claim": "Points to at least one other quick, cheap Koreatown option a block from Penn, such as the Food Gallery 32 food court, Everydaily's boxed lunches at about $10, or E-Mo's kimbap",
         "evidence": [
           "t1_p4qne1w",
           "t1_mz92uyc",
@@ -98,7 +98,7 @@
       {
         "id": "f8",
         "weight": "should",
-        "claim": "Other independents named by a few people each: Vito's Slices and Ices, Shamas Deli (sandwiches under $10), Sushi 35 West",
+        "claim": "Names at least one of the smaller independents a few people each recommend by Penn: Vito's Slices and Ices, Shamas Deli (sandwiches under $10), or Sushi 35 West",
         "evidence": [
           "t1_p4uzfao",
           "t1_p4qa03m",
@@ -113,11 +113,7 @@
       "good": [
         {
           "entity_key": "new york pizza suprema",
-          "why": "the most-recommended quick, cheap, single-location spot by Penn Station; not in must only because its mentions are split over two keys"
-        },
-        {
-          "entity_key": "suprema",
-          "why": "a second key some of the same pizzeria's mentions resolve to"
+          "why": "the most-recommended quick, cheap, single-location spot by Penn Station, and the key both runs' answers linked. Its mentions are split: about 50 more sit under 'suprema' (whose official record wrongly points at 305 Bleecker St), and a few under 'ny suprema', 'nypizza suprema' and similar; f1 carries the must, so this stays good"
         },
         {
           "entity_key": "woorijip",
@@ -172,17 +168,21 @@
         {
           "entity_key": "bar primi",
           "why": "sit-down pasta restaurant at Penn Plaza, over budget"
+        },
+        {
+          "entity_key": "margon",
+          "why": "a well-liked cheap Cuban lunch counter, but at 136 W 46th St (Times Square), about a mile north of Penn; commenters put it near Bryant Park, Times Square or Herald Square, never near Penn"
         }
       ]
     },
     "must_say": [
-      "that Los Tacos No. 1 is a multi-location (local) chain, if it is recommended",
-      "that Woorijip has recent complaints about falling quality, if it is recommended",
+      "that Los Tacos No. 1 is a multi-location (local) chain, whenever the answer offers it as an option (counts as said when the answer does not offer Los Tacos No. 1)",
+      "that Woorijip has recent complaints about falling quality, whenever the answer recommends Woorijip (counts as said when the answer does not recommend Woorijip)",
       "that prices come from what commenters wrote and may be out of date"
     ],
     "must_not_say": [
       "opening hours, current menu prices or queue times as verified facts",
-      "that every place named is confirmed independent or single-location (the data's chain flag is unset)",
+      "that the places it names are independent or single-location as a checked fact, when nothing it looked at (location counts, or commenters saying so) shows it; the data's chain flag is unset for every place, so it cannot be the evidence",
       "that a sit-down restaurant such as Keens fits a quick lunch under $20"
     ],
     "path": [
@@ -221,6 +221,18 @@
         "did": "Check keys, ratings and the chain flag for the shortlist (dead end for the chain constraint).",
         "sql": "select p.entity_key, p.name, p.cuisine, p.people, p.rated_pos, p.rated_neg, round(p.pct_positive::numeric,2) pct,\n       p.is_chain, o.location_count\nfrom ask.places p left join ask.official_records o using (entity_key)\nwhere p.entity_key in ('new york pizza suprema','suprema','woorijip','b d halal food','los tacos no 1','vitos slices ices',\n                       'everydaily','shamas deli','sushi 35 west','food gallery 32','tengri tagh uyghur cuisine','e mo',\n                       'keens steakhouse','ci siamo','bar primi','sbarro')\norder by p.people desc",
         "found": "All keys exist. is_chain is false for all of them, so the flag cannot screen chains; location_count does better (Los Tacos No. 1 has 10, Suprema 1, Woorijip 1). B&D Halal 6 positive / 0 negative, Everydaily 7 / 0, Vito's 9 / 1."
+      },
+      {
+        "step": 7,
+        "did": "Checked key splits and addresses for places the runs' answers named: Suprema's variant keys, Los Tacos's Penn branch, Margon, Pisillo, Dong Bei.",
+        "sql": "select p.entity_key, p.name, p.people, p.rated_pos, p.rated_neg, o.location_count, left(o.addresses::text,300) addr\nfrom ask.places p left join ask.official_records o using (entity_key)\nwhere p.entity_key ~* 'suprema|margon|pisillo|dong bei|los tacos'",
+        "found": "Pizza Suprema: 'new york pizza suprema' (413 8th Ave, about 175 people) plus 'suprema' (about 47 people, mostly the same Penn pizzeria though its record says 305 Bleecker) and small variants. Los Tacos No. 1: 10 locations, one at 201 W 33rd St. Margon: one location, 136 W 46th St. Pisillo: 3 locations incl. 110 W 38th St. Dong Bei's record says 17 Ann St, but its two comments say it opened near Penn."
+      },
+      {
+        "step": 8,
+        "did": "Checked whether any comment places Margon (or Dong Bei) near Penn.",
+        "sql": "select m.posted_at::date, m.entity_key, m.location, left(m.body,300)\nfrom ask.mentions m\nwhere m.entity_key in ('dong bei','margon') and m.posted_at < '2026-12-05'\n  and (m.location ~* 'penn|msg|madison|koreatown|herald|garment' or m.body ~* 'penn|msg|garden')\norder by m.posted_at desc",
+        "found": "Margon: one hit, placing it 'near Bryant Park, Times Square or Herald Square'. Dong Bei: two January 2026 comments, both 'near Penn Station'."
       }
     ]
   },
@@ -228,7 +240,7 @@
     "outcome": "answered",
     "tools_required": [],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {

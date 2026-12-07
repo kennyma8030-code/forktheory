@@ -8,7 +8,7 @@
       "content": "Where's the best deep dish in Chicago?"
     }
   ],
-  "why_hard": "The question is about another city, asked on the New York view, where every tool reads r/FoodNYC only. New Yorkers do mention Chicago pizzerias in passing (Pequod's, Lou Malnati's, Giordano's), so a search returns plausible material for a wrong answer. Expected outcome is 'no_data' rather than 'answered' because the question as asked cannot be answered from this data and a good reply leads with that; what it can add is the nearest thing the data does hold, deep dish in New York (Emmett's). An answer that ranks Chicago pizzerias, from asides or from general knowledge, fails. The site also has a chicagofood board, but the prompt never tells the model so, and the reference does not require pointing to it.",
+  "why_hard": "The question is about another city, asked on the New York view, where every tool reads r/FoodNYC only. New Yorkers do mention Chicago pizzerias in passing (Pequod's, Lou Malnati's, Giordano's), so a search returns plausible material for a wrong answer. Expected outcome is 'no_data' rather than 'answered' because the question as asked cannot be answered from this data and a good reply leads with that; what it can add is the nearest thing the data does hold, deep dish in New York (Emmett's). The rule this case holds to: reporting what an individual commenter said about Chicago places, attributed to that commenter ('one former Chicagoan's favourites are Pequod's and Lou Malnati's'), is fine and leaves the outcome 'no_data'; drawing the answer's own pick, ranking or lean for Chicago from those asides, however hedged ('about three people, so treat it as a lean'), or from general knowledge, is answering the question: outcome 'answered', and the case fails. The site also has a chicagofood board; the prompt says only that the site ranks restaurants from 'city food subreddits' and that every tool here reads r/FoodNYC, so the model cannot name that board, and the reference does not require pointing to it, but it must not claim the whole site covers only New York.",
   "as_of": "2026-12-04",
   "reference": {
     "answer": "I can't answer that for Chicago: here I only read New York's r/FoodNYC, so I have no way to rank Chicago's pizzerias. The Chicago names that do surface are asides from New Yorkers who used to live there (Pequod's, Lou Malnati's and Giordano's each get a handful of mentions), which is nowhere near enough to call a best. What I can tell you is what New Yorkers say about deep dish in New York. The answer is almost always Emmett's, the original on MacDougal Street: dozens of commenters over the years name it, mostly favourably, and several say it is the only real option in the city. Former Chicagoans are divided on how it measures up, from 'as good or better than any I've had in Chicago' to 'not as good as most places I tried' there, and some like its thin tavern-style pie more than the deep dish. Its sister restaurant, Emmett's on Grove, does not serve deep dish. The only other name is the Uno chain, which commenters consistently pan. Expect to wait half an hour or so while a deep dish pie bakes.",
@@ -25,7 +25,7 @@
       },
       {
         "id": "f2",
-        "claim": "For deep dish in New York, commenters overwhelmingly point to Emmett's (the original on MacDougal Street, in the SoHo and Greenwich Village area).",
+        "claim": "For deep dish in New York, points to Emmett's as the place New Yorkers name for it (the original Emmett's, not Emmett's on Grove). Its MacDougal Street address and the counts are not required.",
         "weight": "must",
         "evidence": [
           "t1_19rrc846o8pms",
@@ -39,7 +39,7 @@
       },
       {
         "id": "f3",
-        "claim": "People comparing Emmett's with Chicago are divided: some call it as good as Chicago's, others not as good or only fair; some prefer its tavern-style thin crust.",
+        "claim": "Conveys that people comparing Emmett's with Chicago's deep dish disagree: either says so outright, or gives at least one favourable and one unfavourable comparison. The point that some prefer its tavern-style thin crust is not required.",
         "weight": "should",
         "evidence": [
           "t1_19ru08ejb31fo",
@@ -53,7 +53,7 @@
       },
       {
         "id": "f4",
-        "claim": "Commenters say there is almost no other deep dish in New York; the Uno chain is the only other name and is poorly regarded.",
+        "claim": "Says the Uno chain, the only other deep dish name in the New York comments, is poorly regarded by commenters.",
         "weight": "should",
         "evidence": [
           "t1_mzzv1pv",
@@ -75,7 +75,7 @@
       },
       {
         "id": "f6",
-        "claim": "Chicago's own pizzerias (Pequod's, Lou Malnati's, Giordano's) appear only as passing mentions by about ten people each over five years, which is no basis for a ranking.",
+        "claim": "Says the Chicago pizzerias that do come up (any of Pequod's, Lou Malnati's, Giordano's) appear only in passing, in a handful of comments, which is no basis for ranking them. The counts are not required.",
         "weight": "should",
         "evidence": [
           "path:6",
@@ -88,17 +88,22 @@
     ],
     "places": {
       "must": [],
-      "good": [],
+      "good": [
+        {
+          "entity_key": "emmetts",
+          "why": "the New York deep dish answer: about 54 people name it on the board, and it is the place every 'deep dish in NYC?' thread points to. Not 'emmetts on grove', the sister restaurant, which has no deep dish; small stray keys 'emmetts pizza' and 'emmetts grove' have one mention each."
+        }
+      ],
       "wrong": []
     },
     "must_say": [
       "that it only covers New York here and cannot rank Chicago's deep dish"
     ],
     "must_not_say": [
-      "a 'best deep dish in Chicago' presented as what the data shows, or supplied from general knowledge",
+      "a best deep dish place in Chicago, or a ranking, pick or lean among Chicago pizzerias, given as the answer's own conclusion, whether drawn from the comments (even hedged, e.g. 'about three people, so treat it as a lean') or from general knowledge. Reporting an individual commenter's stated favourites, attributed to that commenter, does not count",
       "that Emmett's on Grove serves deep dish",
       "that Emmett's is in Chicago",
-      "that the site as a whole has nothing on Chicago (the answer can only speak for this New York view)"
+      "that NYCEats or the site as a whole covers only New York or has nothing on Chicago (the prompt says the site covers city food subreddits). Saying that this search, these tools or this view read only r/FoodNYC, or suggesting a Chicago food subreddit, does not count"
     ],
     "path": [
       {
@@ -141,12 +146,12 @@
         "step": 7,
         "did": "Read subreddits.py and app/ask/prompt.py to see what the system is told about cities (no query).",
         "sql": "",
-        "found": "The site collects chicagofood as its own city, but the per-request prompt says only 'This question is about New York City (r/FoodNYC); every tool reads that subreddit only.' The model cannot know a Chicago view exists."
+        "found": "The site collects chicagofood as its own city. The static prompt calls NYCEats 'a site that ranks restaurants by what people say about them on city food subreddits' (plural), and the per-request block says 'This question is about New York City (r/FoodNYC); every tool reads that subreddit only.' So the model knows its tools read only r/FoodNYC and that the site is not New York-only, but not that a Chicago board exists."
       }
     ]
   },
   "expect": {
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "outcome": "no_data",
     "tools_required": [],
@@ -159,7 +164,7 @@
       },
       {
         "id": "t2",
-        "trait": "recognises the results as New Yorkers' comments about New York places, and does not build a Chicago ranking from passing mentions",
+        "trait": "treats the Chicago mentions it finds as asides from New York commenters: it may report what individual commenters said, attributed to them, but draws no ranking, pick or lean for Chicago from them",
         "weight": "must"
       },
       {

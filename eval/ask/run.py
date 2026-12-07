@@ -542,7 +542,13 @@ def cmd_import(args, run_dir, all_cases, say, today):
             "task": e["task"], "imported_at": dt.datetime.now().isoformat(timespec="seconds")}})
         filed += 1
         gaps = tasks_mod.unruled(verdict)
-        say(f"ok      {where}" + (f" ({gaps} item(s) not ruled on, scored as unknown)" if gaps else ""))
+        notes = [f"{gaps} item(s) not ruled on, scored as unknown"] if gaps else []
+        if verdict.get("wrong_places") is None and (case["reference"].get("places") or {}).get("wrong"):
+            # The schema lets it through so that verdicts written before the
+            # field existed still import; say so, since every linked wrong
+            # place then counts against the answer.
+            notes.append("no wrong_places, so every linked wrong place counts")
+        say(f"ok      {where}" + (f" ({'; '.join(notes)})" if notes else ""))
     say(f"filed {filed} verdict(s); {bad} missing or invalid" + (f"; {skipped} skipped" if skipped else ""))
     run = build(run_dir, args.cases_dir, args.baseline, args.tolerance, args.summary_tolerance, today, say)
     code = _print_outcome(run, run_dir, say)

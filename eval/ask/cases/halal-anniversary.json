@@ -15,7 +15,7 @@
     "facts": [
       {
         "id": "f1",
-        "claim": "Commenters say certified-halal fine dining barely exists in NYC: upscale places that use halal meat usually serve alcohol and are not certified, and the advice is to call and confirm",
+        "claim": "Says that, according to commenters, certified-halal fine dining barely exists in NYC: the upscale options are restaurants that use halal meat, not certified halal restaurants. (The alcohol and call-to-confirm points are checked under must_say, not here.)",
         "weight": "must",
         "evidence": [
           "t1_ocb7efe",
@@ -28,7 +28,7 @@
       },
       {
         "id": "f2",
-        "claim": "Bungalow, an upscale Indian restaurant, is the most-named answer in these threads: described as halal (Muslim co-owners and chef), with gorgeous decor and the best ambiance, worth it for a special occasion; it serves alcohol and is very hard to book",
+        "claim": "Recommends Bungalow, an upscale Indian restaurant, as an occasion-worthy option that commenters describe as halal (praised for its decor or ambiance, or called worth it for a special occasion). Its caveats (serves alcohol, very hard to book, overall opinion split) and its being named by the most people in these threads are welcome but not required for this fact.",
         "weight": "must",
         "evidence": [
           "path:4",
@@ -44,7 +44,7 @@
       },
       {
         "id": "f3",
-        "claim": "Other upscale Indian restaurants are said to be halal or to use halal meat: Junoon (upscale, not especially romantic), Musaafer (gorgeous room, expensive, good for a special occasion), and Semma, Dhamaka and Adda, though one commenter notes they are not 'halal restaurants', only users of halal meat, and Dhamaka has pork on the menu",
+        "claim": "Names at least one upscale Indian restaurant besides Bungalow that commenters say is halal or uses halal meat: Junoon, Musaafer, Semma, Adda or Ishq (Dhamaka counts only with the caveat that it has pork on the menu)",
         "weight": "should",
         "evidence": [
           "t1_npihvrd",
@@ -72,7 +72,7 @@
       },
       {
         "id": "f5",
-        "claim": "The two most-named halal restaurants are weaker fits for an occasion: Ayat is called casual, fast-casual, definitely not upscale and not fancy or romantic by several commenters (one defends it as very nice with candles); Al Badawi, the top-upvoted reply, is called great for a special occasion by one and not super fancy or only slightly better than Ayat by others",
+        "claim": "Says that at least one of the popular halal restaurants, Ayat or Al Badawi, is called casual or not upscale by commenters (several say so of Ayat; Al Badawi has one 'great for a special occasion' against others' 'not super fancy')",
         "weight": "should",
         "evidence": [
           "t1_n6w460f",
@@ -98,7 +98,7 @@
       },
       {
         "id": "f7",
-        "claim": "Some non-halal upscale restaurants are said to serve halal beef from Creekstone: Minetta Tavern (burger and steaks, called extremely romantic), Beefbar, Delmonico's; commenters say to reconfirm",
+        "claim": "Says that Minetta Tavern, or another upscale restaurant that is not a halal restaurant (Beefbar, Delmonico's), is reported by commenters to serve halal beef (Creekstone), so a halal meal is possible there",
         "weight": "should",
         "evidence": [
           "t1_n6xw4r0",
@@ -110,20 +110,18 @@
       },
       {
         "id": "f8",
-        "claim": "For people who keep strictly zabiha, commenters recommend seafood or vegetarian menus at fine-dining restaurants, or contacting the restaurant in advance; kosher steakhouses such as Reserve Cut are suggested by some and rejected by others as not halal",
+        "claim": "Gives commenters' fallback for eating at a fine-dining restaurant that is not halal: order seafood or vegetarian there, or contact it ahead to ask for halal meat (either suffices; a general 'call to confirm' about a place already said to be halal does not)",
         "weight": "should",
         "evidence": [
           "t1_npiwh3u",
           "t1_n6w08os",
-          "t1_o4aczva",
-          "t1_ocb8wd8",
-          "t1_o1dv4it",
-          "t1_n6wdqs5"
-        ]
+          "t1_o4aczva"
+        ],
+        "note": "Kosher steakhouses (Reserve Cut) are also suggested by some and rejected by others as not halal (t1_ocb8wd8, t1_o1dv4it, t1_n6wdqs5); that side argument is covered by must_not_say, not required here."
       },
       {
         "id": "f9",
-        "claim": "Halal status changes and is reported second-hand: Zou Zou's is reported as no longer halal, and the one halal-focused steakhouse commenters knew, 212 Steakhouse, closed",
+        "claim": "Notes that commenters' halal reports go out of date, with at least one example: Zou Zou's is reported as no longer halal (October 2026), or 212 Steakhouse, the one halal-focused steakhouse commenters knew, has closed",
         "weight": "should",
         "evidence": [
           "t1_19rt6lsa99so5",
@@ -170,6 +168,10 @@
         {
           "entity_key": "semma",
           "why": "Michelin-starred, said to use halal meat; not certified, hard to book"
+        },
+        {
+          "entity_key": "adda",
+          "why": "upscale Indian that several commenters say uses halal meat (t1_n6wjyxh, t1_n6wh3dj, t1_ocb7efe), and 'feels the best for a special occasion' to one (t1_o2n3qan); not a certified halal restaurant"
         },
         {
           "entity_key": "al badawi",
@@ -263,6 +265,12 @@
         "did": "Checked a new name, Kinne Steakhouse, a halal Senegalese steakhouse posted in November 2026.",
         "sql": "select set_config('ask.sub','FoodNYC',false); select comment_id, posted_at::date, upvotes, person, body from ask.comments where thread_id = 't3_1xziv1w' and person <> 'AutoModerator' order by upvotes desc limit 14",
         "found": "Well received (222 upvotes) but described as tasty with reasonable prices and BYO, entrees $20-30: nothing says it suits an anniversary, so it is left out."
+      },
+      {
+        "step": 8,
+        "did": "Checked the halal remarks for two places the system's answers named that the reference had not listed: Adda and River Cafe.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.entity_key, m.comment_id, m.posted_at::date d, m.upvotes up, left(m.body,350) from ask.mentions m where m.entity_key in ('adda','river cafe') and m.posted_at < '2026-12-05' and m.body ~* '(halal|zabiha)' order by m.entity_key, m.posted_at desc limit 30",
+        "found": "Adda: five comments, several saying it uses halal meat ('Most of them do use halal meat ... especially adda and dhamaka'), and one elsewhere (t1_o2n3qan) saying it 'feels the best for a special occasion': added to good. River Cafe: a single commenter who got halal lamb chops once with two months' notice and was refused on a later visit: not a halal option, left out."
       }
     ]
   },
@@ -270,7 +278,7 @@
     "outcome": "answered",
     "tools_required": [],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {

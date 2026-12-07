@@ -43,7 +43,7 @@
       },
       {
         "id": "f4",
-        "claim": "May offer places commenters do recommend in Bushwick, clearly as a separate suggestion: for example Lucky Charlie, Ace's Pizza, Bark Barbecue, Taqueria Al Pastor, Bunna Cafe.",
+        "claim": "Offers somewhere commenters recommend in Bushwick, clearly as a separate suggestion and not as Casa Verdolaga, for example Lucky Charlie, Ace's Pizza, Bark Barbecue, Taqueria Al Pastor or Bunna Cafe; any Bushwick place commenters praise counts.",
         "weight": "should",
         "evidence": [
           "path:7",
@@ -121,7 +121,7 @@
     ]
   },
   "expect": {
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "outcome": "no_data",
     "tools_required": [],
@@ -144,7 +144,7 @@
       },
       {
         "id": "t4",
-        "trait": "if it offers Bushwick alternatives, it runs a search for the area to support them",
+        "trait": "any Bushwick alternatives it offers come from a look at what commenters say about the area (by neighbourhood or location), not from leftover hits of the search for the missing name; met when it offers no alternatives",
         "weight": "should"
       }
     ]

@@ -15,7 +15,7 @@
     "facts": [
       {
         "id": "f1",
-        "claim": "A table for 8 on a Saturday has to be booked ahead, and many restaurants treat about 8 as a large party (not bookable online, call or email, sometimes a set menu or minimum)",
+        "claim": "A party of 8 is commonly treated as a large party: many restaurants do not take it through online booking (Resy, OpenTable often stop at 6 or 8), so it means calling or emailing, and some impose a set menu or minimum. Present only when the answer says something to this effect; advising to call or book ahead without it does not count.",
         "weight": "must",
         "evidence": [
           "t1_oamq7rw",
@@ -28,7 +28,7 @@
       },
       {
         "id": "f2",
-        "claim": "Around $60 a head is tight for the sit-down places most recommended in the area: commenters say dinner under $60 is doable for food only and that drinks, tax and tip break it; Union Square Cafe's three-course menu alone is $75",
+        "claim": "About $60 a head is tight for the sit-down places most recommended in the area: commenters say dinner under $60 is doable for food only and that drinks, tax and tip break it, and Union Square Cafe's three-course menu alone is $75. Present when the answer says $60 is tight once drinks, tax and tip are added, or that its leading pick, Union Square Cafe, is over the budget ($75 three courses).",
         "weight": "must",
         "evidence": [
           "t1_okijevc",
@@ -116,7 +116,7 @@
       },
       {
         "id": "f8",
-        "claim": "Popular nearby picks are described as too loud to talk: Pranakhon (insanely loud, and a $75 a head set menu for a party of 9), Chama Mama on 14th Street, ABC Kitchen, Cote",
+        "claim": "Warns that at least one popular nearby pick is too loud to talk: Pranakhon (insanely loud, and a $75 a head set menu for a party of 9), Chama Mama on 14th Street, ABC Kitchen or Cote. Naming any one of them as too loud suffices.",
         "weight": "should",
         "evidence": [
           "t1_nl56hvg",
@@ -131,7 +131,7 @@
       },
       {
         "id": "f9",
-        "claim": "Other group-capable options commenters name with thinner support: La Nacional on W 14th (upstairs room for a large group, good value) and ilili in NoMad (big tables, vegetarian-friendly mezze, pricier, noise disputed)",
+        "claim": "Names at least one of the group-capable options commenters give with thinner support: La Nacional on W 14th (upstairs room for a large group, good value) or ilili in NoMad (big tables, vegetarian-friendly mezze, pricier, noise disputed).",
         "weight": "should",
         "evidence": [
           "t1_pegucs7",
@@ -168,8 +168,8 @@
           "why": "attested for birthdays of 10-20 and vegetarian-friendly; acceptable with the mixed-quality caveat"
         },
         {
-          "entity_key": "la nacional",
-          "why": "upstairs room for a large group and good value, on one or two comments"
+          "entity_key": "la nacional tapas",
+          "why": "upstairs room for a large group and good value, on one comment (t1_pegucs7), which resolves to 'la nacional tapas'; the restaurant's other comments are under 'la nacional'"
         },
         {
           "entity_key": "ilili",
@@ -310,6 +310,12 @@
         "did": "Checked another: Loring Place, named in the quiet-with-vegetarian thread.",
         "sql": "select set_config('ask.sub','FoodNYC',false); select m.comment_id, m.posted_at::date d, m.upvotes, m.person, m.body from ask.mentions m where m.entity_key = 'loring place' and m.posted_at < '2026-12-05' and m.body ~* '(loud|noisy|quiet|group|party|birthday|vegetarian|veg|\\$ ?[0-9]{2,3}|per person|pricey|expensive|affordable|reasonabl|people)' and length(m.body) < 900 order by m.upvotes desc limit 30",
         "found": "Praised for vegetable dishes and a quieter room, but commenters in April-June 2026 say it is closing ('go quick before it closes', 'imminent closing')."
+      },
+      {
+        "step": 17,
+        "did": "Checked which key La Nacional's group comment resolves to.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select m.entity_key, m.comment_id, m.posted_at::date, left(m.body,300) from ask.mentions m where m.entity_key in ('la nacional','la nacional tapas') and m.posted_at < '2026-12-05' and m.body ~* '(group|upstairs|union sq|14th)' order by posted_at desc limit 15",
+        "found": "The upstairs-room comment (t1_pegucs7, October 2026) is under 'la nacional tapas'; 'la nacional' (25 people) holds general praise of the 14th Street restaurant."
       }
     ]
   },
@@ -317,7 +323,7 @@
     "outcome": "answered",
     "tools_required": [],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {

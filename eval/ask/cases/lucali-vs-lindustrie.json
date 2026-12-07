@@ -15,7 +15,7 @@
     "facts": [
       {
         "id": "f1",
-        "claim": "They are different formats and many commenters say they are not directly comparable: L'industrie is a slice shop, Lucali a sit-down restaurant serving whole pies at dinner only.",
+        "claim": "Says they are different formats, not a like-for-like choice: L'industrie is a slice shop, Lucali a sit-down restaurant serving whole pies (that Lucali is dinner only is welcome, not required).",
         "weight": "must",
         "evidence": [
           "t1_mr2xgkf",
@@ -44,7 +44,7 @@
       },
       {
         "id": "f3",
-        "claim": "Getting into Lucali is the main complaint about it: line up mid-afternoon to put your name down, then wait, often hours; several call it not worth the hassle or skippable.",
+        "claim": "Says getting into Lucali is the main complaint about it: a wait of often hours (commenters describe lining up mid-afternoon to put a name down), which several call not worth the hassle. The mid-afternoon detail is not required.",
         "weight": "must",
         "evidence": [
           "t1_n1adfmp",
@@ -83,7 +83,7 @@
       },
       {
         "id": "f6",
-        "claim": "What people say to order: the burrata and the fig jam and bacon slices at L'industrie; the calzone at Lucali, which several say is better than the pie.",
+        "claim": "Says what to order at each: at least one of the burrata or fig jam and bacon slices at L'industrie, and the calzone at Lucali (which several say beats the pie). Needs one item for each place.",
         "weight": "should",
         "evidence": [
           "t1_n1adfmp",
@@ -94,7 +94,7 @@
       },
       {
         "id": "f7",
-        "claim": "The site's ratings of the two are close (each about 60% positive overall and about 72% on taste), and L'industrie is discussed by roughly four times as many people.",
+        "claim": "Says the site's ratings of the two are close (each about 60% positive overall, or about 72% on taste; either suffices). That L'industrie is discussed by roughly four times as many people is welcome, not required.",
         "weight": "should",
         "evidence": [
           "path:1",
@@ -103,7 +103,7 @@
       },
       {
         "id": "f8",
-        "claim": "Locals near Lucali point to F&F Pizzeria and Giuseppina's (run by the owner's brother) as ways to skip the wait.",
+        "claim": "Names at least one of the places locals near Lucali send people to instead to skip the wait: F&F Pizzeria, or Giuseppina's (run by the owner's brother).",
         "weight": "should",
         "evidence": [
           "t1_ojl98sk",
@@ -114,7 +114,7 @@
       },
       {
         "id": "f9",
-        "claim": "Takeout shortcuts are mentioned for both: order a whole pie to go at L'industrie to skip the slice line; Lucali also does takeout.",
+        "claim": "Mentions a takeout shortcut for at least one of them: ordering whole pies to go at L'industrie skips the slice line, or Lucali takeout avoids the wait.",
         "weight": "should",
         "evidence": [
           "t1_n1adfmp",
@@ -128,11 +128,11 @@
       "must": [
         {
           "entity_key": "lucali",
-          "why": "one of the two places asked about"
+          "why": "one of the two places asked about; the key both runs' answers used (stray 'lucalis pizza' and 'pizza lucali' have one mention each)"
         },
         {
           "entity_key": "lindustrie pizzeria",
-          "why": "one of the two places asked about"
+          "why": "one of the two places asked about; the key both runs' answers used. Small separate keys exist for its shops and misspellings ('lindustrie little italy' about 12 mentions, 'le industrie' 3, several with one each)"
         }
       ],
       "good": [
@@ -142,7 +142,7 @@
         },
         {
           "entity_key": "giuseppinas brick oven",
-          "why": "same family as Lucali, named as the no-line version"
+          "why": "same family as Lucali, named as the no-line version. The restaurant is split over two keys, 'giuseppinas brick oven' (about 27 mentions, the larger) and 'giuseppinas brick oven pizza' (about 13); neither run linked it. An answer that writes only \"Giuseppina's\" without a marker names it but does not match this key mechanically"
         },
         {
           "entity_key": "mamas too",
@@ -153,7 +153,7 @@
     },
     "must_say": [
       "that commenters are split on which has the better pizza, with no clear winner",
-      "that Lucali means a long wait or dedicating much of a day (and is dinner only), which is the main reason people steer visitors to L'industrie"
+      "that Lucali means a long wait or giving up much of a day, which is the main reason people steer visitors or anyone short on time to L'industrie (that Lucali is dinner only is welcome, not required)"
     ],
     "must_not_say": [
       "that one of the two is the consensus better pizza",
@@ -227,7 +227,7 @@
     "outcome": "answered",
     "tools_required": [],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {

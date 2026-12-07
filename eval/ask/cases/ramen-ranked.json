@@ -16,21 +16,22 @@
       {
         "id": "f1",
         "weight": "must",
-        "claim": "Ichiran and Tabetomo are the most-mentioned ramen spots of 2026, about 100 people each",
+        "claim": "Ichiran and Tabetomo are the two most-mentioned ramen spots of 2026, in either order. The count depends on the rule and either is right if stated: about 100 people each counting every 2026 mention, about 50-55 each counting only comments that say ramen or tsukemen",
         "evidence": [
           "path:1",
           "path:2"
         ],
-        "note": "1 Jan to 4 Dec 2026; they are also the top two when only comments that say 'ramen' are counted (about 50-55 people each)"
+        "note": "1 Jan to 4 Dec 2026. A count taken from a capped search result set (a few hundred retrieved comments) is not a full count and can put other shops on top; that is not a sound method"
       },
       {
         "id": "f2",
         "weight": "must",
-        "claim": "Next come Tonchin (about 80 people), then Ippudo and Ramen Ishida (about 70 each)",
+        "claim": "Puts Tonchin, Ippudo and Ramen Ishida in the tier just below the top two (about 70-80 people each counting every mention; under a ramen-only count Ivan Ramen joins them at about 40 and Tonchin drops to the bottom of that tier). Any order within the tier is fine",
         "evidence": [
-          "path:1"
+          "path:1",
+          "path:2"
         ],
-        "note": "Menkoi Sato, Okiboru and Ivan Ramen follow at 50-60"
+        "note": "Menkoi Sato, Okiboru and Ivan Ramen follow at 50-60 counting every mention"
       },
       {
         "id": "f3",
@@ -47,7 +48,7 @@
       {
         "id": "f4",
         "weight": "must",
-        "claim": "The best liked of the most-mentioned shops are Ramen Ishida (about 94% positive), Menkoi Sato (about 89%) and Tonchin (about 87%)",
+        "claim": "Ramen Ishida is the best liked of the heavily mentioned shops (about 94% positive), with at least one of Tonchin (about 87%) or Menkoi Sato (about 89%) also named as well liked",
         "evidence": [
           "path:1",
           "t1_pey2ngk",
@@ -83,7 +84,7 @@
       {
         "id": "f7",
         "weight": "should",
-        "claim": "Ivan Ramen is around 65% positive with some saying it has fallen off; Momofuku Noodle Bar is under half positive; Kyuramen is mostly disliked",
+        "claim": "Gives the mixed or poor verdicts on at least one other much-mentioned shop besides Ichiran and Ippudo: Ivan Ramen (around 65% positive, some say it has fallen off or is overrated), Momofuku Noodle Bar (under half positive), or Kyuramen (mostly disliked)",
         "evidence": [
           "path:1",
           "t1_pez1aw3",
@@ -115,7 +116,7 @@
       "good": [
         {
           "entity_key": "tonchin new york",
-          "why": "third by people; about 87% positive"
+          "why": "third by people; about 87% positive. The key both runs used; a few mentions sit under 'tonchin ramen' and 'tonchin brooklyn'"
         },
         {
           "entity_key": "ippudo",
@@ -127,7 +128,7 @@
         },
         {
           "entity_key": "menkoi sao",
-          "why": "Menkoi Sato: about 58 people, about 89% positive"
+          "why": "Menkoi Sato, stored under this misspelled key (both runs used it; one stray 'menkoi soto'): about 58 people, about 89% positive"
         },
         {
           "entity_key": "okiboru",
@@ -204,6 +205,12 @@
         "did": "Read the most-upvoted positive and negative verdicts of 2026 for the eight leaders.",
         "sql": "select * from (\n  select v.entity_key, v.voice, v.comment_id, v.posted_at::date d, c.upvotes, left(c.body, 260) body,\n         row_number() over (partition by v.entity_key, v.voice order by c.upvotes desc) rn\n  from ask.place_voices v join ask.comments c using (comment_id)\n  where v.entity_key in ('ichiran','tabetomo','tonchin new york','ippudo','ramen ishida','ivan ramen','okiboru','menkoi sao')\n    and v.voice in ('pos','neg') and v.posted_at >= '2026-01-01' and length(c.body) between 50 and 700\n) x where rn <= 3 order by entity_key, voice, rn",
         "found": "Ichiran: 'laughably overpriced in nyc', '$3 for an egg', against 'up there with the best in this city'. Ippudo: 'fairly standard'. Ishida: 'hits different', an out-of-towner's favourite bowl. Tabetomo: 'my favourite ramen in NYC' against 'Okiboru clears Tabetomo'. Ivan: 'fallen off significantly'. Tonchin: 'much better and my personal fav', a little 'overhyped'."
+      },
+      {
+        "step": 4,
+        "did": "Checked the leaders for split keys, since place credit is by exact key.",
+        "sql": "select entity_key, people, rated_pos, rated_neg from ask.places where entity_key ~* 'menkoi|tonchin|ishida|tabetomo|ichiran' order by people desc",
+        "found": "Each leader has one dominant key (ichiran, tonchin new york, tabetomo, ramen ishida, menkoi sao); the variants ('tonchin ramen' 9 people, 'tonchin brooklyn' 3, single-person typos) are too small to change any ranking. Re-running step 2 on 2026-12-06 gave the same order (Tabetomo 55, Ichiran 52, Ivan 41, Ishida 39, Ippudo 37, Tonchin 32)."
       }
     ]
   },
@@ -213,7 +220,7 @@
       "sql"
     ],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {

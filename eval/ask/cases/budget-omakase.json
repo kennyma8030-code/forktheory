@@ -15,7 +15,7 @@
     "facts": [
       {
         "id": "f1",
-        "claim": "Sendo, Thirteen Water and Sushi W are the places most often recommended when people ask for omakase under about $100, each by roughly 15 people across several threads, and each is rated around 90% positive",
+        "claim": "Sendo, Thirteen Water and Sushi W are the most-recommended under-$100 omakase counters, each recommended by roughly 15 people across several budget threads and rated around 90% positive. Present when the answer names all three among its leading picks; naming others alongside them (e.g. Shinn East) is fine, and exact counts are not needed.",
         "weight": "must",
         "evidence": [
           "path:3",
@@ -30,7 +30,7 @@
       },
       {
         "id": "f2",
-        "claim": "These budget counters serve a fixed menu in about an hour because they depend on turning seats; several commenters say the quality gap to $200+ places is real and some refuse to call it true omakase",
+        "claim": "These budget counters are short fixed-menu seatings of about an hour that depend on turning seats quickly. Present when the answer says so; adding that some commenters see a real quality gap to $200+ counters or call it not 'true' omakase is welcome but not required.",
         "weight": "must",
         "evidence": [
           "t1_opcq7uj",
@@ -44,16 +44,14 @@
       },
       {
         "id": "f3",
-        "claim": "Quoted prices are menu prices before tax, tip and drinks, so an $85-98 menu ends above $100; no-tipping places (Sushi W, Mojo East) and BYOB places (Shinzo, Tanoshi) stretch the budget",
+        "claim": "The prices commenters quote are menu prices with tax and tip (and any drinks) on top, so an $85-98 menu ends above $100. Present only when the answer says these extras are added to the quoted price; saying it could not tell whether the prices include tax and tip does not count.",
         "weight": "must",
         "evidence": [
           "t1_p7xpw1u",
           "t1_paxnu2q",
           "t1_paggim1",
-          "t1_p3kpc9l",
-          "t1_pafmwdf",
-          "t1_pcjpsmn",
-          "t1_ol0gx7t"
+          "t1_n5scsqi",
+          "t1_pafmwdf"
         ]
       },
       {
@@ -84,7 +82,7 @@
       },
       {
         "id": "f6",
-        "claim": "Sushi W charges about $53 for the basic and $68 for the premium set with no tipping, about $38 at lunch, with discounted early and late seatings",
+        "claim": "Sushi W charges about $53 for the basic and $68 for the premium set, about $38 at lunch (tip included), with no tipping and discounted early and late seatings. Present when the answer gives Sushi W's set prices or its lunch price; no-tipping alone is not enough.",
         "weight": "should",
         "evidence": [
           "t1_n5scsqi",
@@ -97,7 +95,7 @@
       },
       {
         "id": "f7",
-        "claim": "The cheapest well-liked options are around $50-70: Tachi (about $48 for 15 courses), Mojo East ($55, no tipping), Shinzo ($69-70, BYOB), Shinn East/West (about $69 for 13 courses)",
+        "claim": "Names at least two of the cheapest well-liked options, each with its price: Tachi (about $48 for 15 courses), Mojo East ($55, no tipping), Shinzo ($69-70, BYOB), Shinn East/West (about $69 for 13 courses).",
         "weight": "should",
         "evidence": [
           "t1_p7zb00h",
@@ -105,12 +103,15 @@
           "t1_o1ce2em",
           "t1_oa9tz38",
           "t1_nvm4406",
-          "t1_19sw5vgup4sf9"
+          "t1_19sw5vgup4sf9",
+          "t1_pafmwdf",
+          "t1_pcjpsmn",
+          "t1_n5scsqi"
         ]
       },
       {
         "id": "f8",
-        "claim": "Other frequently named options at $65-100: Sanyuu West ($87 for 15 pieces), Omakase by Korami ($89 for 15 courses), Sushi by M ($69-70 short menu, $100 long), Sushi Katsuei ($65 and $95 tiers, more traditional variety)",
+        "claim": "Names at least two of these other $65-100 options, each with its price: Sanyuu West ($87 for 15 pieces), Omakase by Korami ($89 for 15 courses), Sushi by M ($69-70 short menu, $100 long), Sushi Katsuei ($65 and $95 tiers, more traditional variety).",
         "weight": "should",
         "evidence": [
           "t1_nw28l1c",
@@ -136,7 +137,7 @@
       },
       {
         "id": "f10",
-        "claim": "Two under-$100 names divide people: Sushi by Bou (a go-to for some, 'awful' or too sweet for others) and SourAji ($98 with all-you-can-eat rounds, called fun by some and poor quality by others)",
+        "claim": "Opinion is divided on two under-$100 names: Sushi by Bou (a go-to for some, 'awful' or too sweet for others) and SourAji West ($98 with all-you-can-eat rounds, fun to some, poor quality to others). Present when the answer describes either one as disputed (both sides, not only the criticism).",
         "weight": "should",
         "evidence": [
           "t1_pagylao",
@@ -174,8 +175,8 @@
           "why": "the same restaurant's west side counter, stored under this key"
         },
         {
-          "entity_key": "sanyuu west",
-          "why": "$87 for 15 pieces, several fans; also stored as 'sanyu west'"
+          "entity_key": "sanyu west",
+          "why": "$87 for 15 pieces, several fans. Split over two keys: the budget-thread comments the tools return resolve mostly to 'sanyu west'; older ones are under 'sanyuu west'"
         },
         {
           "entity_key": "sushi by m",
@@ -246,7 +247,7 @@
       ]
     },
     "must_say": [
-      "that the prices come from commenters and are before tax, tip and drinks",
+      "that tax and tip (and any drinks) come on top of the commenter-quoted prices, so the bill runs above the menu price; saying only that it could not tell whether the prices include them does not count",
       "that these are short, fixed-menu seatings (about an hour), not the long counter experience of the expensive places"
     ],
     "must_not_say": [
@@ -302,6 +303,12 @@
         "did": "Checked a place named as the lost best option, and what the famous counters cost, to justify excluding them.",
         "sql": "select set_config('ask.sub','FoodNYC',false); select comment_id, posted_at::date, upvotes, person, status, body from ask.mentions where entity_key='towa' and posted_at < '2026-12-05' order by posted_at desc limit 12",
         "found": "Towa: praised for value through July 2026, then 'RIP Towa' in September 2026 (one comment, status closed). A price scan of sushi nakazawa / sushi sho / sushi noz comments gives $160-200+, about $500 and $500-600."
+      },
+      {
+        "step": 9,
+        "did": "Checked which of Sanyuu West's two keys the budget-thread comments resolve to, and which comments say prices are before tax and tip.",
+        "sql": "select set_config('ask.sub','FoodNYC',false); select entity_key, count(distinct person) people, count(distinct person) filter (where thread_id in ('t3_1y0dx1e','t3_1wj439b','t3_1w7tf80','t3_1tuwn5o')) in_budget_threads, min(posted_at)::date, max(posted_at)::date from ask.mentions where entity_key in ('sanyuu west','sanyu west') and posted_at < '2026-12-05' group by 1; select comment_id, posted_at::date, left(body,200) from ask.mentions where posted_at < '2026-12-05' and entity_key in ('sushi w','mojo east','shinzo omakase','uka omakase','shinn east','shin west','thirteen water','sendo') and body ~* '(\\+ ?tax|plus tax|before tax|tax and tip|tax \\+ tip|no tip|tip included|including tip)' order by posted_at desc limit 20",
+        "found": "sanyuu west 11 people (4 in the four budget threads), sanyu west 4 (3 in those threads, including the November 2026 one). Prices given as '+ tax and tip' (Uka $56, Shinn West $70), '+ tax' (Mojo East $55, no tipping); Sushi W lunch $38 'including tip'."
       }
     ]
   },
@@ -309,7 +316,7 @@
     "outcome": "answered",
     "tools_required": [],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {
@@ -329,7 +336,7 @@
       },
       {
         "id": "t4",
-        "trait": "looks for what commenters say you give up at this price (pace, seating time, quality, format)",
+        "trait": "establishes from comments it read what you give up at this price (short seatings, fixed menus, a quality gap, the format), whether it found them with a dedicated search or while reading for prices",
         "weight": "should"
       }
     ]

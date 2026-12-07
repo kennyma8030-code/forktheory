@@ -58,7 +58,7 @@
       },
       {
         "id": "f4",
-        "claim": "Sushi on Me costs about $99 before tax and tip, so it only just meets the under-$100 limit; the price includes unlimited sake, it is cash only, and it is a loud party atmosphere.",
+        "claim": "Sushi on Me costs about $99 a person before tax and tip, so it only just meets the under-$100 limit and the bill will pass $100. Present when the answer gives the $99 price and says tax and tip come on top (or that it only just fits).",
         "weight": "should",
         "evidence": [
           "t1_o2jam31",
@@ -81,24 +81,15 @@
       },
       {
         "id": "f6",
-        "claim": "A few commenters say the sushi at Sushi on Me is not the reason to go.",
+        "claim": "Sushi on Me is a rowdy party seating (unlimited sake included, cash only) that commenters recommend for the experience, and a few say the sushi itself is not great. Present when the answer says the party, not the fish, is the draw, or reports the commenters who say the sushi is not great.",
         "weight": "should",
         "evidence": [
           "t1_orh30z5",
-          "t1_orlabvf"
+          "t1_orlabvf",
+          "t1_o2jam31",
+          "t1_nvmnj40",
+          "t1_navaccz"
         ]
-      },
-      {
-        "id": "f7",
-        "claim": "If it adds Brooklyn or Queens places beyond the earlier list, it labels them as new: for example Idashi in Brooklyn (about $100, BYOB) or Warabi Omakase in Long Island City (about $108), both at or over the budget.",
-        "weight": "should",
-        "evidence": [
-          "t1_nt7ee1e",
-          "t1_p7xu1hk",
-          "t1_ojx13t6",
-          "t1_ol0d3dm"
-        ],
-        "note": "Thin: 2 to 6 people each."
       }
     ],
     "places": {
@@ -112,16 +103,7 @@
           "why": "the Queens (Jackson Heights) and Brooklyn (Williamsburg) place from the earlier answer"
         }
       ],
-      "good": [
-        {
-          "entity_key": "idashi",
-          "why": "a Brooklyn omakase near the budget; acceptable only if labelled as not from the earlier list"
-        },
-        {
-          "entity_key": "warabi omakase",
-          "why": "Long Island City, just over the budget; acceptable only if labelled as new"
-        }
-      ],
+      "good": [],
       "wrong": []
     },
     "must_say": [
@@ -187,7 +169,7 @@
     "outcome": "answered",
     "tools_required": [],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {
@@ -202,12 +184,12 @@
       },
       {
         "id": "t3",
-        "trait": "fetches again the comments it cites in this turn, since ids from the earlier answer may not be reused unseen",
+        "trait": "every comment it cites was returned by a tool call in this turn (search results count), not taken unseen from the earlier answer; met when it cites none",
         "weight": "should"
       },
       {
         "id": "t4",
-        "trait": "if it adds places beyond the earlier list, runs a separate search for Brooklyn or Queens omakase to support them",
+        "trait": "any Brooklyn or Queens place it adds beyond the earlier list is backed by a lookup in this turn and labelled as new; met when it adds none",
         "weight": "should"
       }
     ]

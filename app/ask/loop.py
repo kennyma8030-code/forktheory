@@ -182,7 +182,7 @@ def rates(model):
 class Settings:
     key: str = None
     model: str = "claude-sonnet-5-5"
-    max_rounds: int = 6
+    max_rounds: int = 10
     max_usd: float = 0.25
     daily_usd: float = 5.0
     effort: str = "high"

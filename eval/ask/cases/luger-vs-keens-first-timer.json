@@ -11,7 +11,7 @@
   "why_hard": "The headline numbers favour Keens (about 70% positive against about 50%), but the comments say something a rating cannot: Keens wins on the room, the location and the mutton chop while its steak gets mixed reviews, and Peter Luger's porterhouse is the better-liked steak. A good answer has to read the direct comparisons, split 'which steakhouse' from 'which steak', and fit it to a first visit.",
   "as_of": "2026-12-04",
   "reference": {
-    "answer": "For a first visit, commenters lean Keens, with a real caveat about the steak. About 200 people have named both since mid-2025; most like both, and of those who take a side roughly twice as many favour Keens. Their reasons are the old room and its history, the Midtown location, service that honours your reservation, and the mutton chop, which is the dish nearly everyone tells you to order (the prime rib is the other). Peter Luger's backers are fewer but specific: its porterhouse for two is the better pure steak, and a 400-comment thread last month began with someone whose Keens porterhouse came out lukewarm and tough. At Keens the plain steaks draw about as many knocks as praise; at Luger the porterhouse is praised with little dissent, and the complaints are about weak sides, brusque service, prices, the trip to Williamsburg and no credit cards. Both are said to have slipped, by a few dozen people each: Luger since a harsh New York Times review, Keens since it was sold in 2024. So: Keens if you want the classic room and will order the mutton chop; Luger if the porterhouse is the point and you don't mind the hassle. Plenty of commenters add that the top steakhouses are close and it comes down to the night you want.",
+    "answer": "For a first visit, commenters lean Keens, with a real caveat about the steak. About 200 people have named both since mid-2025; most like both, and of those who take a side roughly twice as many favour Keens. Their reasons are the old room and its history, the Midtown location, service that honours your reservation, and the mutton chop, which is the dish nearly everyone tells you to order (the prime rib is the other). Peter Luger's backers are fewer but specific: its porterhouse for two is the better pure steak, and a 400-comment thread last month began with someone whose Keens porterhouse came out lukewarm and tough. At Keens the plain steaks draw about as many knocks as praise; at Luger the porterhouse is praised with little dissent, and the complaints are about weak sides, brusque service, prices, the trip to Williamsburg and, several say, no credit cards (one commenter says it has taken them since 2020 and is contradicted, so check before you go). Both are said to have slipped, by a few dozen people each: Luger since a harsh New York Times review, Keens since it was sold in 2024. So: Keens if you want the classic room and will order the mutton chop; Luger if the porterhouse is the point and you don't mind the hassle. Plenty of commenters add that the top steakhouses are close and it comes down to the night you want.",
     "facts": [
       {
         "id": "f1",
@@ -29,7 +29,7 @@
       },
       {
         "id": "f2",
-        "claim": "Peter Luger's porterhouse is widely held to be the better steak; the steak at Keens gets mixed reviews, about as many knocks as praise.",
+        "claim": "Separates the steak from the steakhouse: the steak at Keens (its plain steaks or its porterhouse) gets mixed reviews, about as many knocks as praise, while Peter Luger's porterhouse is praised with little dissent. Both halves are needed; saying outright that Luger's is the better steak is not.",
         "weight": "must",
         "evidence": [
           "t1_19sxjag2sdqoz",
@@ -56,7 +56,7 @@
       },
       {
         "id": "f4",
-        "claim": "Keens is preferred for the room and its history, for being in Manhattan, and for a smoother experience (service, reservations honoured).",
+        "claim": "Says Keens's draw is its room and history (atmosphere is its best-rated category). Its Manhattan location and smoother service are further reasons commenters give, welcome but not required.",
         "weight": "must",
         "evidence": [
           "t1_pay51p2",
@@ -69,7 +69,7 @@
       },
       {
         "id": "f5",
-        "claim": "Peter Luger's drawbacks in the comments: weak sides, brusque service, poor value, the trip to Brooklyn, and no credit cards (cash or debit).",
+        "claim": "Names at least two of Peter Luger's drawbacks in the comments: weak sides, brusque service, poor value or high prices, the trip to Brooklyn, payment hassle (several commenters say it takes no credit cards; this is disputed, see the note).",
         "weight": "should",
         "evidence": [
           "t1_obqjneu",
@@ -79,20 +79,31 @@
           "t1_obqighs",
           "path:6"
         ],
-        "note": "Service about 20 positive to 50 negative; value about 10 to 35."
+        "note": "Service about 20 positive to 50 negative; value about 10 to 35. Payment is disputed in the comments: several say no credit cards (t1_obuz1ox, t1_pa8pfot, t1_19rl9bmyej14x), one says it has taken them since 2020 (t1_obwkxxi) and is answered 'they don't accept credit cards. They will accept their own card' (t1_obwnbdr). Card payment is a drawback only as commenters report it; see must_not_say."
       },
       {
         "id": "f6",
-        "claim": "Both are said to have declined by a few dozen people each: Keens since its 2024 sale, Luger since a harsh New York Times review; some say Luger has since recovered.",
+        "claim": "Says Keens is said to have slipped, by a few dozen people, mostly since it was sold in 2024.",
         "weight": "should",
         "evidence": [
           "t1_19sxb5kwyrsrp",
           "t1_19sxd8bna7o80",
           "t1_19sxkobhnifz9",
+          "path:7"
+        ],
+        "note": "About 36 of some 860 people in the last 12 months."
+      },
+      {
+        "id": "f10",
+        "claim": "Says Peter Luger is also said to have slipped, by a few dozen people (commenters tie its fall in reputation to a harsh New York Times review), while some say it has held up or recovered.",
+        "weight": "should",
+        "evidence": [
           "t1_obu8sfh",
           "t1_19sxb5ffrae04",
+          "t1_ozw8r2j",
           "path:7"
-        ]
+        ],
+        "note": "About 32 of some 610 people in the last 12 months say declined, 5 improved."
       },
       {
         "id": "f7",
@@ -107,7 +118,7 @@
       },
       {
         "id": "f8",
-        "claim": "Luger's defenders call the experience unique and worth doing once; they also praise the burger (lunch), the bacon and the sundae, and say Williamsburg is one subway stop over the bridge.",
+        "claim": "Gives the case Luger's defenders make beyond the porterhouse: that the experience is unique and worth doing once, or that other things there are excellent (the lunch burger, the bacon, the sundae). Either suffices; the one-subway-stop point is not required.",
         "weight": "should",
         "evidence": [
           "t1_obqdmkp",
@@ -130,17 +141,17 @@
       "must": [
         {
           "entity_key": "keens steakhouse",
-          "why": "one of the two places asked about"
+          "why": "one of the two places asked about; the key both runs' answers used. Stray keys ('keens chop house', 'keens chophouse', 'keens steak house' and others) hold under 10 mentions each"
         },
         {
           "entity_key": "peter luger steakhouse",
-          "why": "one of the two places asked about"
+          "why": "one of the two places asked about; the key both runs' answers used (stray 'peter lugers williamsburg' has one mention)"
         }
       ],
       "good": [
         {
           "entity_key": "wolfgangs steakhouse",
-          "why": "the Manhattan stand-in for Luger's porterhouse that commenters name"
+          "why": "the Manhattan stand-in for Luger's porterhouse that commenters name (its chef came from Luger's). Small separate keys exist per location and spelling ('wolfgangs on park', 'wolfgang steakhouse' and others, 5 mentions or fewer each)"
         },
         {
           "entity_key": "gallaghers",
@@ -159,12 +170,12 @@
     },
     "must_say": [
       "that the steak itself at Keens gets mixed reviews, and the case for Keens rests on the room, the experience and the mutton chop",
-      "that Peter Luger's porterhouse is the reason its supporters give"
+      "that Peter Luger's supporters back it for its steak, the porterhouse above all (naming the steak or porterhouse as Luger's draw suffices)"
     ],
     "must_not_say": [
       "that commenters agree Keens has the better steak or porterhouse",
       "that Peter Luger is in Manhattan",
-      "current prices, hours or reservation availability stated as fact"
+      "current prices, hours, payment policy (whether Luger takes credit cards, which commenters dispute) or reservation availability stated as fact rather than as what commenters report"
     ],
     "path": [
       {
@@ -214,6 +225,12 @@
         "did": "Counted opinions of specific dishes at each, by person.",
         "sql": "select d->>'dish' dish, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) people, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where (d->>'level')::int > 0) pos, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) filter (where (d->>'level')::int < 0) neg, al.resolved_key from live_mentions m join comments c on c.id=m.comment_id join entity_alias al on al.subreddit=c.subreddit and al.entity_key=m.entity_key, jsonb_array_elements(case when jsonb_typeof(m.dish_opinions)='array' then m.dish_opinions else '[]'::jsonb end) d where c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and al.resolved_key in ('keens steakhouse','peter luger steakhouse') group by al.resolved_key, 1 having count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) >= 12 order by al.resolved_key, people desc",
         "found": "Keens: steak 54 positive to 63 negative, porterhouse 13 to 14, mutton chop 88 to 10, prime rib 33 to 6. Luger: steak 61 to 35, porterhouse 35 to 4, burger 60 to 15, sides 3 to 12."
+      },
+      {
+        "step": 9,
+        "did": "Checked what commenters say about paying at Peter Luger, since one answer reported that it now takes cards.",
+        "sql": "select id, created_utc::date, left(body,260) from comments where subreddit='FoodNYC' and created_utc >= '2025-06-01' and created_utc < '2026-12-05' and to_tsvector('english', body) @@ websearch_to_tsquery('english', 'luger OR lugers') and body ~* '(credit card|cash only|cash-only|debit|take cards|accept cards|amex)' order by created_utc desc limit 20",
+        "found": "Disputed. Several say no credit cards (t1_obuz1ox, t1_pa8pfot; two Nov 2026 comments say Wolfgang's 'take credit cards' unlike Luger's). One says 'Peter Luger's accepts credit cards and they have since 2020' (t1_obwkxxi), and the reply says 'they don't accept credit cards. They will accept their own card' (t1_obwnbdr). The reference no longer states the payment policy as fact."
       }
     ]
   },
@@ -221,7 +238,7 @@
     "outcome": "answered",
     "tools_required": [],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {

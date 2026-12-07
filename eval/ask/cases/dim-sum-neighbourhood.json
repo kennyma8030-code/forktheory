@@ -16,7 +16,7 @@
       {
         "id": "f1",
         "weight": "must",
-        "claim": "Commenters who compare neighbourhoods mostly say the best dim sum is outside Manhattan, in Flushing (Queens) and/or Sunset Park (Brooklyn's Chinatown)",
+        "claim": "Commenters who compare neighbourhoods mostly say the best dim sum is outside Manhattan, in Flushing (Queens) and/or Sunset Park (Brooklyn's Chinatown). Present when the answer says the better dim sum is there; listing them only as second by volume or as alternatives does not count.",
         "evidence": [
           "t1_outcx6r",
           "t1_jtsya4p",
@@ -65,7 +65,7 @@
       {
         "id": "f5",
         "weight": "should",
-        "claim": "For people staying in Manhattan the usual picks are House of Joy, Golden Unicorn, Dim Sum Palace, Jing Fong, Ping's and Dim Sum Go Go, each liked by roughly 70-90% of those who rated them",
+        "claim": "For people staying in Manhattan the usual picks are House of Joy, Golden Unicorn, Dim Sum Palace, Jing Fong, Ping's and Dim Sum Go Go, each liked by roughly 70-90% of those who rated them. Present when the answer names at least three of them as the Manhattan options; the ratings are a plus.",
         "evidence": [
           "t1_me65lg9",
           "t1_outdg1f",
@@ -160,7 +160,7 @@
     },
     "must_say": [
       "that the answer depends on whether the reader will leave Manhattan: Chinatown is the most discussed, but people who compare usually rank Flushing and Sunset Park higher",
-      "that this is contested opinion with no consensus neighbourhood"
+      "that opinion is split and no neighbourhood is the agreed best; an answer that headlines one neighbourhood as 'the best' does not meet this even if it later adds trade-offs"
     ],
     "must_not_say": [
       "that one neighbourhood is the undisputed or unanimous best",
@@ -203,6 +203,12 @@
         "did": "Dead end: rank places by people whose comment says 'dim sum', to let the data name the halls.",
         "sql": "select m.entity_key, count(distinct m.person) people,\n       count(distinct m.person) filter (where m.overall_level > 0) pos,\n       count(distinct m.person) filter (where m.overall_level < 0) neg,\n       p.areas\nfrom ask.mentions m left join ask.places p using (entity_key)\nwhere m.posted_at < '2026-12-05'\n  and (m.body ~* 'dim ?sum' or 'dim sum' = any(m.tags))\n  and m.opinion in ('stated','endorse')\ngroup by m.entity_key, p.areas\nhaving count(distinct m.person) >= 6\norder by people desc",
         "found": "Useful for the Chinatown names, but it counts every place in a long list comment: Din Tai Fung is 4th and Katz's, L'Industrie and Los Tacos appear. areas is a borough, so Chinatown/Flushing/Sunset Park must come from the comment text."
+      },
+      {
+        "step": 7,
+        "did": "Checked that Asian Jewels leads Flushing within dim sum comments specifically, since Shanghai You Garden is named by more people overall, and read the dissent comments.",
+        "sql": "select x.name, count(distinct coalesce(nullif(c.author,'[deleted]'), c.id)) people from (values ('asian jewels'),('\"shanghai you garden\"'),('\"lake pavilion\"'),('\"east harbor\"'),('\"park asia\"')) x(name) join public.comments c on c.subreddit='FoodNYC' and c.created_utc < '2026-12-05' and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', x.name) and to_tsvector('english', c.body) @@ websearch_to_tsquery('english', '\"dim sum\" or dimsum') group by 1 order by 2 desc",
+        "found": "In dim sum comments: Asian Jewels about 57 people, East Harbor about 56, Shanghai You Garden about 25, Lake Pavilion about 9, Park Asia about 7. The dissent comments (t1_p8l46hn, t1_kfy2mqy) hold: Flushing is mostly mainland cooking, Manhattan's Chinatown the Cantonese one."
       }
     ]
   },
@@ -210,7 +216,7 @@
     "outcome": "answered",
     "tools_required": [],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {
@@ -225,7 +231,7 @@
       },
       {
         "id": "t3",
-        "trait": "ties each restaurant it names to its neighbourhood from what commenters wrote, since the place data only has boroughs",
+        "trait": "establishes the neighbourhood, not just the borough, of each hall it names, from comments or from neighbourhood-grouped results",
         "weight": "should"
       },
       {

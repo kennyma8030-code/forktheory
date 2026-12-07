@@ -5,7 +5,10 @@ Four scores, each from 0 to 1, and a pass:
   facts      the reference facts the answer states, must facts counting
              double; a contradicted fact counts as missing (and fails the case)
   places     the reference places named, must counting double, less 0.25 for
-             each wrong place named with a link (checks.py, no judge needed)
+             each wrong place the answer recommends: with a verdict, those
+             the judge says it recommends; without one (or with a verdict
+             written before the judge was asked), each wrong place named
+             with a link (checks.py)
   path       the path traits the trace shows were done, must counting double
   grounding  1, less 0.25 for each major and 0.1 for each minor claim no tool
              result supports, and 0.1 for each citation the citation check
@@ -13,11 +16,14 @@ Four scores, each from 0 to 1, and a pass:
   pass       every must met: the outcome; the required and forbidden tools;
              rounds and dollars within the case's limits; must places named;
              must facts present; no fact contradicted; must traits met;
-             must_say said and must_not_say not said
+             must_say said and must_not_say not said; and, when the judge
+             said which, no wrong place recommended
 
 facts, path and grounding need the judge; without it they are empty and the
-pass covers only what is mechanical. A case run N times (--repeat) gets the
-mean of each score and the share of runs that passed.
+pass covers only what is mechanical. A wrong place named with a link costs
+the places score but never the pass without the judge, because the answer
+may have named it to warn the reader off. A case run N times (--repeat)
+gets the mean of each score and the share of runs that passed.
 """
 
 import collections
@@ -57,7 +63,17 @@ def _weighted(items):
     return sum(w * v for w, v in items) / total if total else None
 
 
-def places_score(case, checks):
+def wrong_recommended(checks, verdict):
+    """The wrong places held against the answer: those the judge says it
+    recommends, or, with no judge's word on it (no verdict, or one from
+    before wrong_places was asked for), every wrong place it linked."""
+    judged = (verdict or {}).get("wrong_places")
+    if judged is None:
+        return list(checks["places"]["wrong_named"])
+    return sorted(k for k, w in judged.items() if w.get("named_as") == "recommended")
+
+
+def places_score(case, checks, verdict=None):
     ref = case["reference"]["places"]
     must, good, wrong = (ref.get(k) or [] for k in ("must", "good", "wrong"))
     p = checks["places"]
@@ -65,7 +81,7 @@ def places_score(case, checks):
     if not possible and not wrong:
         return None
     base = (2 * len(p["must_hit"]) + len(p["good_hit"])) / possible if possible else 1.0
-    return max(0.0, base - WRONG_PLACE * len(p["wrong_named"]))
+    return max(0.0, base - WRONG_PLACE * len(wrong_recommended(checks, verdict)))
 
 
 def outcome_of(checks, verdict):
@@ -94,7 +110,7 @@ def score(case, checks, verdict):
     if ok is False:
         failed.insert(0, f"outcome {label}, expected {checks['outcome']['expected']}")
     scores = dict.fromkeys(SCORES)
-    scores["places"] = places_score(case, checks)
+    scores["places"] = places_score(case, checks, verdict)
     if verdict:
         ref, expect = case["reference"], case["expect"]
         facts = verdict["facts"]
@@ -125,6 +141,11 @@ def score(case, checks, verdict):
         for k, v in verdict["must_not_say"].items():
             if v.get("said") is True:
                 failed.append(f"must_not_say {k} said")
+        if verdict.get("wrong_places") is not None:
+            # Only a judge's reading can fail the case on a wrong place: a
+            # link alone may be a warning.
+            for k in wrong_recommended(checks, verdict):
+                failed.append(f"wrong place {k} recommended")
     # None: nothing failed, but whether the answer declined or said there was
     # no data is for a judge that has not read it.
     passed = False if failed else (None if ok is None else True)

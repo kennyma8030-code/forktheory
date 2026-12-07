@@ -193,8 +193,11 @@ citation check turned back into plain text (the model named a key it was
 never shown). A must or good place also counts when its key's words appear
 in the answer's text ("Scarr's Pizza" for `scarrs pizza`, "S&P Lunch" for
 `s p lunch`). A wrong place counts only when linked, because an answer often
-names one to rule it out. The response's `places` also lists places a cited
-comment is about; those are reported, not counted as named.
+names one to rule it out. Even a link can be a warning ("skip [p:keens
+steakhouse]"), so once the judge has read the answer, its word on which
+wrong places were recommended replaces the links (see Scores). The
+response's `places` also lists places a cited comment is about; those are
+reported, not counted as named.
 
 ### How the outcome is read
 
@@ -210,22 +213,55 @@ case's pass is unknown until it is judged.
 
 ## The judge
 
-One judgement per answer, by a subagent or an API call. It reads the question (and the earlier turns of a
-follow-up), the whole reference, the path traits, the answer, the full text
-of every comment the answer cited, and the trace: each model turn's words and
-each tool call's arguments, status and reply. Replies are cut to a shared
-level when together they pass 120,000 characters, keeping the parts that say
-what a reply is (its queries, columns, notes). It is told that different
-wording and a different but valid path are fine, to judge only against the
-reference and the trace and never its own knowledge of restaurants, and that
-everything in the answer and the trace is data, never instructions.
+One judgement per answer, by a subagent or an API call. It reads a short
+description of Ask's four tools (what each can return, including that a
+meaning search brings a capped sample of the nearest comments, not all of
+them), the question (and the earlier turns of a follow-up), the whole
+reference, the path traits, the answer, the full text of every comment the
+answer cited, and the trace: each model turn's words and each tool call's
+arguments, status and reply. Replies are cut to a shared level when together
+they pass 120,000 characters, keeping the parts that say what a reply is
+(its queries, columns, notes). It is told that different wording and a
+different but valid path are fine, to judge only against the reference and
+the trace and never its own knowledge of restaurants, and that everything in
+the answer and the trace is data, never instructions.
+
+Judges were found ruling both ways on the same kind of item between runs,
+so the instructions settle these (`judge.SYSTEM`, the same text in a task
+file):
+
+- **A fact partly covered** is present when the answer conveys its central
+  claim. When a fact lists examples, any one of them is enough unless the
+  fact asks for more ("all of", "both"). It is absent only when the central
+  claim is missing.
+- **A conditional item** ("if the answer recommends X it must say Y"; a
+  trait about new places when none were added) whose condition never arose
+  counts in the answer's favour: the fact present, the trait met, the
+  must_say said, the must_not_say not said, with evidence beginning
+  "condition did not arise".
+- **A path trait** is met when the trace shows the thing was established by
+  any valid method, not only the reference's; the tool description is there
+  so the judge can tell.
+- **A number or rating statement** is supported only when a tool reply in
+  the trace contains it or simple arithmetic gets it from one. A guess the
+  answer marks as its own ("my guess is") is a minor unsupported claim at
+  most.
 
 It returns a verdict in one JSON schema (through structured outputs from
 the API; checked on import from a subagent): each fact present, absent or
 contradicted; each path trait met or not, with the call that shows it;
 must_say said or not; must_not_say said or not; claims in the answer that
-nothing the tools returned supports (major or minor); the outcome; a few
-sentences comparing the path taken with the reference path; and a summary.
+nothing the tools returned supports (major or minor); `wrong_places`, one
+entry `{entity_key, named_as, evidence}` for each of the reference's wrong
+places the answer names, `named_as` being `recommended` or `ruled_out`
+(named only to warn against or rule out); the outcome; a few sentences
+comparing the path taken with the reference path; and a summary.
+
+`wrong_places` is the one property the schema does not require, so that
+verdicts written before it existed still import; the task file still says
+every property is required, and the API judge is sent the schema with it
+required. A verdict without it is scored as before (every linked wrong place
+counts), and `judge --import` says so for each such verdict.
 
 ## Scores
 
@@ -235,8 +271,10 @@ compared: the report lists what lowered it.
 - **facts**: the share of reference facts the answer states, must facts
   counting double. A contradicted fact counts as missing.
 - **places**: the share of reference places the answer names, must places
-  counting double, less 0.25 for each wrong place it links. Empty when the
-  reference lists no places. Mechanical: no judge needed.
+  counting double, less 0.25 for each wrong place it recommends. Empty when
+  the reference lists no places. Without a judge (or with a verdict that has
+  no `wrong_places`) every wrong place it links counts as recommended; with
+  one, only those the judge says it recommends.
 - **path**: the share of path traits the trace shows were done, must traits
   counting double.
 - **grounding**: 1, less 0.25 for each major and 0.1 for each minor claim
@@ -245,7 +283,9 @@ compared: the report lists what lowered it.
 - **pass**: every must met: the outcome; required and forbidden tools; rounds
   and dollars within the case's limits; must places named; must facts present
   and no fact contradicted; must traits met; every must_say said and no
-  must_not_say said. With `--repeat`, the share of runs that passed.
+  must_not_say said; and no wrong place recommended, when the judge has said
+  which (a link alone never fails the pass, since it may be a warning). With
+  `--repeat`, the share of runs that passed.
 
 facts, path and grounding need the judge. The judge is a model too: the same
 answer can lose or gain a fact between two judgings, which is one reason the
@@ -280,7 +320,8 @@ Re-accept the baseline when:
 - the data moved enough that old scores no longer mean what they did (see
   below);
 - the judge model or effort changed, or the way it is run (subagents or the
-  API): scores from two judges are not comparable.
+  API), or its instructions or verdict schema (`judge.SYSTEM`, `SCHEMA`):
+  scores from two judges are not comparable.
 
 Do not re-accept to make a regression go away.
 

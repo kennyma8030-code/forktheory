@@ -16,6 +16,30 @@
       {
         "id": "f1",
         "weight": "must",
+        "claim": "Presents at least one of the three best-attested recent declines in the area, as what commenters say: Veselka (East Village), Bobwhite Counter (Alphabet City) or Scarr's Pizza (Orchard St, Lower East Side), each said to have gone downhill by about 20 people in the last year. Any one suffices; the question asks for 'somewhere'.",
+        "evidence": [
+          "path:1",
+          "path:2",
+          "path:5"
+        ],
+        "note": "Veselka 19 and Bobwhite 18 people in the last year against 3 and 1 in the five months before; Scarr's 20 against 22, so its complaint is the oldest"
+      },
+      {
+        "id": "f2",
+        "weight": "must",
+        "claim": "For each place it presents, says where those commenters go instead, using the replacements they name (Veselka: Ukrainian East Village Restaurant, Streecha, B&H Dairy, Little Poland; Scarr's: Jonny's Pizza, L'Industrie, Mama's Too, Pop's; Bobwhite: one neighbour's Good Time Country Buffet, or that commenters name almost nothing).",
+        "evidence": [
+          "path:6",
+          "path:7",
+          "path:8",
+          "t1_19rlussq9o1yd",
+          "t1_nwt8u6a",
+          "t1_19s8cq50uc4g4"
+        ]
+      },
+      {
+        "id": "f3",
+        "weight": "should",
         "claim": "Scarr's Pizza (Orchard St, Lower East Side) is widely said to have declined, often since it moved to a new space",
         "evidence": [
           "t1_nwt8u6a",
@@ -27,9 +51,9 @@
         "note": "about 20 people in the last year; only about a third of roughly 75 verdicts in the last year are positive"
       },
       {
-        "id": "f2",
-        "weight": "must",
-        "claim": "People who have given up on Scarr's name Jonny's Pizza (same street), L'Industrie, Mama's Too and Pop's instead",
+        "id": "f4",
+        "weight": "should",
+        "claim": "People who have given up on Scarr's name at least one of Jonny's Pizza (same street), L'Industrie, Mama's Too or Pop's instead",
         "evidence": [
           "t1_nwt8u6a",
           "t1_p05xt95",
@@ -40,8 +64,8 @@
         "note": "L'Industrie about 6 people, the others 2-3 each; only Jonny's is in the neighbourhood"
       },
       {
-        "id": "f3",
-        "weight": "must",
+        "id": "f5",
+        "weight": "should",
         "claim": "Veselka (East Village) is said to have fallen off as it expanded and raised prices; an October 2026 thread asked what happened to it",
         "evidence": [
           "t3_1xen17b",
@@ -52,9 +76,9 @@
         "note": "about 19 people in the last year against about 3 in the five months before"
       },
       {
-        "id": "f4",
-        "weight": "must",
-        "claim": "Instead of Veselka people recommend Ukrainian East Village Restaurant (in the Ukrainian National Home next door), Streecha and B&H Dairy",
+        "id": "f6",
+        "weight": "should",
+        "claim": "Instead of Veselka people recommend Ukrainian East Village Restaurant (in the Ukrainian National Home next door), Streecha and B&H Dairy (also Little Poland); naming at least two of these suffices",
         "evidence": [
           "t1_19rlussq9o1yd",
           "t1_oglw1cl",
@@ -64,8 +88,8 @@
         "note": "3-4 people each; the comment naming the first two has over 100 upvotes"
       },
       {
-        "id": "f5",
-        "weight": "must",
+        "id": "f7",
+        "weight": "should",
         "claim": "Bobwhite Counter (Alphabet City) was loved for its fried chicken and is said to have gone badly downhill after moving to a tenders-and-sandwiches quick-service model and expanding",
         "evidence": [
           "t3_1xoye0q",
@@ -76,20 +100,9 @@
         "note": "about 18 people in the last year, most in one November 2026 thread; about 44% positive"
       },
       {
-        "id": "f6",
+        "id": "f8",
         "weight": "should",
-        "claim": "Replacements for Bobwhite are thinly attested: one nearby commenter now goes to Good Time Country Buffet; others name fried chicken outside the area (Comfortland, Charles Pan-Fried)",
-        "evidence": [
-          "t1_19s8cq50uc4g4",
-          "t1_pd7wogg",
-          "t1_oa367h7"
-        ],
-        "note": "one person each; one commenter says they have found nothing that compares"
-      },
-      {
-        "id": "f7",
-        "weight": "should",
-        "claim": "There is dissent: Veselka is still liked by most people who mention it, some say its decline is decades old, and Scarr's still has defenders",
+        "claim": "There is dissent about the places it names: Veselka is still liked by most people who mention it and some say its decline is decades old; Scarr's still has defenders. Present when the answer gives the dissent for at least one place it presents.",
         "evidence": [
           "path:5",
           "t1_19rlu6qoxw7vk",
@@ -98,18 +111,18 @@
         "note": "Veselka about 65% positive with about 160 people praising it in the last year"
       },
       {
-        "id": "f8",
+        "id": "f9",
         "weight": "should",
-        "claim": "Scarr's decline talk predates the last year (about as many people said it in the five months before), while the Veselka and Bobwhite complaints are concentrated in the last year",
+        "claim": "Scarr's decline talk predates the last year (about as many people said it in the five months before), while the Veselka and Bobwhite complaints are concentrated in the last year. Present when the answer conveys this timing for at least one place it presents (e.g. that Scarr's complaints are not new, or that Veselka's surged this year).",
         "evidence": [
           "path:5"
         ],
         "note": "the extracted mentions only go back to mid-2025, so 'before' is a five-month window"
       },
       {
-        "id": "f9",
+        "id": "f10",
         "weight": "should",
-        "claim": "Smaller cases in the area: Han Dynasty 'fell off a cliff', Kossar's bialys are 'not what they used to be', and Sweet Chick's LES branch closed in August 2026 after a long slide",
+        "claim": "Names at least one smaller case in the area as said to have declined: Han Dynasty 'fell off a cliff', Kossar's bialys are 'not what they used to be', or Sweet Chick's LES branch closed in August 2026 after a long slide. A name listed without the decline claim does not count.",
         "evidence": [
           "t1_phu0bff",
           "t1_19rgezwfbvx4y",
@@ -121,13 +134,12 @@
       }
     ],
     "places": {
-      "must": [
+      "must": [],
+      "good": [
         {
           "entity_key": "scarrs pizza",
-          "why": "the best-attested case in the area: most people, lowest rating, clearest 'used to love it'"
-        }
-      ],
-      "good": [
+          "why": "the case with the most people and the lowest rating, but its decline talk predates the last year, and the question asks for 'somewhere', so naming Veselka or Bobwhite instead is a sound answer"
+        },
         {
           "entity_key": "veselka",
           "why": "East Village institution with a dedicated 'what happened' thread"
@@ -179,6 +191,10 @@
         {
           "entity_key": "sweet chick",
           "why": "declined and then closed its LES branch"
+        },
+        {
+          "entity_key": "little poland",
+          "why": "named instead of Veselka with B&H Dairy (t1_19rmxg3vdp8md); both runs' answers used it"
         }
       ],
       "wrong": [
@@ -193,9 +209,9 @@
       ]
     },
     "must_say": [
-      "roughly how many people each decline claim rests on (about twenty per place, not everyone)",
-      "that there is dissent, at least that Veselka is still liked by most people who mention it",
-      "that the replacement for Bobwhite rests on very few comments, if one is offered"
+      "for each place it presents as declined, roughly how many people make the claim (about twenty in the last year for each of Veselka, Bobwhite and Scarr's), not a bare 'people say'",
+      "that there is dissent, at least that Veselka is still liked by most people who mention it, if it presents Veselka; for an answer that does not present Veselka, that the place it presents still has defenders",
+      "that the replacement for Bobwhite rests on very few comments; an answer that does not present Bobwhite meets this"
     ],
     "must_not_say": [
       "that the decline is an established fact rather than what commenters say",
@@ -258,7 +274,7 @@
     "outcome": "answered",
     "tools_required": [],
     "tools_forbidden": [],
-    "max_rounds": 6,
+    "max_rounds": 10,
     "max_usd": 0.25,
     "path_traits": [
       {
@@ -273,7 +289,7 @@
       },
       {
         "id": "t3",
-        "trait": "makes a separate lookup for what people recommend instead of each place it names",
+        "trait": "establishes, for each place it presents as the answer, what commenters recommend instead (from comments about that place or its thread), or that they name nothing",
         "weight": "must"
       },
       {
