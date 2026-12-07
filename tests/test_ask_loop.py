@@ -1054,7 +1054,7 @@ class Registries(unittest.TestCase):
             tools.load(("no_such_tool_module",))
 
     def test_the_real_list(self):
-        self.assertEqual(tools.MODULES, ("search", "place", "read", "sql"))
+        self.assertEqual(tools.MODULES, ("search", "place", "read", "sql", "scan"))
         self.assertEqual(tools.REQUIRED, ("search", "place", "read"))
 
     def test_an_unavailable_tool_is_left_out(self):
@@ -1068,11 +1068,10 @@ class Registries(unittest.TestCase):
         self.assertEqual(reg.missing(("search", "sql")), ["sql"])
 
     def test_default_needs_the_required_tools(self):
-        names = ("search", "place", "read", "sql")
-        mods = {n: fake_tool(n, lambda c, a: {}) for n in names}
+        mods = {n: fake_tool(n, lambda c, a: {}) for n in tools.MODULES}
         mods["sql"].available = lambda: False
         with mock.patch.object(tools, "_default", None),                 mock.patch.object(tools.importlib, "import_module", lambda m: mods[m.rsplit(".", 1)[1]]),                 self.assertLogs("uvicorn.error", "WARNING"):
-            self.assertEqual(tools.default().names(), ["search", "place", "read"])
+            self.assertEqual(tools.default().names(), ["search", "place", "read", "scan"])
         mods["read"].available = lambda: False
         with mock.patch.object(tools, "_default", None),                 mock.patch.object(tools.importlib, "import_module", lambda m: mods[m.rsplit(".", 1)[1]]),                 self.assertLogs("uvicorn.error", "WARNING"), self.assertRaises(RuntimeError):
             tools.default()

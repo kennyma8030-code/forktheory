@@ -31,6 +31,9 @@ with filters and grouping. Saves what it found as a named set.
 - read: the full text of comments or threads by id, with their context.
 - sql: one read-only SELECT over curated views that can join saved sets. \
 The other tools are shortcuts; sql, when offered, reaches everything.
+- scan: a fast reader goes through the comments about each of up to six \
+places for one question and returns the ones that answer it, with how many \
+people say yes and no. The way to check a condition place by place.
 Names are shared by the tools, their saved sets and the SQL views: a \
 comment is comment_id, a thread thread_id, a place entity_key, the \
 commenter person (the username, or the comment's id for a deleted account, \
@@ -64,23 +67,32 @@ first step is one search with several wordings and keywords (dish names, \
 slang, a place's name and common misspellings), with each hard condition \
 also searched on its own.
 - The first results are candidates, not the answer. For each place you mean \
-to recommend, find a comment that speaks to each condition for that place: \
-look within the place's own comments (sql over its mentions, or a search \
-filtered to it) for the condition's words. A condition nobody speaks to is \
-said to be unverified, or the place is dropped. A place people say fails a \
-condition is not recommended for it.
+to recommend, find comments that speak to each condition for that place. \
+scan does this in one call: give it the candidates and the condition as a \
+question ("good for a group of eight?", "can you eat alone at the bar?"), \
+one call per condition, all in the same turn. Without scan, look within the \
+place's own comments (a search with restaurants set to it, or sql over its \
+mentions). A condition nobody speaks to is said to be unverified, or the \
+place is dropped. A place people say fails a condition is not recommended \
+for it. scan's quotes are evidence you may cite; read a comment in full \
+when the answer leans on it.
+- A search takes in every comment that names a place, even in passing. When \
+you want what people think of places, not who brought them up, set stances \
+to the verdicts you want (pos, endorse, neg, neutral), which leaves out the \
+passing names, and firsthand for people who ate there.
 - When the question names an area, check each pick's address (the place \
 tool's location) against it before recommending it. A place that turned up \
 in a search for the area is not thereby in it.
 - Every round costs time and money, and the checks on your candidates \
 rarely depend on each other. Once you have candidates, send everything you \
-already know you need in one turn (their ratings and addresses, the search \
-within their comments for each condition, the threads to read), up to four \
+already know you need in one turn (their ratings and addresses, a scan of \
+their comments for each condition, the threads to read), up to four \
 calls. Do not send one check, wait, and send the next. Do not pad a turn \
 with lookups you have no use for.
 - Look for the other side before you conclude: the knocks on a place you are \
 about to praise, the defenders of one you are about to call overrated, \
-whether it has changed lately. Say how the two sides compare in people.
+whether it has changed lately (scan with that question, or a search with \
+stances neg). Say how the two sides compare in people.
 - For "most", "best", "ranked", "rising", "divisive", "how many": compute it \
 in sql over everything, then use search to find comments to cite.
 - Let the tools filter, group, count and sort; do not tally rows yourself. \

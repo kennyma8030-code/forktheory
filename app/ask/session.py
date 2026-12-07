@@ -75,6 +75,9 @@ class Session:
     # Dollars tools spent outside the model this request, in all and by kind.
     tool_usd: float = 0.0
     spent_by: dict = field(default_factory=dict)
+    # The key the request's model calls are billed to, for a tool that asks
+    # a model itself (scan). None in a session built without one (tests).
+    model_key: str = None
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _n: int = 0
 
@@ -200,6 +203,10 @@ class Call:
     @property
     def sub(self):
         return self._session.sub
+
+    @property
+    def model_key(self):
+        return self._session.model_key
 
     @property
     def sets(self):

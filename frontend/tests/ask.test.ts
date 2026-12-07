@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AskMessage, AskResponse, SearchResponse } from "../src/api/types.ts";
 import {
-  arrival, askNudge, citationMention, failureOf, isReply, loadTurns, MAX_MESSAGES, messagesFor, placeLabel, saveTurns, SEARCH_DOWN, storeKey, trimHistory, trimmedNote, turnFor, type Turn,
+  arrival, asEvent, askNudge, citationMention, draftText, failureOf, isReply, loadTurns, MAX_MESSAGES, messagesFor, NO_PROGRESS, placeLabel, progressWith, saveTurns, SEARCH_DOWN, sseSplit, storeKey, trimHistory, trimmedNote, turnFor, type Turn,
 } from "../src/lib/ask.ts";
 import { citationOrder, glue, inline, parseAnswer, resolve } from "../src/lib/askMarkup.ts";
 import { applyPatch, formatRoute, HOME_ROUTE, parseRoute, type Route } from "../src/state/route.ts";
@@ -356,4 +356,49 @@ test("other replies are answers as before, with the trimmed note, or unreadable"
   const bad = turnFor("q", "<html>");
   assert.ok(bad.state === "failed");
   assert.match(bad.failure.message, /could not be read/);
+});
+
+// ---- A streamed answer ----
+
+test("server-sent events are split whole, and the unfinished one kept", () => {
+  const a = sseSplit('data: {"type":"round","n":1}\n\n: waiting\n\ndata: {"type":"te');
+  assert.deepEqual(a.events, [{ type: "round", n: 1 }]);
+  assert.equal(a.rest, 'data: {"type":"te');
+  const b = sseSplit(a.rest + 'xt","text":"Katz\'s"}\r\n\r\ndata: not json\n\n');
+  assert.deepEqual(b.events, [{ type: "text", text: "Katz's" }]);
+  assert.equal(b.rest, "");
+});
+
+test("only events this build knows are taken", () => {
+  assert.deepEqual(asEvent({ type: "round", n: 2 }), { type: "round", n: 2 });
+  assert.deepEqual(asEvent({ type: "tools", calls: [{ tool: "scan", args: { places: ["a"] } }, { nope: 1 }] }), { type: "tools", calls: [{ tool: "scan" }] });
+  const step = { tool: "search", args: {}, ms: 5, summary: "12 comments", error: false };
+  assert.deepEqual(asEvent({ type: "steps", steps: [step, { tool: 1 }] }), { type: "steps", steps: [step] });
+  for (const bad of [null, "text", { type: "text" }, { type: "round", n: "1" }, { type: "later" }, { type: "done", reply: {} }]) assert.equal(asEvent(bad), null);
+});
+
+test("progress follows the events, and a preamble is not the answer", () => {
+  const step = { tool: "search", args: {}, ms: 5, summary: "12 comments", error: false };
+  let p = NO_PROGRESS;
+  for (const e of [
+    { type: "round", n: 1 }, { type: "text", text: "Let me look." }, { type: "tools", calls: [{ tool: "search" }, { tool: "scan" }] },
+  ] as const) p = progressWith(p, e);
+  assert.deepEqual(p, { round: 1, text: "", steps: [], looking: ["search", "scan"] });
+  p = progressWith(p, { type: "steps", steps: [step] });
+  assert.deepEqual(p, { round: 1, text: "", steps: [step], looking: [] });
+  p = progressWith(progressWith(p, { type: "round", n: 2 }), { type: "text", text: "Katz's " });
+  p = progressWith(p, { type: "text", text: "is it." });
+  assert.deepEqual(p, { round: 2, text: "Katz's is it.", steps: [step], looking: [] });
+  assert.deepEqual(NO_PROGRESS, { round: 0, text: "", steps: [], looking: [] });
+});
+
+test("a draft never shows a marker or a bold half written", () => {
+  assert.equal(draftText("Go to [p:katzs delicatessen] for pastrami [c:t1_ab"), "Go to [p:katzs delicatessen] for pastrami ");
+  assert.equal(draftText("Go to [p:katzs"), "Go to ");
+  assert.equal(draftText("It is **very good** and **chea"), "It is **very good** and ");
+  assert.equal(draftText("It is *"), "It is ");
+  assert.equal(draftText("Done [c:t1_a]."), "Done [c:t1_a].");
+  // What is drawn from it: the place by name, the unchecked citation gone.
+  const kids = resolve(inline(draftText("Go to [p:thai diner] [c:t1_a], then")), () => false);
+  assert.deepEqual(kids.map((k) => k.t), ["text", "place", "text"]);
 });

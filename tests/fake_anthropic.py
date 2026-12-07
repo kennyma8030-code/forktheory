@@ -203,6 +203,9 @@ class FakeAnthropic:
                         first = {"type": "thinking", "thinking": "", "signature": ""}
                         deltas = [{"type": "thinking_delta", "thinking": block["thinking"]},
                                   {"type": "signature_delta", "signature": block["signature"]}]
+                    elif block["type"] == "tool_use":
+                        first = dict(block, input={})
+                        deltas = [{"type": "input_json_delta", "partial_json": json.dumps(block["input"])}]
                     else:
                         first = {"type": "text", "text": ""}
                         text = block["text"]

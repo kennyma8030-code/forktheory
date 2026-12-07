@@ -1,4 +1,4 @@
-"""Ask's pieces together: the loop with the four real tool modules.
+"""Ask's pieces together: the loop with the real tool modules.
 
 Each tool was built and tested on its own, against a stand-in for the
 others. These check the seams between them: that the registry loads the real
@@ -51,19 +51,19 @@ def new_session(seconds=30.0):
 # --- wiring ----------------------------------------------------------------------
 
 class Wiring(unittest.TestCase):
-    def test_the_four_real_tools_load_and_pass_the_registrys_checks(self):
+    def test_the_real_tools_load_and_pass_the_registrys_checks(self):
         with mock.patch.dict(os.environ, {sql.DATABASE_URL_ENV: "postgresql://nyceats_ask@db.invalid/x"}):
             reg = tools.load()
-        self.assertEqual(reg.names(), ["search", "place", "read", "sql"])
+        self.assertEqual(reg.names(), ["search", "place", "read", "sql", "scan"])
         self.assertEqual(reg.missing(), [])
         defs = reg.definitions()
-        self.assertEqual([d["name"] for d in defs], ["search", "place", "read", "sql"])
+        self.assertEqual([d["name"] for d in defs], ["search", "place", "read", "sql", "scan"])
         json.dumps(defs)                                  # what the API is sent
 
     def test_without_its_own_connection_sql_is_left_out_and_ask_still_runs(self):
         with mock.patch.dict(os.environ, {sql.DATABASE_URL_ENV: ""}):
             reg = tools.load()
-            self.assertEqual(reg.names(), ["search", "place", "read"])
+            self.assertEqual(reg.names(), ["search", "place", "read", "scan"])
             self.assertEqual(reg.left_out, ["sql"])
             with mock.patch.object(tools, "_default", None):
                 self.assertIs(type(tools.default()), tools.Registry)
@@ -371,7 +371,7 @@ class SqlShapes(unittest.TestCase):
 # --- the whole exchange, on a database ---------------------------------------------
 
 class EndToEnd(AppCase):
-    """loop.ask with the four real tools on test_ask_search's seed: a search
+    """loop.ask with the real tools on test_ask_search's seed: a search
     in several wordings grouped by restaurant, sql over the set it saved,
     place and read together, and an answer whose citations are checked.
     t1_c2 is deleted from Reddit; t1_c7 is named only inside t1_c5's text."""
@@ -432,7 +432,7 @@ class EndToEnd(AppCase):
         with mock.patch.dict(os.environ, {sql.DATABASE_URL_ENV: self.ask_url}), \
                 mock.patch.object(S, "embed_texts", side_effect=lambda ts, budget=None, seconds=None: {t: no_vectors[t] for t in ts}):
             reg = tools.load()
-            self.assertEqual(reg.names(), ["search", "place", "read", "sql"])
+            self.assertEqual(reg.names(), ["search", "place", "read", "sql", "scan"])
             with fake.FakeAnthropic(answer=script) as api, mock.patch.object(loop, "BASE_URL", api.base_url), \
                     mock.patch.object(loop, "Session", side_effect=make_session):
                 res = loop.ask(subreddits.HOME, QUESTION, settings=loop.Settings(key=KEY), registry=reg,

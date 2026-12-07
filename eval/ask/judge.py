@@ -64,7 +64,7 @@ PRICES = {
 # count of everything. Kept short: it describes what a call can establish,
 # not how to write one.
 TOOLS = """\
-Ask's model has four tools. What a call can establish is what the trace can show:
+Ask's model has five tools. What a call can establish is what the trace can show:
 - search: finds comments by meaning queries (nearest by embedding; r/FoodNYC only), keyword \
 queries (full-text words and phrases, any city) and thread queries (the place-naming comments \
 in the threads whose title and post are nearest). Each query brings at most per_query comments \
@@ -90,11 +90,12 @@ row per place a comment names, with stance, experience, levels, tags, dish opini
 comment's text), places (counts, the rating, the badge), written place summaries, category \
 ratings, the people behind each rating, and the official health-department list (addresses, \
 areas). It can join the sets search and place saved, so it can count, group, compare over \
-time and check areas over all the data, not only a sample; at most 500 rows come back."""
+time and check areas over all the data, not only a sample; at most 500 rows come back.
+- scan: a smaller model reads the comments that mention each of up to six places (all of them, or the 100 or so nearest the question when there are more; `sample` says so) and returns the ones that answer one question about the place: per place, how many different people say yes, no, mixed or give a relevant fact, and the comments with their ids and a quote checked to be the comment's own words. A quote in a scan reply supports a claim as a comment's text does. Its counts are over the comments read, so over a sample they are a floor, not a census, and no evidence for a place means unverified, not no."""
 
 SYSTEM = """\
 You judge one answer from Ask, a feature of a restaurant site that answers \
-questions from Reddit comments by calling tools (search, place, read, sql) \
+questions from Reddit comments by calling tools (search, place, read, sql, scan) \
 over the site's data. You are given the question, a reference written by a \
 careful analyst with full database access, the answer Ask gave, the comments \
 it cited, and a trace of every tool call it made with what each returned. \

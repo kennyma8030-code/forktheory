@@ -2,7 +2,7 @@
 // what a failure says, when the keyword results offer to ask instead, and
 // how a cited comment becomes the site's own comment card. Pure, so they
 // are tested on their own (frontend/tests/ask.test.ts).
-import type { AskCitation, AskMessage, AskResponse, Mention, SearchResponse } from "../api/types";
+import type { AskCitation, AskEvent, AskMessage, AskResponse, AskStep, Mention, SearchResponse } from "../api/types";
 import { capwords } from "./format.ts";
 
 /** One question and what became of it. idle is a question on screen that
@@ -10,7 +10,7 @@ import { capwords } from "./format.ts";
  *  never answered): it waits for the reader's Ask, since every request costs. */
 export type Turn =
   | { question: string; state: "idle" }
-  | { question: string; state: "waiting"; started: number }
+  | { question: string; state: "waiting"; started: number; progress?: AskProgress }
   | { question: string; state: "done"; reply: AskResponse }
   | { question: string; state: "failed"; failure: AskFailure }
   | { question: string; state: "stopped" };
@@ -27,6 +27,80 @@ export interface AskFailure {
    *  (search unavailable), or the server's note that it could not be built. */
   trace?: unknown;
   trace_error?: string;
+}
+
+/** What a question still being answered has shown so far. */
+export interface AskProgress {
+  /** The model call under way, from 1; 0 before the first is heard of. */
+  round: number;
+  /** That call's words so far. Provisional: they are the answer only if the
+   *  call ends without asking for lookups, and their citations are unchecked. */
+  text: string;
+  /** Lookups that have come back, in order. */
+  steps: AskStep[];
+  /** The tools of the lookups running now. */
+  looking: string[];
+}
+
+export const NO_PROGRESS: AskProgress = { round: 0, text: "", steps: [], looking: [] };
+
+/** The progress after one more event. A new round, or a turn that went on
+ *  to look things up, drops the text: it was a preamble, not the answer. */
+export function progressWith(p: AskProgress, e: AskEvent): AskProgress {
+  if (e.type === "round") return { ...p, round: e.n, text: "", looking: [] };
+  if (e.type === "text") return { ...p, text: p.text + e.text };
+  if (e.type === "tools") return { ...p, text: "", looking: e.calls.map((c) => c.tool) };
+  return { ...p, steps: [...p.steps, ...e.steps], looking: [] };
+}
+
+const isStep = (s: unknown): s is AskStep => {
+  const x = s as AskStep | null;
+  return !!x && typeof x.tool === "string" && typeof x.summary === "string" && typeof x.error === "boolean";
+};
+
+/** A progress event off the wire, or null for anything else: a kind this
+ *  build does not know (a newer server's) is skipped, not an error. */
+export function asEvent(v: unknown): AskEvent | null {
+  const e = v as { type?: unknown; n?: unknown; text?: unknown; calls?: unknown; steps?: unknown } | null;
+  if (!e || typeof e !== "object") return null;
+  if (e.type === "round" && typeof e.n === "number") return { type: "round", n: e.n };
+  if (e.type === "text" && typeof e.text === "string") return { type: "text", text: e.text };
+  if (e.type === "tools" && Array.isArray(e.calls)) {
+    return { type: "tools", calls: e.calls.filter((c) => c && typeof c.tool === "string").map((c) => ({ tool: c.tool as string })) };
+  }
+  if (e.type === "steps" && Array.isArray(e.steps)) return { type: "steps", steps: e.steps.filter(isStep) };
+  return null;
+}
+
+/** The whole events in `buffer` (server-sent events: blocks parted by a
+ *  blank line, the payload on `data:` lines) and what is left of it, the
+ *  start of an event still arriving. Comment lines, which the server sends
+ *  to keep a quiet connection open, and anything that is not JSON are
+ *  skipped. */
+export function sseSplit(buffer: string): { events: unknown[]; rest: string } {
+  const blocks = buffer.replace(/\r\n/g, "\n").split("\n\n");
+  const rest = blocks.pop() ?? "";
+  const events: unknown[] = [];
+  for (const b of blocks) {
+    const data = b.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).replace(/^ /, "")).join("\n");
+    if (!data) continue;
+    try {
+      events.push(JSON.parse(data));
+    } catch {
+      /* not ours */
+    }
+  }
+  return { events, rest };
+}
+
+/** The words of an answer still being written, fit to draw: a marker or a
+ *  bold that has begun and not yet closed is held back until it has, so the
+ *  reader never watches "[c:t1_ab" being typed. */
+export function draftText(text: string): string {
+  let t = text.replace(/\[[^\]\n]*$/, "");
+  const stars = t.match(/\*\*/g)?.length ?? 0;
+  if (stars % 2) t = t.slice(0, t.lastIndexOf("**"));
+  return t.replace(/\*$/, "");
 }
 
 /**

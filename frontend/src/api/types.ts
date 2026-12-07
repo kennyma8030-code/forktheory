@@ -477,6 +477,18 @@ export interface AskUsage {
  *  shows it as a failure). Absent from a server older than the field. */
 export type AskOutcome = "answered" | "cut_off" | "incomplete" | "refused" | "search_unavailable";
 
+/** What a question being answered says on the way (POST /api/ask?stream=true,
+ *  one per `data:` line; lib/ask.ts asEvent checks the shape). `round`: a
+ *  model call began, and any text shown so far was not the answer. `text`:
+ *  that call's next words, not yet checked. `tools`: it asked for lookups
+ *  instead of answering. `steps`: they came back. The stream ends with the
+ *  answer itself or a failure, which api.askStream returns or throws. */
+export type AskEvent =
+  | { type: "round"; n: number }
+  | { type: "text"; text: string }
+  | { type: "tools"; calls: { tool: string }[] }
+  | { type: "steps"; steps: AskStep[] };
+
 export interface AskResponse {
   /** Plain text in the small markup lib/askMarkup.ts reads. */
   answer: string;

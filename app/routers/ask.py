@@ -20,6 +20,7 @@ whether the caller was signed in.
 import json
 import os
 import logging
+import queue
 import threading
 import time
 import types
@@ -29,7 +30,7 @@ import anyio.from_thread
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .. import auth
@@ -169,7 +170,9 @@ def who(request: Request):
 
 @router.post("/api/ask", response_model=AskResponse, summary="Ask a question about restaurants")
 def ask(request: Request, sub: Sub, body: Annotated[AskBody, Body()],
-        trace: Annotated[bool, Query(description="Add the request's whole flow (the dev view)")] = False):
+        trace: Annotated[bool, Query(description="Add the request's whole flow (the dev view)")] = False,
+        stream: Annotated[bool, Query(description="Send progress and the answer's words as they "
+                                                  "come (text/event-stream)")] = False):
     """A model answers the conversation's last question by calling tools over
     this city's comments, places and ratings, and cites every claim.
 
@@ -186,7 +189,18 @@ def ask(request: Request, sub: Sub, body: Annotated[AskBody, Body()],
     tool call in order, with arguments, replies, timings and cost
     (app/ask/flow.py). Like the rest of ?dev=1 it is open to anyone who can
     ask: it holds what the model was shown from data the site already
-    serves, and what the question cost, never the prompt or a key."""
+    serves, and what the question cost, never the prompt or a key.
+
+    With `stream=true` a question that passes the gates is answered as
+    server-sent events, each `data:` line one JSON object: `round` (a model
+    call began; any text shown so far was not the answer and is dropped),
+    `text` (the next words of that call), `tools` and `steps` (the lookups
+    it asked for, and how each came back), then one `done` whose `reply` is
+    the body described above, or one `error` with the `status` and `detail`
+    the plain request would have failed with. The words in `text` events
+    are provisional: only `done` carries the answer with its citations
+    checked. A refusal at the gates is an ordinary error response, not a
+    stream."""
     try:
         settings = loop.Settings.from_env()
         if not settings.key:
@@ -198,6 +212,31 @@ def ask(request: Request, sub: Sub, body: Annotated[AskBody, Body()],
         raise HTTPException(status_code=422, detail=problem)
     messages, dropped = trim([m.model_dump() for m in body.messages])
     key, signed_in = who(request)
+    notes = [trimmed_note(dropped)] if dropped else None
+    mine = admit(key, request)
+    if stream:
+        # From here the worker owns the slot and gives it back (streamed).
+        return streamed(request, sub, messages, settings, signed_in, notes, mine, trace)
+    try:
+        result = loop.ask(sub, messages, settings=settings, signed_in=signed_in,
+                          client_gone=lambda: mine.stop.is_set() or client_left(request), notes=notes)
+    except loop.Gone:
+        # Nobody is waiting for this response; it is logged as abandoned.
+        return JSONResponse({"detail": "The question was stopped."}, status_code=499)
+    except loop.AskError as e:
+        raise _refusal(e) from None
+    finally:
+        release(mine)
+    out = result.public()
+    if trace:
+        out.update(traced(result))
+    return JSONResponse(out, headers={"Cache-Control": "no-store"})
+
+
+def admit(key, request):
+    """This caller's place among the running questions, with a slot to run
+    in and a question counted against their rate, or the 429 that says which
+    of the three said no. Whoever is admitted must release()."""
     mine = RUNNING.begin(caller_key(key, request))
     try:
         if not mine.ready:
@@ -207,28 +246,99 @@ def ask(request: Request, sub: Sub, body: Annotated[AskBody, Body()],
         if not SLOTS.acquire(timeout=SLOT_WAIT):
             raise HTTPException(status_code=429, headers={"Retry-After": "10"},
                                 detail="Ask is busy answering other questions. Try again in a few seconds.")
-        try:
-            # Counted only now that the question has somewhere to run.
-            if not RATE.take(key):
-                raise HTTPException(status_code=429, headers={"Retry-After": "60"},
-                                    detail="You have asked a lot of questions in a short time. "
-                                           "Wait a minute and try again.")
-            result = loop.ask(sub, messages, settings=settings, signed_in=signed_in,
-                              client_gone=lambda: mine.stop.is_set() or client_left(request),
-                              notes=[trimmed_note(dropped)] if dropped else None)
-        except loop.Gone:
-            # Nobody is waiting for this response; it is logged as abandoned.
-            return JSONResponse({"detail": "The question was stopped."}, status_code=499)
-        except loop.AskError as e:
-            raise _refusal(e) from None
-        finally:
+        # Counted only now that the question has somewhere to run.
+        if not RATE.take(key):
             SLOTS.release()
-    finally:
+            raise HTTPException(status_code=429, headers={"Retry-After": "60"},
+                                detail="You have asked a lot of questions in a short time. "
+                                       "Wait a minute and try again.")
+    except BaseException:
         RUNNING.end(mine)
-    out = result.public()
-    if trace:
-        out.update(traced(result))
-    return JSONResponse(out, headers={"Cache-Control": "no-store"})
+        raise
+    return mine
+
+
+def release(mine):
+    SLOTS.release()
+    RUNNING.end(mine)
+
+
+# Seconds between two looks at whether the reader of a stream is still
+# there, and how many of them pass in silence before a comment line is sent
+# so that no proxy on the way takes the quiet for a dead connection.
+STREAM_TICK = 1.0
+STREAM_KEEPALIVE_TICKS = 10
+STREAM_FAILED = "Ask failed unexpectedly. Try again in a minute."
+
+
+def streamed(request, sub, messages, settings, signed_in, notes, mine, trace):
+    """The question answered as server-sent events (see ask).
+
+    The loop runs on a thread of its own and hands its events to a queue;
+    the response reads the queue. They are apart because the loop blocks on
+    the model for seconds at a time and a response body can only be written
+    from the generator: one thread cannot both wait on the model and yield.
+    The worker gives the slot back when the loop ends, whether or not anyone
+    is still reading, so a reader who leaves cannot strand it; the reader's
+    leaving sets `mine.stop`, which the loop sees before its next model call.
+
+    text/event-stream on purpose: the gzip middleware leaves that type
+    alone, where it would hold back any other until its buffer filled.
+    """
+    events = queue.Queue()
+
+    def work():
+        try:
+            result = loop.ask(sub, messages, settings=settings, signed_in=signed_in,
+                              client_gone=mine.stop.is_set, notes=notes, on_event=events.put)
+            out = result.public()
+            if trace:
+                out.update(traced(result))
+            events.put({"type": "done", "reply": out})
+        except loop.Gone:
+            events.put({"type": "error", "status": 499, "detail": "The question was stopped."})
+        except loop.AskError as e:
+            if e.status == 503:
+                log.warning("ask unavailable: %s", e.detail)
+            events.put({"type": "error", "status": e.status, "detail": e.public})
+        except Exception:
+            log.exception("ask: a streamed question failed")
+            events.put({"type": "error", "status": 500, "detail": STREAM_FAILED})
+        finally:
+            release(mine)
+            events.put(None)
+
+    threading.Thread(target=work, name="ask-stream", daemon=True).start()
+
+    def body():
+        quiet = 0
+        try:
+            while True:
+                try:
+                    event = events.get(timeout=STREAM_TICK)
+                except queue.Empty:
+                    if client_left(request):
+                        return
+                    quiet += 1
+                    if quiet % STREAM_KEEPALIVE_TICKS == 0:
+                        yield b": waiting\n\n"
+                    continue
+                if event is None:
+                    return
+                quiet = 0
+                try:
+                    line = json.dumps(event, ensure_ascii=False, allow_nan=False, default=str)
+                except ValueError:
+                    log.exception("ask: a stream event could not be written")
+                    line = json.dumps({"type": "error", "status": 500, "detail": STREAM_FAILED})
+                yield f"data: {line}\n\n".encode()
+        finally:
+            # The reader is gone or the answer is sent; either way nothing
+            # more is wanted of the loop.
+            mine.stop.set()
+
+    return StreamingResponse(body(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
 TRACE_FAILED = "The flow of this answer could not be built."

@@ -24,10 +24,11 @@ import threading
 
 log = logging.getLogger("uvicorn.error")
 
-# The four tools, in the order their definitions are sent. The order is part
-# of the cached prompt prefix, so it never changes from request to request.
-MODULES = ("search", "place", "read", "sql")
-# Ask is off without these; sql is the general fallback and may be absent.
+# The tools, in the order their definitions are sent. The order is part of
+# the cached prompt prefix, so it never changes from request to request.
+MODULES = ("search", "place", "read", "sql", "scan")
+# Ask is off without these; sql is the general fallback and may be absent,
+# and scan is a check the others can stand in for, slowly.
 REQUIRED = ("search", "place", "read")
 REQUIRED_KEYS = ("name", "description", "input_schema")
 

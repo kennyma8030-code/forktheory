@@ -54,6 +54,14 @@ h3.ask-q { font-size: 19px }
 .ask-wait { display: flex; flex-direction: column; gap: 12px; font-size: 15px; color: var(--ink-2) }
 .ask-wait-row { display: flex; align-items: center; gap: 12px }
 .ask-secs { min-width: 3ch; font: var(--small); color: var(--muted); font-variant-numeric: tabular-nums }
+/* What it is doing now sits between the clock and Stop, and may wrap. */
+.ask-doing { flex: 1; min-width: 0; margin: 0 }
+/* The lookups so far, quieter than the finished answer's list of them. */
+.ask-steps-live { gap: 6px; font-size: 13px }
+.ask-steps-live .ask-step { font-size: 13px }
+/* The answer while it is written: the same type, so nothing jumps when the
+   checked one takes its place. */
+.ask-draft { color: var(--ink) }
 .ask-skel { display: flex; flex-direction: column; gap: 10px; padding-top: 4px }
 .ask-skel .skel { height: 14px; border-radius: 7px }
 .ask-skel .skel:nth-child(2) { width: 88% }

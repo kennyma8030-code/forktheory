@@ -308,7 +308,7 @@ function CallDetail({ call: c, ceiling }: { call: AskTraceCall; ceiling: number 
       <p className="flow-quiet">
         {c.chars !== null && toldModel(c.status) && `${fmtInt(c.chars)} characters sent to the model`}
         {c.cut_for_model && (ceiling ? `; cut at ${fmtInt(ceiling)} by the loop` : "; cut by the loop")}
-        {c.usd ? `; ${fmtUsd(c.usd)} embedding` : ""}
+        {c.usd ? `; ${fmtUsd(c.usd)} outside the model` : ""}
         {`; started at ${fmtMs(c.at)}`}
       </p>
       {c.reply_cut && (

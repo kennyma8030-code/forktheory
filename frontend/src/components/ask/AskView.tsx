@@ -1,7 +1,7 @@
 import { Component, Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AskResponse, Mention } from "../../api/types";
 import type { AskState } from "../../hooks/useAsk";
-import { citationMention, placeLabel, type Turn } from "../../lib/ask";
+import { citationMention, draftText, placeLabel, type AskProgress, type Turn } from "../../lib/ask";
 import { citationOrder, glue, parseAnswer, resolve, type Glued, type Inline } from "../../lib/askMarkup";
 import { Icon } from "../Icon";
 import { CommentCard } from "../place/Comments";
@@ -142,7 +142,7 @@ function TurnView({ turn, first, last, enabled, dev, placeHref, onOpen, onAgain,
           )}
         </div>
       ) : turn.state === "waiting" ? (
-        <Waiting started={turn.started} onStop={onStop} />
+        <Waiting started={turn.started} progress={turn.progress} onStop={onStop} />
       ) : turn.state === "done" ? (
         <Answer reply={turn.reply} dev={dev} placeHref={placeHref} onOpen={onOpen} onAgain={can ? onAgain : undefined} />
       ) : turn.state === "failed" ? (
@@ -166,28 +166,88 @@ function TurnView({ turn, first, last, enabled, dev, placeHref, onOpen, onAgain,
   );
 }
 
+const TOOL_DOING: Record<string, string> = {
+  search: "searching the comments", place: "looking up places", read: "reading comments in full",
+  sql: "counting across the city", scan: "checking each place's comments",
+};
+
+/** What is happening now, in a sentence. */
+function doing(p: AskProgress | undefined, secs: number): string {
+  if (p?.text) return "Writing the answer.";
+  if (p?.looking.length) {
+    const what = [...new Set(p.looking.map((t) => TOOL_DOING[t] ?? t))];
+    return `${what.join(", ").replace(/^./, (c) => c.toUpperCase())}.`;
+  }
+  if (p && p.steps.length > 0) return "Reading what came back.";
+  return `Searching what people said and reading the comments that answer it. ${secs < 20 ? "An answer usually takes several seconds." : "Still reading: a question that needs more searches takes longer."}`;
+}
+
 /** The wait, said plainly: what is happening, how long it has been, and
- *  the way to stop it. Nothing else on the page waits for it. */
-function Waiting({ started, onStop }: { started: number; onStop: () => void }) {
+ *  the way to stop it. Nothing else on the page waits for it. As the server
+ *  says what it is doing the lookups are listed, and the answer is drawn as
+ *  it is written. */
+function Waiting({ started, progress, onStop }: { started: number; progress?: AskProgress; onStop: () => void }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(t);
   }, []);
   const secs = Math.max(0, Math.floor((now - started) / 1000));
+  const steps = progress?.steps ?? [];
+  const draft = progress?.text ? draftText(progress.text) : "";
   return (
     <div className="ask-wait">
-      <p role="status">
-        Searching what people said and reading the comments that answer it.
-        {" "}{secs < 20 ? "An answer usually takes several seconds." : "Still reading: a question that needs more searches takes longer."}
-      </p>
+      {steps.length > 0 && (
+        <ol className="ask-steps ask-steps-live">
+          {steps.map((s, i) => (
+            <li key={i} className={s.error ? "ask-step failed" : "ask-step"}>
+              <span className="ask-tool">{s.tool}</span>
+              <span className="ask-sum">
+                {s.error && <b>Failed: </b>}
+                {s.summary}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {draft && <Draft text={draft} />}
       <div className="ask-wait-row">
         <span className="ask-secs" aria-hidden="true">{secs}s</span>
+        <p role="status" className="ask-doing">{doing(progress, secs)}</p>
         <button type="button" className="pill" onClick={onStop}>Stop</button>
       </div>
-      <div className="ask-skel" aria-hidden="true">
-        <span className="skel" /><span className="skel" /><span className="skel" />
-      </div>
+      {!draft && (
+        <div className="ask-skel" aria-hidden="true">
+          <span className="skel" /><span className="skel" /><span className="skel" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** An answer while it is being written: its paragraphs, lists and bold, the
+ *  places by name, and no citations, since none has been checked yet. The
+ *  finished answer replaces it. Hidden from screen readers, who are told
+ *  once that it is being written and then read the answer whole. */
+function Draft({ text }: { text: string }) {
+  const blocks = useMemo(() => parseAnswer(text), [text]);
+  const none = () => false;
+  const draw = (xs: Inline[], path: string): ReactNode[] => resolve(xs, none).map((x, i) => {
+    const k = `${path}.${i}`;
+    if (x.t === "text") return <Fragment key={k}>{x.s}</Fragment>;
+    if (x.t === "bold") return <b key={k}>{draw(x.kids, k)}</b>;
+    if (x.t === "place") return <Fragment key={k}>{placeLabel(x.key)}</Fragment>;
+    return null;
+  });
+  return (
+    <div className="ask-answer ask-draft" aria-hidden="true">
+      {blocks.map((b, i) => (b.t === "p" ? (
+        <p key={i} className="ask-p">{draw(b.kids, `${i}`)}</p>
+      ) : (
+        <ul key={i} className="ask-list">
+          {b.items.map((it, j) => <li key={j}><span className="ask-li">{draw(it, `${i}.${j}`)}</span></li>)}
+        </ul>
+      )))}
     </div>
   );
 }

@@ -3,7 +3,7 @@
 One request is a manual tool-use loop on the Messages API:
 
   1. The model is sent the conversation, the system prompt (app/ask/prompt.py)
-     and the four tool definitions (app/ask/tools.py).
+     and the tool definitions (app/ask/tools.py).
   2. If it asks for tools, every call of that turn runs at once (a "round"),
      and all the results go back together in one user message. Splitting
      them across messages teaches the model to stop calling tools in
@@ -496,7 +496,7 @@ class Result:
         "search_unavailable", whose `answer` is only SEARCH_DOWN."""
         return {"answer": self.answer, "outcome": self.outcome, "citations": self.citations,
                 "places": self.places,
-                "steps": [{k: s[k] for k in ("tool", "args", "ms", "summary", "error")} for s in self.steps],
+                "steps": [_public_step(s) for s in self.steps],
                 "usage": self.usage(), "notes": self.notes}
 
     def trace(self):
@@ -508,6 +508,12 @@ class Result:
                               cache_read_tokens=self.cache_read_tokens,
                               cache_write_tokens=self.cache_write_tokens, usd=self.usd,
                               tool_usd=self.tool_usd)}
+
+
+def _public_step(step):
+    """A tool call as every reader may see it: what was asked and one line
+    about what came back, never the reply itself."""
+    return {k: step[k] for k in ("tool", "args", "ms", "summary", "error")}
 
 
 # --------------------------------------------------------------- the client
@@ -531,7 +537,13 @@ class _OutOfTime(Exception):
     pass
 
 
-def _send(settings, params, deadline, reserve):
+class _StreamLate(Exception):
+    """A streamed call still sending past the time it was given. A stream's
+    timeout is between two events, not for the whole answer, so the loop
+    ends an overlong one itself."""
+
+
+def _send(settings, params, deadline, reserve, on_text=None):
     """One model call, through anthropic_v6.call for its failure sorting
     (FatalAPIError for a 4xx; TransientAPIError for a 429, a 5xx, a timeout
     or a lost connection, with maybe_billed set for the last two).
@@ -540,16 +552,35 @@ def _send(settings, params, deadline, reserve):
     minus `reserve`. A 429 or 5xx (not billed) is tried once more if at
     least MIN_CALL seconds remain after a short wait; a timeout is never
     retried here. The beta messages resource is what takes `fallbacks`, so
-    call() is handed an object whose .messages is that resource."""
+    call() is handed an object whose .messages is that resource.
+
+    With `on_text` the call is streamed and each piece of the turn's text is
+    handed to it as it arrives; the Message returned is the same. A stream
+    that outlives its time is ended and reported as a timeout is: possibly
+    billed, never retried here."""
     for attempt in (0, 1):
         left = deadline - reserve - time.monotonic()
         if left < MIN_CALL:
             raise _OutOfTime()
-        cl = _client(settings.key).with_options(timeout=min(CALL_TIMEOUT, left))
+        allowed = min(CALL_TIMEOUT, left)
+        cl = _client(settings.key).with_options(timeout=allowed)
         beta = types.SimpleNamespace(messages=cl.beta.messages)
+        relay = None
+        if on_text is not None:
+            end_by = time.monotonic() + allowed
+
+            def relay(event, end_by=end_by):
+                if time.monotonic() > end_by:
+                    raise _StreamLate()
+                if event.type == "content_block_delta" and event.delta.type == "text_delta":
+                    on_text(event.delta.text)
         try:
             return anthropic_v6.call(beta, params, attempts=1, log=lambda line: log.warning("ask:%s", line),
-                                     retry_ok=lambda: False)
+                                     retry_ok=lambda: False, stream=relay is not None, on_event=relay)
+        except _StreamLate:
+            late = anthropic_v6.TransientAPIError(f"the streamed call ran past its {allowed:.0f} s")
+            late.maybe_billed = True
+            raise late from None
         except anthropic_v6.TransientAPIError as e:
             if attempt or getattr(e, "maybe_billed", False) \
                     or deadline - reserve - time.monotonic() - RETRY_WAIT < MIN_CALL:
@@ -1235,7 +1266,7 @@ class Gone(AskError):
 
 
 def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
-        signed_in=False, write_log=True, today=None, client_gone=None, notes=None):
+        signed_in=False, write_log=True, today=None, client_gone=None, notes=None, on_event=None):
     """Answer the last user message of `messages` ([{"role", "content"}]).
 
     Returns a Result; raises Unavailable, Limited, Failed or Gone. Everything
@@ -1249,6 +1280,17 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
     found (_partial), since that work was paid for. A search that cannot
     embed its queries is the exception: the Result's outcome is then
     "search_unavailable" and its answer only SEARCH_DOWN.
+
+    `on_event`, when given, is told what happens as it happens, for a reader
+    who is watching (routers/ask.py streams it): {"type": "round", "n"} as
+    each model call starts; {"type": "text", "text"} for each piece of that
+    call's words as the model writes them; {"type": "tools", "calls"} when
+    the turn asked for tools instead of answering; {"type": "steps",
+    "steps"} when they are back. Text is provisional: a turn that goes on to
+    call tools, or is thrown away, was not the answer, so a reader starts
+    over at each "round"; and the answer as returned has had its citations
+    checked, which the streamed words have not. Model calls are streamed
+    only then; without it nothing about a request changes.
     """
     settings = settings or Settings.from_env()
     store = store or STORE
@@ -1271,7 +1313,7 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
     started = time.monotonic()
     deadline = started + settings.seconds
     today = today or dt.datetime.now(dt.timezone.utc).date()
-    ctx = Session(sub=sub, deadline=deadline, started=started)
+    ctx = Session(sub=sub, deadline=deadline, started=started, model_key=settings.key)
     result = Result(model=settings.model, effort=settings.effort, thinking=settings.thinking,
                     tools_left_out=list(getattr(registry, "left_out", [])), notes=list(notes or []))
     system = prompt.system(sub, today)
@@ -1293,6 +1335,16 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
             result.tool_usd += now - counted[0]
             counted[0] = now
             ledger.update(token, result.usd)
+
+    def emit(event):
+        """Tell the watcher, whose trouble is never the question's."""
+        if on_event is not None:
+            try:
+                on_event(event)
+            except Exception:
+                log.exception("ask: an event could not be delivered")
+
+    on_text = (lambda text: emit({"type": "text", "text": text})) if on_event is not None else None
 
     def still_wanted():
         """Stop paying for an answer nobody will read: the client has gone."""
@@ -1320,9 +1372,10 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
             params = _params(settings, system, tool_defs, convo, final=reason is not None,
                              brief=reason == "time")
             t = time.monotonic()
+            emit({"type": "round", "n": result.rounds + 1})
             try:
                 # Every call but the final one leaves FINAL_RESERVE untouched.
-                response = _send(settings, params, deadline, 0.0 if reason else FINAL_RESERVE)
+                response = _send(settings, params, deadline, 0.0 if reason else FINAL_RESERVE, on_text)
             except _OutOfTime:
                 raise Failed("no time left for a model call", OUT_OF_TIME_ANSWER) from None
             except (anthropic_v6.FatalAPIError, anthropic_v6.TransientAPIError, anthropic_v6.CapReached) as e:
@@ -1380,8 +1433,10 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
             if stop == "tool_use" and reason is None:
                 calls = [b for b in content if b.type == "tool_use"]
                 convo.append({"role": "assistant", "content": content})
+                emit({"type": "tools", "calls": [{"tool": b.name, "args": b.input} for b in calls]})
                 blocks, steps, down = _round(settings, registry, ctx, calls, deadline, result.rounds)
                 result.steps += steps
+                emit({"type": "steps", "steps": [_public_step(s) for s in steps]})
                 tool_spend()
                 if down is not None:
                     # No answer from what the other tools found: one written

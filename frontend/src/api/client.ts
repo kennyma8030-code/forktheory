@@ -1,9 +1,10 @@
 import type {
-  AskRequest, AskResponse, AskStatus, BoardId, CategoryVoice, BoardResponse, City, CommentQuery, Extraction, Facets, Feed, LedgerItem, LedgerResponse, Mention, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
+  AskEvent, AskRequest, AskResponse, AskStatus, BoardId, CategoryVoice, BoardResponse, City, CommentQuery, Extraction, Facets, Feed, LedgerItem, LedgerResponse, Mention, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
 } from "./types";
 import type { Filters } from "../state/filters";
 import { HOME, currentCity, withCity } from "../state/city";
 import { Departure, clearTrip, isSignInRefusal, sendToSignIn, SIGN_IN_NEEDED, SIGN_IN_STUCK } from "../lib/signin";
+import { asEvent, sseSplit } from "../lib/ask";
 
 const BASE: string = import.meta.env.VITE_API_BASE ?? "";
 
@@ -330,6 +331,62 @@ export const api = {
       method: "POST", signal, body: JSON.stringify(req),
       headers: { "Content-Type": "application/json", "X-Ask-Session": ASK_SESSION },
     }, city ?? currentCity());
+  },
+  /** The same answer, with what happens on the way handed to `onEvent` as it
+   *  happens (POST /api/ask?stream=true): the lookups, and the answer's words
+   *  as they are written. What it resolves to is the checked answer, as
+   *  `ask` gives it; a failure part way is thrown as the plain request's
+   *  would be. A server that answers whole (an older one, or the dev
+   *  fixture) is read whole, with no events. */
+  askStream: async (req: AskRequest, onEvent: (e: AskEvent) => void, signal?: AbortSignal, city?: string, trace = false): Promise<AskResponse> => {
+    if (ASK_FIXTURE) return import("../dev/askFixture").then((f) => f.fakeAsk(req, signal, trace));
+    const path = trace ? "/api/ask?stream=true&trace=true" : "/api/ask?stream=true";
+    const res = await fetch(BASE + withCity(path, city ?? currentCity()), {
+      method: "POST", signal, body: JSON.stringify(req),
+      headers: { Accept: "text/event-stream, application/json", "Content-Type": "application/json", "X-Ask-Session": ASK_SESSION },
+    });
+    if (res.status === 401) {
+      const body: unknown = await res.clone().json().catch(() => null);
+      if (isSignInRefusal(res.status, body)) return signIn(body);
+    }
+    if (!res.ok) throw new ApiError(await readDetail(res), res.status);
+    const aborted = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
+    if (!res.body || !(res.headers.get("content-type") ?? "").includes("text/event-stream")) {
+      try {
+        return (await res.json()) as AskResponse;
+      } catch (e) {
+        if (aborted(e)) throw e;
+        throw new ApiError(UNREADABLE, res.status, true);
+      }
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        chunk = await reader.read();
+      } catch (e) {
+        if (aborted(e)) throw e;
+        // The connection dropped part way: the network's failure, as fetch's own is.
+        throw new TypeError("the answer's stream was cut off");
+      }
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      const { events, rest } = sseSplit(buffer);
+      buffer = rest;
+      for (const raw of events) {
+        const e = raw as { type?: unknown; reply?: unknown; status?: unknown; detail?: unknown } | null;
+        if (e?.type === "done") return e.reply as AskResponse;
+        if (e?.type === "error") {
+          throw new ApiError(typeof e.detail === "string" ? e.detail : "", typeof e.status === "number" ? e.status : 500);
+        }
+        const event = asEvent(raw);
+        if (event) onEvent(event);
+      }
+    }
+    // The stream ended without saying how: an answer cut off on the way.
+    throw new ApiError(UNREADABLE, res.status, true);
   },
   /** Whether Ask is switched on: the switch, the offer and the asking are
    *  shown only when it says so. Asked once for the whole site. */

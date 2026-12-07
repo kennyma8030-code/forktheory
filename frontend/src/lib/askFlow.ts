@@ -175,7 +175,7 @@ export function facts(t: AskTrace): Fact[] {
   const cached = pct(k.cache_read, input);
   return [
     { label: "Time", value: fmtMs(s.ms), sub: `model ${fmtMs(s.model_ms)}, tools ${fmtMs(s.tool_ms)}` },
-    { label: "Cost", value: fmtUsd(s.usd), sub: s.embedding_usd > 0 ? `${fmtUsd(s.embedding_usd)} of it embedding` : "" },
+    { label: "Cost", value: fmtUsd(s.usd), sub: s.embedding_usd > 0 ? `${fmtUsd(s.embedding_usd)} of it by tools (embedding, scan)` : "" },
     { label: "Rounds", value: fmtInt(s.rounds), sub: s.model ? `${s.model}${s.effort ? `, ${s.effort}` : ""}` : "" },
     { label: "Tool calls", value: fmtInt(s.tool_calls), sub: s.failed_calls ? `${fmtInt(s.failed_calls)} did not succeed` : "" },
     {

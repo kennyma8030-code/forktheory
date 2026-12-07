@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
-import type { AskStatus } from "../api/types";
-import { arrival, failureOf, messagesFor, saveTurns, storeKey, trimHistory, turnFor, type Turn } from "../lib/ask";
+import type { AskEvent, AskStatus } from "../api/types";
+import { arrival, failureOf, messagesFor, NO_PROGRESS, progressWith, saveTurns, storeKey, trimHistory, turnFor, type Turn } from "../lib/ask";
 import { useFetch } from "./useFetch";
 
 const sessionStore = (): Storage | null => {
@@ -48,6 +48,8 @@ const NONE: Conversation = { id: null, turns: [] };
  * One request at a time. Each sends the whole conversation answered so far
  * (lib/ask.ts messagesFor), because the server keeps nothing between them.
  * Stopping aborts it; so does leaving the question for another, or Ask.
+ * While it runs the turn's `progress` follows the server's events: the
+ * lookups made, and the answer's words as they are written.
  *
  * `dev` (?dev=1) asks each request for its whole flow too (AskResponse.trace).
  */
@@ -82,7 +84,14 @@ export function useAsk(city: string, question: string | null, dev = false) {
     };
     // Trimmed as the server would trim it, and the reader told when it was.
     const { messages, dropped } = trimHistory(messagesFor(turns, index));
-    api.ask({ messages }, c.signal, where, traced.current).then(
+    const progress = (e: AskEvent) => {
+      if (c.signal.aborted || now.current.id !== key) return;
+      const t = now.current.turns[index];
+      if (t?.state !== "waiting") return;
+      const next = now.current.turns.map((x, i) => (i === index ? { ...t, progress: progressWith(t.progress ?? NO_PROGRESS, e) } : x));
+      put({ id: key, turns: next });
+    };
+    api.askStream({ messages }, progress, c.signal, where, traced.current).then(
       (reply) => settle(turnFor(q, reply, dropped)),
       (e: unknown) => {
         if (c.signal.aborted) return;

@@ -18,7 +18,7 @@ CASES_DIR = os.path.join(HERE, "cases")
 
 CATEGORIES = ("lookup", "constraints", "area", "temporal", "aggregate", "compare", "thin", "trap", "followup")
 OUTCOMES = ("answered", "declined", "no_data")
-TOOLS = ("search", "place", "read", "sql")
+TOOLS = ("search", "place", "read", "sql", "scan")
 WEIGHTS = ("must", "should")
 PLACE_LISTS = ("must", "good", "wrong")
 
