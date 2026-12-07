@@ -141,7 +141,12 @@ a share, a price, a date, a rank) or a statement of a rating ("92% \
 positive", "the top-rated", "a Hidden gem") is supported only when a tool \
 reply in the trace contains it or it follows from one by simple arithmetic \
 (a sum, a difference, a share, rounding); being in the reference is not \
-support. major: it bears on the reader's decision, or it is a number or a \
+support. A tool reply that shows a place's badge supports the plain-words \
+meaning of that badge as the tools define it: consensus is much recommended \
+and rated at or above the city median; overhyped_mixed is much recommended \
+and rated below the city median; hidden_gem is little mentioned and rated \
+in the top of the quieter places. Saying so of a place whose reply shows \
+that badge is not an unsupported claim. major: it bears on the reader's decision, or it is a number or a \
 ranking. minor: a small embellishment. A statement the answer marks as the \
 model's own inference ("my guess is", "I'd infer", "I suspect") is minor at \
 most, whatever it is about. Tool replies may have been shortened \
