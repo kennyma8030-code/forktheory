@@ -726,9 +726,9 @@ every paid call is in `summary_calls`, which the caps are checked against.
 
 The web app can be closed to a list of email addresses (`app/auth.py`,
 `app/routers/auth.py`). A visitor signs in with Google and is let in if the
-address Google vouches for is on the list. There are no accounts and no
-table: the database holds evidence and caches of it, and who is reading is
-neither. The answer travels in a signed cookie instead.
+address Google vouches for is on the list. The answer travels in a signed
+cookie. Signing in writes nothing to the database: a person gets a row there
+only when they keep a place of their own (see "a reader's own places").
 
 **Unset means public.** The gate is configured only by variables on the web
 service, and with none of the five required ones set there is no gate at all:
@@ -740,7 +740,7 @@ that its owner believes is closed.
 | Variable | Rule |
 |---|---|
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The OAuth client from Google Cloud. Its authorized redirect URI must be `PUBLIC_URL` + `/auth/callback`. |
-| `ALLOWED_EMAILS` | Comma-separated. Case and surrounding spaces are ignored. Empty, or an entry that is not an address, stops the boot. |
+| `ALLOWED_EMAILS` | Comma-separated. Case and surrounding spaces are ignored. Empty, or an entry that is not an address, stops the boot. `*` alone opens the site: see below. |
 | `SESSION_SECRET` | Signs the session cookie. At least 32 characters. Changing it signs everyone out. |
 | `PUBLIC_URL` | The site's public origin, `https://…` with no path. The redirect URI is built from this and never from the request: behind Railway's edge the app sees plain http and a Host header the client chose. |
 | `SESSION_DAYS` | Optional, 7. How long a sign-in lasts. |
@@ -790,6 +790,72 @@ that its owner believes is closed.
   `Cache-Control: public` so browsers reuse the answer; with the gate on it
   is rewritten to `private`, or a cache between the visitor and the app could
   hand a signed-in answer to someone who never signed in.
+
+- **`ALLOWED_EMAILS=*` is a public site with sign-in.** Anyone reads without
+  signing in: the gate passes every request through, and the `public` cache
+  headers stay as the routes sent them. Any verified Google address may sign
+  in, which is then only for keeping their own places. It has to be asked
+  for outright, as exactly `*`, because it is the opposite of a list: a star
+  among addresses stops the boot like any other entry that is not an
+  address. `/auth/logout` goes back to the site there, since there is no
+  gate to bounce off. With no variables set there is still no sign-in at
+  all, and nothing can be kept.
+
+---
+
+## Decided — a reader's own places
+
+A signed-in reader can mark a place **been** or **want to go**, date the
+visit, and rate it (`app/mine.py`, `app/routers/me.py`, `users` and
+`user_places` in `schema.sql`). Ratings only, no text: nothing here needs
+moderating.
+
+- **It is theirs alone.** Nothing a reader keeps is shown to anyone else or
+  reaches a score. No view in `scoring.sql` reads these tables and none may:
+  with a handful of readers an aggregate would be noise, and keeping it
+  private is what lets this ship with no moderation and no fake-rating
+  defence.
+- **Raw, like `mentions`.** These rows cannot be rebuilt from anything, so
+  they are truth and not a cache. Nothing derived is stored beside them.
+- **Rated on the extraction's scale, on the things the rating is split
+  into.** `overall`, `taste`, `value`, `service`, `atmosphere`, `wait`, each
+  -2 (bad) to 2 (great) or null for "did not say". For the wait, 2 is a short
+  one. The same six the place page shows for the subreddit, so the reader's
+  word sits beside the subreddit's for the same thing, and so a later recommender has
+  inputs in the units the pipeline already speaks. A visit and a rating
+  belong to having been; "want to go" has neither, enforced by a check
+  constraint.
+- **A row follows its place through a merge.** Identity is still being
+  decided, so a row stores the key it was written under and every read
+  resolves it through `entity_alias` again. Two rows that come to name one
+  place read as the newer, and the next save folds them into one. A row
+  whose place has left the board is still listed, by the name stored with
+  it, and opens nothing.
+- **A person exists from their first save.** The `users` row is made then,
+  keyed by the lowercased address the session carries, and removed with
+  their last kept place. Signing in and reading leaves nothing.
+- **The routes.** `GET /api/me` says who is signed in and whether the site
+  has sign-in at all, without touching the database. `GET /api/me/places`
+  is one city's kept places, empty for nobody. `PUT` and `DELETE
+  /api/me/places/{key}` keep and stop keeping one; `GET /api/me/export` is
+  everything stored for the person; `DELETE /api/me` deletes them and all of
+  it and signs them out. All are `no-store`.
+- **A change needs a session and this site's own page.** Without a session
+  it is a 401 that is not the gate's `{"error": "sign in"}`, which the page
+  would answer by leaving for Google. The cookie is `SameSite=Lax`, and a
+  request whose `Origin` is not `PUBLIC_URL` is refused as well.
+- **The local read-only run cannot save**, and says so with a 503 rather
+  than a database error. Writes are tested against a throwaway local
+  Postgres (`tests/test_app_me.py`), never production.
+- **In the page.** The place panel has a "Yours" box under the subreddit's
+  rating. The list marks kept rows, and a signed-in reader gets three more
+  controls: their two lists, each shown in the ranking's place and pinned
+  whole on the map as a search's answer is, and "hide been", which leaves
+  those rows and pins out and keeps every other place's rank. All of it is
+  in the link as `?mine=`, which means nothing to a reader who is not
+  signed in.
+- **Not built:** recommendations from what a reader keeps (issue tracked
+  separately), reviews, photos, shared or public lists, corrections.
 
 ---
 

@@ -1,0 +1,94 @@
+// A signed-in reader's own places: been to, want to go, and what they made
+// of each. Pure and free of runtime imports so the rules can be tested on
+// their own (frontend/tests); state/mine.ts is the part that talks to the API.
+import type { MyPlace, MyPlaceIn, MyRatings, MyStatus, RatedKey } from "../api/types";
+
+/** The extraction's five levels, worst first: what a rating is one of. */
+export const LEVELS: { level: number; label: string }[] = [
+  { level: -2, label: "Bad" },
+  { level: -1, label: "Poor" },
+  { level: 0, label: "Fine" },
+  { level: 1, label: "Good" },
+  { level: 2, label: "Great" },
+];
+
+/** What a reader rates, in the order shown: the place as a whole, then the
+ *  five things the subreddit's rating is split into (lib/rating.ts). */
+export const RATED: { key: RatedKey; label: string }[] = [
+  { key: "overall", label: "Overall" },
+  { key: "taste", label: "Taste" },
+  { key: "value", label: "Value" },
+  { key: "service", label: "Service" },
+  { key: "atmosphere", label: "Atmosphere" },
+  { key: "wait", label: "Wait" },
+];
+
+export const NO_RATINGS: MyRatings = { overall: null, taste: null, value: null, service: null, atmosphere: null, wait: null };
+
+export const levelLabel = (level: number | null | undefined): string | null =>
+  LEVELS.find((l) => l.level === level)?.label ?? null;
+
+/** How the city's list treats the reader's places: untouched, without the
+ *  ones they have been to, or replaced by one of their own two lists. */
+export type MineView = "" | "hide" | "been" | "want";
+export const isMineView = (v: string | null): v is MineView => v === "" || v === "hide" || v === "been" || v === "want";
+/** Whether the view is a list of the reader's own, shown where the ranking would be. */
+export const isOwnList = (v: MineView): v is "been" | "want" => v === "been" || v === "want";
+
+/** A day as the API takes it, in the reader's own calendar: a dinner at
+ *  eleven at night is today, not the day UTC has moved on to. */
+export function isoDay(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2 Nov 2026" from "2026-11-02", read as the calendar day it names and
+ *  never through a time zone. Null for anything else. */
+export function dayWords(iso: string | null | undefined): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? "");
+  if (!m) return null;
+  const month = MONTHS[Number(m[2]) - 1];
+  return month ? `${Number(m[3])} ${month} ${m[1]}` : null;
+}
+
+/** What to send to keep a place as `status`, starting from how it is kept
+ *  now. Marking a place as been to for the first time dates the visit today;
+ *  moving it to "want to go" drops the visit and the rating, as the API does. */
+export function withStatus(kept: MyPlace | null, status: MyStatus, today: string): MyPlaceIn {
+  if (status === "want") return { status, visited_on: null, ratings: NO_RATINGS };
+  if (kept?.status === "been") return { status, visited_on: kept.visited_on, ratings: kept.ratings };
+  return { status, visited_on: today, ratings: NO_RATINGS };
+}
+
+/** A rating changed on a place the reader has been to. Choosing the level a
+ *  thing already has takes it off: there is no other way to un-rate. */
+export function withRating(kept: MyPlace, key: RatedKey, level: number): MyPlaceIn {
+  const ratings = { ...kept.ratings, [key]: kept.ratings[key] === level ? null : level };
+  return { status: "been", visited_on: kept.visited_on, ratings };
+}
+
+/** The list after a place is kept as `body`, before the API has answered:
+ *  the changed place first, as the API orders them. */
+export function keptAs(places: MyPlace[], key: string, body: MyPlaceIn, base: Pick<MyPlace, "name" | "cuisine" | "location" | "pct">): MyPlace[] {
+  const was = places.find((p) => p.entity_key === key);
+  const now: MyPlace = {
+    ...base, ...was, entity_key: key, on_board: true,
+    status: body.status, visited_on: body.visited_on, ratings: body.ratings, updated_at: new Date().toISOString(),
+  };
+  return [now, ...places.filter((p) => p.entity_key !== key)];
+}
+
+/** The keys a list leaves out: the places the reader has been to, while
+ *  they have asked not to see those. */
+export function hiddenKeys(view: MineView, places: MyPlace[]): Set<string> {
+  return new Set(view === "hide" ? places.filter((p) => p.status === "been").map((p) => p.entity_key) : []);
+}
+
+/** The small line under a kept place's name in the reader's own lists. */
+export function keptLine(p: MyPlace): string {
+  if (p.status === "want") return "Want to go";
+  const day = dayWords(p.visited_on);
+  return day ? `Been ${day}` : "Been";
+}

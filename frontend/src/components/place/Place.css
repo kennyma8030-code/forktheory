@@ -274,3 +274,49 @@ button.rated-row:hover > :first-child { color: var(--accent) }
   .quote.flash { animation: none }
   .place-pin svg { transition: none }
 }
+
+/* ---- The reader's own word on the place (Yours.tsx) ---- */
+
+.yours { gap: 14px }
+.yours-status { display: flex; gap: 8px }
+/* The two lists a place can be on, as the list's own filters are drawn:
+   lifted pills, the one in force filled with the accent. */
+.yours-pick {
+  flex: 1 1 0; min-height: 44px; padding: 0 14px; border: 0; border-radius: var(--r-pill);
+  background: var(--ground); font-size: 15px; font-weight: 700; white-space: nowrap;
+}
+.yours-pick:hover { color: var(--accent-text) }
+.yours-pick[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: var(--lift-accent) }
+.yours-pick:disabled { opacity: .5 }
+.yours-when { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 700 }
+.yours-when input {
+  min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--ground);
+  color: var(--ink); font: 600 14px/1 var(--body); color-scheme: inherit;
+}
+.yours-rows { display: flex; flex-direction: column; gap: 8px }
+/* The same label column as the subreddit's rows above, so the two line up. */
+.yours-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 14px; align-items: center }
+.yours-what { display: flex; flex-direction: column; gap: 1px; min-width: 0 }
+.yours-what b { font-size: 16px; font-weight: 700 }
+.yours-what small { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap }
+/* Five words in one pill, worst to best; the chosen one is filled. Choosing
+   it again takes the rating off. */
+.scale { display: flex; padding: 3px; border-radius: var(--r-pill); background: var(--ground) }
+.scale button {
+  flex: 1 1 0; min-width: 0; min-height: 34px; padding: 0 2px; border: 0; border-radius: var(--r-pill); background: none;
+  color: var(--ink-2); font-size: 13px; font-weight: 600;
+}
+.scale button:hover { color: var(--accent-text) }
+.scale button[aria-checked="true"] { background: var(--accent); color: var(--on-accent) }
+.yours-note { font: var(--small); color: var(--small-ink) }
+
+@container (min-width: 640px) {
+  .yours { gap: 10px }
+  .yours-rows { gap: 6px }
+  .scale button { min-height: 30px }
+}
+@media (max-width: 720px) {
+  .yours-row { grid-template-columns: 84px minmax(0, 1fr); column-gap: 10px }
+  .yours-what b { font-size: 15px }
+  .scale button { font-size: 12px }
+}

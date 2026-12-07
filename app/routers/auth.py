@@ -240,7 +240,9 @@ def callback(request: Request, config: Gate, code: Optional[str] = None,
 def logout(config: Gate):
     """Forget the session, and say so on a page of its own. Redirecting to
     the site would bounce off the gate to Google, which would sign the same
-    account straight back in."""
-    response = page(200, "You are signed out.", SIGN_IN)
+    account straight back in. An open site has no gate to bounce off, so
+    there the visitor goes back to it, signed out."""
+    response = (RedirectResponse("/", status_code=302, headers=auth.NO_STORE) if config.open
+                else page(200, "You are signed out.", SIGN_IN))
     response.delete_cookie(auth.SESSION_COOKIE, **auth.cookie_attrs())
     return response

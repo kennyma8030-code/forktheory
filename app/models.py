@@ -7,10 +7,10 @@ SPEC.md says must never happen. Pydantic will happily coerce None to 0.0 if
 you let it, so the annotations are load-bearing.
 """
 
-from datetime import datetime
-from typing import Any, Generic, Literal, Optional, TypeVar, get_args
+from datetime import date, datetime
+from typing import Annotated, Any, Generic, Literal, Optional, TypeVar, get_args
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 ASPECTS = ("food", "value", "service", "atmosphere", "wait")
 
@@ -704,3 +704,57 @@ class SearchResponse(BaseModel):
     total: int                    # places before `limit`
     items: list[SearchItem]
     notes: list[str]              # plain sentences for the reader
+
+
+# ---- A signed-in person's own places (app/routers/me.py) ----
+
+# The extraction's five levels (prompts_v6): -2 bad, -1 poor, 0 fine,
+# 1 good, 2 great. For the wait, 2 is a short one.
+Level = Annotated[int, Field(ge=-2, le=2)]
+
+
+class MyRatings(BaseModel):
+    """What one person made of a place. The same things the subreddit's
+    rating is split into, so the two can be read side by side. Null is "did
+    not say", which is not the same as the middle level."""
+    model_config = ConfigDict(extra="forbid")
+
+    overall: Optional[Level] = None
+    taste: Optional[Level] = None
+    value: Optional[Level] = None
+    service: Optional[Level] = None
+    atmosphere: Optional[Level] = None
+    wait: Optional[Level] = None
+
+
+class MyPlaceIn(BaseModel):
+    """A place as its keeper wants it kept. It replaces what was there."""
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["been", "want"]
+    visited_on: Optional[date] = None
+    ratings: MyRatings = MyRatings()
+
+
+class MyPlace(BaseModel):
+    """One kept place. `entity_key` is the key it resolves to today, which
+    opens it like any other place while `on_board` is true. `pct` is the
+    subreddit's percent positive, where it has one."""
+    entity_key: str
+    name: str
+    cuisine: Optional[str] = None
+    location: Optional[Location] = None
+    pct: Optional[int] = None
+    on_board: bool
+    status: Literal["been", "want"]
+    visited_on: Optional[date] = None
+    ratings: MyRatings
+    updated_at: datetime
+
+
+class Me(BaseModel):
+    """Who the page is talking to. `sign_in` is whether this site has
+    sign-in at all; without it nothing can be kept and the page says nothing
+    about keeping."""
+    sign_in: bool
+    email: Optional[str] = None

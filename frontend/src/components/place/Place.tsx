@@ -12,6 +12,7 @@ import { currentCity } from "../../state/city";
 import { Icon } from "../Icon";
 import { ThemeButton } from "../ThemeButton";
 import { CommentsPane, type MatchView, type VoiceView } from "./Comments";
+import { Yours } from "./Yours";
 import "./Place.css";
 
 interface Props {
@@ -389,8 +390,8 @@ interface AboutProps {
 }
 
 /** The boxes under the header, each with its label on its top edge: the
- *  summary, the five things a place is rated on, a top comment, and what to
- *  order. */
+ *  summary, the five things a place is rated on, the reader's own word on
+ *  it, a top comment, and what to order. */
 function About({ item, data, failed, ask, allComments }: AboutProps) {
   const r = item.rating ?? null;
   const summary = data?.place_summary?.text ? data.place_summary : null;
@@ -457,6 +458,8 @@ function About({ item, data, failed, ask, allComments }: AboutProps) {
           )}
         </section>
       )}
+
+      <Yours item={item} />
 
       <QuoteCard key={item.entity_key} entityKey={item.entity_key} onAll={allComments} />
 

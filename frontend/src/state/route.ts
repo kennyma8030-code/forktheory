@@ -4,6 +4,7 @@
 import type { Flaw, Need, WindowDays } from "../api/types";
 import { HOME } from "./city.ts";
 import { FLAWS, NEEDS, filtersFromQuery, isWindow, type Filters } from "./filters.ts";
+import { isMineView, isOwnList, type MineView } from "../lib/mine.ts";
 
 /** The three rankings. Each is one axis; there is no combined score.
  *  loved and gems are rating boards (/api/boards), talked is a count over a
@@ -26,6 +27,10 @@ export interface Route {
   borough: string;
   needs: Need[];
   flaws: Flaw[];
+  /** What a signed-in reader's own places do to the list (lib/mine.ts):
+   *  nothing, leave out where they have been, or be the list themselves.
+   *  It means nothing for a reader who is not signed in, and is ignored. */
+  mine: MineView;
   /** The open restaurant's key. */
   place: string | null;
   /** ?dev=1 shows the per-comment extraction link. */
@@ -42,7 +47,7 @@ export const isLedgerSort = (s: SortId) => s === "talked";
 
 export const HOME_ROUTE: Route = {
   screen: "home", city: HOME, sort: DEFAULT_SORT, window: null, topic: "", q: "", cuisine: "", borough: "",
-  needs: [], flaws: [], place: null, dev: false,
+  needs: [], flaws: [], mine: "", place: null, dev: false,
 };
 
 // Links from the old interface: ?category= named a ledger list and
@@ -58,7 +63,14 @@ function legacySort(p: URLSearchParams): SortId | null {
 }
 
 // Any of these in a link means a city is open. A bare URL is the landing page.
-const CITY_PARAMS = ["subreddit", "r", "sort", "topic", "q", "cuisine", "borough", "need", "flaw", "window", "category", "view"];
+const CITY_PARAMS = ["subreddit", "r", "sort", "topic", "q", "cuisine", "borough", "need", "flaw", "window", "category", "view", "mine"];
+
+// A link's ?mine=. One of the reader's own lists and a search both take the
+// ranking's place, so a link naming both opens the search.
+function own(named: string | null, q: string): MineView {
+  if (!isMineView(named)) return "";
+  return q && isOwnList(named) ? "" : named;
+}
 
 export function parseRoute(search: string): Route {
   const p = new URLSearchParams(search);
@@ -80,6 +92,7 @@ export function parseRoute(search: string): Route {
     borough: f.borough,
     needs: f.needs,
     flaws: f.flaws,
+    mine: own(p.get("mine"), (p.get("q") ?? "").trim()),
     place: p.get("r") || null,
     dev,
   }, asked);
@@ -100,6 +113,7 @@ export function formatRoute(r: Route): string {
     if (r.borough) p.set("borough", r.borough);
     r.needs.forEach((n) => p.append("need", n));
     r.flaws.forEach((n) => p.append("flaw", n));
+    if (r.mine) p.set("mine", r.mine);
     if (r.place) p.set("r", r.place);
   }
   if (r.dev) p.set("dev", "1");
@@ -137,6 +151,12 @@ export function applyPatch(r: Route, patch: Partial<Route>): Route {
   // A sort or a filter is asked of the ranking, so choosing one leaves the
   // search. Opening and closing a restaurant does not.
   if (patch.q === undefined && RANKING_KEYS.some((k) => patch[k] !== undefined)) next = { ...next, q: "" };
+  // The reader's own list stands where the ranking or a search would, so
+  // each of the three ends the others: opening the list leaves a search, and
+  // a search, a sort or a filter leaves the list. Leaving out where they
+  // have been is a filter on the ranking, and outlasts all of them.
+  if (patch.mine !== undefined && isOwnList(next.mine)) next = { ...next, q: "" };
+  else if (isOwnList(next.mine) && (next.q !== "" || RANKING_KEYS.some((k) => patch[k] !== undefined))) next = { ...next, mine: "" };
   // A new sort has its own usual period, not the one chosen for the last.
   if (patch.sort != null && patch.sort !== r.sort && patch.window === undefined) next = { ...next, window: null };
   return settle(next, patch.sort ?? null);

@@ -266,3 +266,40 @@
 @media (prefers-reduced-motion: reduce) {
   .city .panel { animation: none; transition: none }
 }
+
+/* ---- The reader's own places (MyPlaces.tsx, Account.tsx) ---- */
+
+/* A row the reader keeps says so beside its cuisine, in the accent. */
+.row-mine { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text) }
+.board.compact .row-mine { display: none }
+
+/* One of their two lists, in the ranking's place. */
+.mine-panel { flex-grow: 1; min-height: 0; display: flex; flex-direction: column }
+.mine-head { padding: 4px 20px 12px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px }
+.mine-head h2 { font-family: var(--display); font-weight: 800; font-size: 22px; line-height: 1.15; letter-spacing: -.02em }
+.mine-head .textlink { flex-shrink: 0; font: var(--small); color: var(--small-ink) }
+/* A kept place the board no longer holds: listed, and nothing to open. */
+.row.gone { opacity: .6 }
+.row.gone:hover { border-color: var(--surface) }
+
+/* The account: a link to sign in or a button, beside the theme switch, and
+   what it opens above the rail's foot. It is inside the rail, like a
+   filter's options, because the rail scrolls and would clip a popover. */
+.rail-foot-tools { display: flex; align-items: center; gap: 2px }
+.account-in { padding: 0 8px; font-size: 13px; font-weight: 700; color: var(--ink-2); text-underline-offset: 3px }
+.account-in:hover { color: var(--accent-text) }
+.account-panel { flex-shrink: 0; margin-top: auto; padding: 0 6px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px }
+.account-panel + .rail-foot { margin-top: 0 }
+.account-who { max-width: 100%; margin-bottom: 4px; font-size: 12px; font-weight: 700; color: var(--muted); overflow-wrap: anywhere }
+.account-link {
+  min-height: 36px; padding: 0; border: 0; background: none; display: inline-flex; align-items: center;
+  color: var(--ink); font-size: 14px; font-weight: 600; text-align: left; text-decoration: none;
+}
+.account-link:hover { color: var(--accent-text) }
+.account-note { font: var(--small); color: var(--small-ink) }
+.account-panel .pill { min-height: 40px; width: 100%; padding: 0 8px; white-space: nowrap }
+
+@media (max-width: 720px) {
+  .mine-head { padding: 4px 14px 10px }
+  .account-panel { margin: 0; padding: 4px 0 10px }
+}

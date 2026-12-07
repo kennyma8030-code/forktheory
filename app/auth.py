@@ -1,17 +1,23 @@
-"""The sign-in gate: who may open the site at all.
+"""The sign-in gate: who may open the site at all, and who is signed in.
 
 The site can be closed to everyone but a list of email addresses, proved
-with "Sign in with Google" (app/routers/auth.py). There are no accounts and
-no table: the only question asked of a visitor is whether their verified
-Google address is on the list, and the answer is carried in a signed cookie.
-Nothing is written to the database, which holds evidence and caches of it
-and nothing about who is reading.
+with "Sign in with Google" (app/routers/auth.py). The only question asked of
+a visitor is whether their verified Google address is on the list, and the
+answer is carried in a signed cookie. Signing in writes nothing to the
+database: a person gets a row there only when they save a place of their
+own (app/mine.py).
+
+ALLOWED_EMAILS=* opens the site instead. Anyone reads it without signing
+in, and any verified Google address may sign in, which is then only for
+keeping their own places. It is asked for outright because it is the
+opposite of a list: a list that happened to be empty must never mean this.
 
 Everything is configured from the environment, and read once at import so a
 bad configuration is a crashed deploy rather than an open site:
 
     GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET   the OAuth client
-    ALLOWED_EMAILS    comma-separated addresses, compared without case
+    ALLOWED_EMAILS    comma-separated addresses, compared without case;
+                      or * alone, for a public site anyone may sign in to
     SESSION_SECRET    signs the session cookie; at least 32 characters
     PUBLIC_URL        the site's public origin, https://example.up.railway.app
     SESSION_DAYS      how long a sign-in lasts; optional, 7 by default
@@ -40,6 +46,8 @@ from .routers import admin
 REQUIRED = ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ALLOWED_EMAILS",
             "SESSION_SECRET", "PUBLIC_URL")
 MIN_SECRET = 32
+# ALLOWED_EMAILS spelled this way means a public site with optional sign-in.
+OPEN_TO_ALL = "*"
 
 # The __Host- prefix makes a browser refuse the cookie unless it is Secure,
 # has Path=/ and names no Domain, so a sibling subdomain of the host (every
@@ -74,6 +82,8 @@ class Config:
     secret: bytes
     public_url: str
     session_seconds: int
+    # ALLOWED_EMAILS=*: nobody is turned away, and `allowed` is empty.
+    open: bool = False
 
     @property
     def redirect_uri(self) -> str:
@@ -115,8 +125,12 @@ def load(env: Mapping[str, str]) -> Optional[Config]:
         raise ConfigError(f"SESSION_SECRET must be at least {MIN_SECRET} characters; "
                           "`python -c 'import secrets; print(secrets.token_urlsafe(48))'` makes one")
 
-    allowed = frozenset(e.strip().lower() for e in values["ALLOWED_EMAILS"].split(",") if e.strip())
-    if not allowed:
+    # Exactly "*" and nothing beside it: a star among addresses is a typo,
+    # and reading it as "everyone" would open a site meant to be closed.
+    everyone = values["ALLOWED_EMAILS"] == OPEN_TO_ALL
+    allowed = frozenset() if everyone else frozenset(
+        e.strip().lower() for e in values["ALLOWED_EMAILS"].split(",") if e.strip())
+    if not allowed and not everyone:
         raise ConfigError("ALLOWED_EMAILS names no address, so nobody could sign in")
     odd = sorted(e for e in allowed if e.count("@") != 1 or e.startswith("@") or e.endswith("@")
                  or any(c.isspace() for c in e))
@@ -151,7 +165,8 @@ def load(env: Mapping[str, str]) -> Optional[Config]:
 
     return Config(client_id=values["GOOGLE_CLIENT_ID"], client_secret=values["GOOGLE_CLIENT_SECRET"],
                   allowed=allowed, secret=values["SESSION_SECRET"].encode("utf-8"),
-                  public_url=public_url, session_seconds=max(1, int(days * 86400)))
+                  public_url=public_url, session_seconds=max(1, int(days * 86400)),
+                  open=everyone)
 
 
 # Read at import, so a half-configured gate stops `uvicorn app.main:app`
@@ -214,7 +229,22 @@ def read_session(config: Config, value: Optional[str], now: Optional[float] = No
 
 
 def allowed(config: Config, email: Optional[str]) -> bool:
-    return bool(email) and email.lower() in config.allowed
+    return bool(email) and (config.open or email.lower() in config.allowed)
+
+
+def signed_in(cookies: Mapping[str, str]) -> Optional[str]:
+    """The address this request is signed in as, or None.
+
+    For the routes that keep something for a person (app/routers/me.py).
+    The list is asked again here, as the gate asks it on every request, so
+    an address taken off it stops being anyone at once. With no sign-in
+    configured nobody is ever signed in.
+    """
+    config = CONFIG
+    if config is None:
+        return None
+    email = read_session(config, cookies.get(SESSION_COOKIE))
+    return email if allowed(config, email) else None
 
 
 def safe_next(target: Optional[str]) -> str:
@@ -309,7 +339,9 @@ class SignInGate:
 
     async def __call__(self, scope, receive, send):
         config = CONFIG
-        if config is None or scope["type"] not in ("http", "websocket"):
+        # An open site (ALLOWED_EMAILS=*) turns nobody away: signing in there
+        # is something a route asks for, not the gate.
+        if config is None or config.open or scope["type"] not in ("http", "websocket"):
             await self.app(scope, receive, send)
             return
 

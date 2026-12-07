@@ -1,8 +1,8 @@
 import type {
-  BoardId, CategoryVoice, BoardResponse, City, CommentSort, Extraction, Facets, Feed, LedgerItem, LedgerResponse, Mention, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
+  BoardId, CategoryVoice, BoardResponse, City, CommentSort, Extraction, Facets, Feed, LedgerItem, LedgerResponse, Me, Mention, MyPlace, MyPlaceIn, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
 } from "./types";
 import type { Filters } from "../state/filters";
-import { currentCity, withCity } from "../state/city";
+import { HOME, currentCity, withCity } from "../state/city";
 import { Departure, clearTrip, isSignInRefusal, sendToSignIn, SIGN_IN_NEEDED, SIGN_IN_STUCK } from "../lib/signin";
 
 const BASE: string = import.meta.env.VITE_API_BASE ?? "";
@@ -85,6 +85,21 @@ async function get<T>(path: string, signal?: AbortSignal, city: string = current
   }
   if (!res.ok) throw new ApiError(await readDetail(res), res.status);
   return (await res.json()) as T;
+}
+
+// A change to what the reader keeps (/api/me). Never memoized and never
+// shared: it is one person's, and the answer is the state it left.
+async function send<T>(method: "PUT" | "DELETE", path: string, body?: unknown, city: string = currentCity()): Promise<T | null> {
+  const res = await fetch(BASE + withCity(path, city), {
+    method, headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (res.status === 401) {
+    const refusal: unknown = await res.clone().json().catch(() => null);
+    if (isSignInRefusal(res.status, refusal)) return signIn(refusal);
+  }
+  if (!res.ok) throw new ApiError(await readDetail(res), res.status);
+  return res.status === 204 ? null : ((await res.json()) as T);
 }
 
 export function ledgerParams(f: Filters, limit = 50, offset = 0): string {
@@ -299,6 +314,15 @@ export const api = {
       `/api/restaurants/${key(entityKey)}/mentions?sort=${sort}&limit=${limit}&offset=${offset}`,
       signal,
     ),
+  /** Who is signed in, and whether the site has sign-in at all. */
+  me: (signal?: AbortSignal) => get<Me>("/api/me", signal, HOME),
+  /** The places the reader keeps in one city; empty for nobody. Never memoized. */
+  myPlaces: (city: string, signal?: AbortSignal) => get<MyPlace[]>("/api/me/places", signal, city),
+  keepPlace: (city: string, entityKey: string, body: MyPlaceIn) =>
+    send<MyPlace>("PUT", `/api/me/places/${key(entityKey)}`, body, city) as Promise<MyPlace>,
+  unkeepPlace: (city: string, entityKey: string) => send<null>("DELETE", `/api/me/places/${key(entityKey)}`, undefined, city),
+  /** Deletes the account and everything kept for it, and signs out. */
+  forgetMe: () => send<null>("DELETE", "/api/me", undefined, HOME),
   /** One city's posts and comments, newest first. Not memoized: it is live. */
   feed: (o: { q?: string; placesOnly?: boolean; limit?: number }, signal?: AbortSignal, city?: string) => {
     const p = new URLSearchParams({ limit: String(o.limit ?? 30) });

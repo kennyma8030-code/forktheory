@@ -384,3 +384,37 @@ export interface SearchResponse {
   items: SearchItem[];
   notes: string[];
 }
+
+// ---- A signed-in reader's own places (/api/me) ----
+
+/** Who the page is talking to. `sign_in` is whether the site has sign-in at
+ *  all; `email` is null for a reader who has not signed in. */
+export interface Me {
+  sign_in: boolean;
+  email: string | null;
+}
+
+export type MyStatus = "been" | "want";
+export type RatedKey = "overall" | RatingCategory;
+/** -2 (bad) to 2 (great), the extraction's levels; null is "did not say". */
+export type MyRatings = Record<RatedKey, number | null>;
+
+/** A place as its keeper wants it kept; it replaces what was there. */
+export interface MyPlaceIn {
+  status: MyStatus;
+  /** YYYY-MM-DD. Only with "been". */
+  visited_on: string | null;
+  ratings: MyRatings;
+}
+
+export interface MyPlace extends MyPlaceIn {
+  entity_key: string;
+  name: string;
+  cuisine: string | null;
+  location: { lat: number; lng: number } | null;
+  /** The subreddit's percent positive, where it has one. */
+  pct: number | null;
+  /** False for a kept place the board no longer holds: listed, not openable. */
+  on_board: boolean;
+  updated_at: string;
+}

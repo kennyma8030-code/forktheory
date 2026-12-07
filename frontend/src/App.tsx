@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api } from "./api/client";
-import type { LedgerItem, SearchItem } from "./api/types";
+import type { LedgerItem, MyPlace, SearchItem } from "./api/types";
 import type { MatchView } from "./components/place/Comments";
 import { BRAND_NAME } from "./brand";
 import { Leaderboard } from "./components/city/Leaderboard";
@@ -25,6 +25,7 @@ import { cityLineup, cityView, pinBounds } from "./lib/cities";
 import { plural } from "./lib/format";
 import { isRankable, pct } from "./lib/rating";
 import { cuisineKind } from "./lib/cuisine";
+import { hiddenKeys, isOwnList, type MineView } from "./lib/mine";
 import { BOARD, SHEET, SHEET_PEEK, cityLayout, mapCover, mapSides, type Edges } from "./lib/layout";
 import { PIN_LIMIT } from "./lib/paging";
 import { commentTotal } from "./lib/results";
@@ -34,6 +35,7 @@ import {
 } from "./lib/zone";
 import MapView, { type MapPin, type MapTarget } from "./map/MapView";
 import { HOME, setCurrentCity } from "./state/city";
+import { useMine } from "./state/mine";
 import "./components/city/City.css";
 
 
@@ -44,6 +46,7 @@ const NOT_HOLDING: Holding = { leaving: null, held: null };
 
 const NO_HITS: SearchItem[] = [];
 const NO_DOTS: { lat: number; lng: number }[] = [];
+const NO_PLACES: MyPlace[] = [];
 
 /**
  * One map for the whole app, fixed behind everything, and two things drawn
@@ -91,7 +94,17 @@ export default function App() {
   // answer and moves the map to the city, gives the whole city back. A
   // restaurant opened from inside it keeps it, so closing the restaurant
   // goes back to the same rows and the same part of the map. ----
-  const listing = inCity && !route.q;
+  // ---- The reader's own places (state/mine.ts). They belong to someone
+  // signed in: for anyone else the link's ?mine= names nothing. One of
+  // their two lists takes the ranking's place in the panel, as a search's
+  // answer does, and the map pins it whole. ----
+  const mine = useMine(inCity ? route.city : null);
+  const mineView: MineView = mine.me?.email ? route.mine : "";
+  const ownList = inCity && !route.q && isOwnList(mineView);
+  const myPlaces = mine.city === route.city ? mine.places : NO_PLACES;
+  const own = useMemo(() => (ownList ? myPlaces.filter((p) => p.status === mineView) : NO_PLACES), [ownList, myPlaces, mineView]);
+  const hidden = useMemo(() => hiddenKeys(mineView, myPlaces), [mineView, myPlaces]);
+  const listing = inCity && !route.q && !ownList;
   const [zoneState, setZone] = useState<Zone | null>(null);
   const zone = listing && zoneState?.city === route.city ? zoneState : null;
   useEffect(() => setZone(null), [listing, route.city]);
@@ -208,7 +221,11 @@ export default function App() {
       return `${rank}. ${i.name}, ${m.big} ${m.small}`;
     };
     // A search's answer is short enough to pin whole, in its own order.
-    const out: MapPin[] = searching
+    const out: MapPin[] = ownList
+      ? own.flatMap((p, n) => (p.location && p.on_board
+        ? [{ key: p.entity_key, rank: n + 1, name: p.name, lat: p.location.lat, lng: p.location.lng, label: `${n + 1}. ${p.name}`, pct: p.pct, icon: cuisineKind(p.cuisine) }]
+        : []))
+      : searching
       ? hits.flatMap((i, n) => (i.location
         ? [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: `${n + 1}. ${i.name}, ${plural(i.people, "person", "people")}` }]
         : []))
@@ -226,13 +243,16 @@ export default function App() {
         : ranking.items.slice(0, PIN_LIMIT).flatMap((i, n) => (i.location
           ? [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: said(i, n + 1), pct: shade(i), icon: cuisineKind(i.cuisine) }]
           : []));
+    // Where the reader has been, when they asked the list to leave it out,
+    // leaves the map with its row.
+    const shown = hidden.size ? out.filter((p) => !hidden.has(p.key)) : out;
     // A place opened from search, or from further down than the map is
     // given, has no pin of its own, but is still somewhere.
-    if (item?.location && !out.some((p) => p.key === item.entity_key)) {
-      out.push({ key: item.entity_key, rank: null, name: item.name, lat: item.location.lat, lng: item.location.lng, label: item.name, pct: shade(item), icon: cuisineKind(item.cuisine) });
+    if (item?.location && !shown.some((p) => p.key === item.entity_key)) {
+      shown.push({ key: item.entity_key, rank: null, name: item.name, lat: item.location.lat, lng: item.location.lng, label: item.name, pct: shade(item), icon: cuisineKind(item.cuisine) });
     }
-    return out;
-  }, [inCity, cities.data, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, route.sort, item]);
+    return shown;
+  }, [inCity, cities.data, ownList, own, hidden, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, route.sort, item]);
 
   const dots = useMemo(
     () => (key && detail.data?.locations && detail.data.locations.length > 1 ? detail.data.locations.slice(1) : NO_DOTS),
@@ -247,11 +267,11 @@ export default function App() {
   // zone is measured against (`base` below), so the zone's line is the view
   // the map actually fits.
   const frame = useMemo(() => {
-    const framed: { entity_key: string; location?: LedgerItem["location"] }[] = searching ? hits : ranking.lead;
-    const bounds = pinBounds(framed.flatMap((i) => (i.location ? [i.location] : [])), searching);
+    const framed: { entity_key: string; location?: { lat: number; lng: number } | null }[] = searching ? hits : ownList ? own : ranking.lead;
+    const bounds = pinBounds(framed.flatMap((i) => (i.location ? [i.location] : [])), searching || ownList);
     const view: DefaultView = bounds ? { bounds, maxZoom: LIST_MAX_ZOOM } : cityView(route.city);
     return { view, id: bounds ? `list|${route.city}|${framed.map((i) => i.entity_key).join("\n")}` : `city|${route.city}` };
-  }, [searching, hits, ranking.lead, route.city]);
+  }, [searching, hits, ownList, own, ranking.lead, route.city]);
   // The whole list's rows are on screen: its default view is known, and kept
   // for while the rows are only an area's.
   if (listing && ranking.current && !ranking.areaRows && !ranking.error) defaults.current.note(ranking.list, frame.view);
@@ -399,7 +419,7 @@ export default function App() {
       <div className="map-stage" style={averages as CSSProperties}>
         <MapView
           target={target} padding={padding} pins={pins} extra={pointedPin} dots={dots} hot={lit} selected={key} live={inCity}
-          thin={inCity && !searching} theme={theme} cover={cover} onLook={listing && !key ? onLook : undefined}
+          thin={inCity && !searching && !ownList} theme={theme} cover={cover} onLook={listing && !key ? onLook : undefined}
           onHot={hotPin} onPick={pickPin}
         />
       </div>
@@ -420,6 +440,7 @@ export default function App() {
                 route={route} go={go} scope={scope} facets={facets.current ? facets.data : null} ranking={ranking} search={search}
                 inZone={zone !== null} onWholeCity={wholeCity}
                 hot={lit} onHot={setHot} onOpen={openPlace} selected={null} hover={hover} theme={theme} onTheme={flipTheme}
+                mine={mine} mineView={mineView} own={own} hidden={hidden}
               />
             </aside>
           )}

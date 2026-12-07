@@ -1,0 +1,135 @@
+"""The places a signed-in person keeps: been to, want to go, and what they
+made of each.
+
+These are the only rows the web app writes about a reader (schema.sql, users
+and user_places). They are raw, like mentions: nothing rebuilds them, and
+nothing derived is stored beside them. They never reach a score. A person's
+rating is shown to that person, next to what the subreddit says, and to
+nobody else.
+
+Identity is still being decided (entity_alias, alias_overrides), so a row
+stores the key it was written under and every read resolves it again. A
+place merged into another afterwards takes the row with it. Two rows that
+come to name one place read as the newer one, and the next save folds them
+together.
+"""
+
+from .db import fetch_all, fetch_one, fetch_value, transaction
+
+RATED = ("overall", "taste", "value", "service", "atmosphere", "wait")
+
+# More than anyone eats at; it only stops one account filling the table.
+MAX_PLACES = 5000
+
+# The key a stored row names today: what entity_alias resolves it to, or
+# itself where no typed spelling of it is left to resolve.
+_RESOLVED = """coalesce((select a.resolved_key from entity_alias a
+                         where a.subreddit = p.subreddit and a.entity_key = p.entity_key),
+                        p.entity_key)"""
+
+
+class TooMany(Exception):
+    """The account already keeps MAX_PLACES places."""
+
+
+def user_id(conn, email):
+    return fetch_value(conn, "select id from users where email = %s", (email,))
+
+
+def places(conn, email, sub):
+    """One city's kept places, newest change first, each under the key it
+    resolves to today and with what the board knows about it now."""
+    rows = fetch_all(conn, f"""
+        select distinct on (r.key)
+               r.key as entity_key, p.name as kept_name, p.status, p.visited_on,
+               p.overall, p.taste, p.value, p.service, p.atmosphere, p.wait, p.updated_at,
+               l.entity_key is not null as on_board, l.official_name, l.cuisine
+        from user_places p
+        join users u on u.id = p.user_id
+        cross join lateral (select {_RESOLVED} as key) r
+        left join entity_leaderboard l on l.subreddit = p.subreddit and l.entity_key = r.key
+        where u.email = %s and p.subreddit = %s
+        order by r.key, p.updated_at desc
+    """, (email, sub))
+    return sorted(rows, key=lambda r: r["updated_at"], reverse=True)
+
+
+def save(conn, email, sub, entity_key, name, status, visited_on, ratings):
+    """Keep one place as given, replacing whatever was kept for it.
+
+    The person's row is made here, on their first save, and not when they
+    sign in: someone who only reads leaves nothing behind. Rows kept under a
+    spelling that has since been merged into this place are dropped in the
+    same transaction, so the place has one row again.
+    """
+    levels = [ratings.get(k) for k in RATED]
+    with transaction(conn):
+        uid = fetch_value(conn, """
+            insert into users (email) values (%s)
+            on conflict (email) do update set email = excluded.email
+            returning id
+        """, (email,))
+        kept = fetch_value(conn, """
+            select count(*) from user_places
+            where user_id = %s and not (subreddit = %s and entity_key = %s)
+        """, (uid, sub, entity_key))
+        if kept >= MAX_PLACES:
+            raise TooMany()
+        with conn.cursor() as cur:
+            cur.execute(f"""
+                delete from user_places p
+                where p.user_id = %s and p.subreddit = %s and p.entity_key <> %s
+                  and {_RESOLVED} = %s
+            """, (uid, sub, entity_key, entity_key))
+            cur.execute("""
+                insert into user_places (user_id, subreddit, entity_key, name, status, visited_on,
+                                         overall, taste, value, service, atmosphere, wait)
+                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                on conflict (user_id, subreddit, entity_key) do update
+                  set name = excluded.name, status = excluded.status,
+                      visited_on = excluded.visited_on, overall = excluded.overall,
+                      taste = excluded.taste, value = excluded.value,
+                      service = excluded.service, atmosphere = excluded.atmosphere,
+                      wait = excluded.wait, updated_at = now()
+            """, (uid, sub, entity_key, name, status, visited_on, *levels))
+
+
+def remove(conn, email, sub, entity_key):
+    """Stop keeping a place, under every spelling of it. A person with
+    nothing left kept is forgotten too. Returns whether anything was kept."""
+    with transaction(conn):
+        uid = user_id(conn, email)
+        if uid is None:
+            return False
+        with conn.cursor() as cur:
+            cur.execute(f"""
+                delete from user_places p
+                where p.user_id = %s and p.subreddit = %s and {_RESOLVED} = %s
+            """, (uid, sub, entity_key))
+            gone = cur.rowcount
+            cur.execute("""
+                delete from users u
+                where u.id = %s and not exists (select 1 from user_places p where p.user_id = u.id)
+            """, (uid,))
+    return gone > 0
+
+
+def forget(conn, email):
+    """Delete the person and, through the foreign key, every place they kept."""
+    with conn.cursor() as cur:
+        cur.execute("delete from users where email = %s", (email,))
+        return cur.rowcount > 0
+
+
+def export(conn, email):
+    """Everything kept for this person, as stored, every city together."""
+    since = fetch_one(conn, "select created_at from users where email = %s", (email,))
+    rows = fetch_all(conn, """
+        select p.subreddit, p.entity_key, p.name, p.status, p.visited_on,
+               p.overall, p.taste, p.value, p.service, p.atmosphere, p.wait,
+               p.created_at, p.updated_at
+        from user_places p join users u on u.id = p.user_id
+        where u.email = %s
+        order by p.subreddit, p.updated_at desc
+    """, (email,))
+    return (since or {}).get("created_at"), rows

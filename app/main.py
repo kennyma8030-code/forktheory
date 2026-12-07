@@ -31,7 +31,7 @@ from fastapi.staticfiles import StaticFiles
 from . import auth
 from .db import PoolTimeout, close_pool, open_pool
 from .routers import auth as auth_routes
-from .routers import admin, extraction, feed, ledger, public, restaurants, search
+from .routers import admin, extraction, feed, ledger, me, public, restaurants, search
 
 # uvicorn configures this logger, so a line here lands in the Railway log.
 log = logging.getLogger("uvicorn.error")
@@ -58,7 +58,9 @@ async def lifespan(app: FastAPI):
     open_pool()
     # Said at every boot, because an unset gate is a public site and that
     # should never be a surprise found from outside (app/auth.py).
-    if auth.CONFIG:
+    if auth.CONFIG and auth.CONFIG.open:
+        log.warning("sign-in gate: OPEN, the site is public and anyone may sign in (ALLOWED_EMAILS=*)")
+    elif auth.CONFIG:
         log.info("sign-in gate: ON for %d allowed address(es)", len(auth.CONFIG.allowed))
     else:
         log.warning("sign-in gate: OFF, the site is public (its variables are not set)")
@@ -91,7 +93,7 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o for o in os.environ.get("CORS_ORIGINS", "*").split(",") if o],
-    allow_methods=["GET", "POST", "DELETE"],
+    allow_methods=["GET", "POST", "DELETE"],   # /api/me's PUT is the page's own, never another origin's
     allow_headers=["*"],
 )
 
@@ -142,6 +144,7 @@ app.include_router(feed.router)
 app.include_router(search.router)
 app.include_router(extraction.router)
 app.include_router(restaurants.router)
+app.include_router(me.router)
 app.include_router(admin.router)
 
 # Registered LAST and at the root, so it only catches paths no API route

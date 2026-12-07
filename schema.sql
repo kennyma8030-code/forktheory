@@ -709,6 +709,60 @@ create table if not exists summary_state (
 
 
 -- ---------------------------------------------------------------------------
+-- Accounts and the places a person keeps (app/mine.py, app/routers/me.py).
+--
+-- The only tables here that are about a reader and not about Reddit. They are
+-- raw and are truth in the same sense mentions are: nothing can rebuild them.
+-- They never feed a score: no view in scoring.sql reads them, and what a
+-- person rates is shown to that person alone.
+--
+-- A user is a Google address that has signed in (app/auth.py) and saved at
+-- least one place; reading the site writes nothing here. Deleting the user
+-- deletes their places with it.
+--
+-- user_places holds one row per person, city and place:
+--   entity_key  the place's key as it was when the row was written. Identity
+--               is still being decided (entity_alias, alias_overrides), so it
+--               is resolved again on every read and the row follows the place
+--               through a later merge.
+--   name        the place's name when the row was written, so a row whose
+--               place has since left the board can still be listed.
+--   status      'been' or 'want' (to go).
+--   visited_on  when they went. Only with 'been'.
+--   overall to wait  their own rating on the extraction's scale, -2 (bad) to
+--               2 (great), null where they did not say. Only with 'been'.
+-- New tables only: CREATE TABLE IF NOT EXISTS checks the catalog before it
+-- takes a lock, so a boot after the first waits on nothing for them.
+-- ---------------------------------------------------------------------------
+create table if not exists users (
+  id         bigint generated always as identity primary key,
+  email      text not null unique,          -- lowercased, as the session carries it
+  created_at timestamptz not null default now()
+);
+
+create table if not exists user_places (
+  user_id    bigint not null references users(id) on delete cascade,
+  subreddit  text not null,
+  entity_key text not null,
+  name       text not null,
+  status     text not null check (status in ('been', 'want')),
+  visited_on date,
+  overall    smallint check (overall between -2 and 2),
+  taste      smallint check (taste between -2 and 2),
+  value      smallint check (value between -2 and 2),
+  service    smallint check (service between -2 and 2),
+  atmosphere smallint check (atmosphere between -2 and 2),
+  wait       smallint check (wait between -2 and 2),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, subreddit, entity_key),
+  -- A place someone has not been to has no visit and no rating.
+  check (status = 'been' or (visited_on is null and overall is null and taste is null
+                             and value is null and service is null
+                             and atmosphere is null and wait is null))
+);
+
+-- ---------------------------------------------------------------------------
 -- v6 extraction storage (extract_v6.py, extract_v6_schema.sql).
 --
 -- Same block as extract_v6_schema.sql, which explains it; that file is the

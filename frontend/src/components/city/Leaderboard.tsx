@@ -1,13 +1,15 @@
 import { memo, useEffect, useRef, useState } from "react";
-import type { Facets, LedgerItem, Need, WindowDays } from "../../api/types";
+import type { Facets, LedgerItem, MyPlace, MyStatus, Need, WindowDays } from "../../api/types";
 import { Brand } from "../Brand";
 import type { RowHover } from "../../hooks/useHoverPreview";
 import type { Ranking } from "../../hooks/useRanking";
 import type { SearchState } from "../../hooks/useSearch";
+import { isOwnList, type MineView } from "../../lib/mine";
 import { PIN_LIMIT, RANKING_PAGE } from "../../lib/paging";
 import { SORTS, rowMetric, sortOf } from "../../lib/sorts";
 import { quality } from "../../lib/rating";
 import { areaWords } from "../../state/city";
+import type { Mine } from "../../state/mine";
 import type { Theme } from "../../lib/theme";
 import { NEEDS, WINDOWS, windowOf } from "../../state/filters";
 import { filterCount, isLedgerSort, needLabel, toggle, type Route, type SortId } from "../../state/route";
@@ -15,6 +17,8 @@ import { Icon } from "../Icon";
 import { Search, type Scope } from "../Search";
 import { SearchResults } from "../search/SearchResults";
 import { ThemeButton } from "../ThemeButton";
+import { AccountButton, AccountPanel } from "../Account";
+import { MyPlaces } from "./MyPlaces";
 
 interface Props {
   route: Route;
@@ -41,6 +45,14 @@ interface Props {
   hover: RowHover;
   theme: Theme;
   onTheme: () => void;
+  /** Who is signed in and the places they keep here (state/mine.ts). */
+  mine: Mine;
+  /** What those places do to the list; "" for a reader who is not signed in. */
+  mineView: MineView;
+  /** The reader's own list, when that is what the panel shows. */
+  own: MyPlace[];
+  /** Places the ranking leaves out: where the reader has been, if they asked. */
+  hidden: Set<string>;
 }
 
 type MenuId = "cuisine" | "area" | "needs" | "period";
@@ -53,9 +65,23 @@ const daysPhrase = (days: number) => (days === 365 ? "12 months" : days % 30 ===
  * rows. The rows are the map's pins: both are drawn from the same rows, in
  * the same order. Beside an open restaurant only the names are left.
  */
-export function Leaderboard({ route, go, scope, facets, ranking, search, inZone, onWholeCity, hot, onHot, onOpen, selected, hover, theme, onTheme }: Props) {
+export function Leaderboard({
+  route, go, scope, facets, ranking, search, inZone, onWholeCity, hot, onHot, onOpen, selected, hover, theme, onTheme,
+  mine, mineView, own, hidden,
+}: Props) {
   const compact = selected !== null;
   const [menu, setMenu] = useState<MenuId | null>(null);
+  const [account, setAccount] = useState(false);
+  const signedIn = !!mine.me?.email;
+  // The reader's places are this city's once they have come; until then no
+  // row is marked, rather than marked with another city's.
+  const kept = mine.city === route.city ? mine.byKey : NO_MARKS;
+  const count = (status: MyStatus) => mine.places.filter((p) => p.status === status).length;
+  const mineButton = (view: MineView, label: string) => (
+    <button type="button" className="sort" aria-pressed={mineView === view} onClick={() => go({ mine: mineView === view ? "" : view })}>
+      {label}
+    </button>
+  );
   const filters = useRef<HTMLDivElement>(null);
   const area = areaWords(route.city);
   const ledger = isLedgerSort(route.sort);
@@ -147,7 +173,7 @@ export function Leaderboard({ route, go, scope, facets, ranking, search, inZone,
           <div className="rail-group rail-sorts" role="group" aria-label="Sort by">
             <p className="rail-label">Sort</p>
             {SORTS.map((s) => (
-              <button key={s.id} type="button" className="sort" aria-pressed={!route.q && route.sort === s.id} onClick={() => go({ sort: s.id })}>
+              <button key={s.id} type="button" className="sort" aria-pressed={!route.q && !isOwnList(mineView) && route.sort === s.id} onClick={() => go({ sort: s.id })}>
                 {s.label}
               </button>
             ))}
@@ -202,9 +228,21 @@ export function Leaderboard({ route, go, scope, facets, ranking, search, inZone,
             )}
 
           </div>
+          {signedIn && (
+            <div className="rail-group rail-sorts" role="group" aria-label="Your places">
+              <p className="rail-label">Yours</p>
+              {mineButton("been", kept.size ? `Been (${count("been")})` : "Been")}
+              {mineButton("want", kept.size ? `Want to go (${count("want")})` : "Want to go")}
+              {mineButton("hide", "Hide been")}
+            </div>
+          )}
+          {account && <AccountPanel mine={mine} />}
           <div className="rail-foot">
             <span className="wordmark"><Brand /></span>
-            <ThemeButton theme={theme} onFlip={onTheme} />
+            <span className="rail-foot-tools">
+              <AccountButton mine={mine} open={account} onToggle={() => setAccount((a) => !a)} />
+              <ThemeButton theme={theme} onFlip={onTheme} />
+            </span>
           </div>
         </div>
       )}
@@ -212,7 +250,7 @@ export function Leaderboard({ route, go, scope, facets, ranking, search, inZone,
       {compact ? (
         <div className="board-head">
           {/* What the names below are: a search's answer is not a sort's ranking. */}
-          <p className="eyebrow">{route.q ? `“${route.q}”` : sortOf(route.sort).label}</p>
+          <p className="eyebrow">{route.q ? `“${route.q}”` : isOwnList(mineView) ? (mineView === "been" ? "Been" : "Want to go") : sortOf(route.sort).label}</p>
           <h1 className="board-city">{scope.name}</h1>
         </div>
       ) : (
@@ -262,6 +300,13 @@ export function Leaderboard({ route, go, scope, facets, ranking, search, inZone,
           query={route.q} search={search} compact={compact}
           hot={hot} onHot={onHot} selected={selected} hover={hover} onOpen={onOpen} onClose={() => go({ q: "" })}
         />
+      ) : isOwnList(mineView) ? (
+        // The reader's own list, in the ranking's place as a search's answer
+        // is: the ranking is not loaded under it either (App.tsx).
+        <MyPlaces
+          view={mineView} places={own} loaded={mine.city === route.city && mine.loaded} compact={compact}
+          hot={hot} onHot={onHot} selected={selected} onOpen={onOpen} onClose={() => go({ mine: "" })}
+        />
       ) : error ? (
         <div className="board-msg" role="alert">
           <p>This list could not be loaded.</p>
@@ -289,10 +334,13 @@ export function Leaderboard({ route, go, scope, facets, ranking, search, inZone,
         </div>
       ) : (
         <ol className={!current && items.length ? "rows busy" : "rows"} aria-busy={loading} onScroll={hover.follow}>
-          {items.map((item, n) => (
+          {/* A place left out keeps its number: the rank is the city's, and
+              the gap says something was passed over. */}
+          {items.map((item, n) => !hidden.has(item.entity_key) && (
             <Row
               key={item.entity_key} item={item} rank={n + 1} sort={route.sort} on={hot === item.entity_key || selected === item.entity_key}
               current={selected === item.entity_key} compact={compact} onOpen={onOpen} onHot={onHot} hover={hover}
+              mark={kept.get(item.entity_key)?.status ?? null}
             />
           ))}
           {items.length === 0 && Array.from({ length: 8 }, (_, i) => <li key={i} className="row-skel skel" aria-hidden="true" />)}
@@ -336,13 +384,18 @@ interface RowProps {
   onOpen: (key: string) => void;
   onHot: (key: string | null) => void;
   hover: RowHover;
+  /** Whether the reader keeps it, and as what. */
+  mark: MyStatus | null;
 }
+
+const NO_MARKS = new Map<string, MyPlace>();
+const MARK_LABEL: Record<MyStatus, string> = { been: "Been", want: "Want to go" };
 
 /** One place of the list. Memoised because a list runs to thousands of rows
  *  and the pointer moving over them changes only two: the one it left and
  *  the one it is on. Everything it is given keeps its identity between
  *  renders, so the rest are skipped. */
-const Row = memo(function Row({ item, rank, sort, on, current, compact, onOpen, onHot, hover }: RowProps) {
+const Row = memo(function Row({ item, rank, sort, on, current, compact, onOpen, onHot, hover, mark }: RowProps) {
   const m = rowMetric(sort, item);
   const key = item.entity_key;
   return (
@@ -375,9 +428,10 @@ const Row = memo(function Row({ item, rank, sort, on, current, compact, onOpen, 
         <span className="row-rank">{rank}</span>
         <span className="row-main">
           <span className="row-name">{item.name}</span>
-          {item.cuisine && (
+          {(item.cuisine || mark) && (
             <span className="row-meta">
-              <span className="row-cuisine">{item.cuisine}</span>
+              {item.cuisine && <span className="row-cuisine">{item.cuisine}</span>}
+              {mark && <span className={`row-mine ${mark}`}>{MARK_LABEL[mark]}</span>}
             </span>
           )}
         </span>
