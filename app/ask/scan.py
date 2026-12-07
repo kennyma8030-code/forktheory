@@ -30,6 +30,15 @@ Three things keep a cheap reader honest:
   - The answering model is told when the comments were a sample and how many
     were never read (out of time, or over the spending limit).
 
+What is read is the answering model's to narrow. Left alone, a place's
+comments are every comment that names it, and on a busy place most of the
+sixty read are passing mentions. `stances` and `firsthand` keep to comments
+whose mention of the place takes a verdict or speaks from a visit, by the
+same rules as search's filters of those names; `within_set` keeps to the
+comments of a set an earlier search or query saved, so a search already
+narrowed (by keyword, date, upvotes, thread) is what the reader goes
+through.
+
 Cost and time. Haiku reads a batch for about a tenth of a cent, so a place's
 sixty nearest comments cost about a third of a cent; a question may spend
 SCAN_USD on scans in all, counted into its own cap and the daily total
@@ -51,9 +60,10 @@ import time
 
 import anthropic_v6
 
-from ..db import fetch_all
+from .. import queries
+from ..db import fetch_all, fetch_value
 from ..routers.ledger import display_name
-from .common import PERSON, arg_date, arg_int, arg_str, bounded, clip, day, remaining
+from .common import PERSON, arg_bool, arg_date, arg_int, bounded, clip, day, remaining
 from .tools import ToolUnavailable
 
 log = logging.getLogger("uvicorn.error")
@@ -104,6 +114,8 @@ EMBED_SECONDS = 4.0
 READ_SECONDS = 12.0
 GONE = "('[deleted]', '[removed]')"
 SAYS = ("yes", "no", "mixed", "info")
+# The stances a mention can take, as search names them (search.STANCES).
+STANCES = ("pos", "endorse", "neutral", "neg", "none")
 
 SYSTEM = """\
 You read Reddit comments about one restaurant for a research assistant. You \
@@ -192,7 +204,13 @@ TOOL = {
         "keywords. Put every condition you need checked, and all the candidates, into ONE "
         "call: the comments are read once for all the questions, so one call with three "
         "questions is three times cheaper and faster than three calls, and several scans in "
-        "one turn slow each other down. It reads what people wrote: it cannot count across "
+        "one turn slow each other down.\n\n"
+        "Narrow what it reads when you can, so the comments read are the ones worth reading: "
+        "stances keeps comments that take that view of the place (leave out \"none\" to drop "
+        "passing mentions; [\"neg\"] to read only the knocks), firsthand keeps people who ate "
+        "there, since keeps recent ones, and within_set keeps the comments of a set a search "
+        "or sql call saved (search for the topic first, then scan its set). `comments` in the "
+        "reply is how many passed the filters. It reads what people wrote: it cannot count across "
         "the whole city (sql does), check an address (place does), or know opening hours "
         "and availability."
     ),
@@ -214,28 +232,56 @@ TOOL = {
                                                      "`people` covers all that were found."},
             "since": {"type": "string",
                       "description": "Only comments from this day on (YYYY-MM-DD)."},
+            "stances": {"type": "array", "items": {"type": "string", "enum": list(STANCES)},
+                        "description": "Only comments whose mention of the place takes one of "
+                                       "these stances: pos (a positive verdict), endorse "
+                                       "(recommended without a verdict), neutral, neg (a knock "
+                                       "or an avoid), none (a passing mention, a fact or a "
+                                       "question)."},
+            "firsthand": {"type": "boolean",
+                          "description": "Only comments where the commenter speaks from their "
+                                         "own visit to the place."},
+            "within_set": {"type": "string",
+                           "description": "A saved set's name (s1, s2..): only comments in it. "
+                                          "The set needs a comment_id column."},
         },
         "required": ["places", "questions"],
     },
 }
 
 
-def _comments_sql(with_vec, since):
+def _comments_sql(with_vec, since, stances=False, firsthand=False, in_set=False, v6=True):
     """A place's comments, nearest the question first when there is a vector
     for it, else most upvoted first. `total` is how many there are before
     the limit. The scope is the place's counted mentions, as search's exact
-    scope is, so the vector comparison touches only this place's comments."""
+    scope is, so the vector comparison touches only this place's comments.
+
+    With `stances` or `firsthand` the scope is the comments with a mention
+    of this place that passes, read as search reads a mention (its
+    stance_sql, and experience as the extractor wrote it); with `in_set`,
+    only comments among %(set_ids)s."""
     import embedding
-    from .search import MODEL as EMBED_MODEL
+    from .search import MODEL as EMBED_MODEL, stance_sql
     join = order = ""
     if with_vec:
         join = (f"left join comment_embeddings e on e.comment_id = c.id "
                 f"and e.model = '{EMBED_MODEL}'")
         order = f"e.embedding <=> %(vec)s::halfvec({embedding.DIMS}) nulls last, "
+    if stances or firsthand:
+        passes = []
+        if stances:
+            passes.append(f"({stance_sql(v6)}) = any(%(stances)s)")
+        if firsthand:
+            passes.append("m.experience = 'firsthand'")
+        scope = f"""select distinct m.comment_id from mentions m
+            join mention_weights w on w.mention_id = m.id
+            where w.subreddit = %(sub)s and w.entity_key = %(key)s and {' and '.join(passes)}"""
+    else:
+        scope = """select distinct w.comment_id from mention_weights w
+            where w.subreddit = %(sub)s and w.entity_key = %(key)s"""
     return f"""
         with scope as materialized (
-            select distinct w.comment_id from mention_weights w
-            where w.subreddit = %(sub)s and w.entity_key = %(key)s
+            {scope}
         )
         select c.id, c.score, c.created_utc, length(c.body) as body_chars,
                left(c.body, %(chars)s) as body, {PERSON} as person,
@@ -246,9 +292,37 @@ def _comments_sql(with_vec, since):
         where c.subreddit = %(sub)s and c.body not in {GONE}
           and c.author is distinct from 'AutoModerator'
           {"and c.created_utc >= %(since)s" if since else ""}
+          {"and c.id = any(%(set_ids)s)" if in_set else ""}
         order by {order} c.score desc nulls last, c.id
         limit %(k)s
     """
+
+
+def _filters(ctx, args):
+    """(stances, firsthand, set name, the set's comment ids) as asked for,
+    each None or False when it was not. A ValueError says what to fix."""
+    stances = args.get("stances")
+    if stances is not None:
+        if not isinstance(stances, list) or not stances or not all(x in STANCES for x in stances):
+            raise ValueError(f"stances must be a non-empty list of {', '.join(STANCES)}")
+        stances = list(dict.fromkeys(stances))
+        if set(stances) == set(STANCES):
+            stances = None                      # every stance is no filter
+    firsthand = arg_bool(args, "firsthand", False)
+    name = args.get("within_set")
+    ids = None
+    if name is not None:
+        if not isinstance(name, str):
+            raise ValueError("within_set must be a set name like s1")
+        rs = ctx.sets.get(name)
+        if rs is None:
+            raise ValueError(f"no saved set named {name!r}; saved sets: {', '.join(ctx.sets) or 'none yet'}")
+        cols = [c[0] if isinstance(c, (list, tuple)) else c for c in rs.columns]
+        if "comment_id" not in cols:
+            raise ValueError(f"set {name} has no comment_id column, so it cannot narrow a scan")
+        i = cols.index("comment_id")
+        ids = list(dict.fromkeys(r[i] for r in rs.rows if r[i] is not None))
+    return stances, firsthand, name, ids
 
 
 def _vector(ctx, question):
@@ -460,6 +534,7 @@ def run(ctx, args):
     per_place = arg_int(args, "per_place", PER_PLACE_DEFAULT, 10, PER_PLACE_MAX)
     n_evidence = arg_int(args, "evidence_per_question", EVIDENCE_DEFAULT, 1, EVIDENCE_MAX)
     since = arg_date(args, "since")
+    stances, firsthand, set_name, set_ids = _filters(ctx, args)
     key = getattr(ctx, "model_key", None)
     if not key:
         raise ToolUnavailable("scan has no model key")
@@ -474,6 +549,11 @@ def run(ctx, args):
 
     unknown, places = [], []
     with bounded(ctx) as conn:
+        v6 = True
+        if stances or firsthand:
+            v6 = queries.v6_ready(conn, fetch_value)
+            if firsthand and not v6:
+                raise ValueError("firsthand cannot be told in this city's data; scan without it")
         for ref in refs:
             entity_key, problem = place.resolve(conn, ctx.sub, ref)
             if entity_key is None:
@@ -486,7 +566,12 @@ def run(ctx, args):
                 params["vec"] = vec
             if since:
                 params["since"] = since
-            rows = fetch_all(conn, _comments_sql(vec is not None, since), params)
+            if stances:
+                params["stances"] = stances
+            if set_ids is not None:
+                params["set_ids"] = set_ids
+            rows = fetch_all(conn, _comments_sql(vec is not None, since, bool(stances), firsthand,
+                                                 set_ids is not None, v6), params)
             known = place.names(conn, ctx.sub).places.get(entity_key) or {}
             places.append({"key": entity_key, "rows": rows,
                            "name": display_name(known.get("official_name"), entity_key),
@@ -539,6 +624,15 @@ def run(ctx, args):
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
 
+    narrowed = {}
+    if stances:
+        narrowed["stances"] = stances
+    if firsthand:
+        narrowed["firsthand"] = True
+    if since:
+        narrowed["since"] = since.isoformat()
+    if set_name is not None:
+        narrowed["within_set"] = set_name
     out = []
     for p in places:
         answers = []
@@ -564,9 +658,13 @@ def run(ctx, args):
             if p["why"]:
                 item["not_read_because"] = sorted(p["why"])
         if not p["total"]:
-            item["note"] = "No comments mention this place" + (" since then." if since else ".")
+            item["note"] = ("No comments about this place pass the filters; scan it without them."
+                            if narrowed else "No comments mention this place.")
         out.append(item)
+    if set_name is not None:
+        ctx.note_read([set_name])
     reply = {"places": out,
+             **({"filters": narrowed} if narrowed else {}),
              "scan": {"model": MODEL, "batches": len(jobs), "failed": failed,
                       "ms": int((time.monotonic() - started) * 1000)}}
     if unknown:

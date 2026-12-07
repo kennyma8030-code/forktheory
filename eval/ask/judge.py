@@ -92,7 +92,9 @@ ratings, the people behind each rating, and the official health-department list 
 areas). It can join the sets search and place saved, so it can count, group, compare over \
 time and check areas over all the data, not only a sample; at most 500 rows come back.
 - scan: a smaller model reads the comments that mention each of up to six places (all of \
-them, or the 60 or so nearest the questions when there are more; `sample` says so) and \
+them, or the 60 or so nearest the questions when there are more; `sample` says so; the \
+model may narrow them by stance, first-hand only, date or an earlier saved set, and the \
+reply's `filters` says how) and \
 returns the ones that answer up to four questions about the place: per place and question, \
 how many different people say yes, no, mixed or give a relevant fact, and the comments with \
 their ids and a quote checked to be the comment's own words. A quote in a scan reply \

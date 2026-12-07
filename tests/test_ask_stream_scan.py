@@ -198,6 +198,7 @@ class ScanCase(unittest.TestCase):
 
     def setUp(self):
         self.rows = {}
+        self.queries = []
         self.finder = lambda name, numbered: {}
         self.sess = session.Session(sub=SUB, model_key=KEY)
         self.patches = [
@@ -206,6 +207,7 @@ class ScanCase(unittest.TestCase):
             mock.patch.object(scan, "fetch_all", self.fetch),
             mock.patch.object(place, "resolve", self.resolve),
             mock.patch.object(place, "names", lambda conn, sub: mock.Mock(places={})),
+            mock.patch.object(scan.queries, "v6_ready", lambda conn, fetch: True),
         ]
         for p in self.patches:
             p.start()
@@ -220,7 +222,10 @@ class ScanCase(unittest.TestCase):
         return None, {"asked": ref, "status": "unknown", "candidates": []}
 
     def fetch(self, conn, sql, params):
+        self.queries.append((sql, dict(params)))
         rows = self.rows[params["key"]]
+        if "set_ids" in params:
+            rows = [r for r in rows if r["id"] in params["set_ids"]]
         return [dict(r, total=len(rows)) for r in rows[:params["k"]]]
 
     def answer(self, body):
@@ -352,6 +357,52 @@ class Scans(ScanCase):
             out = self.scan({"places": ["a"], "questions": ["Is it good for groups?"], "per_place": 100})
         self.assertEqual(out["scan"]["batches"], 5)
         self.assertLessEqual(most[0], 2)
+
+    def test_stances_and_firsthand_narrow_what_is_read(self):
+        self.rows["a"] = [row(1, "fine for one at the bar")]
+        out = self.scan({"places": ["a"], "questions": ["Can one person eat at the bar?"],
+                         "stances": ["pos", "neg", "pos"], "firsthand": True, "since": "2026-01"})
+        sql, params = self.queries[0]
+        self.assertEqual(params["stances"], ["pos", "neg"])
+        self.assertIn("= any(%(stances)s)", sql)
+        self.assertIn("m.experience = 'firsthand'", sql)
+        self.assertIn("c.created_utc >= %(since)s", sql)
+        self.assertEqual(out["filters"], {"stances": ["pos", "neg"], "firsthand": True, "since": "2026-01-01"})
+
+    def test_unnarrowed_reads_every_mention(self):
+        self.rows["a"] = [row(1, "fine for one at the bar")]
+        out = self.scan({"places": ["a"], "questions": ["Can one person eat at the bar?"],
+                         "stances": list(scan.STANCES)})                 # every stance is no filter
+        sql, params = self.queries[0]
+        self.assertNotIn("stances", params)
+        self.assertNotIn("from mentions m", sql)
+        self.assertNotIn("set_ids", sql)
+        self.assertNotIn("filters", out)
+
+    def test_a_saved_set_is_what_gets_read(self):
+        self.rows["a"] = [row(i, f"comment {i} on gluten") for i in range(1, 6)]
+        self.sess.save_set([("comment_id", "text"), ("entity_key", "text")], [("t1_c2", "a"), ("t1_c4", "a"), ("t1_c2", "b"),
+                                                          (None, "a")], "a search for gluten")
+        self.sess.save_set([("entity_key", "text"), ("people", "int4")], [("a", 3)], "a count by place")
+        self.finder = lambda name, numbered: {n: ("yes", text) for n, text in numbered.items()}
+        call_args = {"places": ["a"], "questions": ["Is there gluten-free food?"], "within_set": "s1"}
+        out = self.scan(call_args)
+        p = out["places"][0]
+        self.assertEqual(self.queries[0][1]["set_ids"], ["t1_c2", "t1_c4"])
+        self.assertEqual((p["comments"], p["read"]), (2, 2))
+        self.assertEqual({e["id"] for e in p["answers"][0]["evidence"]}, {"t1_c2", "t1_c4"})
+        self.assertEqual(out["filters"], {"within_set": "s1"})
+        for bad, why in (("s2", "no comment_id column"), ("s9", "no saved set named"), (7, "set name")):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, why):
+                self.scan(dict(call_args, within_set=bad))
+
+    def test_filters_that_leave_nothing_say_so(self):
+        self.rows["a"] = []
+        out = self.scan({"places": ["a"], "questions": ["Is there gluten-free food?"], "stances": ["neg"]})
+        self.assertIn("pass the filters", out["places"][0]["note"])
+        for bad in ([], ["good"], "pos"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.scan({"places": ["a"], "questions": ["Is there gluten-free food?"], "stances": bad})
 
     def test_nobody_spoke_to_it_is_unverified_not_no(self):
         self.rows["margon"] = [row(1, "Great cuban sandwich near Times Square.")]

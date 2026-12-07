@@ -72,6 +72,9 @@ scan does this in one call: give it all the candidates and every \
 condition as its own question ("good for a group of eight?", "can you eat \
 alone at the bar?"). One scan for the question's conditions is usually \
 enough; a second is for new candidates, not for the same places again. \
+Narrow what it reads: stances without "none" drops comments that only name \
+the place, firsthand keeps people who ate there, and within_set reads the \
+comments of a set you saved (search the topic, then scan that set). \
 Without scan, look within the \
 place's own comments (a search with restaurants set to it, or sql over its \
 mentions). A condition nobody speaks to is said to be unverified, or the \
