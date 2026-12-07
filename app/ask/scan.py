@@ -96,6 +96,12 @@ FINISH_RESERVE = 0.7
 # A batch is not worth sending with less time than this to answer in.
 MIN_BATCH_SECONDS = 3.0
 EMBED_SECONDS = 4.0
+# The longest the batches of one call may take. Most come back in 2-6 s; one
+# in ten thinks for 10 s or more over a batch full of answers (measured
+# 2026-12-07, when scans were taking 10-18 s of a question), and the reader
+# waiting on the answer is better served by the other nine now than by all
+# ten later. What was not read in time is reported.                     TUNE
+READ_SECONDS = 12.0
 GONE = "('[deleted]', '[removed]')"
 SAYS = ("yes", "no", "mixed", "info")
 
@@ -492,7 +498,7 @@ def run(ctx, args):
     # Every batch of every place, sent together. Each is priced at its worst
     # case before it goes, so the scans of one question stay under SCAN_USD.
     client = loop._client(key)
-    finish_by = ctx.deadline - FINISH_RESERVE
+    finish_by = min(ctx.deadline - FINISH_RESERVE, time.monotonic() + READ_SECONDS)
     room = SCAN_USD - ctx.spent("scan")
     jobs, unpaid = [], 0
     for p in places:
