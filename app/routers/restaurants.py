@@ -109,6 +109,10 @@ def mentions(
     include_deleted: Annotated[bool, Query(
         description="Include comments since deleted from Reddit "
                     "(their permalink is always null)")] = True,
+    q: Annotated[Optional[str], Query(
+        max_length=200,
+        description="Only comments containing every word of this, case aside; "
+                    "a \"quoted phrase\" is matched whole")] = None,
     sort: MentionSort = "recent",
     order: Order = "desc",
     extraction: WithExtraction = False,
@@ -129,7 +133,7 @@ def mentions(
 
     _require_entity(conn, sub, entity_key)
     q = MentionQuery(aspect=aspect, negated=negated, firsthand=firsthand,
-                     include_deleted=include_deleted, sort=sort, order=order,
+                     include_deleted=include_deleted, q=q, sort=sort, order=order,
                      extraction=extraction, limit=limit, offset=offset)
     rows, total = _extraction_or_503(lambda: queries.mentions_page(
         conn, sub, entity_key, q, fetch_all, fetch_value))

@@ -207,6 +207,25 @@ button.rated-row:hover > :first-child { color: var(--accent) }
 .cpane-title:focus { outline: none }
 .cpane-title + .place-quiet { margin-top: 4px }
 
+/* The search of a place's comments: a field under the heading, the width of
+   the pane, with its icon and its clear button inside it. */
+.cfind { position: relative; margin: 12px 8px 0; display: flex; align-items: center }
+.cfind > svg { position: absolute; left: 14px; color: var(--muted); pointer-events: none }
+.cfind input {
+  width: 100%; height: 40px; padding: 0 40px 0 38px; border: 0; border-radius: var(--r-pill); appearance: none;
+  background: var(--wash); color: var(--ink); font: inherit; font-size: 15px;
+}
+.cfind input::placeholder { color: var(--muted) }
+.cfind input::-webkit-search-cancel-button { display: none }
+.cfind input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.cfind-clear {
+  position: absolute; right: 6px; width: 28px; height: 28px; display: grid; place-items: center;
+  border: 0; border-radius: 50%; background: none; color: var(--muted);
+}
+.cfind-clear:hover { color: var(--ink) }
+/* A searched word where a comment has it. */
+.cmt-hit { background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; border-radius: 3px; padding: 0 1px }
+
 .minitabs { display: inline-flex; gap: 6px }
 .minitabs button {
   min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--lift-pill);

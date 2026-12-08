@@ -99,6 +99,8 @@ class MentionQuery(BaseModel):
     negated: Optional[bool] = None
     firsthand: Optional[bool] = None
     include_deleted: bool = True
+    # Words to find in the comments (queries.find_terms); None for all of them.
+    q: Optional[str] = None
     sort: MentionSort = "recent"
     order: SortOrder = "desc"
     extraction: bool = False

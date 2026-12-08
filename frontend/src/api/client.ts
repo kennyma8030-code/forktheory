@@ -236,7 +236,8 @@ export function boardsPath(
  *  extraction are sent only when asked for, so a reader's request is the
  *  one it always was. */
 const commentQuery = (q: CommentQuery) =>
-  `sort=${q.sort}` + (q.order ? `&order=${q.order}` : "") + (q.extraction ? "&extraction=true" : "");
+  `sort=${q.sort}` + (q.order ? `&order=${q.order}` : "") + (q.extraction ? "&extraction=true" : "") +
+  (q.q ? `&q=${encodeURIComponent(q.q)}` : "");
 
 export const api = {
   /** `share` is for an unfiltered first page only; see "A city's first page of ranking, shared".

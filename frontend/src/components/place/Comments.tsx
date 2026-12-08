@@ -1,8 +1,9 @@
-import { memo, useEffect, useRef, useState, type RefObject } from "react";
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { api } from "../../api/client";
 import type { CategoryVoice, CommentQuery, CommentSort, LevelSort, Mention, RatingCategory, SearchItem, SearchMatched, SortOrder, Voice } from "../../api/types";
 import { usePaged } from "../../hooks/usePaged";
 import { LEVEL_SORTS, isLevelSort } from "../../lib/extraction";
+import { findTerms, foldStart, marked } from "../../lib/find";
 import { ago, plural, redditUrl } from "../../lib/format";
 import { afterIds, afterPage, loaded, moreLabel, nextRequest, resultId, seenCount, type Loaded } from "../../lib/results";
 import { currentCity } from "../../state/city";
@@ -42,11 +43,21 @@ interface CardProps {
   /** List every field of the extraction schema, not only the ones filled
    *  in, until the card's own button says otherwise. */
   full?: boolean;
+  /** The words the list was searched for, marked where the comment has them. */
+  terms?: string[];
+}
+
+const NO_TERMS: string[] = [];
+
+/** Text with the searched words marked. */
+function Marked({ text, terms }: { text: string; terms: string[] }) {
+  if (!terms.length) return <>{text}</>;
+  return <>{marked(text, terms).map((p, i) => (p.hit ? <mark key={i} className="cmt-hit">{p.text}</mark> : <Fragment key={i}>{p.text}</Fragment>))}</>;
 }
 
 /** One Reddit comment as evidence. It links to Reddit only while the comment
  *  is still there: one deleted since has no link, and says so. */
-export const CommentCard = memo(function CommentCard({ mention: m, dev, full: listFull = false }: CardProps) {
+export const CommentCard = memo(function CommentCard({ mention: m, dev, full: listFull = false, terms = NO_TERMS }: CardProps) {
   const [whole, setWhole] = useState(false);
   const [extraction, setExtraction] = useState(false);
   // The card's own choice of all fields or only the filled ones, once its
@@ -60,6 +71,10 @@ export const CommentCard = memo(function CommentCard({ mention: m, dev, full: li
   const url = m.was_deleted_later ? null : redditUrl(m.permalink);
   const body = (m.body ?? "").trim();
   const long = body.length > FOLD;
+  // A long comment is folded to its start, unless what was searched for is
+  // further in: then it is folded to there, so the match is what shows.
+  const from = long && !whole ? foldStart(body, terms, FOLD) : 0;
+  const folded = `${from ? "…" : ""}${body.slice(from, from + FOLD).trimEnd()}${from + FOLD < body.length ? "… " : " "}`;
 
   return (
     <li className="cmt">
@@ -72,7 +87,7 @@ export const CommentCard = memo(function CommentCard({ mention: m, dev, full: li
         <ExtractionView itemId={m.comment_id} full={full} />
       ) : (
         <p className="cmt-body">
-          {long && !whole ? `${body.slice(0, FOLD).trimEnd()}… ` : body}
+          <Marked text={long && !whole ? folded : body} terms={terms} />
           {long && !whole && (
             <button type="button" className="textlink" onClick={() => setWhole(true)}>Read all</button>
           )}
@@ -233,25 +248,60 @@ export function CommentsPane({ entityKey, view, match, dev, onAll, title }: Pane
   );
 }
 
-/** Every comment that mentions the place, a few at a time, in the order chosen. */
+// How long the box is left alone before what is in it is searched for: long
+// enough that a word being typed is one request, not one a letter.
+const FIND_WAIT = 250;
+
+/** Every comment that mentions the place, a few at a time, in the order
+ *  chosen, or only those containing the words typed into the box. */
 function AllComments({ entityKey, dev, title }: Pick<PaneProps, "entityKey" | "dev" | "title">) {
   const by = useCommentOrder(dev);
+  const [typed, setTyped] = useState("");
+  const [find, setFind] = useState("");
+  useEffect(() => {
+    const t = window.setTimeout(() => setFind(typed), FIND_WAIT);
+    return () => window.clearTimeout(t);
+  }, [typed]);
+  // The terms, not the text, are what the list depends on: a trailing space
+  // or a lone letter asks for nothing new.
+  const terms = useMemo(() => findTerms(find), [find]);
+  const q = terms.map((t) => (t.includes(" ") ? `"${t}"` : t)).join(" ");
   const paged = usePaged(
-    `${currentCity()}|${entityKey}|${by.key}`,
-    (offset, limit, signal) => api.mentions(entityKey, by.query, offset, limit, signal),
+    `${currentCity()}|${entityKey}|${by.key}|${q}`,
+    (offset, limit, signal) => api.mentions(entityKey, q ? { ...by.query, q } : by.query, offset, limit, signal),
     10,
   );
+  const found = paged.total ? plural(paged.total, "comment", "comments") : "Comments";
   return (
     <>
       <div className="cpane-head">
         <h3 className="cpane-title" tabIndex={-1} ref={title}>
-          {paged.total ? plural(paged.total, "comment", "comments") : "Comments"}
+          {q && paged.total ? `${found} found` : found}
         </h3>
         <SortTabs sorts={SORTS} value={by.sort} onChange={by.setSort} />
       </div>
+      <div className="cfind" role="search">
+        <Icon name="search" size={16} stroke={2.4} />
+        <input
+          type="search" value={typed} placeholder="Search these comments" aria-label="Search these comments"
+          maxLength={200} enterKeyHint="search" autoComplete="off" spellCheck={false}
+          onChange={(e) => setTyped(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && typed) {
+              e.stopPropagation();
+              setTyped("");
+            }
+          }}
+        />
+        {typed && (
+          <button type="button" className="cfind-clear" aria-label="Clear the search" onClick={() => setTyped("")}>
+            <Icon name="close" size={14} stroke={2.6} />
+          </button>
+        )}
+      </div>
       {dev && <DevBar by={by} />}
-      <PagedList paged={paged} empty="No comments yet.">
-        {(m: Mention) => <CommentCard key={m.mention_id} mention={m} dev={dev} full={by.full} />}
+      <PagedList paged={paged} empty={q ? `No comment here has ${terms.length > 1 ? "all of " : ""}${terms.map((t) => `“${t}”`).join(", ")}.` : "No comments yet."}>
+        {(m: Mention) => <CommentCard key={m.mention_id} mention={m} dev={dev} full={by.full} terms={terms} />}
       </PagedList>
     </>
   );

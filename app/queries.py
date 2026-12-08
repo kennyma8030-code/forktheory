@@ -27,6 +27,7 @@ from mention_weights or mention_v2 may use mentions: those ids are already
 live ones.
 """
 
+import re
 import time
 
 from psycopg2.errors import QueryCanceled, UndefinedColumn, UndefinedTable
@@ -72,6 +73,32 @@ def like_pattern(text):
     """`text` as an escaped contains-pattern. Every LIKE on caller input goes
     through this or like_escape."""
     return "%" + like_escape(text) + "%"
+
+
+# The most terms one comment search may hold, and the shortest worth
+# matching: a single letter is in every comment.
+FIND_TERMS = 8
+FIND_MIN = 2
+_FIND = re.compile(r'"([^"]*)"|(\S+)')
+
+
+def find_terms(text):
+    """The words and "quoted phrases" a reader typed to find comments by, in
+    order, without repeats (case aside): at most FIND_TERMS, each at least
+    FIND_MIN characters. A comment matches when it contains every one, as
+    typed, anywhere in a word, so "pastr" finds pastrami while it is still
+    being typed. frontend/src/lib/find.ts splits the same way, to mark what
+    matched."""
+    out, seen = [], set()
+    for phrase, word in _FIND.findall(text or ""):
+        term = " ".join((phrase or word.strip('"')).split())
+        if len(term) < FIND_MIN or term.lower() in seen:
+            continue
+        seen.add(term.lower())
+        out.append(term)
+        if len(out) == FIND_TERMS:
+            break
+    return out
 
 
 def _columns(algo):
@@ -558,6 +585,12 @@ def mentions_page(conn, sub, entity_key, q, fetch_all, fetch_value):
         params.append(q.aspect)
     if not q.include_deleted:
         where.append("c.was_deleted_later = false")
+    # A reader's search of this place's comments: every term must be in the
+    # text. No index is needed: the scan is one place's comments, a few
+    # thousand at the most (Katz's), which Postgres reads in milliseconds.
+    for term in find_terms(q.q):
+        where.append("c.body ilike %s")
+        params.append(like_pattern(term))
 
     base = f"""
         {PLACE_MENTIONS}

@@ -24,6 +24,8 @@ export interface CommentQuery {
   sort: CommentSort;
   order?: SortOrder;
   extraction?: boolean;
+  /** Only comments containing every word of this (lib/find.ts). */
+  q?: string;
 }
 /** Which scoring ranks the ledger: v1 is the original, v2 the new one
  *  (recent people, bad experiences count double, standout-complaint flag). */
