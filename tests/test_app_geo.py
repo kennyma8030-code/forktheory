@@ -286,9 +286,8 @@ class Geocoding(unittest.TestCase):
 
         def down(chunk):
             raise OSError("census is down")
-        # Nothing is placed and nothing is raised: the run goes on to its other cities.
-        out = locations.geocode([sd_row("2", "NEW", "9 NEW ST")], "CA", cache_path=self.cache, ask=down, pause=0)
-        self.assertEqual([r["lat"] for r in out], [None])
+        with self.assertRaises(locations.NotGeocoded):
+            locations.geocode([sd_row("2", "NEW", "9 NEW ST")], "CA", cache_path=self.cache, ask=down, pause=0)
         with open(self.cache, encoding="utf-8") as f:
             self.assertEqual(f.read(), before)
 
@@ -301,14 +300,47 @@ class Geocoding(unittest.TestCase):
                 # A reply that ends before its length: not an OSError.
                 raise http.client.IncompleteRead(b"")
             return self.ask(chunk)
-        with mock.patch.object(locations, "CENSUS_BATCH", 1):
-            out = locations.geocode(rows, "CA", cache_path=self.cache, ask=ask, pause=0)
-        # The batch after the bad one was still sent, placed and cached.
+        # No rows come back: a city with addresses unasked is not written.
+        with mock.patch.object(locations, "CENSUS_BATCH", 1), self.assertRaises(locations.NotGeocoded):
+            locations.geocode(rows, "CA", cache_path=self.cache, ask=ask, pause=0)
+        # The batch after the bad one was still sent and cached.
         self.assertEqual([[a[0] for a in c] for c in self.asked], [["1 BAD ST"], ["388 E MAIN ST"]])
-        self.assertEqual([r["lat"] for r in out], [None, 32.79499])
+        with open(self.cache, encoding="utf-8") as f:
+            self.assertEqual(list(json.load(f)), ["388 E MAIN ST|EL CAJON|CA|92020"])
         self.asked.clear()
-        self.geocode(rows)
+        out = self.geocode(rows)
         self.assertEqual([[a[0] for a in c] for c in self.asked], [["1 BAD ST"]])
+        self.assertEqual([r["lat"] for r in out], [None, 32.79499])
+
+    def test_a_city_with_a_skipped_batch_keeps_its_file_and_the_run_fails_after_the_others(self):
+        def half(chunk):
+            if chunk[0][0] == "1 BAD ST":
+                raise OSError("census is down")
+            return self.ask(chunk)
+        rows = [sd_row("1", "CUT SHORT", "1 BAD ST"), sd_row("2", "MAL AL SHAM", "388 E MAIN ST", "El Cajon", "92020")]
+        fetchers = {"FoodSanDiego": lambda: locations.geocode(rows, "CA", cache_path=self.cache, ask=half, pause=0),
+                    "chicagofood": lambda: [{"id": "1", "dba": "A Diner", "boro": "Chicago", "street": "1 W MADISON ST",
+                                             "lat": "41.88", "lng": "-87.63"}]}
+        d = os.path.dirname(os.path.dirname(self.cache))
+        files = {sub: os.path.join(d, sub + ".json") for sub in fetchers}
+        with open(files["FoodSanDiego"], "w", encoding="utf-8") as f:
+            f.write('{"keep": []}')
+        # The floors are passed on purpose: only the skipped batch refuses the file.
+        with mock.patch.object(locations, "FETCHERS", fetchers), mock.patch.dict(geo.FILES, files), \
+                mock.patch.object(locations, "CENSUS_BATCH", 1), \
+                mock.patch.dict(locations.MIN_NAMES, {"FoodSanDiego": 1, "chicagofood": 1}), \
+                mock.patch("sys.argv", ["locations.py", "--all", "--subreddit", "FoodSanDiego",
+                                        "--subreddit", "chicagofood"]):
+            with self.assertRaises(SystemExit) as stop:
+                locations.main()
+        self.assertIn("FoodSanDiego", str(stop.exception))
+        self.assertNotIn("chicagofood", str(stop.exception))
+        with open(files["FoodSanDiego"], encoding="utf-8") as f:
+            self.assertEqual(f.read(), '{"keep": []}')
+        with open(files["chicagofood"], encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"a diner": [[41.88, -87.63, "1 W MADISON ST", "Chicago"]]})
+        with open(self.cache, encoding="utf-8") as f:
+            self.assertEqual(list(json.load(f)), ["388 E MAIN ST|EL CAJON|CA|92020"])
 
     def test_an_answer_for_an_address_that_was_not_sent_is_left_out(self):
         def ask(chunk):

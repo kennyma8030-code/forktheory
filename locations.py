@@ -363,6 +363,10 @@ def _write_cache(path, cache):
     os.replace(path + ".tmp", path)
 
 
+class NotGeocoded(Exception):
+    """The geocoder failed on part of a city's addresses, so its pins are incomplete."""
+
+
 def geocode(rows, state, cache_path=None, ask=census_batch, pause=1.0):
     """`rows` with lat and lng filled in from the Census geocoder where they
     were missing and it placed the address (accepted). Every match is
@@ -373,10 +377,11 @@ def geocode(rows, state, cache_path=None, ask=census_batch, pause=1.0):
     courtesy to a free public service.
 
     A batch the service fails on after its retries (CENSUS_ERRORS) is
-    skipped and said so: its addresses stay out of the cache, so they have no
-    pin this time and are asked again on the next run, and the batches that
-    did answer, and the cities after this one, are not lost with it. If that
-    leaves too few pins to be the city's map, write() refuses the file."""
+    skipped and said so, and the batches after it are still sent and
+    cached, so the next run asks only for what this one could not. Then the
+    run of this city ends in NotGeocoded: rows with some addresses unasked
+    would be a map with places missing that passes for the whole one, so
+    the city's file is left as it was (main goes on to the other cities)."""
     cache_path = cache_path or GEOCODE_CACHE
     cache = _read_cache(cache_path)
     wanted = {census_address(r, state) for r in rows if r.get("lat") in (None, "")}
@@ -399,8 +404,8 @@ def geocode(rows, state, cache_path=None, ask=census_batch, pause=1.0):
         _write_cache(cache_path, cache)
         print(f"    {min(start + CENSUS_BATCH, len(todo)):,} of {len(todo):,} sent")
     if skipped:
-        print(f"  NOT GEOCODED: {skipped:,} of {len(todo):,} addresses, in batches the Census geocoder "
-              f"failed on; run again to place them")
+        raise NotGeocoded(f"{skipped:,} of {len(todo):,} addresses were in batches the Census geocoder failed "
+                          f"on; the file was not written, run again to place them")
     directed = directed_streets(cache)
     out = []
     for r in rows:
@@ -495,8 +500,9 @@ def main():
     for sub in args.subreddit or FETCHERS:
         try:
             write(sub, args.all)
-        except TooFew as e:
-            print(f"REFUSED: {e}")
+        except (TooFew, NotGeocoded) as e:
+            # This city's file stays as it was; the others are still written.
+            print(f"REFUSED: r/{sub}: {e}" if isinstance(e, NotGeocoded) else f"REFUSED: {e}")
             failed.append(sub)
     if failed:
         raise SystemExit(f"not written: {', '.join(failed)}")

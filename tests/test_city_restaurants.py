@@ -88,6 +88,21 @@ class Addresses(unittest.TestCase):
             with self.subTest(raw=none):
                 self.assertIsNone(unit(none))
 
+    def test_toronto_reads_a_building_named_after_the_street_as_no_part_of_it(self):
+        # Toronto's types are the words DineSafe ends a street with, not every
+        # type the other cities know: "Ctr" and "Plz" there are buildings.
+        self.assertEqual(C.TORONTO_STREET_TYPES, frozenset(
+            "ST AVE RD BLVD DR CRES CRT CRCT CRCL CIR CIRCT WAY PL SQ LANE LN TRL GDNS HTS PKWY TER GATE GT GRN GRV "
+            "MALL PARK PK LINE WALK ROW PATH QUAY ESPLANADE QUEENSWAY KINGSWAY BOARDWALK CROSS MEWS WHARF PROMENADE "
+            "WOOD HILL".split()))
+        self.assertLessEqual(C._NOT_TORONTO_TYPES, set(streets.TYPES.values()))
+        for raw in ("220 Yonge St Eaton Ctr", "200 Bay St Royal Bank Plz", "1 Front St W Union Pt",
+                    "161 Bay St BCE Place", "100 King St W First Canadian Ct"):
+            with self.subTest(raw=raw):
+                self.assertEqual(C.toronto_street_unit(raw)[0], " ".join(raw.upper().split()[:4 if " W " in raw else 3]))
+        self.assertLessEqual(streets.HIGHWAYS, set(streets.TYPES.values()))
+
+
 class SanDiego(unittest.TestCase):
     """The county's permit list: which permits are places, and one row per place."""
 
@@ -183,6 +198,9 @@ class SanDiego(unittest.TestCase):
                           ("500 HOTEL CIRCLE N 12", ("500 HOTEL CIRCLE N", "12")),
                           ("100 HARBOR DR N", ("100 HARBOR DR N", "")),
                           ("1838 COAST HIGHWAY S", ("1838 COAST HIGHWAY S", "")),
+                          # After a highway's number as well, and before a suite.
+                          ("937 COAST HWY 101 S", ("937 COAST HWY 101 S", "")),
+                          ("937 COAST HWY 101 S B", ("937 COAST HWY 101 S", "B")),
                           ("13480 EVENING CREEK DR N 150", ("13480 EVENING CREEK DR N", "150")),
                           ("635 HOTEL CIR", ("635 HOTEL CIR", "")),
                           # On any other street the letter is a suite, and so it is
@@ -202,8 +220,6 @@ class SanDiego(unittest.TestCase):
             with self.subTest(kind=kind):
                 self.assertEqual(C.san_diego_address(f"1 MAIN {kind} B"), (f"1 MAIN {kind}", "B"))
         self.assertEqual(C.san_diego_address("2445 HOTEL CIRCLE 12"), ("2445 HOTEL CIRCLE", "12"))
-        self.assertLessEqual(set(streets.TYPES.values()), C.TORONTO_STREET_TYPES)
-        self.assertLessEqual(streets.HIGHWAYS, set(streets.TYPES.values()))
 
     def test_the_same_number_on_a_directed_street_and_its_plain_one_is_two_places(self):
         name = "HARBOR FISH"
@@ -507,6 +523,13 @@ class Coordinates(unittest.TestCase):
         self.assertEqual([(r["dba"], r["street"], r["lat"], r["lng"], r["pin_street"]) for r in out],
                          [("Taco Spot", "7 Bloor St W", "43.67", "-79.39", "5 BLOOR ST W")])
 
+    def test_toronto_counts_a_place_once_with_and_without_its_buildings_name(self):
+        out = self.toronto(
+            self.rec("001VoAAAAAAAAAAAAA", "None", "Sushi Counter", "220 Yonge St None M5B 2H1", "2026-05-01"),
+            self.rec("10910000", "10910000", "SUSHI COUNTER", "220 YONGE ST EATON CTR None M5B 2H1", "2025-06-01"))
+        self.assertEqual([(r["dba"], r["pin_street"], r["inspection_date"]) for r in out],
+                         [("Sushi Counter", "220 YONGE ST", "2026-05-01")])
+
     def test_toronto_never_matches_records_on_a_blank_address(self):
         out = self.toronto(
             self.rec("001VoAAAAAAAAAAAAA", "None", "FOOD TRUCK", "", "2026-05-01"),
@@ -653,9 +676,27 @@ class Denver(unittest.TestCase):
             self.assertEqual(doors(*order), [["2020-BFN-1"], ["2021-BFN-2", "2023-BFN-4"], ["2022-BFN-3"]])
         # With one door to be the same as, it is that door.
         self.assertEqual(doors(one, both), [["2020-BFN-1", "2022-BFN-3"]])
-        self.assertEqual(doors(lic("2020-BFN-1", "Retail Food", "Club", "200 N QUEBEC ST 800", "200 N QUEBEC ST", x, y),
-                               lic("2021-BFN-2", "Retail Food", "Club", "200 N QUEBEC ST 800-119", "200 N QUEBEC ST", x, y)),
-                         [["2020-BFN-1", "2021-BFN-2"]])
+
+    def test_units_inside_one_plain_unit_are_that_units_door(self):
+        import itertools
+        x, y = 3141000, 1699000
+
+        def doors(*licences):
+            return sorted(sorted(a["BFN"] for a in d) for d in C.denver_doors(list(licences)))
+
+        def club(n, unit):
+            return lic(f"202{n}-BFN-{n}", "Retail Food", "Club", f"200 N QUEBEC ST {unit}".strip(), "200 N QUEBEC ST",
+                       x + n, y)
+        plain, a119, a120, deeper = club(1, "800"), club(2, "800-119"), club(3, "800-120"), club(4, "800-119-B")
+        # "800" is the suite the others are in: one restaurant, one pin, in any order.
+        for order in itertools.permutations([plain, a119, a120, deeper]):
+            self.assertEqual(doors(*order), [["2021-BFN-1", "2022-BFN-2", "2023-BFN-3", "2024-BFN-4"]])
+        self.assertEqual(doors(plain, a119), [["2021-BFN-1", "2022-BFN-2"]])
+        # Without the plain one, 119 and 120 are two doors, as BC-43 and BC-45 are.
+        self.assertEqual(doors(a119, a120), [["2022-BFN-2"], ["2023-BFN-3"]])
+        # A licence with no unit still joins the one door there is.
+        self.assertEqual(doors(plain, a119, a120, club(5, "")),
+                         [["2021-BFN-1", "2022-BFN-2", "2023-BFN-3", "2025-BFN-5"]])
 
     def test_the_company_around_a_name_is_dropped(self):
         for raw, name in [("Sadboy Creamery LLC", "Sadboy Creamery"), ("Dijlah Restaurant LLC.", "Dijlah Restaurant"),
@@ -678,6 +719,12 @@ class Denver(unittest.TestCase):
         # In the licence's company field they are the company's.
         self.assertEqual(C.denver_name("Delectable Egg Enterprises", company=True), "Delectable Egg")
         self.assertEqual(C.denver_name("Bash Limited", company=True), "Bash")
+        # ...but what follows a "dba" there is a trade name again.
+        self.assertEqual(C.denver_name("Good Food LLC dba Smooth Operations", company=True), "Smooth Operations")
+        self.assertEqual(C.denver_name("Taco Holdings Inc dba Taco Enterprises", company=True), "Taco Enterprises")
+        self.assertEqual(C.denver_name("Taco Holdings Inc dba Taco Enterprises LLC", company=True), "Taco")
+        self.assertEqual(C.denver_listed({"TRADE_NAME": None, "ENTITY_NAME": "Good Food LLC dba Smooth Operations"}),
+                         ["Smooth Operations"])
 
     def test_a_licence_for_several_concepts_names_each_of_them(self):
         self.assertEqual(C.denver_names("Beckon/Major Tom"), ["Beckon", "Major Tom"])
@@ -688,15 +735,22 @@ class Denver(unittest.TestCase):
         self.assertEqual(C.denver_names("SIDEBAR/REVISION COFFEE AT SIDEBAR"), ["SIDEBAR", "REVISION COFFEE"])
         self.assertEqual(C.denver_names("Hotel Teatro/The Nickel"), ["Hotel Teatro", "The Nickel"])
         self.assertEqual(C.denver_names("Union Station/Park Club Inn"), ["Union Station", "Park Club Inn"])
-        # A slash beside a company, a caterer or a hotel's Suites, or before
-        # only the city, leaves the name whole.
-        for name in ("N/A", "MUSEUM OF CONTEMPORARY ART/DENVER", "VIB BY BEST WESTERN DENVER/RINO",
-                     "HI/JH Speer Colorado LP", "HAMPTON INN & SUITES DENVER AIRPORT/GATEWAY PARK",
+        # A slash beside a company, a caterer or a hotel's Suites leaves the
+        # name whole, and so does one with no piece that is a name by itself.
+        for name in ("N/A", "HI/JH Speer Colorado LP", "HAMPTON INN & SUITES DENVER AIRPORT/GATEWAY PARK",
                      "Sodexo/Liberty Global", "DRI/MAPLE 20TH STREET STATION LLC", "Joe's Pizza",
-                     # A neighbourhood or a word for any place is not a restaurant of its own.
-                     "Bodega Denver/Highlands", "Cart-Driver RiNo / LoHi", "Breakfast/Lunch Cafe",
-                     "Olive & Finch Kitchen/Bar"):
+                     "Breakfast/Lunch Cafe", "Kitchen/Bar", "Denver/RiNo", "Sodexo/Highlands"):
             self.assertEqual(C.denver_names(name), [name])
+        # A piece that is only a neighbourhood or a word for any place is not
+        # a restaurant of its own: it is left out, and the others are the names.
+        for name, names in (("MUSEUM OF CONTEMPORARY ART/DENVER", ["MUSEUM OF CONTEMPORARY ART"]),
+                            ("VIB BY BEST WESTERN DENVER/RINO", ["VIB BY BEST WESTERN DENVER"]),
+                            ("Bodega Denver/Highlands", ["Bodega Denver"]),
+                            ("Cart-Driver RiNo / LoHi", ["Cart-Driver RiNo"]),
+                            ("The Kitchen/Upstairs", ["Upstairs"]), ("Baker/Beckon", ["Beckon"]),
+                            ("Food Hall/Golden", ["Food Hall"]),
+                            ("Beckon/Bar/Major Tom", ["Beckon", "Major Tom"])):
+            self.assertEqual(C.denver_names(name), names)
         self.assertEqual(C.denver_names("BAR 38; THE BAR AT PLAZA 38; PLAZA 38"),
                          ["BAR 38", "THE BAR AT PLAZA 38", "PLAZA 38"])
         # A place or a plain word inside a longer name is still that name.
@@ -778,6 +832,29 @@ class Denver(unittest.TestCase):
         self.assertTrue(C.denver_not_food("Federal Shell", tobacco=True))
         self.assertFalse(C.denver_not_food("Crab Shell"))
         self.assertFalse(C.denver_not_food("The Pharmacy Bar"))
+
+    def test_a_tobacco_licence_elsewhere_in_the_building_makes_no_shop_of_a_counter(self):
+        def food(n, name, unit, entity="Some Company LLC", dadid=158181):
+            return dict(lic(f"2021-BFN-{n}", "Retail Food", name, f"8500 PENA BLVD {unit}".strip(), "8500 PENA BLVD",
+                            entity=entity), DADID=dadid)
+
+        def tobacco(n, name, unit, dadid=158181):
+            return dict(lic(f"2022-BFN-{n}", "Retail Tobacco Store", name, f"8500 PENA BLVD {unit}".strip(),
+                            "8500 PENA BLVD", entity=f"Tobacco Holder {n} Inc"), DADID=dadid)
+        rows = C.denver_rows([
+            tobacco(1, "Concourse Cigars", "B-40"), tobacco(2, "Hudson Liquor", "A-2 & A-3"),
+            tobacco(3, "Gateway Liquor", ""), tobacco(4, "Nobody", "", dadid=None),
+            food(1, "The Pharmacy", "B-12"),                    # a bar: the cigar shop is another unit
+            food(2, "Concourse Pharmacy", "B-40"),              # the same unit as a tobacco licence
+            food(3, "Hudson Liquor", "A-3"),                    # a unit that shares a number with one
+            food(4, "Gateway Liquor", "C-7"),                   # the tobacco licence names no unit, but is its own
+            food(5, "Terminal Liquor", ""),                     # no unit: the address is all there is
+            food(6, "Crab Shell", "9", dadid=None),             # no id on either side is not the same id
+            food(7, "Zero Liquors", "5", dadid=0)])
+        self.assertEqual(sorted(by_key(rows)), ["crab shell", "pharmacy", "zero liquors"])
+        sites = C.denver_tobacco_sites([tobacco(1, "X", "", dadid=0), tobacco(2, "Y", "", dadid=None),
+                                        dict(tobacco(3, "Z", "", dadid=""), ADDRESS="", AddressNoUnit="")])
+        self.assertEqual(set(sites), {("at", "8500 PENA BLVD")})
 
     def test_a_blank_written_as_a_trade_name_is_not_a_name(self):
         self.assertEqual(C.denver_listed({"TRADE_NAME": "N/A", "ENTITY_NAME": "Good Tacos LLC"}), ["Good Tacos"])
