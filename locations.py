@@ -47,6 +47,7 @@ and writes every name.
 import argparse
 import collections
 import csv
+import http.client
 import io
 import json
 import os
@@ -57,6 +58,7 @@ import urllib.request
 import uuid
 
 import extract          # for normalize_entity, so keys match mentions.entity_key
+import streets
 import subreddits
 from app import geo
 
@@ -159,6 +161,9 @@ CENSUS_BATCH = 1000
 # retried than waited on: four attempts at this cost minutes, not the better
 # part of an hour.
 CENSUS_TIMEOUT = 120
+# What a request to the service fails with: a refused or dropped connection
+# or a timeout (OSError), or a reply that ends before its length (HTTPException).
+CENSUS_ERRORS = (OSError, http.client.HTTPException)
 GEOCODE_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "census_geocode.json")
 # San Diego writes "03RD AVE" and "05TH AVE", which the geocoder does not
 # match; "3RD AVE" it does.
@@ -169,7 +174,8 @@ def census_address(row, state):
     """The address of a fetcher's row as one line of the geocoder's file
     (street, city, state, zip), which is also its key in the cache. A row
     can give a `geocode_street` to send instead of its street: San Diego's
-    is the street without its suite, which the geocoder matches exactly."""
+    is the street without its suite, which the geocoder matches exactly
+    (the suite it left off is the row's `geocode_unit`, for accepted)."""
     street = row.get("geocode_street")
     street = street if street is not None else row.get("street")
     street = _PADDED_ORDINAL.sub(r"\1", " ".join((street or "").split()))
@@ -181,7 +187,12 @@ def census_batch(addresses, attempts=4):
     (census_address tuples) the Census geocoder matched, Exact or not; a tie
     between two places and no match at all are left out. Whether a Non_Exact
     match is good enough is decided where it is used (accepted), so the
-    cache keeps the answer and a change of rule does not have to ask again."""
+    cache keeps the answer and a change of rule does not have to ask again.
+
+    The reply is not trusted: a body cut short in transit (IncompleteRead,
+    which is not an OSError) is retried like a dropped connection, and a line
+    whose id is not one that was sent is left out rather than pinned on
+    whichever address it happens to index."""
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n")
     for i, address in enumerate(addresses):
@@ -197,7 +208,7 @@ def census_batch(addresses, attempts=4):
             with urllib.request.urlopen(request, timeout=CENSUS_TIMEOUT) as r:
                 text = r.read().decode("utf-8", "replace")
             break
-        except OSError as e:
+        except CENSUS_ERRORS as e:
             if attempt == attempts - 1:
                 raise
             wait = 5 * 2 ** attempt
@@ -214,23 +225,14 @@ def census_batch(addresses, attempts=4):
             lng, lat = (float(x) for x in line[5].split(","))
         except ValueError:
             continue
-        found[i] = (lat, lng, line[3] == "Exact", line[4])
+        if 0 <= i < len(addresses):
+            found[i] = (lat, lng, line[3] == "Exact", line[4])
     return found
 
 
-# The spellings of a street's type and direction, each folded to one, so
-# "AVENUE" meets "AVE" and "NORTH" meets "N".
-_STREET_TYPES = {
-    "AVE": "AVE", "AV": "AVE", "AVENUE": "AVE", "ST": "ST", "STREET": "ST", "RD": "RD", "ROAD": "RD",
-    "DR": "DR", "DRIVE": "DR", "BLVD": "BLVD", "BL": "BLVD", "BOULEVARD": "BLVD", "WAY": "WAY", "LN": "LN",
-    "LANE": "LN", "CT": "CT", "COURT": "CT", "PL": "PL", "PLACE": "PL", "CIR": "CIR", "CIRCLE": "CIR",
-    "PKWY": "PKWY", "PARKWAY": "PKWY", "HWY": "HWY", "HY": "HWY", "HIGHWAY": "HWY", "TER": "TER",
-    "TERRACE": "TER", "TRL": "TRL", "TRAIL": "TRL", "LOOP": "LOOP", "SQ": "SQ", "SQUARE": "SQ", "PLZ": "PLZ",
-    "PLAZA": "PLZ", "ROW": "ROW", "CTR": "CTR", "WALK": "WALK", "MALL": "MALL", "PT": "PT", "ALY": "ALY",
-    "XING": "XING", "CV": "CV", "GLN": "GLN", "RDG": "RDG", "RUN": "RUN", "PASS": "PASS", "RTE": "RTE",
-    "ROUTE": "RTE"}
-_DIRECTIONS = {"N": "N", "S": "S", "E": "E", "W": "W", "NE": "NE", "NW": "NW", "SE": "SE", "SW": "SW",
-               "NORTH": "N", "SOUTH": "S", "EAST": "E", "WEST": "W"}
+# The spellings of a street's type and direction, each folded to one: the
+# table city_restaurants.san_diego_address splits the same streets with.
+_STREET_TYPES, _DIRECTIONS = streets.TYPES, streets.DIRECTIONS
 # Words the Census shortens in San Diego's street names ("CAM DEL RIO N",
 # "CLL BARCELONA", "PSO DEL NORTE", "BUS PARK DR").
 _NAME_WORDS = {"CAM": "CAMINO", "CLL": "CALLE", "PSO": "PASEO", "BUS": "BUSINESS"}
@@ -307,19 +309,26 @@ def directed_streets(cache):
     return out
 
 
-def accepted(address, hit, directed=frozenset()):
+def accepted(address, hit, directed=frozenset(), unit=""):
     """The (lat, lng) of a cached answer to pin `address` at, or None: an
     Exact match, or a Non_Exact one that is the same address (same_address).
 
-    One more Non_Exact match is refused: the county wrote a direction, the
-    Census dropped it, and the Census knows a directed street of that name
-    in that zip (`directed`, from directed_streets). There the direction is
-    what tells two places apart -- "937 S COAST HWY 101" answered as "937
-    COAST HWY 101" is three kilometres up the coast in Leucadia, and "616 W
-    MARKET ST" answered as "616 MARKET ST" is a kilometre east of Kettner --
-    so the answer is a guess. Where the Census has no directed street of the
-    name ("2469 E BROADWAY" in Golden Hill), the county's direction is only
-    a spelling."""
+    Two more Non_Exact matches are refused. In the first the county wrote a
+    direction, the Census dropped it, and the Census knows a directed street
+    of that name in that zip (`directed`, from directed_streets). There the
+    direction is what tells two places apart -- "937 S COAST HWY 101"
+    answered as "937 COAST HWY 101" is three kilometres up the coast in
+    Leucadia, and "616 W MARKET ST" answered as "616 MARKET ST" is a
+    kilometre east of Kettner -- so the answer is a guess. Where the Census
+    has no directed street of the name ("2469 E BROADWAY" in Golden Hill),
+    the county's direction is only a spelling.
+
+    In the second the street was sent with no direction, the Census put one
+    on it, and the `unit` the loader split off begins with another: "635
+    HOTEL CIR" with unit "S", answered as "635 HOTEL CIR N". The unit was
+    the street's direction after all (city_restaurants.san_diego_address
+    keeps it on the streets it knows to have one, and this is for the ones
+    it does not), and the answer is on the other street."""
     if not hit or len(hit) != 4:
         return None
     lat, lng, exact, matched = hit
@@ -328,8 +337,12 @@ def accepted(address, hit, directed=frozenset()):
     if not same_address(address, matched):
         return None
     _, name, _, directions = street_parts(address[0])
+    m_directions = street_parts(matched.split(",")[0])[3]
     zips = {address[3][:5], matched.split(",")[-1].strip()[:5]}
-    if directions and not street_parts(matched.split(",")[0])[3] and any((name, z) in directed for z in zips):
+    if directions and not m_directions and any((name, z) in directed for z in zips):
+        return None
+    wrote = _DIRECTIONS.get((unit or "").upper().split(" ")[0])
+    if not directions and m_directions and wrote and (wrote,) != m_directions:
         return None
     return lat, lng
 
@@ -357,25 +370,44 @@ def geocode(rows, state, cache_path=None, ask=census_batch, pause=1.0):
     without asking again; a miss is asked again next time, in case the
     Census has since learned the street, and so is an entry cached in an
     older shape. Batches go one at a time with a pause between, as a
-    courtesy to a free public service."""
+    courtesy to a free public service.
+
+    A batch the service fails on after its retries (CENSUS_ERRORS) is
+    skipped and said so: its addresses stay out of the cache, so they have no
+    pin this time and are asked again on the next run, and the batches that
+    did answer, and the cities after this one, are not lost with it. If that
+    leaves too few pins to be the city's map, write() refuses the file."""
     cache_path = cache_path or GEOCODE_CACHE
     cache = _read_cache(cache_path)
     wanted = {census_address(r, state) for r in rows if r.get("lat") in (None, "")}
     todo = sorted(a for a in wanted if a[0] and len(cache.get("|".join(a)) or ()) != 4)
     print(f"  geocoding {len(todo):,} addresses the cache does not have")
+    skipped = 0
     for start in range(0, len(todo), CENSUS_BATCH):
         if start:
             time.sleep(pause)
         chunk = todo[start:start + CENSUS_BATCH]
-        for i, (lat, lng, exact, matched) in ask(chunk).items():
-            cache["|".join(chunk[i])] = [round(lat, 6), round(lng, 6), exact, matched]
+        try:
+            found = ask(chunk)
+        except CENSUS_ERRORS as e:
+            skipped += len(chunk)
+            print(f"    BATCH SKIPPED ({type(e).__name__}: {e}): {len(chunk):,} addresses left for the next run")
+            continue
+        for i, (lat, lng, exact, matched) in found.items():
+            if 0 <= i < len(chunk):         # `ask` is replaceable, so its ids are checked here too
+                cache["|".join(chunk[i])] = [round(lat, 6), round(lng, 6), exact, matched]
         _write_cache(cache_path, cache)
         print(f"    {min(start + CENSUS_BATCH, len(todo)):,} of {len(todo):,} sent")
+    if skipped:
+        print(f"  NOT GEOCODED: {skipped:,} of {len(todo):,} addresses, in batches the Census geocoder "
+              f"failed on; run again to place them")
     directed = directed_streets(cache)
     out = []
     for r in rows:
         address = census_address(r, state)
-        hit = accepted(address, cache.get("|".join(address)), directed) if r.get("lat") in (None, "") else None
+        hit = None
+        if r.get("lat") in (None, ""):
+            hit = accepted(address, cache.get("|".join(address)), directed, r.get("geocode_unit"))
         out.append(dict(r, lat=hit[0], lng=hit[1]) if hit else r)
     return out
 

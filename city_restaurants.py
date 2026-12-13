@@ -43,9 +43,12 @@ Sources, each the fullest public list found for its city (2026-11):
                   (supermarkets, convenience stores, pharmacies, liquor
                   stores) and institutional kitchens are left out by name,
                   as Chicago's facility types leave them out
-                  (DENVER_NOT_FOOD). One restaurant often holds a Combined
-                  and a Retail Food licence for the same door, and is listed
-                  once (denver_doors); a commissary is listed by name only.
+                  (DENVER_NOT_FOOD), a shop's word that a restaurant can be
+                  named for only where the address also holds a tobacco
+                  licence (DENVER_SHOP_WORD). One restaurant often holds a
+                  Combined and a Retail Food licence for the same door, and
+                  is listed once (denver_doors); a commissary is listed by
+                  name only.
   FoodSanDiego   San Diego County Environmental Health and Quality's food
                   facility permits (Socrata r2v4-ba3x, refreshed daily), the
                   types that serve the public. The county is the health
@@ -81,6 +84,7 @@ import urllib.request
 import db
 import extract          # for normalize_entity, as restaurants.group_by_name keys names
 import restaurants
+import streets
 import subreddits
 
 UA = {"User-Agent": "restaurant-list-loader/0.1"}
@@ -174,6 +178,28 @@ def _row(name, area, address, zipcode, category, date, ident=None, lat=None, lng
     return {"dba": name, "boro": area, "building": "", "street": address, "zipcode": zipcode,
             "cuisine_description": category, "inspection_date": date,
             "id": ident, "lat": lat, "lng": lng, "pin_street": address}
+
+
+def _merged(keys, groups):
+    """`keys` in lists that are one thing each, given `groups` of keys known
+    to be one: every key is in exactly one list, with every key a chain of
+    groups ties it to. Toronto's records and Denver's licences are both
+    gathered into places this way."""
+    parent = {k: k for k in keys}
+
+    def root(k):
+        while parent[k] != k:
+            parent[k] = k = parent[parent[k]]
+        return k
+
+    for group in groups:
+        group = list(group)
+        for k in group[1:]:
+            parent[root(k)] = root(group[0])
+    out = collections.defaultdict(list)
+    for k in parent:
+        out[root(k)].append(k)
+    return list(out.values())
 
 
 def _pin(row, lat, lng, street):
@@ -329,13 +355,17 @@ def toronto_address(raw):
 
 
 # The words that end a street's name ("Ave", "Blvd", "The Queensway"), after
-# which come the compass letter and then the unit. Read from the dump in
-# 2026-12: with these and the -way names ("The Westway", "Leeward Glenway")
-# all but a few dozen of its addresses have one.
-_STREET_TYPES = frozenset(
-    "ST AVE RD BLVD DR CRES CRT CRCT CRCL CIR CIRCT WAY PL SQ LANE LN TRL GDNS HTS PKWY TER GATE GT GRN GRV "
-    "MALL PARK PK LINE WALK ROW PATH QUAY ESPLANADE QUEENSWAY KINGSWAY BOARDWALK CROSS MEWS WHARF PROMENADE "
-    "WOOD HILL".split())
+# which come the compass letter and then the unit. They are the types every
+# city's streets are read with, in their short spelling only, since DineSafe
+# abbreviates them all but Lane and a type spelled out after the street is a
+# building's name ("161 Bay St BCE Place"); and the ones DineSafe writes
+# that the others do not (Canada Post's "Cres" and "Gdns", and the names
+# that are their own type, "The Queensway", "Bayview Wood"). Read from the
+# dump in 2026-12: with these and the -way names ("The Westway", "Leeward
+# Glenway") all but a few dozen of its addresses have one.
+TORONTO_STREET_TYPES = frozenset(streets.TYPES.values()) | frozenset(
+    "LANE CRES CRT CRCT CRCL CIRCT GDNS HTS GATE GT GRN GRV PARK PK LINE PATH QUAY QUEENSWAY KINGSWAY BOARDWALK "
+    "CROSS MEWS WHARF WOOD HILL".split())
 _UNIT = re.compile(r"^(UNIT|SUITE|STE|FLR|FLOOR|BLDG|BSMT|RM|LVL)\b|^#")
 
 
@@ -360,7 +390,7 @@ def toronto_street_unit(street):
             end = 3
         elif i >= 2 and end is not None and _UNIT.match(w):
             break
-        elif i >= 2 and (w in _STREET_TYPES or (w.endswith("WAY") and len(w) > 4)):
+        elif i >= 2 and (w in TORONTO_STREET_TYPES or (w.endswith("WAY") and len(w) > 4)):
             end = i + 1
     if end is not None and end < len(words) and words[end] in ("N", "E", "S", "W"):
         end += 1
@@ -408,19 +438,24 @@ def _same_doors(records):
 
 
 def toronto():
-    # One row per infraction or inspection. A record is its estId: its latest
-    # inspection, and that row's name, address and coordinates (every row of
-    # a record carries the same latitude and longitude, measured at its
-    # address). On the latest date an inspection that did not close the place
-    # outweighs one that did.
+    # One row per infraction or inspection. A record is its estId: the date
+    # of its latest inspection, and that row's name, address and coordinates
+    # (every row of a record carries the same latitude and longitude,
+    # measured at its address). It was closed then if any inspection of that
+    # date closed it: a closure order and a pass on one day is a place closed
+    # that day, and the pass must not outweigh the order.
     records = {}
     for r in csv.DictReader(io.StringIO(_get(TORONTO).decode("utf-8-sig"))):
         eid = r.get("estId")
         if not eid:
             continue
-        last = (r.get("inspectionDate") or "", (r.get("inspectionStatus") or "").lower() != "closed")
-        if eid not in records or last > records[eid]["last"]:
-            records[eid] = {"last": last, "row": r, "eid": eid}
+        date = r.get("inspectionDate") or ""
+        closed = (r.get("inspectionStatus") or "").lower() == "closed"
+        rec = records.get(eid)
+        if rec is None or date > rec["date"]:
+            records[eid] = {"date": date, "closed": closed, "row": r, "eid": eid}
+        elif date == rec["date"]:
+            rec["closed"] = rec["closed"] or closed
     for rec in records.values():
         r = rec["row"]
         street, postal = toronto_address(r.get("address"))
@@ -434,46 +469,32 @@ def toronto():
     # licence, a new owner who kept the name), which is another record with
     # the same name at the same house number and street. A record with no
     # street is never matched by it.
-    parent = {eid: eid for eid in records}
-
-    def root(e):
-        while parent[e] != e:
-            parent[e] = e = parent[parent[e]]
-        return e
-
-    def join(group):
-        for e in group[1:]:
-            parent[root(e)] = root(group[0])
-
     by_pid, by_street = collections.defaultdict(list), collections.defaultdict(list)
     for eid, rec in records.items():
         by_pid[rec["pid"]].append(eid)
         if rec["base"]:
             by_street[(extract.normalize_entity(rec["name"]), rec["base"])].append(rec)
-    for group in by_pid.values():
-        join(group)
-    for recs in by_street.values():
-        for door in _same_doors(recs):
-            join([rec["eid"] for rec in door])
-    places = collections.defaultdict(list)
-    for eid in records:
-        places[root(eid)].append(records[eid])
+    same = list(by_pid.values()) + [[rec["eid"] for rec in door]
+                                    for recs in by_street.values() for door in _same_doors(recs)]
+    places = [[records[eid] for eid in place] for place in _merged(records, same)]
 
     out, doors = [], collections.Counter()
-    for recs in places.values():
+    for recs in places:
         # Whether the place is still open is its latest inspection, whichever
         # record it is on: a stale copy or an old registration closed by
         # order must not hide the record inspected since, nor stand in for it.
-        date, is_open = max(rec["last"] for rec in recs)
-        if date < ACTIVE_SINCE or not is_open:
+        # A record closed on that date closes the place, whatever another
+        # record of it says of the same day.
+        date = max(rec["date"] for rec in recs)
+        if date < ACTIVE_SINCE or any(rec["closed"] for rec in recs if rec["date"] == date):
             continue
         # What the place is called and where it is pinned come from the
         # record the city keeps now: the new system's, its latest.
-        rec = max(recs, key=lambda rec: (rec["carried"], rec["last"]))
+        rec = max(recs, key=lambda rec: (rec["carried"], rec["date"]))
         # Pinned where that record was measured, or, when it has no
         # coordinates, where the next record that has them was, with that
         # record's street (as _pin does for the other cities).
-        at = rec if rec["has_pin"] else max(recs, key=lambda r: (r["has_pin"], r["carried"], r["last"]))
+        at = rec if rec["has_pin"] else max(recs, key=lambda r: (r["has_pin"], r["carried"], r["date"]))
         # The id orders a name's branches for locations.py, which pins the
         # first by length and then text. The places the move carried over or
         # opened since come first ("0"), then the 1,900 it never carried over
@@ -507,6 +528,11 @@ DENVER = ("https://services1.arcgis.com/zdB7qR0BtYrg0Xpl/arcgis/rest/services/"
 # that supplies trucks, carts, caterers and counters inside other shops.
 DENVER_TYPES = ("Retail Food", "Combined License", "Retail Food - Commissary")
 DENVER_COMMISSARY = "Retail Food - Commissary"
+# Not a food licence, and no place is listed for one: it is fetched beside
+# them because it is the one thing the table says about what a food licence's
+# address is. Filling stations, liquor stores, pharmacies and convenience
+# stores hold it; see DENVER_SHOP_WORD.
+DENVER_TOBACCO = "Retail Tobacco Store"
 
 # The table gives each licence's point in the city's own grid, Colorado
 # Central state plane (EPSG:2877, US survey feet), not in degrees, and as a
@@ -582,7 +608,9 @@ def denver_unit(address, no_unit):
 
 def units_agree(a, b):
     """Whether two units can be one door: the same tokens, or one licence's
-    unit inside the other's ("800" and "800-119", "1" and "1 & 2")."""
+    unit inside the other's ("800" and "800-119", "1" and "1 & 2"). It does
+    not carry over: "1" and "2" both agree with "1 & 2" and not with each
+    other, which denver_doors has to mind."""
     return a <= b or b <= a
 
 
@@ -614,11 +642,14 @@ def denver_doors(licences):
     """The doors of one name's licences, as lists of licences, each list
     oldest first. Decided by point and unit, never by licence order:
 
-    two licences within DENVER_DOOR_METRES whose units agree are one door,
-    and so are two within it that give no unit; then a door of licences with
-    no unit joins a door with units only when exactly one such door is in
-    reach, since a licence that says nothing of its unit cannot choose
-    between the airport club at BC-43 and the one at BC-45.
+    two licences within DENVER_DOOR_METRES that give the same unit are one
+    door, and so are two within it that give no unit; doors whose units
+    agree without being the same ("800" and "800-119") are one door when
+    every one of them agrees with every other, so "1 & 2" does not make one
+    door of the counters at 1 and at 2; then a door of licences with no unit
+    joins a door with units only when exactly one such door is in reach,
+    since a licence that says nothing of its unit cannot choose between the
+    airport club at BC-43 and the one at BC-45.
 
     Two licences that give the very same address and unit are in reach
     however far apart their points: the city sometimes places the two
@@ -626,13 +657,6 @@ def denver_doors(licences):
     pts = [(a.get("X_COORD"), a.get("Y_COORD")) for a in licences]
     units = [denver_unit(a.get("ADDRESS"), a.get("AddressNoUnit")) for a in licences]
     sites = [_denver_site(a.get("AddressNoUnit") or a.get("ADDRESS"), u) for a, u in zip(licences, units)]
-    parent = list(range(len(licences)))
-
-    def find(i):
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
 
     def near(i, j):
         (xi, yi), (xj, yj) = pts[i], pts[j]
@@ -640,67 +664,121 @@ def denver_doors(licences):
             return True
         return bool(xi and yi and xj and yj) and math.hypot(xi - xj, yi - yj) * _FT <= DENVER_DOOR_METRES
 
-    for i in range(len(licences)):
-        for j in range(i + 1, len(licences)):
-            if near(i, j) and (units[i] is None) == (units[j] is None) and (
-                    units[i] is None or units_agree(units[i], units[j])):
-                parent[find(i)] = find(j)
-    groups = collections.defaultdict(list)
-    for i in range(len(licences)):
-        groups[find(i)].append(i)
-    with_unit = [g for g in groups.values() if units[g[0]] is not None]
-    for g in [g for g in groups.values() if units[g[0]] is None]:
-        reach = [h for h in with_unit if any(near(i, j) for i in g for j in h)]
-        if len(reach) == 1:
-            reach[0].extend(g)
+    def reach(g, h):
+        return any(near(i, j) for i in g for j in h)
+
+    pairs = [(i, j) for i in range(len(licences)) for j in range(i + 1, len(licences))]
+    same = _merged(range(len(licences)), [(i, j) for i, j in pairs if units[i] == units[j] and near(i, j)])
+    bare = [g for g in same if units[g[0]] is None]
+    marked = [g for g in same if units[g[0]] is not None]
+    # Doors tied to each other by units that agree, each tie taken only if
+    # the whole knot agrees: otherwise its doors stay as their units put them.
+    knots = _merged(range(len(marked)), [(a, b) for a in range(len(marked)) for b in range(a + 1, len(marked))
+                                         if units_agree(units[marked[a][0]], units[marked[b][0]])
+                                         and reach(marked[a], marked[b])])
+    with_unit = []
+    for knot in knots:
+        if all(units_agree(units[marked[a][0]], units[marked[b][0]]) for a in knot for b in knot):
+            with_unit.append([i for a in knot for i in marked[a]])
+        else:
+            with_unit.extend(marked[a] for a in knot)
+    for g in bare:
+        in_reach = [h for h in with_unit if reach(g, h)]
+        if len(in_reach) == 1:
+            in_reach[0].extend(g)
             g.clear()
     doors = [sorted((licences[i] for i in g), key=lambda a: _bfn_order(a.get("BFN")))
-             for g in groups.values() if g]
+             for g in with_unit + bare if g]
     return sorted(doors, key=lambda d: _bfn_order(d[0].get("BFN")))
 
 
 # The kinds of licence holder that are not somewhere to eat, matched on the
 # name listed. Retail Food licenses every shop that sells food, and Denver's
-# table says nothing more about what a licence is for. Chicago's list drops
-# groceries and LA's takes restaurants only, so these go here too:
-# supermarkets, convenience stores and filling stations, pharmacies, dollar
-# stores, liquor stores, delivery depots, and the kitchens of hospitals,
-# cooking schools, apartment buildings and their associations. Brands and
-# phrases, not single generic words: "liquor" alone would take a bar, so a
-# liquor store is "... Liquor Store" or ends in Liquor(s). A counter inside a
-# supermarket under its own name (Snowfox, a Starbucks in a Safeway) stays.
-# Hotels stay too: a hotel's licence covers its restaurant and bar, which
-# people name by the hotel (the Brown Palace, the Crawford).
+# table says nothing more about what a licence is for (its sub-type is "NA"
+# on every food licence). Chicago's list drops groceries and LA's takes
+# restaurants only, so these go here too: supermarkets, convenience stores
+# and filling stations, pharmacies, dollar stores, liquor stores, delivery
+# depots, and the kitchens of hospitals, cooking schools, apartment buildings
+# and their associations. Brands and phrases, which no restaurant is named
+# by; the single words one can be named for are DENVER_SHOP_WORD's. A counter
+# inside a supermarket under its own name (Snowfox, a Starbucks in a Safeway)
+# stays. Hotels stay too: a hotel's licence covers its restaurant and bar,
+# which people name by the hotel (the Brown Palace, the Crawford). An
+# apartment building is one whose name ends in the word, as all 19 of them
+# do (2026-12), not a bar with it in its name.
 DENVER_NOT_FOOD = re.compile("|".join((
     # supermarkets
     r"\b(?:safeway|king soopers|sprouts farmers market|whole foods market|natural grocers|vitamin cottage"
     r"|trader joes|walmart|wal mart|costco|sams club|albertsons|leevers|save a lot|supermarket)\b",
     r"^target(?:$| store\b| corporation\b| t ?\d+\b)", r"\bgrocery(?: store)?$", r"\bgroceries$",
-    # convenience stores and fuel; Shell only last ("Federal Shell", not "Crab Shell Cajun")
+    # convenience stores and fuel
     r"\b(?:7 eleven|circle k|quiktrip|conoco|exxon|sinclair|phillips 66|valero|maverik|loaf n jug|kum go"
     r"|stinker stores|lone star markets|food mart|mini mart|convenience store)\b",
-    r"\bshell$", r"\bconvenience$",
     # pharmacies and dollar stores
-    r"\b(?:walgreens|cvs|rite aid|pharmacy|dollar tree|family dollar|dollar general)\b",
+    r"\b(?:walgreens|cvs|rite aid|dollar tree|family dollar|dollar general)\b",
     # liquor stores and delivery depots
-    r"\bliquor store\b", r"\bliquors?$", r"\bliquor mart\b", r"\b(?:gopuff|prime now)\b",
+    r"\bliquor store\b", r"\bliquor mart\b", r"\b(?:gopuff|prime now)\b",
     # institutional kitchens
     r"\b(?:hospital|medical center|medical ctr|behavioral health|recovery center|assisted living|senior living"
-    r"|daycare|cooking school|culinary arts|public school|apartments|homeowners|condominium)\b",
+    r"|daycare|cooking school|culinary arts|public school|homeowners|condominium)\b", r"\bapartments$",
 )))
+# A shop's word that a restaurant or a bar is named for as well: Federal
+# Shell is a filling station and Crab Shell a seafood house, Capitol Heights
+# Pharmacy fills prescriptions and a bar called The Pharmacy pours drinks.
+# The name cannot tell them apart, so the record has to: the licence is left
+# out only when its address also holds a Retail Tobacco Store licence, which
+# the stations, liquor stores, pharmacies and corner shops do and a
+# restaurant all but never does. Measured on the live table (2026-12): of the
+# 102 food licences these words match, 89 have a tobacco licence at their
+# address. The 13 without (ten liquor stores and the three Russell's
+# Convenience) are now listed, the cheaper mistake: a shop on the list is a
+# row nobody mentions, and a restaurant left off it is a place with no
+# official record and no pin. A tobacco licence alone decides nothing, since
+# bars and hotels hold one too (El Tamarindo, the Brown Palace).
+DENVER_SHOP_WORD = re.compile("|".join((r"\bshell$", r"\bconvenience$", r"\bpharmacy\b", r"\bliquors?$")))
 
 
-def denver_not_food(name):
-    return bool(DENVER_NOT_FOOD.search(extract.normalize_entity(name)))
+def denver_not_food(name, tobacco=False):
+    """Whether a name is a shop's or an institution's, not somewhere to eat.
+    `tobacco` says the licence's address also holds a tobacco licence, without
+    which a word of DENVER_SHOP_WORD leaves nothing out."""
+    key = extract.normalize_entity(name)
+    return bool(DENVER_NOT_FOOD.search(key) or (tobacco and DENVER_SHOP_WORD.search(key)))
+
+
+def _denver_address(licence):
+    return " ".join((licence.get("AddressNoUnit") or licence.get("ADDRESS") or "").upper().split())
+
+
+def denver_tobacco_sites(licences):
+    """Where the city's tobacco licences are, to ask of a food licence
+    (_sells_tobacco): by the city's address id, which two licences of one
+    building share however each spells it, and by the address without its
+    unit, for the licences that have no id."""
+    sites = set()
+    for a in licences:
+        if a.get("LICENSE_TYPE") == DENVER_TOBACCO:
+            sites.add(("id", a.get("DADID")))
+            sites.add(("at", _denver_address(a)))
+    return sites - {("id", None), ("at", "")}
+
+
+def _sells_tobacco(licence, sites):
+    return ("id", licence.get("DADID")) in sites or ("at", _denver_address(licence)) in sites
 
 
 # Words that mark a company rather than a restaurant, which no door carries.
 _DENVER_COMPANY = r"llc|l\.l\.c\.?|pllc|llp|lp|inc|incorporated|corp|corporation|ltd"
-# A company word ending a name, with whatever a company's name ends in
-# beside it; stripped as many times as they are stacked ("Foo Inc LLC.").
-_DENVER_SUFFIX = re.compile(
-    r"[\s,]+(?:" + _DENVER_COMPANY + r"|limited liability company|limited|holdings|properties|enterprises?"
-    r"|investments|management|operations|operating|ventures?|franchising)[.,]*$", re.I)
+# A company word ending a name, stripped as many times as they are stacked
+# ("Foo Inc LLC.").
+_DENVER_COMPANY_SUFFIX = r"[\s,]+(?:" + _DENVER_COMPANY + r"|limited liability company|limited"
+# The words a company's name ends in beside its company word ("Wendy's
+# Properties, LLC"). They are ordinary words too, and a bar can trade as
+# "Bar Management", so they come off only a name that is a company's: one
+# that had a company word after them, or the licence's company field.
+_DENVER_SUFFIX = re.compile(_DENVER_COMPANY_SUFFIX + r"|holdings|properties|enterprises?|investments|management"
+                            r"|operations|operating|ventures?|franchising)[.,]*$", re.I)
+_DENVER_COMPANY_SUFFIX = re.compile(_DENVER_COMPANY_SUFFIX + r")[.,]*$", re.I)
 # A company word inside a name, where it ends one: followed by a separator
 # or the end, so "Prime Now LLC- ZDV1" is cut and "Sushi Limited Express"
 # and "LP's Tavern" are not.
@@ -709,9 +787,10 @@ _DENVER_HAS_COMPANY = re.compile(r"\b(?:" + _DENVER_COMPANY + r")\b(?!['’])", 
 _DENVER_DBA = re.compile(r"\s(?:dba|d/b/a)\s+(.+)$", re.I)
 
 
-def denver_name(raw):
+def denver_name(raw, company=False):
     """The name a licence trades under, without the company around it, or
-    "" when there is none to be had.
+    "" when there is none to be had. `company` says `raw` is the licence's
+    company field, not its trade name.
 
     A licence with no trade name is listed under its company ("Sadboy
     Creamery LLC"), and some trade names are the company ("Jordans Deli
@@ -720,7 +799,8 @@ def denver_name(raw):
     after a "dba" is the name. A franchise is held as "SIDHU, INC &
     7-ELEVEN, INC.": the brand comes after the franchisee. A company word
     still inside a name where it ends one ("Prime Now LLC- ZDV1") cuts it
-    there."""
+    there, but only with a name before it: "Inc-redible Pizza" is a name
+    that starts with one, and is kept whole."""
     name = " ".join((raw or "").split())
     m = _DENVER_DBA.search(name)
     if m:
@@ -729,13 +809,17 @@ def denver_name(raw):
     if len(parts) > 1 and all(_DENVER_HAS_COMPANY.search(p) for p in parts):
         name = parts[-1]
     while True:
-        cut = _DENVER_SUFFIX.sub("", name.strip(" ,-"))
+        name = name.strip(" ,-")
+        cut = (_DENVER_SUFFIX if company else _DENVER_COMPANY_SUFFIX).sub("", name)
         if cut == name:
             break
-        name = cut
-    m = _DENVER_INNER_COMPANY.search(name)
-    if m:
-        name = name[:m.start()]
+        name, company = cut, True
+    for m in _DENVER_INNER_COMPANY.finditer(name):
+        if name[:m.start()].strip(" ,-&"):
+            name = name[:m.start()]
+            break
+        if not name[m.end():].strip(" .,-&"):
+            return ""                       # "LLC": a company word and nothing else
     return name.strip(" ,-&")
 
 
@@ -744,27 +828,47 @@ def denver_name(raw):
 # against all 58 of them (2026-12): a company ("DRI/MAPLE 20TH STREET
 # STATION LLC"), a caterer that runs the kitchen ("Sodexo/Liberty Global"),
 # or a hotel's "Suites", which pairs it with the name of a business park
-# ("HAMPTON INN & SUITES DENVER AIRPORT/GATEWAY PARK"). A piece that is only
-# the city or a neighbourhood ("MUSEUM OF CONTEMPORARY ART/DENVER", "VIB BY
-# BEST WESTERN DENVER/RINO") would answer for every mention of the place;
-# "Denver Biscuit Co." is a restaurant. Shops and hospitals among the pieces
-# are left out with the licence (DENVER_NOT_FOOD) before this is asked.
+# ("HAMPTON INN & SUITES DENVER AIRPORT/GATEWAY PARK"). Shops and hospitals
+# among the pieces are left out with the licence (DENVER_NOT_FOOD) before
+# this is asked.
 DENVER_NOT_A_CONCEPT = re.compile(r"\b(?:llc|pllc|llp|lp|inc|incorporated|corp|corporation|ltd|dba"
                                   r"|sodexo|aramark|levy|delaware north|suites)\b")
-DENVER_PLACES = {"denver", "rino", "colorado", "den"}
+# A piece that is only the city or one of its neighbourhoods says which
+# branch the licence is for ("MUSEUM OF CONTEMPORARY ART/DENVER", "VIB BY
+# BEST WESTERN DENVER/RINO", "Bodega Denver/Highlands"), and as a name of its
+# own would answer for every mention of the place. "Denver Biscuit Co." is a
+# restaurant: only a piece that is nothing but the place is one of these.
+# Union Station is left off, being a building full of restaurants that a
+# licence does name ("DENVER UNION STATION/CRAWFORD HOTEL").
+DENVER_PLACES = frozenset((
+    "denver", "colorado", "den", "dia", "airport", "downtown", "uptown", "rino", "river north", "lodo", "lohi",
+    "highland", "highlands", "west highland", "capitol hill", "cap hill", "cherry creek", "five points",
+    "wash park", "washington park", "baker", "berkeley", "tennyson", "sloans lake", "sunnyside", "stapleton",
+    "central park", "lowry", "park hill", "city park", "congress park", "platt park", "south broadway", "sobo",
+    "ballpark", "golden triangle", "larimer square", "dtc", "tech center", "glendale", "aurora", "lakewood",
+    "englewood", "littleton", "arvada", "boulder", "golden"))
+# Words for what any place serves or is, which name no one place: the slash
+# in "Breakfast/Lunch Cafe" or "Kitchen/Bar" is not between two restaurants,
+# and "The Bar at Plaza 38" is not a place called The Bar.
+DENVER_GENERIC = frozenset((
+    "bar", "cafe", "coffee", "restaurant", "kitchen", "grill", "lounge", "pub", "tavern", "bakery", "deli",
+    "market", "catering", "eatery", "bistro", "cantina", "taproom", "brewery", "food", "foods", "drinks",
+    "breakfast", "brunch", "lunch", "dinner", "patio", "rooftop", "to", "go", "takeout"))
 
 
 def _denver_is_concept(piece):
     key = extract.normalize_entity(piece)
-    return len(key) >= 3 and key not in DENVER_PLACES and not DENVER_NOT_A_CONCEPT.search(key)
+    return (len(key) >= 3 and key not in DENVER_PLACES and not all(w in DENVER_GENERIC for w in key.split())
+            and not DENVER_NOT_A_CONCEPT.search(key))
 
 
 def denver_names(name):
     """The names one licence covers. A building with several concepts holds
     one licence for all of them, written "Beckon/Major Tom" or "DENCHU/DEN
     BAR; KIZAKI AT DENCHU", and each is a restaurant people name on its own.
-    Split only when every piece can be one (DENVER_NOT_A_CONCEPT), so "N/A",
-    "d/b/a" and "Sodexo/Liberty Global" stay whole. Asked of the licence's
+    Split only when every piece can be one (_denver_is_concept), so "N/A",
+    "d/b/a", "Sodexo/Liberty Global" and "Cart-Driver RiNo / LoHi" stay
+    whole. Asked of the licence's
     name as it stands, before denver_name takes its company off, so a company
     after the slash is still there to be seen. A piece that is one concept
     inside another piece ("Kizaki at Denchu", "SIDEBAR/REVISION COFFEE AT
@@ -783,43 +887,62 @@ def denver_names(name):
     return out
 
 
-def denver_listed(licence):
-    """The names a licence is listed under: its trade name, or its company
-    when the trade name leaves nothing, split into its concepts and each
-    without its company; [] when every one is a shop or not a name at all."""
-    names = []
+# What a clerk writes where a licence has no trade name, keyed as names are.
+_DENVER_NO_NAME = frozenset(("n a", "na", "none", "null", "not applicable", "same", "same as above"))
+
+
+def _denver_listing(licence):
+    """(the name as the licence gives it, the names it is listed under): its
+    trade name, or its company when the trade name leaves nothing, split
+    into its concepts and each without its company; (None, []) when neither
+    holds a name."""
     for field in ("TRADE_NAME", "ENTITY_NAME"):
-        names = [n for n in (denver_name(p) for p in denver_names(licence.get(field))) if n]
-        # "99 INCORPORATED" leaves a number, which is no one's name for it.
-        names = [n for n in names if re.search(r"[a-z]", extract.normalize_entity(n))]
+        company = field == "ENTITY_NAME"
+        names = [n for n in (denver_name(p, company) for p in denver_names(licence.get(field))) if n]
+        keys = [extract.normalize_entity(n) for n in names]
+        # "99 INCORPORATED" leaves a number, which is no one's name for it,
+        # and "N/A" or "NONE" is a blank: listed, every such licence in the
+        # city would be one chain called N/A, and its company never read.
+        names = [n for n, key in zip(names, keys) if re.search(r"[a-z]", key) and key not in _DENVER_NO_NAME]
         if names:
-            break
-    return names
+            return licence.get(field), names
+    return None, []
+
+
+def denver_listed(licence):
+    """The names a licence is listed under; [] when it has none."""
+    return _denver_listing(licence)[1]
 
 
 def _denver_licences():
-    """Every food licence in the table, as ArcGIS attribute dicts."""
-    kinds = ",".join(f"'{t}'" for t in DENVER_TYPES)
+    """Every food licence in the table, and the tobacco licences that say
+    which of their addresses are shops, as ArcGIS attribute dicts."""
+    kinds = ",".join(f"'{t}'" for t in DENVER_TYPES + (DENVER_TOBACCO,))
     return [f["attributes"] for f in _arcgis(DENVER, "Denver business licences", {
         "where": f"LICENSE_TYPE IN ({kinds})", "orderByFields": "OBJECTID",
-        "outFields": "BFN,LICENSE_TYPE,ENTITY_NAME,TRADE_NAME,ADDRESS,AddressNoUnit,ZIP,X_COORD,Y_COORD"})]
+        "outFields": "BFN,LICENSE_TYPE,ENTITY_NAME,TRADE_NAME,ADDRESS,AddressNoUnit,ZIP,X_COORD,Y_COORD,DADID"})]
 
 
 def denver_rows(licences, log=None, dropped=None):
-    """denver()'s rows from the table's licences. `log`, if given, is told
-    how many licences were left out and why; `dropped`, a list, gets each
-    (name, licence) left out as not somewhere to eat."""
+    """denver()'s rows from the table's licences: one for each door of each
+    name on a food licence. `log`, if given, is told how many licences were
+    left out and why; `dropped`, a list, gets each (name, licence) left out
+    as not somewhere to eat."""
+    tobacco_sites = denver_tobacco_sites(licences)
     by_name = collections.defaultdict(list)
     counts = collections.Counter()
     for a in licences:
-        names = denver_listed(a)
+        if a.get("LICENSE_TYPE") not in DENVER_TYPES:
+            continue
+        raw, names = _denver_listing(a)
         if not names:
             counts["no name but a company's"] += 1
             continue
+        tobacco = _sells_tobacco(a, tobacco_sites)
         # The whole name as well as each concept: "PRESBYTERIAN/ST. LUKE'S
         # MEDICAL CENTER" is one hospital, not a restaurant called Presbyterian.
-        whole = denver_not_food(denver_name(a.get("TRADE_NAME") or a.get("ENTITY_NAME")))
-        kept = [] if whole else [n for n in names if not denver_not_food(n)]
+        whole = denver_not_food(denver_name(raw), tobacco)
+        kept = [] if whole else [n for n in names if not denver_not_food(n, tobacco)]
         for n in names:
             if n not in kept and dropped is not None:
                 dropped.append((n, a))
@@ -887,28 +1010,43 @@ SAN_DIEGO_NO_COUNTER = frozenset((
     "Mobile Food Facility Prep Unit", "Limited Food Prep Cart", "Limited Food Prep Truck",
     "Caterer", "Caterer - Direct Sales"))
 
-# The word a street name ends in. What follows it is a unit ("RD 401",
-# "DR A", "ST STE 100"), except after a highway, whose number is its name.
-_SD_SUFFIXES = frozenset((
-    "AVE", "AV", "AVENUE", "ST", "STREET", "RD", "ROAD", "DR", "DRIVE", "BLVD", "WAY", "LN", "LANE", "CT", "PL",
-    "CIR", "PKWY", "HWY", "HY", "HIGHWAY", "TER", "TRL", "LOOP", "SQ", "PLZ", "PLAZA", "ROW", "CTR", "WALK",
-    "MALL", "PT", "ALY", "XING", "CV", "GLN", "RDG", "RUN", "PASS", "ESPLANADE", "PROMENADE", "RTE", "ROUTE"))
-_SD_HIGHWAYS = frozenset(("HWY", "HY", "HIGHWAY", "RTE", "ROUTE"))
+# The word a street name ends in is its type (streets.TYPES, the table
+# locations.py judges the geocoder's answer with). What follows it is a unit
+# ("RD 401", "DR A", "ST STE 100"), except after a highway, whose number is
+# its name, and on the streets below.
 _SD_UNIT_WORDS = frozenset(("STE", "SUITE", "UNIT", "SPC", "SP", "APT", "BLDG", "RM", "#"))
+# The county's streets that carry a direction after their type: Hotel Circle
+# North and Hotel Circle South are two streets on either side of a freeway.
+# On every other street a lone N, S, E or W after the type is a suite
+# ("6061 EL CAJON BLVD E", "10450 FRIARS RD S"), and sending it as a
+# direction moves the pin: the Census answers "426 W 2ND AVE E" with 426 E
+# 2nd Ave. The list cannot tell the two apart by itself, so these are named:
+# every street in the permits where a direction letter follows the type
+# (70 of them) was sent to the Census both ways in 2026-12, and these are
+# the ones it answers on a directed street. A street it comes to have that
+# is not here is split as before, and locations.accepted refuses a Census
+# answer in another direction than its "unit".
+SAN_DIEGO_DIRECTION_AFTER = frozenset((
+    "HOTEL CIR", "LA JOLLA SCENIC DR", "HARBOR DR", "WOODSIDE AVE", "EVENING CREEK DR", "COAST HWY"))
 
 
 def san_diego_address(raw):
     """(house number and street, unit) from the county's one-string address:
-    "5664 MISSION CENTER RD 401" is ("5664 MISSION CENTER RD", "401"). A
-    street with no suffix (BROADWAY, EL CAMINO REAL) ends before a last word
+    "5664 MISSION CENTER RD 401" is ("5664 MISSION CENTER RD", "401"), and
+    "635 HOTEL CIR S" keeps its direction (SAN_DIEGO_DIRECTION_AFTER). A
+    street with no type (BROADWAY, EL CAMINO REAL) ends before a last word
     that has a digit in it or is a lone letter other than a direction:
     "609 BROADWAY B", "6965 EL CAMINO REAL 104", but "CAMINO DEL RIO N"."""
     words = " ".join((raw or "").upper().split()).split()
     cut = None
     for i in range(len(words) - 1, 0, -1):
-        if words[i] in _SD_SUFFIXES:
+        kind = streets.TYPES.get(words[i])
+        if kind:
             cut = i + 1
-            if words[i] in _SD_HIGHWAYS and cut < len(words) and words[cut].isdigit():
+            if kind in streets.HIGHWAYS and cut < len(words) and words[cut].isdigit():
+                cut += 1
+            elif (cut < len(words) and words[cut] in streets.DIRECTIONS
+                    and " ".join(words[1:i] + [kind]) in SAN_DIEGO_DIRECTION_AFTER):
                 cut += 1
             break
     if cut is None:
@@ -944,7 +1082,9 @@ def san_diego():
         # and its deli), and the county writes the suite on one and not the
         # other. The same number and street in the same city is one place,
         # unless both permits name a unit and the units differ: two shops in
-        # one plaza. Counted twice it would look like a second branch.
+        # one plaza. Counted twice it would look like a second branch. A
+        # direction that is the street's is in `base`, not the unit, so
+        # Harbor Dr N and Harbor Dr are two places, not one and its suite.
         here = units.setdefault((" ".join(name.upper().split()), (city or "").upper(), base), set())
         if here and (not unit or "" in here or unit in here):
             continue
@@ -952,7 +1092,8 @@ def san_diego():
         row = _row(name, city, street, zipcode, kind, None, r.get("record_id"))
         # What locations.py sends the Census geocoder: without the unit, the
         # building matches exactly where "RD 401" would only match roughly.
-        row["geocode_street"] = base
+        # The unit goes along for accepted(), which reads a direction in it.
+        row["geocode_street"], row["geocode_unit"] = base, unit
         out.append(row)
     return out
 

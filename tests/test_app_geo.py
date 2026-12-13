@@ -1,6 +1,7 @@
 """Where the map pins a place: the static lookup behind the API (app/geo.py)
 and the script that writes it (locations.py). No database: the lookup is a file."""
 
+import http.client
 import json
 import os
 import tempfile
@@ -285,10 +286,57 @@ class Geocoding(unittest.TestCase):
 
         def down(chunk):
             raise OSError("census is down")
-        with self.assertRaises(OSError):
-            locations.geocode([sd_row("2", "NEW", "9 NEW ST")], "CA", cache_path=self.cache, ask=down, pause=0)
+        # Nothing is placed and nothing is raised: the run goes on to its other cities.
+        out = locations.geocode([sd_row("2", "NEW", "9 NEW ST")], "CA", cache_path=self.cache, ask=down, pause=0)
+        self.assertEqual([r["lat"] for r in out], [None])
         with open(self.cache, encoding="utf-8") as f:
             self.assertEqual(f.read(), before)
+
+    def test_a_batch_the_geocoder_fails_on_is_skipped_and_asked_again_next_run(self):
+        rows = [sd_row("1", "CUT SHORT", "1 BAD ST"), sd_row("2", "MAL AL SHAM", "388 E MAIN ST", "El Cajon", "92020")]
+
+        def ask(chunk):
+            if chunk[0][0] == "1 BAD ST":
+                self.asked.append(list(chunk))
+                # A reply that ends before its length: not an OSError.
+                raise http.client.IncompleteRead(b"")
+            return self.ask(chunk)
+        with mock.patch.object(locations, "CENSUS_BATCH", 1):
+            out = locations.geocode(rows, "CA", cache_path=self.cache, ask=ask, pause=0)
+        # The batch after the bad one was still sent, placed and cached.
+        self.assertEqual([[a[0] for a in c] for c in self.asked], [["1 BAD ST"], ["388 E MAIN ST"]])
+        self.assertEqual([r["lat"] for r in out], [None, 32.79499])
+        self.asked.clear()
+        self.geocode(rows)
+        self.assertEqual([[a[0] for a in c] for c in self.asked], [["1 BAD ST"]])
+
+    def test_an_answer_for_an_address_that_was_not_sent_is_left_out(self):
+        def ask(chunk):
+            hit = (32.79499, -116.95758, True, "388 E MAIN ST, EL CAJON, CA, 92020")
+            return {0: hit, 1: hit, -1: hit}
+        out = locations.geocode([sd_row("1", "MAL AL SHAM", "388 E MAIN ST", "El Cajon", "92020")], "CA",
+                                cache_path=self.cache, ask=ask, pause=0)
+        self.assertEqual(out[0]["lat"], 32.79499)
+        with open(self.cache, encoding="utf-8") as f:
+            self.assertEqual(list(json.load(f)), ["388 E MAIN ST|EL CAJON|CA|92020"])
+
+    def test_the_census_reply_is_not_trusted(self):
+        # Ids the reply echoes that were never sent, and a body cut short once.
+        answer = ('"1","x",Match,Exact,"388 E MAIN ST, EL CAJON, CA, 92020","-116.957581,32.794990","1","L"\n'
+                  '"-1","x",Match,Exact,"388 E MAIN ST, EL CAJON, CA, 92020","-116.957581,32.794990","1","L"\n'
+                  '"0","x",Match,Exact,"388 E MAIN ST, EL CAJON, CA, 92020","-116.957581,32.794990","1","L"\n')
+        replies = [http.client.IncompleteRead(b'"0","x",Mat'), answer.encode()]
+
+        def urlopen(request, timeout):
+            response = mock.MagicMock()
+            response.__enter__.return_value.read.side_effect = [replies.pop(0)]
+            return response
+        with mock.patch.object(locations.urllib.request, "urlopen", urlopen), \
+                mock.patch.object(locations.time, "sleep") as sleep:
+            found = locations.census_batch([("388 E MAIN ST", "EL CAJON", "CA", "92020")])
+        self.assertEqual(list(found), [0])
+        self.assertEqual(sleep.call_count, 1)              # retried once, then answered
+        self.assertEqual(replies, [])
 
     def test_the_census_answer_keeps_every_match_and_whether_it_was_exact(self):
         answer = ('"0","388 E MAIN ST, EL CAJON, CA, 92020",Match,Exact,"388 E MAIN ST, EL CAJON, CA, 92020",'
@@ -422,6 +470,27 @@ class SameAddress(unittest.TestCase):
         self.assertEqual(locations.accepted(("2469 E BROADWAY", "SAN DIEGO", "CA", "92102"),
                                             [32.7, -117.1, False, "2469 BROADWAY, SAN DIEGO, CA, 92102"], directed),
                          (32.7, -117.1))
+
+    def test_an_answer_in_another_direction_than_the_unit_split_off_is_refused(self):
+        # "635 HOTEL CIR S" on a street the loader does not know to be
+        # directed goes out as 635 HOTEL CIR with unit S; the Census's guess
+        # of Hotel Circle North is the other side of the freeway.
+        address = ("635 HOTEL CIR", "SAN DIEGO", "CA", "92108")
+        north = [32.7613, -117.1686, False, "635 HOTEL CIR N, SAN DIEGO, CA, 92108"]
+        self.assertIsNone(locations.accepted(address, north, unit="S"))
+        self.assertIsNone(locations.accepted(address, north, unit="S 100"))
+        self.assertEqual(locations.accepted(address, north, unit="N"), (32.7613, -117.1686))
+        # A suite that is no direction says nothing, and neither does no suite.
+        self.assertEqual(locations.accepted(address, north, unit="12"), (32.7613, -117.1686))
+        self.assertEqual(locations.accepted(address, north), (32.7613, -117.1686))
+        # The unit reaches it from the loader's row.
+        with tempfile.TemporaryDirectory() as d:
+            rows = [sd_row("1", "SOUTH SIDE", "635 HOTEL CIR S", zipcode="92108", geocode_street="635 HOTEL CIR"),
+                    sd_row("2", "NORTH SIDE", "635 HOTEL CIR N", zipcode="92108", geocode_street="635 HOTEL CIR")]
+            rows[0]["geocode_unit"], rows[1]["geocode_unit"] = "S", "N"
+            out = locations.geocode(rows, "CA", cache_path=os.path.join(d, "census.json"), pause=0,
+                                    ask=lambda chunk: {0: tuple(north)})
+        self.assertEqual([r["lat"] for r in out], [None, 32.7613])
 
     def test_an_exact_match_always_pins_and_an_old_cache_entry_never_does(self):
         self.assertEqual(locations.accepted(("1 A ST", "X", "CA", "1"), [1.0, 2.0, True, ""]), (1.0, 2.0))
