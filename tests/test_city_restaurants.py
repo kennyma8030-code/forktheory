@@ -101,6 +101,8 @@ class SanDiego(unittest.TestCase):
         with mock.patch.object(C, "_socrata", return_value=iter(permits)) as socrata:
             out = C.san_diego()
         self.assertEqual(socrata.call_args[0][0], C.SAN_DIEGO)
+        # The dataset keeps every permit since 2002: only those in force are asked for.
+        self.assertIn("active_permit = true", socrata.call_args[0][2])
         return out
 
     def test_only_permits_that_serve_the_public_are_places(self):

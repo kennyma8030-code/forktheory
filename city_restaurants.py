@@ -1062,12 +1062,16 @@ def san_diego_address(raw):
 
 
 def san_diego():
-    # The dataset is the permits in force; a facility that closes leaves it.
-    # "Expired" is kept: it is a renewal not yet paid, and in 2026-12 it
-    # covered places as busy as Mal Al Sham and Las Cuatro Milpas.
+    # Only the permits in force. Until 2026-12-10 the dataset held nothing
+    # else, and a facility that closed left it; since then it is every permit
+    # issued from 2002 on, 44,000 of its 61,000 closed ("Completed"), with a
+    # flag for the ones in force. Without the flag in the query the list is
+    # three times the county's restaurants and pins places long gone.
+    # "Expired" is in force and kept: it is a renewal not yet paid, and in
+    # 2026-12 it covered places as busy as Las Cuatro Milpas.
     units, out = {}, []
     for r in _socrata(SAN_DIEGO, "record_id,record_name,business_type,address,city,zip",
-                      "record_id is not null", "record_id"):
+                      "record_id is not null and active_permit = true", "record_id"):
         kind = (r.get("business_type") or "").strip()
         name = (r.get("record_name") or "").strip()
         if kind not in SAN_DIEGO_SERVES or not name:
