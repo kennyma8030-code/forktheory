@@ -1,0 +1,65 @@
+// What a reader has set on the profile's settings page, apart from the theme
+// (lib/theme.ts). Kept in the browser's storage, like the theme: it is about
+// how this browser opens the site, and the tables that hold a reader's places
+// have no column for it. Pure apart from the storage it is handed, so it can
+// be tested (frontend/tests).
+import { HOME } from "../state/city.ts";
+import { DEFAULT_SORT, SORT_IDS, type Route, type SortId } from "../state/route.ts";
+import type { ThemeStore } from "./theme";
+
+export interface Settings {
+  /** The city the landing page opens on. */
+  homeCity: string;
+  /** The ranking a city opens on. */
+  sort: SortId;
+  /** Whether a city opens without the places the reader has been to. */
+  hideVisited: boolean;
+  /** Whether a pin the reader has rated is coloured by their rating. */
+  myRatingsOnMap: boolean;
+}
+
+export const SETTINGS_KEY = "settings";
+export const DEFAULT_SETTINGS: Settings = { homeCity: HOME, sort: DEFAULT_SORT, hideVisited: false, myRatingsOnMap: false };
+
+/** The settings kept in `store`. Anything missing or not of its kind is the
+ *  default, one setting at a time, and so is all of it where the store
+ *  cannot be read or holds something else. */
+export function loadSettings(store: ThemeStore | null | undefined): Settings {
+  try {
+    const kept: unknown = JSON.parse(store?.getItem(SETTINGS_KEY) ?? "null");
+    if (!kept || typeof kept !== "object") return DEFAULT_SETTINGS;
+    const k = kept as Record<string, unknown>;
+    return {
+      homeCity: typeof k.homeCity === "string" && k.homeCity ? k.homeCity : DEFAULT_SETTINGS.homeCity,
+      sort: SORT_IDS.includes(k.sort as SortId) ? (k.sort as SortId) : DEFAULT_SETTINGS.sort,
+      hideVisited: k.hideVisited === true,
+      myRatingsOnMap: k.myRatingsOnMap === true,
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export function saveSettings(store: ThemeStore | null | undefined, settings: Settings): void {
+  try {
+    store?.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Storage that refuses a write is not worth an error the reader would see.
+  }
+}
+
+/** What the settings add to a move into a city. Only arriving takes them: a
+ *  link says what it says, and a sort chosen inside a city is the reader's
+ *  for that visit. Leaving out where they have been means something only to
+ *  someone signed in. */
+export function arrival(settings: Settings, signedIn: boolean): Partial<Route> {
+  return { sort: settings.sort, ...(signedIn && settings.hideVisited ? { mine: "hide" as const } : {}) };
+}
+
+/** Whether a move enters a city: from another screen, or from another city. */
+export const enters = (from: Route, patch: Partial<Route>): boolean =>
+  patch.city != null && (from.screen !== "city" || patch.city !== from.city);
+
+/** The percent a reader's own level stands for on a pin, which is coloured
+ *  by a percent (styles/global.css .q): Bad to Great, spread over the scale. */
+export const levelPercent = (level: number): number => [10, 35, 60, 80, 100][level + 2] ?? 60;

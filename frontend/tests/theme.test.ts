@@ -2,7 +2,7 @@
 // browser's storage works and when it does not. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_THEME, THEME_KEY, loadTheme, otherTheme, saveTheme, themeLabel, type ThemeStore } from "../src/lib/theme.ts";
+import { DEFAULT_THEME, THEME_KEY, loadTheme, otherTheme, saveTheme, themeLabel, themeOf, type ThemeStore } from "../src/lib/theme.ts";
 
 const memory = (): ThemeStore & { kept: Map<string, string> } => {
   const kept = new Map<string, string>();
@@ -41,4 +41,13 @@ test("a value that is not a theme, or storage that throws, falls back to night w
   assert.equal(loadTheme(store), "night");
   assert.equal(loadTheme(broken), "night");
   assert.doesNotThrow(() => saveTheme(broken, "day"));
+});
+
+test("following the device is a choice of its own, and comes to whichever the device is", () => {
+  const store = memory();
+  saveTheme(store, "system");
+  assert.equal(loadTheme(store), "system");
+  assert.equal(themeOf("system", true), "day");
+  assert.equal(themeOf("system", false), "night");
+  assert.equal(themeOf("day", false), "day");
 });

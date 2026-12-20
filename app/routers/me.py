@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from .. import auth, geo, mine, queries
 from ..city import Sub
 from ..db import fetch_all, get_conn
-from ..models import Me, MyPlace, MyPlaceIn, MyRatings
+from ..models import Account, Me, MyPlace, MyPlaceIn, MyRatings
 from .ledger import display_name
 
 router = APIRouter(prefix="/api/me", tags=["me"])
@@ -98,7 +98,8 @@ def _places(conn, email, sub):
             name=display_name(r["official_name"], key) if r["on_board"] else r["kept_name"],
             cuisine=r["cuisine"], location=at[0] if at else None, pct=percents.get(key),
             on_board=r["on_board"], status=r["status"], visited_on=r["visited_on"],
-            ratings=MyRatings(**{k: r[k] for k in mine.RATED}), updated_at=r["updated_at"]))
+            ratings=MyRatings(**{k: r[k] for k in mine.RATED}),
+            created_at=r["created_at"], updated_at=r["updated_at"]))
     return out
 
 
@@ -108,6 +109,14 @@ def me(email: Reader, response: Response):
     who has kept nothing has no row to look up."""
     private(response)
     return Me(sign_in=auth.CONFIG is not None, email=email)
+
+
+@router.get("/account", response_model=Account, summary="When I first kept a place")
+def account(email: Keeper, response: Response, conn=Depends(get_conn)):
+    """Apart from `me`, which every page asks and which stays off the
+    database: only the account page wants this."""
+    private(response)
+    return Account(since=mine.since(conn, email))
 
 
 @router.get("/places", response_model=list[MyPlace], summary="The places I keep in one city")

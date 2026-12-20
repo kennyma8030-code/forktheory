@@ -11,10 +11,16 @@ import { isMineView, isOwnList, type MineView } from "../lib/mine.ts";
  *  period (/api/ledger). */
 export type SortId = "loved" | "talked" | "gems";
 
+/** The profile's four pages, in the order its side bar lists them. */
+export const PROFILE_PAGES = ["account", "visited", "wishlist", "settings"] as const;
+export type ProfilePage = (typeof PROFILE_PAGES)[number];
+
 export interface Route {
   /** home is the landing page and the list of cities; city is the map;
    *  profile is the signed-in reader's own page, which belongs to no city. */
   screen: "home" | "city" | "profile";
+  /** Which of the profile's pages. It means nothing on another screen. */
+  profile: ProfilePage;
   /** The city's subreddit. On the home screen it is New York, which nothing shows. */
   city: string;
   sort: SortId;
@@ -47,7 +53,7 @@ export const DEFAULT_SORT: SortId = "loved";
 export const isLedgerSort = (s: SortId) => s === "talked";
 
 export const HOME_ROUTE: Route = {
-  screen: "home", city: HOME, sort: DEFAULT_SORT, window: null, topic: "", q: "", cuisine: "", borough: "",
+  screen: "home", profile: "account", city: HOME, sort: DEFAULT_SORT, window: null, topic: "", q: "", cuisine: "", borough: "",
   needs: [], flaws: [], mine: "", place: null, dev: false,
 };
 
@@ -76,7 +82,11 @@ function own(named: string | null, q: string): MineView {
 export function parseRoute(search: string): Route {
   const p = new URLSearchParams(search);
   const dev = p.get("dev") === "1";
-  if (p.has("profile")) return { ...HOME_ROUTE, screen: "profile", dev };
+  if (p.has("profile")) {
+    // ?profile=1 is the page's first address, from when it had one page.
+    const named = p.get("profile") as ProfilePage;
+    return { ...HOME_ROUTE, screen: "profile", profile: PROFILE_PAGES.includes(named) ? named : "account", dev };
+  }
   if (!CITY_PARAMS.some((k) => p.has(k))) return { ...HOME_ROUTE, dev };
   const f = filtersFromQuery(search, null);
   const named = p.get("sort");
@@ -85,6 +95,7 @@ export function parseRoute(search: string): Route {
   const win = Number(p.get("window"));
   return settle({
     screen: "city",
+    profile: "account",
     city: p.get("subreddit")?.trim() || HOME,
     sort: asked ?? DEFAULT_SORT,
     window: isWindow(win) && !namesTrending(p) ? win : null,
@@ -105,7 +116,7 @@ export function parseRoute(search: string): Route {
  *  link from the landing page. */
 export function formatRoute(r: Route): string {
   const p = new URLSearchParams();
-  if (r.screen === "profile") p.set("profile", "1");
+  if (r.screen === "profile") p.set("profile", r.profile === "account" ? "1" : r.profile);
   if (r.screen === "city") {
     p.set("subreddit", r.city);
     if (r.sort !== DEFAULT_SORT) p.set("sort", r.sort);
@@ -144,11 +155,11 @@ const RANKING_KEYS = ["sort", "window", "topic", "cuisine", "borough", "needs", 
  *  pair), so the one just ticked wins. */
 export function applyPatch(r: Route, patch: Partial<Route>): Route {
   if (patch.screen === "home") return { ...HOME_ROUTE, dev: r.dev };
-  if (patch.screen === "profile") return { ...HOME_ROUTE, dev: r.dev, screen: "profile" };
+  if (patch.screen === "profile") return { ...HOME_ROUTE, dev: r.dev, screen: "profile", profile: patch.profile ?? "account" };
   if (patch.city != null && (patch.city !== r.city || r.screen === "home")) {
-    return settle({ ...HOME_ROUTE, dev: r.dev, ...patch, screen: "city" }, patch.sort ?? null);
+    return settle({ ...HOME_ROUTE, dev: r.dev, ...patch, screen: "city", profile: "account" }, patch.sort ?? null);
   }
-  let next: Route = { ...r, ...patch, screen: "city" };
+  let next: Route = { ...r, ...patch, screen: "city", profile: "account" };
   if (patch.needs) next = { ...next, flaws: next.flaws.filter((x) => !(patch.needs as string[]).includes(x)) };
   else if (patch.flaws) next = { ...next, needs: next.needs.filter((x) => !(patch.flaws as string[]).includes(x)) };
   next = { ...next, topic: next.topic.trim(), q: next.q.trim() };

@@ -1,13 +1,14 @@
 // The rules for a reader's own places, without a browser. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NO_RATINGS, dayShort, dayWords, hiddenKeys, isoDay, keptAs, keptLine, levelLabel, withRating, withStatus } from "../src/lib/mine.ts";
+import { NO_RATINGS, dayShort, dayWords, hiddenKeys, isoDay, keptAs, keptLine, levelDots, levelLabel, monthWords, pctDots, withRating, withStatus } from "../src/lib/mine.ts";
 import { HOME_ROUTE, applyPatch, formatRoute, parseRoute, type Route } from "../src/state/route.ts";
 import type { MyPlace } from "../src/api/types.ts";
 
 const place = (over: Partial<MyPlace>): MyPlace => ({
   entity_key: "cellos", name: "Cellos", cuisine: "Pizza", location: null, pct: 84, on_board: true,
-  status: "been", visited_on: "2026-11-02", ratings: { ...NO_RATINGS, overall: 2 }, updated_at: "2026-11-03T00:00:00Z", ...over,
+  status: "been", visited_on: "2026-11-02", ratings: { ...NO_RATINGS, overall: 2 },
+  created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-03T00:00:00Z", ...over,
 });
 const nyc: Route = { ...HOME_ROUTE, screen: "city" };
 
@@ -94,11 +95,38 @@ test("leaving out where the reader has been outlasts sorts, filters and searches
   assert.equal(applyPatch(hiding, { city: "austinfood" }).mine, "");
 });
 
+test("a rating is so many dots of five, and nothing rated is none", () => {
+  assert.deepEqual([2, 1, 0, -1, -2].map((l) => levelDots(l)?.n), [5, 4, 3, 2, 1]);
+  assert.deepEqual([2, 1, 0, -1, -2].map((l) => levelDots(l)?.tone), ["great", "good", "fine", "low", "low"]);
+  assert.equal(levelDots(null), null);
+  assert.deepEqual([96, 90, 89, 75, 74, 60, 59, 45, 44, 0].map((p) => pctDots(p)?.n), [5, 5, 4, 4, 3, 3, 2, 2, 1, 1]);
+  assert.equal(pctDots(null), null);
+});
+
+test("an account dates from a month", () => {
+  assert.equal(monthWords(new Date(2026, 11, 7, 12).toISOString()), "Dec 2026");
+  assert.equal(monthWords(null), null);
+  assert.equal(monthWords("whenever"), null);
+});
+
+test("a place moved between lists keeps the day it was added", () => {
+  const moved = keptAs([place({})], "cellos", withStatus(place({}), "want", "2026-12-07"), place({}));
+  assert.equal(moved[0].created_at, "2026-11-01T00:00:00Z");
+});
+
 test("the profile page has a link of its own, and leaving it starts clean", () => {
   const profile = parseRoute("?profile=1");
   assert.equal(profile.screen, "profile");
+  assert.equal(profile.profile, "account");
   assert.equal(formatRoute(profile), "?profile=1");
   assert.equal(applyPatch(HOME_ROUTE, { screen: "profile" }).screen, "profile");
+  // Each of its four pages is a link too; a page nobody has opens the first.
+  const settings = parseRoute("?profile=settings");
+  assert.equal(settings.profile, "settings");
+  assert.equal(formatRoute(settings), "?profile=settings");
+  assert.equal(parseRoute("?profile=billing").profile, "account");
+  assert.equal(applyPatch(profile, { screen: "profile", profile: "visited" }).profile, "visited");
+  assert.equal(applyPatch(settings, { screen: "home" }).profile, "account");
   assert.equal(applyPatch(profile, { screen: "home" }).screen, "home");
   const opened = applyPatch(profile, { city: "austinfood", place: "franklin" });
   assert.equal(opened.screen, "city");

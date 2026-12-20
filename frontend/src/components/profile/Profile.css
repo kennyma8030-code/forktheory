@@ -1,56 +1,162 @@
-/* The reader's own page. It covers the map and the landing page rather than
-   sitting over them: nothing on it is about a place on the map. */
-.profile { position: fixed; inset: 0; z-index: 40; overflow-y: auto; background: var(--ground); color: var(--ink) }
+/* The reader's own pages. They cover the map and the landing page rather than
+   sitting over them: nothing here is about a place on the map. A side bar
+   that stays put, and one page beside it that scrolls.
 
-.profile-bar { display: flex; align-items: center; justify-content: space-between; height: 72px; padding: 0 24px 0 clamp(20px, 5vw, 64px) }
-.profile-bar .wordmark { padding: 0; border: 0; background: none; color: var(--ink); font-size: 22px }
-
-.profile-main { max-width: 760px; margin: 0 auto; padding: 40px 20px 64px }
-.profile-title { font-family: var(--display); font-weight: 800; font-size: 40px; line-height: 1.1; letter-spacing: -.02em }
-.profile-who { margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--muted); overflow-wrap: anywhere }
-
-/* The two lists, one shown at a time. The pressed one is underlined in the accent. */
-.profile-tabs { display: flex; gap: 28px; margin-top: 36px; border-bottom: 1px solid var(--line) }
-.profile-tab {
-  height: 44px; margin-bottom: -1px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none;
-  display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 15px; font-weight: 700;
+   The profile is drawn in ink on its ground and nothing else: the orange is
+   kept for the name alone, so the only colour on a page is what a rating's
+   dots say. Its few colours of its own are named here, for both themes. */
+.profile {
+  position: fixed; inset: 0; z-index: 40; display: flex; overflow: hidden; background: var(--p-ground); color: var(--ink);
+  --p-ground: #151B22; --p-side: #1B2129; --p-line: rgba(230, 228, 222, .1); --p-tile: rgba(230, 228, 222, .07);
+  --p-track: rgba(230, 228, 222, .2); --p-thumb: var(--ink);
+  --dot-great: #35B87C; --dot-good: #8CC45A; --dot-fine: #E0B83A; --dot-low: var(--muted); --dot-off: rgba(230, 228, 222, .16);
 }
-.profile-tab:hover, .profile-tab[aria-pressed="true"] { color: var(--ink) }
-.profile-tab[aria-pressed="true"] { border-bottom-color: var(--accent) }
-.profile-n { font-weight: 600; color: var(--muted) }
+:root[data-theme="day"] .profile {
+  --p-ground: #FDFBF7; --p-side: #EFEBE3; --p-line: rgba(21, 23, 26, .1); --p-tile: rgba(21, 23, 26, .06);
+  --p-track: rgba(21, 23, 26, .2); --p-thumb: var(--p-ground);
+  --dot-great: #1F9460; --dot-good: #5E9E35; --dot-fine: #B88A0E; --dot-off: rgba(21, 23, 26, .12);
+}
+.profile :focus-visible { outline-color: var(--ink) }
 
-/* A place to a row: its name over its cuisine and city, then the day of the
-   visit and what they made of it, each in a column of its own width so the
-   rows line up whatever the names are. */
-.profile-rows { margin: 0; padding: 0; list-style: none }
-.profile-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) 88px 56px; column-gap: 20px; align-items: center; min-height: 72px;
-  border-bottom: 1px solid var(--line);
+/* ---- The side bar ---- */
+.profile-side { flex: 0 0 240px; padding: 24px 16px; background: var(--p-side); display: flex; flex-direction: column; gap: 4px; overflow-y: auto }
+/* The name: white at night and black by day, with its second half in the orange. */
+.profile-brand { height: 44px; margin-bottom: 24px; padding: 0 12px; border: 0; background: none; color: #FFFFFF; font-size: 22px; line-height: 44px; text-align: left }
+:root[data-theme="day"] .profile-brand { color: var(--ink) }
+.profile .profile-brand span { color: var(--accent-text) }
+.profile-nav {
+  flex-shrink: 0; display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: var(--r-item);
+  color: var(--ink-2); font-size: 15px; font-weight: 600; text-decoration: none;
 }
-.profile-row:last-child { border-bottom: 0 }
-.profile-place { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px }
-.profile-name {
-  max-width: 100%; padding: 0; border: 0; background: none; color: var(--ink); text-align: left;
-  font-family: var(--display); font-weight: 700; font-size: 18px; letter-spacing: -.01em;
-}
-button.profile-name:hover { color: var(--accent-text) }
-.profile-name.gone { color: var(--muted) }
-.profile-sub, .profile-date { font-size: 13px; font-weight: 600; color: var(--muted) }
-.profile-date, .profile-rating { text-align: right; white-space: nowrap }
-.profile-rating { font-size: 14px; font-weight: 700 }
+.profile-nav:hover { color: var(--ink) }
+.profile-nav[aria-current="page"], .profile-nav[aria-current="page"]:hover { background: var(--ink); color: var(--p-ground); font-weight: 700 }
+.profile-nav.out { margin-top: auto; color: var(--muted) }
+.profile-nav.out:hover { color: var(--ink) }
+
+/* ---- The page ---- */
+.profile-main { flex: 1; min-width: 0; overflow-y: auto; padding: 72px 56px 56px }
+.profile-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 28px }
+.profile-title { margin: 0; font-family: var(--display); font-weight: 800; font-size: 36px; line-height: 1; letter-spacing: -.02em }
+.profile-count { font-size: 15px; font-weight: 700; color: var(--muted) }
 .profile-empty { padding: 28px 0; font-size: 14px; font-weight: 600; color: var(--muted) }
+.profile-note { flex-basis: 100%; margin: 0 0 12px; font: var(--small); color: var(--small-ink) }
 
-.profile-account { margin-top: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px }
-.profile-link {
-  min-height: 44px; padding: 0; border: 0; background: none; display: inline-flex; align-items: center;
-  color: var(--ink-2); font-size: 14px; font-weight: 600; text-decoration: none;
+/* A button of the profile's own: outlined, or filled with the ink. */
+.profile-btn {
+  height: 48px; min-width: 200px; padding: 0 20px; border: 1px solid var(--line-2); border-radius: var(--r-pill); background: none;
+  display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--ink); font-size: 14px; font-weight: 700; text-decoration: none;
 }
-.profile-link:hover { color: var(--accent-text) }
-.profile-note { flex-basis: 100%; font: var(--small); color: var(--small-ink) }
+.profile-btn:hover { background: var(--p-tile); color: var(--ink) }
+.profile-btn.solid, .profile-btn.solid:hover { border-color: transparent; background: var(--ink); color: var(--p-ground) }
+.profile-btn:disabled { opacity: .6 }
 
+/* ---- Visited and Wishlist: a place to a row, under the columns' names.
+   Every row is the same grid, so a column is one width all the way down. ---- */
+.places-row { display: grid; align-items: center; column-gap: 16px; border-bottom: 1px solid var(--p-line) }
+.places.been .places-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 180px 180px 96px }
+.places.want .places-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 180px 96px 92px }
+.places-head { height: 40px; font-size: 12px; font-weight: 700; color: var(--muted) }
+.places-head .narrow { display: none }
+.places-item { height: 68px }
+.c-name { min-width: 0; display: flex; align-items: center; gap: 16px }
+.places-tile {
+  flex-shrink: 0; width: 44px; height: 44px; border-radius: var(--r-item); background: var(--p-tile);
+  display: flex; align-items: center; justify-content: center;
+}
+.places-name {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); text-decoration: none;
+  font-family: var(--display); font-weight: 700; font-size: 17px; letter-spacing: -.01em;
+}
+.places-name.gone { color: var(--muted) }
+.c-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; color: var(--muted) }
+.c-rate { display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 700; white-space: nowrap }
+.c-rate.none { color: var(--muted) }
+.places.been .c-date { text-align: right }
+.c-acts { display: flex; justify-content: flex-end; gap: 12px }
+.places-act {
+  flex-shrink: 0; width: 40px; height: 40px; padding: 0; border: 1px solid var(--line-2); border-radius: var(--r-pill); background: none;
+  color: var(--ink); display: flex; align-items: center; justify-content: center;
+}
+.places-act.quiet { color: var(--muted) }
+.places-act:hover { background: var(--p-tile); color: var(--ink) }
+
+/* A rating's dots: the filled ones in the colour of how good, the rest faint. */
+.dots { flex-shrink: 0 }
+.dots circle { fill: var(--dot-off) }
+.dots.great .on { fill: var(--dot-great) }
+.dots.good .on { fill: var(--dot-good) }
+.dots.fine .on { fill: var(--dot-fine) }
+.dots.low .on { fill: var(--dot-low) }
+
+/* ---- Account: one centred column ---- */
+.account { width: 100%; max-width: 520px; margin: 16px auto 0; display: flex; flex-direction: column; align-items: center }
+.account-face { width: 112px; height: 112px; border-radius: var(--r-pill); background: var(--p-line); display: flex; align-items: center; justify-content: center }
+.account .profile-title { margin: 24px 0 36px }
+.account-rows { width: 100% }
+.account-row { display: flex; align-items: center; gap: 14px; min-height: 64px; border-bottom: 1px solid var(--p-line); font-size: 15px }
+.account-row:last-child { border-bottom: 0 }
+.account-row svg { flex-shrink: 0; color: var(--muted) }
+.account-key { font-weight: 600; color: var(--muted) }
+.account-val { min-width: 0; margin-left: auto; font-weight: 700; text-align: right; overflow-wrap: anywhere }
+.account-acts { width: 100%; display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px }
+.account-acts .profile-btn { flex: 1 1 200px }
+
+/* ---- Settings: a setting to a row, with nothing boxed. The chosen theme is
+   the word in full ink; a picker is its value and a chevron. ---- */
+.set-rows { border-top: 1px solid var(--p-line) }
+.set-row { display: flex; align-items: center; gap: 16px; min-height: 76px; border-bottom: 1px solid var(--p-line) }
+.set-row:last-child { border-bottom: 0 }
+.set-icon { flex-shrink: 0; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center }
+.set-label { flex: 1; min-width: 0; font-size: 16px; font-weight: 700 }
+.set-end { flex-shrink: 0; display: flex; align-items: center }
+.set-words { display: flex; gap: 4px }
+.set-word { height: 44px; padding: 0 0 0 24px; border: 0; background: none; color: var(--muted); font: 600 14px var(--body) }
+.set-word:hover, .set-word[aria-pressed="true"] { color: var(--ink) }
+.set-word[aria-pressed="true"] { font-weight: 700 }
+.set-pick { position: relative; display: flex; align-items: center }
+.set-pick select {
+  appearance: none; height: 44px; max-width: 220px; padding: 0 24px 0 0; border: 0; background: none; color: var(--ink);
+  font: 600 14px var(--body); text-align-last: right; cursor: pointer;
+}
+.set-pick option { background: var(--raise); color: var(--ink) }
+.set-pick svg { position: absolute; right: 0; pointer-events: none }
+.set-switch { width: 52px; height: 30px; padding: 3px; border: 0; border-radius: var(--r-pill); background: var(--p-track); display: flex; justify-content: flex-start }
+.set-switch span { width: 24px; height: 24px; border-radius: var(--r-pill); background: var(--p-thumb) }
+.set-switch[aria-checked="true"] { background: var(--ink); justify-content: flex-end }
+.set-switch[aria-checked="true"] span { background: var(--p-ground) }
+
+/* As the page narrows the lists give up a column at a time, the least
+   needed first: the cuisine (the tile's icon already says it), then the city. */
+@media (max-width: 1240px) {
+  .c-cuisine { display: none }
+  .places.been .places-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 180px 180px 96px }
+  .places.want .places-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 180px 96px 92px }
+}
+@media (max-width: 1040px) {
+  .c-city { display: none }
+  .places.been .places-row { grid-template-columns: minmax(0, 1fr) 180px 180px 96px }
+  .places.want .places-row { grid-template-columns: minmax(0, 1fr) 180px 96px 92px }
+}
+
+/* A phone: the side bar lies across the top, the name and Sign out over the
+   four pages, and a list keeps the name, the ratings as a number and a word,
+   and the wishlist's two buttons. */
 @media (max-width: 720px) {
-  .profile-bar { height: 60px; padding: 0 8px 0 16px }
-  .profile-main { padding: 24px 16px 48px }
-  .profile-title { font-size: 32px }
-  .profile-row { grid-template-columns: minmax(0, 1fr) 64px 48px; column-gap: 12px }
+  .profile { flex-direction: column }
+  .profile-side { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 8px; overflow: visible }
+  .profile-brand { grid-column: 1 / span 3; grid-row: 1; margin: 0; padding: 0 8px }
+  .profile-nav { justify-content: center; padding: 0; font-size: 14px }
+  .profile-nav svg { display: none }
+  .profile-nav.out { grid-column: 4; grid-row: 1; margin: 0; justify-content: flex-end; padding: 0 8px }
+  .profile-main { padding: 28px 16px 48px }
+  .profile-title { font-size: 30px }
+  .places-head .wide, .c-date, .dots { display: none }
+  .places-head .narrow { display: inline }
+  .places.been .places-row { grid-template-columns: minmax(0, 1fr) 48px 48px; column-gap: 12px }
+  .places.want .places-row { grid-template-columns: minmax(0, 1fr) 48px 100px; column-gap: 12px }
+  .c-name { gap: 12px }
+  .places-tile { width: 40px; height: 40px }
+  .places-act { width: 44px; height: 44px }
+  .set-word { padding-left: 16px }
+  .set-pick select { max-width: 150px }
 }

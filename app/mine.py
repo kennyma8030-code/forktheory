@@ -42,7 +42,8 @@ def places(conn, email, sub):
     rows = fetch_all(conn, f"""
         select distinct on (r.key)
                r.key as entity_key, p.name as kept_name, p.status, p.visited_on,
-               p.overall, p.taste, p.value, p.service, p.atmosphere, p.wait, p.updated_at,
+               p.overall, p.taste, p.value, p.service, p.atmosphere, p.wait,
+               p.created_at, p.updated_at,
                l.entity_key is not null as on_board, l.official_name, l.cuisine
         from user_places p
         join users u on u.id = p.user_id
@@ -119,6 +120,12 @@ def forget(conn, email):
     with conn.cursor() as cur:
         cur.execute("delete from users where email = %s", (email,))
         return cur.rowcount > 0
+
+
+def since(conn, email):
+    """When the person first kept a place, which is when their row was made.
+    None for someone who keeps nothing: they have no row."""
+    return fetch_value(conn, "select created_at from users where email = %s", (email,))
 
 
 def export(conn, email):

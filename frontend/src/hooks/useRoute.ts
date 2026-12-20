@@ -28,7 +28,7 @@ export function useRoute() {
     const next = applyPatch(from, patch);
     latest.current = next;
     const url = formatRoute(next) || window.location.pathname;
-    const moved = next.screen !== from.screen || next.city !== from.city || next.place !== from.place;
+    const moved = next.screen !== from.screen || next.city !== from.city || next.place !== from.place || next.profile !== from.profile;
     if (moved) window.history.pushState(null, "", url);
     else window.history.replaceState(null, "", url);
     setRoute(next);

@@ -62,6 +62,36 @@ export function dayShort(iso: string | null | undefined, thisYear: number): stri
   return Number(m[1]) === thisYear ? `${month} ${Number(m[3])}` : `${month} ${Number(m[3])}, ${m[1]}`;
 }
 
+/** "Dec 2026" from a moment the API names, in the reader's own calendar:
+ *  the month an account dates from. Null for anything that is not a moment. */
+export function monthWords(moment: string | null | undefined): string | null {
+  const d = moment ? new Date(moment) : null;
+  return d && !Number.isNaN(d.getTime()) ? `${MONTHS[d.getMonth()]} ${d.getFullYear()}` : null;
+}
+
+/** A rating as the profile's lists draw it: so many of five dots filled, in
+ *  a colour that says how good. `low` has no colour of its own, on purpose:
+ *  the profile keeps red and orange for nothing but the name. */
+export interface Dots {
+  n: number;
+  tone: "great" | "good" | "fine" | "low";
+}
+
+const DOTS: Dots[] = [
+  { n: 1, tone: "low" }, { n: 2, tone: "low" }, { n: 3, tone: "fine" }, { n: 4, tone: "good" }, { n: 5, tone: "great" },
+];
+
+/** The reader's own level, Bad to Great, as one to five dots. */
+export const levelDots = (level: number | null | undefined): Dots | null =>
+  (level != null && DOTS[level + 2]) || null;
+
+/** The subreddit's percent positive as dots: five from 90, four from 75,
+ *  three from 60, two from 45, one below. */
+export function pctDots(percent: number | null | undefined): Dots | null {
+  if (percent == null) return null;
+  return DOTS[percent >= 90 ? 4 : percent >= 75 ? 3 : percent >= 60 ? 2 : percent >= 45 ? 1 : 0];
+}
+
 /** What to send to keep a place as `status`, starting from how it is kept
  *  now. Marking a place as been to for the first time dates the visit today;
  *  moving it to "want to go" drops the visit and the rating, as the API does. */
@@ -84,7 +114,8 @@ export function keptAs(places: MyPlace[], key: string, body: MyPlaceIn, base: Pi
   const was = places.find((p) => p.entity_key === key);
   const now: MyPlace = {
     ...base, ...was, entity_key: key, on_board: true,
-    status: body.status, visited_on: body.visited_on, ratings: body.ratings, updated_at: new Date().toISOString(),
+    status: body.status, visited_on: body.visited_on, ratings: body.ratings,
+    created_at: was?.created_at ?? new Date().toISOString(), updated_at: new Date().toISOString(),
   };
   return [now, ...places.filter((p) => p.entity_key !== key)];
 }

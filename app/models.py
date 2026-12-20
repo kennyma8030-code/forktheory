@@ -749,6 +749,8 @@ class MyPlace(BaseModel):
     status: Literal["been", "want"]
     visited_on: Optional[date] = None
     ratings: MyRatings
+    # When the place was first kept, on either list: the lists' "Date added".
+    created_at: datetime
     updated_at: datetime
 
 
@@ -758,3 +760,9 @@ class Me(BaseModel):
     about keeping."""
     sign_in: bool
     email: Optional[str] = None
+
+
+class Account(BaseModel):
+    """What the account page shows beyond the address. `since` is when the
+    person first kept a place; null while they keep nothing."""
+    since: Optional[datetime] = None

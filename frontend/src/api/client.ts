@@ -1,5 +1,5 @@
 import type {
-  BoardId, CategoryVoice, BoardResponse, City, CommentSort, Extraction, Facets, Feed, LedgerItem, LedgerResponse, Me, Mention, MyPlace, MyPlaceIn, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
+  Account, BoardId, CategoryVoice, BoardResponse, City, CommentSort, Extraction, Facets, Feed, LedgerItem, LedgerResponse, Me, Mention, MyPlace, MyPlaceIn, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
 } from "./types";
 import type { Filters } from "../state/filters";
 import { HOME, currentCity, withCity } from "../state/city";
@@ -316,6 +316,7 @@ export const api = {
     ),
   /** Who is signed in, and whether the site has sign-in at all. */
   me: (signal?: AbortSignal) => get<Me>("/api/me", signal, HOME),
+  account: (signal?: AbortSignal) => get<Account>("/api/me/account", signal, HOME),
   /** The places the reader keeps in one city; empty for nobody. Never memoized. */
   myPlaces: (city: string, signal?: AbortSignal) => get<MyPlace[]>("/api/me/places", signal, city),
   keepPlace: (city: string, entityKey: string, body: MyPlaceIn) =>

@@ -25,7 +25,8 @@ import { cityLineup, cityView, pinBounds } from "./lib/cities";
 import { plural } from "./lib/format";
 import { isRankable, pct } from "./lib/rating";
 import { cuisineKind } from "./lib/cuisine";
-import { hiddenKeys, isOwnList, type MineView } from "./lib/mine";
+import { hiddenKeys, isOwnList, levelLabel, type MineView } from "./lib/mine";
+import { arrival, enters, levelPercent } from "./lib/settings";
 import { BOARD, SHEET, SHEET_PEEK, cityLayout, mapCover, mapSides, type Edges } from "./lib/layout";
 import { PIN_LIMIT } from "./lib/paging";
 import { commentTotal } from "./lib/results";
@@ -36,6 +37,8 @@ import {
 import MapView, { type MapPin, type MapTarget } from "./map/MapView";
 import { HOME, setCurrentCity } from "./state/city";
 import { useMine } from "./state/mine";
+import type { Route } from "./state/route";
+import { useSettings } from "./state/settings";
 import { Profile } from "./components/profile/Profile";
 import { ProfileMenu } from "./components/ProfileMenu";
 import "./components/city/City.css";
@@ -49,6 +52,7 @@ const NOT_HOLDING: Holding = { leaving: null, held: null };
 const NO_HITS: SearchItem[] = [];
 const NO_DOTS: { lat: number; lng: number }[] = [];
 const NO_PLACES: MyPlace[] = [];
+const PROFILE_TITLES = { account: "Account", visited: "Visited", wishlist: "Wishlist", settings: "Settings" } as const;
 
 /**
  * One map for the whole app, fixed behind everything, and two things drawn
@@ -59,7 +63,7 @@ const NO_PLACES: MyPlace[] = [];
  * another.
  */
 export default function App() {
-  const { route, go } = useRoute();
+  const { route, go: move } = useRoute();
   // Set while rendering, before any child asks the API for anything: every
   // request made below is this city's (state/city.ts).
   setCurrentCity(route.city);
@@ -67,7 +71,9 @@ export default function App() {
   const onProfile = route.screen === "profile";
   const view = useViewport();
   // Night or day, for the page and the map together.
-  const [theme, flipTheme] = useTheme();
+  const { theme, choice: themeChoice, flip: flipTheme, choose: chooseTheme } = useTheme();
+  // How this reader has asked the site to open (the profile's settings page).
+  const settings = useSettings();
 
   const cities = useCities();
   // The city highlighted on the landing page, which the map behind it shows.
@@ -76,7 +82,7 @@ export default function App() {
   // the cities have answered, the highlight can only be New York (the list
   // of names is drawn from that answer), so its pins are asked for alongside
   // the cities rather than after them, and still come if the cities fail.
-  const [preview, setPreview] = useState(HOME);
+  const [preview, setPreview] = useState(settings.homeCity || HOME);
 
   // What the landing page draws behind its title: the wall's cards, the
   // cities, and the pins above. The loading screen (index.html) holds until
@@ -103,6 +109,14 @@ export default function App() {
   // answer does, and the map pins it whole. ----
   const mine = useMine(inCity ? route.city : null);
   const mineView: MineView = mine.me?.email ? route.mine : "";
+  // Every move goes through here, so that arriving in a city, from wherever,
+  // opens it the way the reader's settings say (lib/settings.ts arrival).
+  const routeNow = useRef(route);
+  routeNow.current = route;
+  const signedIn = Boolean(mine.me?.email);
+  const go = useCallback((patch: Partial<Route>) => {
+    move(enters(routeNow.current, patch) ? { ...arrival(settings, signedIn), ...patch } : patch);
+  }, [move, settings, signedIn]);
   const ownList = inCity && !route.q && isOwnList(mineView);
   const myPlaces = mine.city === route.city ? mine.places : NO_PLACES;
   const own = useMemo(() => (ownList ? myPlaces.filter((p) => p.status === mineView) : NO_PLACES), [ownList, myPlaces, mineView]);
@@ -254,8 +268,15 @@ export default function App() {
     if (item?.location && !shown.some((p) => p.key === item.entity_key)) {
       shown.push({ key: item.entity_key, rank: null, name: item.name, lat: item.location.lat, lng: item.location.lng, label: item.name, pct: shade(item), icon: cuisineKind(item.cuisine) });
     }
-    return shown;
-  }, [inCity, cities.data, ownList, own, hidden, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, route.sort, item]);
+    // A pin the reader has rated takes their rating's colour in place of
+    // the subreddit's, when they have asked for that. Only the colour: the
+    // list and the restaurant still say what the subreddit says.
+    if (!settings.myRatingsOnMap || mine.byKey.size === 0 || mine.city !== route.city) return shown;
+    return shown.map((p) => {
+      const level = mine.byKey.get(p.key)?.ratings.overall;
+      return level == null ? p : { ...p, pct: levelPercent(level), label: `${p.label}, you said ${levelLabel(level)}` };
+    });
+  }, [inCity, cities.data, ownList, own, hidden, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, route.sort, item, settings.myRatingsOnMap, mine.byKey, mine.city, route.city]);
 
   const dots = useMemo(
     () => (key && detail.data?.locations && detail.data.locations.length > 1 ? detail.data.locations.slice(1) : NO_DOTS),
@@ -398,9 +419,9 @@ export default function App() {
 
   useEffect(() => {
     const here = [inCity && item && key ? item.name : null, inCity ? scope.name : null].filter(Boolean).join(", ");
-    const title = onProfile ? "My profile" : here;
+    const title = onProfile ? PROFILE_TITLES[route.profile] : here;
     document.title = title ? `${title} | ${BRAND_NAME}` : BRAND_NAME;
-  }, [inCity, onProfile, item, key, scope.name]);
+  }, [inCity, onProfile, route.profile, item, key, scope.name]);
 
   const grab = view.phone && (
     <button
@@ -434,7 +455,7 @@ export default function App() {
         hidden={inCity || onProfile} theme={theme} onTheme={flipTheme}
       />
 
-      {onProfile && <Profile cities={cities.data} theme={theme} onTheme={flipTheme} go={go} />}
+      {onProfile && <Profile cities={cities.data} page={route.profile} go={go} themeChoice={themeChoice} onThemeChoice={chooseTheme} />}
 
       {inCity && (
         <div className={fromPick ? "city from-pick" : "city"} style={widths}>

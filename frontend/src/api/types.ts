@@ -416,5 +416,13 @@ export interface MyPlace extends MyPlaceIn {
   pct: number | null;
   /** False for a kept place the board no longer holds: listed, not openable. */
   on_board: boolean;
+  /** When it was first kept, on either list. */
+  created_at: string;
   updated_at: string;
+}
+
+/** What the account page shows beyond the address. */
+export interface Account {
+  /** When the reader first kept a place; null while they keep nothing. */
+  since: string | null;
 }

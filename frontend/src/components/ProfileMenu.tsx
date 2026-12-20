@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { SIGN_OUT_HREF, signInHref, useMine } from "../state/mine";
 
-/** The profile page's address. A real link, so it can be opened in a new tab. */
+/** The profile's addresses the menu goes to. Real links, so each can be
+ *  opened in a new tab. */
 export const PROFILE_HREF = "?profile=1";
+export const SETTINGS_HREF = "?profile=settings";
 
-/** Goes to the profile page without loading the site again. The menu sits in
- *  bars all over the app, some of them several components deep, so it moves
- *  the address itself and tells the route hook the way the Back button
- *  would, rather than have every screen pass a callback down to it. */
-function toProfile(e: ReactMouseEvent): void {
+/** Goes to a page of the profile without loading the site again. The menu
+ *  sits in bars all over the app, some of them several components deep, so
+ *  it moves the address itself and tells the route hook the way the Back
+ *  button would, rather than have every screen pass a callback down to it. */
+function toProfile(e: ReactMouseEvent, href: string): void {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
   e.preventDefault();
-  window.history.pushState(null, "", PROFILE_HREF);
+  window.history.pushState(null, "", href);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
@@ -51,9 +53,8 @@ export function ProfileMenu() {
       </button>
       {open && (
         <div className="profile-pop">
-          <a className="profile-item" href={PROFILE_HREF} onClick={(e) => { toProfile(e); setOpen(false); }}>My profile</a>
-          {/* Nothing to set yet: the button is here so its place is. */}
-          <button type="button" className="profile-item">Settings</button>
+          <a className="profile-item" href={PROFILE_HREF} onClick={(e) => { toProfile(e, PROFILE_HREF); setOpen(false); }}>My profile</a>
+          <a className="profile-item" href={SETTINGS_HREF} onClick={(e) => { toProfile(e, SETTINGS_HREF); setOpen(false); }}>Settings</a>
           <a className="profile-item" href={SIGN_OUT_HREF}>Sign out</a>
         </div>
       )}

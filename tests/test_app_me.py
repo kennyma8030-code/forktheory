@@ -83,6 +83,17 @@ class Keeping(MeCase):
         self.assertEqual(set(got["ratings"].values()), {None})
         self.assertEqual(self.q("select count(*) from user_places"), [(1,)])
 
+    def test_the_date_added_outlasts_a_change_and_the_account_says_since_when(self):
+        self.assertEqual(self.client.get("/api/me/account").status_code, 401)
+        self.sign_in()
+        self.assertEqual(self.client.get("/api/me/account").json(), {"since": None})
+        added = self.client.put("/api/me/places/katzs", json={"status": "want"}).json()["created_at"]
+        # Moving it from the wishlist to visited is the same place, added once.
+        self.assertEqual(self.client.put("/api/me/places/katzs", json=BEEN).json()["created_at"], added)
+        r = self.client.get("/api/me/account")
+        self.assertIsNotNone(r.json()["since"])
+        self.assertEqual(r.headers["cache-control"], "no-store")
+
     def test_newest_change_first_and_one_city_at_a_time(self):
         self.sign_in()
         self.client.put("/api/me/places/cellos", json=BEEN)

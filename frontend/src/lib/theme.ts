@@ -5,6 +5,10 @@
 // from the storage it is handed, so it can be tested (frontend/tests).
 
 export type Theme = "night" | "day";
+/** What the reader asked for: one of the two, or whichever their device is
+ *  set to. Only settings offers the third; the switch in a bar picks a side. */
+export type ThemeChoice = Theme | "system";
+export const THEME_CHOICES: ThemeChoice[] = ["night", "day", "system"];
 
 export const THEME_KEY = "theme";
 export const DEFAULT_THEME: Theme = "night";
@@ -15,19 +19,27 @@ export interface ThemeStore {
   setItem(key: string, value: string): void;
 }
 
-/** The theme kept in `store`, or night when there is none, it is not one of
- *  the two, or the store cannot be read at all. */
-export function loadTheme(store: ThemeStore | null | undefined): Theme {
+/** The choice kept in `store`, or night when there is none, it is not one
+ *  of the three, or the store cannot be read at all. */
+export function loadTheme(store: ThemeStore | null | undefined): ThemeChoice {
   try {
     const kept = store?.getItem(THEME_KEY);
-    return kept === "day" || kept === "night" ? kept : DEFAULT_THEME;
+    return THEME_CHOICES.includes(kept as ThemeChoice) ? (kept as ThemeChoice) : DEFAULT_THEME;
   } catch {
     return DEFAULT_THEME;
   }
 }
 
+/** The palette a choice comes to, given whether the device is set light. */
+export const themeOf = (choice: ThemeChoice, deviceLight: boolean): Theme =>
+  choice === "system" ? (deviceLight ? "day" : "night") : choice;
+
+/** Asks the device, where there is one to ask. The script in index.html asks
+ *  the same question before the first paint. */
+export const DEVICE_LIGHT = "(prefers-color-scheme: light)";
+
 /** Keeps the choice where it can; where it cannot, it lasts until the page closes. */
-export function saveTheme(store: ThemeStore | null | undefined, theme: Theme): void {
+export function saveTheme(store: ThemeStore | null | undefined, theme: ThemeChoice): void {
   try {
     store?.setItem(THEME_KEY, theme);
   } catch {

@@ -101,6 +101,15 @@ export function unkeep(entityKey: string): void {
   api.unkeepPlace(city, entityKey).catch((e: unknown) => void (mine === turn && refuse(city, e)));
 }
 
+/** A place in `city` was changed from the profile page, which lists every
+ *  city and so goes to the API itself. If that is the city held here, what
+ *  is held is out of date: it is let go, and read again on the next visit. */
+export function changedElsewhere(city: string): void {
+  if (state.city !== city) return;
+  ++turn;
+  set({ city: null, places: NOBODY, loaded: false, error: null });
+}
+
 /** Deletes the account and everything kept for it. The page is loaded again
  *  afterwards: the session is gone with it, and every view should say so. */
 export async function forgetMe(): Promise<void> {

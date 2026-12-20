@@ -15,6 +15,8 @@
         try {
           var kept = localStorage.getItem("theme");
           if (kept === "day" || kept === "night") theme = kept;
+          // "system" follows the device (lib/theme.ts themeOf).
+          if (kept === "system" && matchMedia("(prefers-color-scheme: light)").matches) theme = "day";
         } catch (e) {}
         document.documentElement.setAttribute("data-theme", theme);
         document.querySelector('meta[name="theme-color"]').setAttribute("content", theme === "day" ? "#EFEBE3" : "#151B22");
