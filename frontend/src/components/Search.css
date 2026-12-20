@@ -70,11 +70,34 @@
 }
 .search-city[aria-selected="true"] { background: var(--accent); color: var(--on-accent); box-shadow: var(--lift-accent) }
 
+/* The switch between searching and asking: two words, the one in force
+   filled with the accent as the sort in force is. In a city it sits inside
+   the field's right end; on the landing page, as a pill of its own under
+   the bar, which has no room beside its arrow on a phone. */
+.search-mode { display: flex; gap: 2px }
+.search-mode button {
+  min-height: 36px; padding: 0 13px; border: 0; border-radius: var(--r-pill); background: none;
+  font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap;
+}
+.search-mode button:hover { color: var(--accent) }
+.search-mode button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: var(--lift-accent) }
+.search.in-panel .search-mode { position: absolute; right: 6px; top: 6px }
+.search.in-panel.has-mode input { padding-right: 132px }
+.search.in-panel.has-mode input::placeholder { text-overflow: ellipsis }
+.search.in-hero .search-mode {
+  width: fit-content; margin-top: 12px; padding: 4px; border-radius: var(--r-pill);
+  background: var(--surface); box-shadow: var(--lift);
+}
+.search.in-hero .search-mode button { min-height: 38px; padding: 0 18px; font-size: 14px }
+/* The list still opens from the bar, over the switch under it. */
+.search.in-hero.has-mode .search-list { top: 76px }
+
 @media (max-width: 720px) {
   .search.in-hero input { height: 60px; padding: 0 68px 0 52px; font-size: 17px }
   .search.in-hero .search-glass { left: 20px; top: 19px }
   .search-go { top: 8px; right: 8px; width: 44px; height: 44px }
   .search-hints { left: 52px; right: 68px; top: 16px; font-size: 17px }
+  .search.in-hero.has-mode .search-list { top: 68px }
 }
 
 @media (prefers-reduced-motion: reduce) {

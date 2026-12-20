@@ -88,7 +88,10 @@ class LedgerEcho(AppCase):
                  for n, i in enumerate(items) if i["entity_key"] != lost}
         with mock.patch.dict(geo._LOCATIONS, {subreddits.HOME: known}):
             got = self.client.get(f"/api/ledger/pins?{url}")
-            self.assertEqual(got.json(), [[n + 1, i["entity_key"], i["name"], 40.7 + n / 100, -74.0]
+            # [position, key, name, lat, lng, percent, cuisine]. apptest's
+            # seed has too few voices for any percent and no city list to
+            # give a cuisine; tests/test_app_rating.py checks both filled in.
+            self.assertEqual(got.json(), [[n + 1, i["entity_key"], i["name"], 40.7 + n / 100, -74.0, None, None]
                                           for n, i in enumerate(items) if i["entity_key"] != lost])
             # Cached no longer than the rows they are numbered against, which say nothing.
             rows = self.client.get(f"/api/ledger?{url}")

@@ -43,7 +43,6 @@ not been measured against real searches yet.
 """
 
 import difflib
-import functools
 import logging
 import os
 import re
@@ -378,7 +377,7 @@ def forget():
     _parses.clear()
     _misses.clear()
     _vectors_up()
-    _embed.cache_clear()
+    forget_vectors()
     for w in (REQUESTS, MODEL_CALLS, MODEL_CALLS_ALL):
         w.clear()
 
@@ -665,12 +664,45 @@ def understand(sub, query, mode, vocab, caller=None):
 
 # --- retrieve ----------------------------------------------------------------
 
-@functools.lru_cache(maxsize=1024)
+# Query vectors as pgvector literals, kept per process: popular searches
+# repeat, and the fast and full passes of one search usually embed the same
+# words. Ask's search tool reads and fills the same store (peek_vector,
+# put_vector), so a wording either one embedded is not paid for twice.
+VECTORS_KEPT = 1024
+_vectors = OrderedDict()
+_vectors_lock = threading.Lock()
+
+
+def peek_vector(text):
+    """The kept vector for `text`, or None."""
+    with _vectors_lock:
+        vec = _vectors.get(text)
+        if vec is not None:
+            _vectors.move_to_end(text)
+        return vec
+
+
+def put_vector(text, vec):
+    with _vectors_lock:
+        _vectors[text] = vec
+        _vectors.move_to_end(text)
+        while len(_vectors) > VECTORS_KEPT:
+            _vectors.popitem(last=False)
+
+
+def forget_vectors():
+    with _vectors_lock:
+        _vectors.clear()
+
+
 def _embed(text):
-    """The query vector as a pgvector literal. Kept per process: popular
-    searches repeat, and the fast and full passes of one search usually
-    embed the same words. A failure raises and is not kept."""
-    return embedding.to_pgvector(embedding.embed_query(text))
+    """The query vector as a pgvector literal, kept (peek_vector). A failure
+    raises and is not kept."""
+    vec = peek_vector(text)
+    if vec is None:
+        vec = embedding.to_pgvector(embedding.embed_query(text))
+        put_vector(text, vec)
+    return vec
 
 
 # Reasons the semantic half cannot run that are about this deployment and

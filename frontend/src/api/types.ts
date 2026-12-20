@@ -13,8 +13,20 @@ export type NameRow = [string, string | null, string | null, string | null, numb
  *  position is the place's number in the list, counted over every place of
  *  it, with coordinates or without. */
 export type PinRow = [number, string, string, number, number, (number | null)?, (string | null)?];
-/** The API's mention orderings: score is Reddit upvotes, the others are post time. */
-export type CommentSort = "score" | "recent" | "oldest";
+/** An ordering by what the extractor read in the comment, for the dev view. */
+export type LevelSort = "overall" | "taste" | "value" | "service" | "atmosphere" | "wait" | "price";
+/** The API's mention orderings: score is Reddit upvotes, recent and oldest are post time. */
+export type CommentSort = "score" | "recent" | "oldest" | LevelSort;
+/** Which end of a level sort comes first; the other sorts name their own direction. */
+export type SortOrder = "desc" | "asc";
+/** How a list of comments is asked for. `extraction` adds each row's extraction (the dev view). */
+export interface CommentQuery {
+  sort: CommentSort;
+  order?: SortOrder;
+  extraction?: boolean;
+  /** Only comments containing every word of this (lib/find.ts). */
+  q?: string;
+}
 /** Which scoring ranks the ledger: v1 is the original, v2 the new one
  *  (recent people, bad experiences count double, standout-complaint flag). */
 export type Algo = "v1" | "v2";
@@ -161,6 +173,11 @@ export interface Mention {
   // Only from /voices: what this mention counted as, and the level it carried.
   voice?: string | null;
   level?: number | null;
+  /** The name as the commenter typed it. */
+  restaurant_raw?: string;
+  /** Only when asked for (the dev view): this row as the extractor filled
+   *  it, null for a row an older prompt wrote. */
+  extraction?: ExtractionFields | null;
 }
 
 export interface Page<T> {
@@ -271,30 +288,37 @@ export interface BoardResponse {
   items: LedgerItem[];
 }
 
-/** One mention row as stored. Levels run -2..2; null means the model said nothing. */
-export interface ExtractedMention {
-  mention_id: number;
-  restaurant_raw: string;
-  entity_key: string;
-  resolved_key: string | null;
-  resolved_name: string | null;
+/** The extraction schema's fields on one mention row. Levels run -2..2; null means the model said nothing. */
+export interface ExtractionFields {
+  kind: string | null;
+  named_in: string | null;
+  location: string | null;
+  experience: string | null;
+  opinion: string | null;
   overall_level: number | null;
   taste_level: number | null;
   value_level: number | null;
   service_level: number | null;
   atmosphere_level: number | null;
   wait_level: number | null;
+  avoid: boolean | null;
   dish_opinions: { dish: string; level: number | null; avoid: boolean | null }[] | null;
+  notes: { about: string; text: string }[] | null;
+  tags: string[] | null;
   price_level: number | null;
   timeframe: string | null;
   trend: string | null;
   status: string | null;
-  avoid: boolean | null;
-  kind: string | null;
-  experience: string | null;
-  opinion: string | null;
-  tags: string[] | null;
   is_chain: boolean | null;
+}
+
+/** One mention row of /api/extractions: the fields, and which place it was read as. */
+export interface ExtractedMention extends ExtractionFields {
+  mention_id: number;
+  restaurant_raw: string;
+  entity_key: string;
+  resolved_key: string | null;
+  resolved_name: string | null;
 }
 
 export interface ExtractionGroup {
@@ -425,4 +449,226 @@ export interface MyPlace extends MyPlaceIn {
 export interface Account {
   /** When the reader first kept a place; null while they keep nothing. */
   since: string | null;
+}
+
+// ---- Ask (POST /api/ask) ----
+// The shapes are the shared Ask contract's, field for field; the server's
+// loop builds them (app/routers/ask.py).
+
+export interface AskMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/** The whole conversation, resent each time: the server keeps nothing
+ *  between requests, and the last message is the reader's. */
+export interface AskRequest {
+  messages: AskMessage[];
+}
+
+/** A comment the answer cites as [c:<id>]. permalink is null when the
+ *  comment was later deleted from Reddit, and then nothing links to it.
+ *  When the server could not look the cited comments up (a database
+ *  outage at the end of an answer) it keeps the citation with every field
+ *  but id null, so each of them may be. */
+export interface AskCitation {
+  id: string;
+  author: string | null;
+  body: string | null;
+  score: number | null;
+  /** ISO 8601. */
+  created_utc: string | null;
+  permalink: string | null;
+  thread_id: string | null;
+  thread_title: string | null;
+  entity_key: string | null;
+  name: string | null;
+}
+
+/** A place the answer names as [p:<entity_key>]. */
+export interface AskPlace {
+  entity_key: string;
+  name: string;
+  cuisine: string | null;
+  borough: string | null;
+  /** [lat, lng] where the map pins it; null when it is not known. */
+  location: [number, number] | null;
+}
+
+/** GET /api/ask/status: whether the server will answer at all. */
+export interface AskStatus {
+  enabled: boolean;
+}
+
+/** One tool call the model made on the way to the answer. */
+export interface AskStep {
+  tool: string;
+  args: Record<string, unknown>;
+  ms: number;
+  summary: string;
+  error: boolean;
+}
+
+export interface AskUsage {
+  rounds: number;
+  input_tokens: number;
+  output_tokens: number;
+  usd: number;
+}
+
+/** How a question ended. "search_unavailable" is not an answer: search
+ *  could not run, and `answer` only says to try again (lib/ask.ts turnFor
+ *  shows it as a failure). Absent from a server older than the field. */
+export type AskOutcome = "answered" | "cut_off" | "incomplete" | "refused" | "search_unavailable";
+
+/** What a question being answered says on the way (POST /api/ask?stream=true,
+ *  one per `data:` line; lib/ask.ts asEvent checks the shape). `round`: a
+ *  model call began, and any text shown so far was not the answer. `text`:
+ *  that call's next words, not yet checked. `tools`: it asked for lookups
+ *  instead of answering. `steps`: they came back. The stream ends with the
+ *  answer itself or a failure, which api.askStream returns or throws. */
+export type AskEvent =
+  | { type: "round"; n: number }
+  | { type: "text"; text: string }
+  | { type: "tools"; calls: { tool: string }[] }
+  | { type: "steps"; steps: AskStep[] };
+
+export interface AskResponse {
+  /** Plain text in the small markup lib/askMarkup.ts reads. */
+  answer: string;
+  outcome?: AskOutcome;
+  citations: Record<string, AskCitation>;
+  places: Record<string, AskPlace>;
+  steps: AskStep[];
+  usage: AskUsage;
+  /** Sentences for the reader, shown as they are. */
+  notes: string[];
+  /** The request's whole flow, only when asked for (?dev=1; app/ask/flow.py).
+   *  Read it through lib/askFlow.ts asTrace, which checks its shape. */
+  trace?: unknown;
+  /** Said instead of a trace when the server could not build one. */
+  trace_error?: string;
+}
+
+// ---- The flow of one Ask (POST /api/ask?trace=true, app/ask/flow.py) ----
+// Every time is in milliseconds; `at` is from the start of the request.
+
+export interface AskTokens {
+  /** Input read at the full rate. */
+  input: number;
+  cache_read: number;
+  cache_write: number;
+  output: number;
+  /** The part of the output spent thinking, when the API says; else null. */
+  thinking: number | null;
+}
+
+/** How a tool call ended. search_unavailable: search could not embed its
+ *  queries, which ended the question; stopped: given up on because of it. */
+export type AskCallStatus = "ok" | "error" | "unavailable" | "timed_out" | "not_started" | "search_unavailable" | "stopped";
+
+/** One model call. */
+export interface AskTraceTurn {
+  at: number;
+  ms: number;
+  stop: string | null;
+  tokens: AskTokens;
+  usd: number;
+  /** Sent without tools, to make the model answer now. */
+  final: boolean;
+  /** Why: "rounds", "spend", "time" or "empty". */
+  final_reason: string | null;
+  effort: string | null;
+  thinking_blocks: number;
+  tool_calls: number;
+  /** What the model wrote in words this turn: a preamble, or the answer. */
+  text: string;
+  text_chars: number;
+  /** Set when another model than the request's answered (a fallback). */
+  answered_by?: string;
+}
+
+export interface AskTraceSet {
+  name: string;
+  rows: number | null;
+}
+
+/** One tool call. */
+export interface AskTraceCall {
+  id: string;
+  tool: string;
+  /** Exactly as the model sent them: usually an object, but any JSON value. */
+  args: unknown;
+  at: number;
+  ms: number;
+  status: AskCallStatus;
+  summary: string | null;
+  /** The size of what the model was sent, in characters. */
+  chars: number | null;
+  /** What the model was told, for any status but ok. */
+  message?: string;
+  /** The model saw only the first 32,000 characters. */
+  cut_for_model?: boolean;
+  /** Dollars spent outside the model (embedding). */
+  usd?: number;
+  saved: AskTraceSet[];
+  /** Sets this call read, as the server saw it read them, and the call that saved each. */
+  uses: { name: string; by: string | null }[];
+  /** The tool's reply, shortened to the trace's cap when it was larger. */
+  reply?: unknown;
+  reply_size?: number;
+  /** What was shortened, as lines. */
+  reply_cut?: string[];
+}
+
+export interface AskTraceWave {
+  n: number;
+  model: AskTraceTurn;
+  calls: AskTraceCall[];
+}
+
+export interface AskCiteRef {
+  kind: "comment" | "place";
+  id: string;
+}
+
+export interface AskTrace {
+  version: number;
+  totals: {
+    ms: number;
+    model_ms: number;
+    /** Wall time with at least one tool running. */
+    tool_ms: number;
+    rounds: number;
+    tool_calls: number;
+    failed_calls: number;
+    usd: number;
+    model_usd: number;
+    embedding_usd: number;
+    tokens: AskTokens;
+    model: string | null;
+    /** Other models that answered a call (server-side fallback). */
+    answered_by: string[];
+    effort: string | null;
+    thinking: string | null;
+    outcome: string | null;
+    stopped: string | null;
+    daily_cap: string | null;
+  };
+  waves: AskTraceWave[];
+  citations: {
+    kept: AskCiteRef[];
+    removed: (AskCiteRef & { why: "not_shown" | "not_found" | string })[];
+    lookup_failed: boolean;
+  };
+  notes: string[];
+  left_out: { tool: string; why: string }[];
+  limits: {
+    /** Where the loop cuts a reply to the model (app/ask/loop.py RESULT_CEILING). */
+    result_ceiling: number | null;
+    /** Where this trace cut each reply, and its whole size limit. */
+    reply_cap: number | null;
+    total_cap: number | null;
+  };
+  size: number;
 }

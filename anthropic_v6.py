@@ -480,9 +480,11 @@ class _StreamUnfinished(Exception):
     (or never began), though the model may have been billed for it."""
 
 
-def _streamed(cl, p, seen):
+def _streamed(cl, p, seen, on_event=None):
     """The whole answer of a streamed request, as the same Message create()
-    returns. Raises _StreamUnfinished unless the stream both began
+    returns. `on_event`, when given, is handed every event as it arrives
+    (Ask relays the answer's words to its reader); what it raises ends the
+    stream and reaches the caller as it is. Raises _StreamUnfinished unless the stream both began
     (message_start) and reached message_stop: the SDK would hand back the
     part it got (with message_start's near-zero usage), or, with no
     message_start, fail in its own way (an assert in this version).
@@ -495,6 +497,8 @@ def _streamed(cl, p, seen):
                 seen["started"] = True
             elif event.type == "message_stop":
                 stopped = True
+            if on_event is not None:
+                on_event(event)
         if not seen.get("started"):
             raise _StreamUnfinished("stream ended without message_start")
         if not stopped:
@@ -502,7 +506,8 @@ def _streamed(cl, p, seen):
         return s.get_final_message()
 
 
-def call(cl, p, attempts=None, sleep=None, log=print, retry_ok=None, stream=False, _tried=None):
+def call(cl, p, attempts=None, sleep=None, log=print, retry_ok=None, stream=False, _tried=None,
+         on_event=None):
     """One direct request. Returns the Message (SDK object); raises FatalAPIError,
     TransientAPIError or CapReached. ItemError is the caller's: parse() the result.
 
@@ -532,14 +537,14 @@ def call(cl, p, attempts=None, sleep=None, log=print, retry_ok=None, stream=Fals
         seen = {}
         one = _active(cl)
         try:
-            return _streamed(one, p, seen) if stream else one.messages.create(**p)
+            return _streamed(one, p, seen, on_event) if stream else one.messages.create(**p)
         except anthropic.APIStatusError as e:
             status = e.status_code
             # Out of spend, and another key to go to: the refusal billed
             # nothing, so the same request starts over on that key.
             _tried = set() if _tried is None else _tried
             if 400 <= status < 500 and status != 429 and _next_key(cl, one, e, _tried):
-                return call(cl, p, attempts, sleep, log, retry_ok, stream, _tried)
+                return call(cl, p, attempts, sleep, log, retry_ok, stream, _tried, on_event)
             if status < 400:
                 # An error event inside a stream that had already answered 200.
                 kind = _error_type(e.body) or "error"

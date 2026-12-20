@@ -27,6 +27,7 @@ from mention_weights or mention_v2 may use mentions: those ids are already
 live ones.
 """
 
+import re
 import time
 
 from psycopg2.errors import QueryCanceled, UndefinedColumn, UndefinedTable
@@ -72,6 +73,32 @@ def like_pattern(text):
     """`text` as an escaped contains-pattern. Every LIKE on caller input goes
     through this or like_escape."""
     return "%" + like_escape(text) + "%"
+
+
+# The most terms one comment search may hold, and the shortest worth
+# matching: a single letter is in every comment.
+FIND_TERMS = 8
+FIND_MIN = 2
+_FIND = re.compile(r'"([^"]*)"|(\S+)')
+
+
+def find_terms(text):
+    """The words and "quoted phrases" a reader typed to find comments by, in
+    order, without repeats (case aside): at most FIND_TERMS, each at least
+    FIND_MIN characters. A comment matches when it contains every one, as
+    typed, anywhere in a word, so "pastr" finds pastrami while it is still
+    being typed. frontend/src/lib/find.ts splits the same way, to mark what
+    matched."""
+    out, seen = [], set()
+    for phrase, word in _FIND.findall(text or ""):
+        term = " ".join((phrase or word.strip('"')).split())
+        if len(term) < FIND_MIN or term.lower() in seen:
+            continue
+        seen.add(term.lower())
+        out.append(term)
+        if len(out) == FIND_TERMS:
+            break
+    return out
 
 
 def _columns(algo):
@@ -478,9 +505,63 @@ MENTION_SORTS = {
     "score":  "c.score desc nulls last",
 }
 
+# The extraction's own levels, for the dev view's sorts: the name a caller
+# asks for and the mentions column it reads. Each is -2..2 (price_level on
+# its own scale, very cheap to very expensive), null where the comment said
+# nothing.
+LEVEL_SORTS = {
+    "overall": "overall_level", "taste": "taste_level", "value": "value_level",
+    "service": "service_level", "atmosphere": "atmosphere_level", "wait": "wait_level",
+    "price": "price_level",
+}
+
+# One mention row as the v6 extractor filled it, under the schema's own
+# names where the column was renamed (location is neighborhood_hint). Null
+# for a row an older prompt wrote, which has none of this. Needs `m` in
+# scope and the v6 columns in the database (v6_ready).
+EXTRACTION_COLUMN = """
+    case when m.schema_version = 6 then jsonb_build_object(
+        'kind', m.kind, 'named_in', m.named_in, 'location', m.neighborhood_hint,
+        'experience', m.experience, 'opinion', m.opinion,
+        'overall_level', m.overall_level, 'taste_level', m.taste_level,
+        'value_level', m.value_level, 'service_level', m.service_level,
+        'atmosphere_level', m.atmosphere_level, 'wait_level', m.wait_level,
+        'avoid', m.avoid, 'dish_opinions', m.dish_opinions, 'notes', m.notes,
+        'tags', m.tags, 'price_level', m.price_level, 'timeframe', m.timeframe,
+        'trend', m.trend, 'status', m.status, 'is_chain', m.is_chain) end as extraction
+"""
+
+
+class NoExtraction(Exception):
+    """A sort or a column of the v6 extraction was asked of a database that
+    has no v6 extraction storage."""
+
+
+def mention_order(sort, order="desc"):
+    """The ORDER BY for a list of mentions. A level sort puts the comments
+    that said nothing about it last in either direction, since they have no
+    place on the scale, and breaks ties by upvotes so equal levels (there are
+    only five) come in a useful order. `order` means nothing to the others,
+    which name their own direction."""
+    if sort in LEVEL_SORTS:
+        direction = "asc" if order == "asc" else "desc"
+        return f"m.{LEVEL_SORTS[sort]} {direction} nulls last, c.score desc nulls last"
+    return MENTION_SORTS[sort]
+
+
+def _mention_select(conn, sort, extraction, fetch_value):
+    """The columns a mention list selects, with the extraction when asked
+    for. Raises NoExtraction when the request needs the v6 columns and this
+    database lacks them: the statement would fail on them, and a level sort
+    quietly answered in another order would mislead whoever is debugging."""
+    if (extraction or sort in LEVEL_SORTS) and not v6_ready(conn, fetch_value):
+        raise NoExtraction()
+    return MENTION_COLUMNS + ("," + EXTRACTION_COLUMN if extraction else "")
+
 
 def mentions_page(conn, sub, entity_key, q, fetch_all, fetch_value):
-    """The evidence behind a score.
+    """The evidence behind a score. With q.extraction each row carries what
+    the extractor filled in for it (EXTRACTION_COLUMN).
 
     permalink is returned as NULL when the comment is gone from Reddit rather
     than left for the client to suppress. SPEC.md calls click-through
@@ -504,6 +585,12 @@ def mentions_page(conn, sub, entity_key, q, fetch_all, fetch_value):
         params.append(q.aspect)
     if not q.include_deleted:
         where.append("c.was_deleted_later = false")
+    # A reader's search of this place's comments: every term must be in the
+    # text. No index is needed: the scan is one place's comments, a few
+    # thousand at the most (Katz's), which Postgres reads in milliseconds.
+    for term in find_terms(q.q):
+        where.append("c.body ilike %s")
+        params.append(like_pattern(term))
 
     base = f"""
         {PLACE_MENTIONS}
@@ -511,11 +598,12 @@ def mentions_page(conn, sub, entity_key, q, fetch_all, fetch_value):
         where {" and ".join(where)}
     """
 
+    select = _mention_select(conn, q.sort, q.extraction, fetch_value)
     total = fetch_value(conn, f"select count(*) {base}", params, default=0)
     rows = fetch_all(conn, f"""
-        select {MENTION_COLUMNS}
+        select {select}
         {base}
-        order by {MENTION_SORTS[q.sort]}, m.id
+        order by {mention_order(q.sort, q.order)}, m.id
         limit %s offset %s
     """, params + [q.limit, q.offset])
     return rows, total
@@ -1627,36 +1715,61 @@ VOICE_SOURCES = {
 CATEGORY_VOICE_SOURCES = {v: VOICE_SOURCES[v][1] for v in CATEGORY_VOICE_FILTERS}
 assert set(VOICE_SOURCES) == set(VOICE_FILTERS), "VOICE_SOURCES out of step with VoiceFilter"
 
+# How a single mention reads overall, by the rating's own tests: the `said`
+# CASE of rating_mentions in scoring.sql, in the same order (an avoid is
+# negative whatever else it says, a bare recommendation is not an opinion,
+# only a stated level is positive, negative or neutral). A copy, because SQL
+# in scoring.sql cannot be imported; tests/test_ask_place_read.py holds the
+# two to one reading. Conditions over a mention `m`; callers pick a key.
+SAID = {
+    "negative": "(coalesce(m.avoid, false) or (m.opinion = 'stated' and m.overall_level < 0))",
+    "recommendation": "(not coalesce(m.avoid, false) and m.opinion = 'endorse')",
+    "positive": "(not coalesce(m.avoid, false) and m.opinion = 'stated' and m.overall_level > 0)",
+    "neutral": "(not coalesce(m.avoid, false) and m.opinion = 'stated' and m.overall_level = 0)",
+}
+SAID_SQL = "case " + " ".join(f"when {sql} then '{name}'" for name, sql in SAID.items()) + " end"
 
-def voices_page(conn, sub, entity_key, voice, category, sort, limit, offset,
-                fetch_all, fetch_value):
-    """The comments behind a rating: exactly the one mention per person that
-    the count was made from, so a list's total is the number on the card.
-    Permalinks of comments deleted from Reddit come back NULL (permalink_sql).
-    Raises one of RATING_MISSING when the rating views are missing or stale."""
+
+def voice_source(voice, category=None):
+    """(FROM clause, condition) for one voice list: the voices view as `pv`
+    joined to its mention `m`, comment `c` and thread `t`, and the voice's
+    test on `pv`. Shared by voices_page and Ask's place tool, so both list
+    exactly the people the rating counted. Every name comes from a module
+    literal picked by a checked key."""
     if category is None:
         table, voice_sql = VOICE_SOURCES[voice]
     elif voice in CATEGORY_VOICE_SOURCES:
         table, voice_sql = "place_category_voices", CATEGORY_VOICE_SOURCES[voice]
     else:
         raise ValueError(f"voice {voice!r} does not apply to a category")
+    return f"""
+        from {table} pv
+        join mentions m on m.id = pv.mention_id
+        join comments c on c.id = pv.comment_id
+        join threads  t on t.id = c.thread_id""", voice_sql
+
+
+def voices_page(conn, sub, entity_key, voice, category, sort, limit, offset,
+                fetch_all, fetch_value, order="desc", extraction=False):
+    """The comments behind a rating: exactly the one mention per person that
+    the count was made from, so a list's total is the number on the card.
+    Permalinks of comments deleted from Reddit come back NULL (permalink_sql).
+    Raises one of RATING_MISSING when the rating views are missing or stale."""
+    source, voice_sql = voice_source(voice, category)
     where = ["pv.subreddit = %s", "pv.entity_key = %s", voice_sql]
     params = [sub, entity_key]
     if category:
         where.append("pv.category = %s")
         params.append(category)
-    base = f"""
-        from {table} pv
-        join mentions m on m.id = pv.mention_id
-        join comments c on c.id = pv.comment_id
-        join threads  t on t.id = c.thread_id
+    base = f"""{source}
         where {" and ".join(where)}
     """
+    select = _mention_select(conn, sort, extraction, fetch_value)
     total = fetch_value(conn, f"select count(*) {base}", params, default=0)
     rows = fetch_all(conn, f"""
-        select {MENTION_COLUMNS}, pv.voice, pv.level
+        select {select}, pv.voice, pv.level
         {base}
-        order by {MENTION_SORTS[sort]}, m.id
+        order by {mention_order(sort, order)}, m.id
         limit %s offset %s
     """, params + [limit, offset])
     return rows, total
@@ -1741,7 +1854,8 @@ def item_extraction(conn, sub, item_id, prompt_hash, fetch_all, fetch_one, fetch
             select m.id as mention_id, m.restaurant_raw, m.entity_key,
                    r.resolved_key, r.official_name,
                    m.prompt_hash, m.created_at,
-                   m.kind, m.named_in, m.experience, m.opinion, m.avoid,
+                   m.kind, m.named_in, m.neighborhood_hint as location,
+                   m.experience, m.opinion, m.avoid,
                    m.overall_level, m.taste_level, m.value_level, m.service_level,
                    m.atmosphere_level, m.wait_level,
                    m.dish_opinions, m.notes, m.tags, m.price_level, m.timeframe,

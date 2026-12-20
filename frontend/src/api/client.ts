@@ -1,14 +1,16 @@
 import type {
-  Account, BoardId, CategoryVoice, BoardResponse, City, CommentSort, Extraction, Facets, Feed, LedgerItem, LedgerResponse, Me, Mention, MyPlace, MyPlaceIn, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
+  Account, AskEvent, AskRequest, AskResponse, AskStatus, BoardId, CategoryVoice, BoardResponse, City, CommentQuery, Extraction, Facets, Feed, LedgerItem, LedgerResponse, Me, Mention, MyPlace, MyPlaceIn, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
 } from "./types";
 import type { Filters } from "../state/filters";
 import { HOME, currentCity, withCity } from "../state/city";
 import { Departure, clearTrip, isSignInRefusal, sendToSignIn, SIGN_IN_NEEDED, SIGN_IN_STUCK } from "../lib/signin";
+import { asEvent, sseSplit } from "../lib/ask";
 
 const BASE: string = import.meta.env.VITE_API_BASE ?? "";
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
+  /** `unreadable`: the status was fine but the body could not be read. */
+  constructor(message: string, readonly status: number, readonly unreadable = false) {
     super(message);
   }
 }
@@ -74,17 +76,28 @@ async function signIn(body: unknown): Promise<never> {
   return trip.wait();
 }
 
-// Every read is one city's, so the city goes on here, once, and no caller
-// can forget it (state/city.ts). The landing page reads several cities at
-// once and names each one.
-async function get<T>(path: string, signal?: AbortSignal, city: string = currentCity()): Promise<T> {
-  const res = await fetch(BASE + withCity(path, city), { signal, headers: { Accept: "application/json" } });
+/** A successful status whose body is not the JSON it should be: a proxy's
+ *  HTML page, or an answer cut off on the way. Not a network failure, and
+ *  said differently (lib/ask.ts failureOf). */
+export const UNREADABLE = "The server's answer could not be read.";
+
+// Every request is one city's, so the city goes on here, once, and no
+// caller can forget it (state/city.ts). The landing page reads several
+// cities at once and names each one. Reads and Ask's one write share it:
+// the same sign-in refusal and the same error shape.
+async function request<T>(path: string, init: RequestInit, city: string): Promise<T> {
+  const res = await fetch(BASE + withCity(path, city), { ...init, headers: { Accept: "application/json", ...init.headers } });
   if (res.status === 401) {
     const body: unknown = await res.clone().json().catch(() => null);
     if (isSignInRefusal(res.status, body)) return signIn(body);
   }
   if (!res.ok) throw new ApiError(await readDetail(res), res.status);
-  return (await res.json()) as T;
+  try {
+    return (await res.json()) as T;
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    throw new ApiError(UNREADABLE, res.status, true);
+  }
 }
 
 // A change to what the reader keeps (/api/me). Never memoized and never
@@ -101,6 +114,27 @@ async function send<T>(method: "PUT" | "DELETE", path: string, body?: unknown, c
   if (!res.ok) throw new ApiError(await readDetail(res), res.status);
   return res.status === 204 ? null : ((await res.json()) as T);
 }
+
+const get = <T,>(path: string, signal?: AbortSignal, city: string = currentCity()) => request<T>(path, { signal }, city);
+
+// This tab's name to the server, so a question asked again supersedes the
+// one still running from here (app/routers/ask.py Running) without touching
+// another tab's, or another reader's behind the same address.
+const ASK_SESSION: string = (() => {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return Math.random().toString(36).slice(2) + Date.now().toString(36);
+  }
+})();
+
+// The stand-in for /api/ask while there is no server to answer it
+// (dev/askFixture.ts). Only a dev server started with VITE_ASK_FIXTURE set
+// uses it: "1" with Ask switched on, "off" with it switched off. In a
+// production build import.meta.env.DEV is false, the branch is dropped and
+// the fixture's module is never bundled.
+const FIXTURE: string = import.meta.env.DEV ? import.meta.env.VITE_ASK_FIXTURE ?? "" : "";
+const ASK_FIXTURE = import.meta.env.DEV && (FIXTURE === "1" || FIXTURE === "off");
 
 export function ledgerParams(f: Filters, limit = 50, offset = 0): string {
   const p = new URLSearchParams({
@@ -213,6 +247,13 @@ export function boardsPath(
   return `/api/boards?${p}`;
 }
 
+/** A comment list's ordering as query parameters. The order and the
+ *  extraction are sent only when asked for, so a reader's request is the
+ *  one it always was. */
+const commentQuery = (q: CommentQuery) =>
+  `sort=${q.sort}` + (q.order ? `&order=${q.order}` : "") + (q.extraction ? "&extraction=true" : "") +
+  (q.q ? `&q=${encodeURIComponent(q.q)}` : "");
+
 export const api = {
   /** `share` is for an unfiltered first page only; see "A city's first page of ranking, shared".
    *  `bbox` keeps the list to an area of the map (ledgerPath). */
@@ -259,11 +300,11 @@ export const api = {
     cached("top3", () => calmly(get<BoardResponse>("/api/boards?board=top&rated=true&window=30&limit=3", undefined, city)), city),
   /** The comments behind one count of a rating. */
   voices: (
-    entityKey: string, voice: Voice | CategoryVoice, category: RatingCategory | null, sort: CommentSort, offset: number,
+    entityKey: string, voice: Voice | CategoryVoice, category: RatingCategory | null, q: CommentQuery, offset: number,
     limit = 50, signal?: AbortSignal,
   ) =>
     calmly(get<Page<Mention>>(
-      `/api/restaurants/${key(entityKey)}/voices?voice=${voice}&sort=${sort}&limit=${limit}&offset=${offset}` +
+      `/api/restaurants/${key(entityKey)}/voices?voice=${voice}&${commentQuery(q)}&limit=${limit}&offset=${offset}` +
         (category ? `&category=${category}` : ""),
       signal,
     )),
@@ -296,6 +337,79 @@ export const api = {
     m.words.forEach((w) => p.append("words", w));
     return get<Mention[]>(`/api/search/matched?${p}`, signal);
   },
+  /** An answer to the last of `messages`, written from what people said in
+   *  the city. Whole, not streamed, and several seconds coming: the caller
+   *  shows the wait and can abort it with `signal`. `trace` (?dev=1) asks
+   *  for the request's whole flow as well (AskResponse.trace). */
+  ask: (req: AskRequest, signal?: AbortSignal, city?: string, trace = false): Promise<AskResponse> => {
+    if (ASK_FIXTURE) return import("../dev/askFixture").then((f) => f.fakeAsk(req, signal, trace));
+    return request<AskResponse>(trace ? "/api/ask?trace=true" : "/api/ask", {
+      method: "POST", signal, body: JSON.stringify(req),
+      headers: { "Content-Type": "application/json", "X-Ask-Session": ASK_SESSION },
+    }, city ?? currentCity());
+  },
+  /** The same answer, with what happens on the way handed to `onEvent` as it
+   *  happens (POST /api/ask?stream=true): the lookups, and the answer's words
+   *  as they are written. What it resolves to is the checked answer, as
+   *  `ask` gives it; a failure part way is thrown as the plain request's
+   *  would be. A server that answers whole (an older one, or the dev
+   *  fixture) is read whole, with no events. */
+  askStream: async (req: AskRequest, onEvent: (e: AskEvent) => void, signal?: AbortSignal, city?: string, trace = false): Promise<AskResponse> => {
+    if (ASK_FIXTURE) return import("../dev/askFixture").then((f) => f.fakeAsk(req, signal, trace));
+    const path = trace ? "/api/ask?stream=true&trace=true" : "/api/ask?stream=true";
+    const res = await fetch(BASE + withCity(path, city ?? currentCity()), {
+      method: "POST", signal, body: JSON.stringify(req),
+      headers: { Accept: "text/event-stream, application/json", "Content-Type": "application/json", "X-Ask-Session": ASK_SESSION },
+    });
+    if (res.status === 401) {
+      const body: unknown = await res.clone().json().catch(() => null);
+      if (isSignInRefusal(res.status, body)) return signIn(body);
+    }
+    if (!res.ok) throw new ApiError(await readDetail(res), res.status);
+    const aborted = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
+    if (!res.body || !(res.headers.get("content-type") ?? "").includes("text/event-stream")) {
+      try {
+        return (await res.json()) as AskResponse;
+      } catch (e) {
+        if (aborted(e)) throw e;
+        throw new ApiError(UNREADABLE, res.status, true);
+      }
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        chunk = await reader.read();
+      } catch (e) {
+        if (aborted(e)) throw e;
+        // The connection dropped part way: the network's failure, as fetch's own is.
+        throw new TypeError("the answer's stream was cut off");
+      }
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      const { events, rest } = sseSplit(buffer);
+      buffer = rest;
+      for (const raw of events) {
+        const e = raw as { type?: unknown; reply?: unknown; status?: unknown; detail?: unknown } | null;
+        if (e?.type === "done") return e.reply as AskResponse;
+        if (e?.type === "error") {
+          throw new ApiError(typeof e.detail === "string" ? e.detail : "", typeof e.status === "number" ? e.status : 500);
+        }
+        const event = asEvent(raw);
+        if (event) onEvent(event);
+      }
+    }
+    // The stream ended without saying how: an answer cut off on the way.
+    throw new ApiError(UNREADABLE, res.status, true);
+  },
+  /** Whether Ask is switched on: the switch, the offer and the asking are
+   *  shown only when it says so. Asked once for the whole site. */
+  askStatus: () => {
+    if (ASK_FIXTURE) return import("../dev/askFixture").then((f) => f.fakeStatus(FIXTURE));
+    return cached("ask-status", () => get<AskStatus>("/api/ask/status", undefined, HOME), HOME, 60 * 60_000);
+  },
   facets: (signal?: AbortSignal) => get<Facets>("/api/facets", signal),
   /** The cities that have a board, New York first. */
   cities: (signal?: AbortSignal) => get<City[]>("/api/cities", signal),
@@ -309,9 +423,9 @@ export const api = {
    *  get() adds the page's city, which picks the thread prompt whose rows are shown. */
   extraction: (itemId: string) =>
     cached(`x|${itemId}`, () => get<Extraction>(`/api/extractions/${key(itemId)}`)),
-  mentions: (entityKey: string, sort: CommentSort, offset: number, limit = 50, signal?: AbortSignal) =>
+  mentions: (entityKey: string, q: CommentQuery, offset: number, limit = 50, signal?: AbortSignal) =>
     get<Page<Mention>>(
-      `/api/restaurants/${key(entityKey)}/mentions?sort=${sort}&limit=${limit}&offset=${offset}`,
+      `/api/restaurants/${key(entityKey)}/mentions?${commentQuery(q)}&limit=${limit}&offset=${offset}`,
       signal,
     ),
   /** Who is signed in, and whether the site has sign-in at all. */

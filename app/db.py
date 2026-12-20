@@ -154,18 +154,23 @@ def _checkout(pool):
 
 
 @contextmanager
-def connection():
+def connection(timeout=None):
     """Check a connection out of the pool and always put it back.
 
     autocommit is on: every read endpoint is a single statement, and leaving
     an implicit transaction open would park the connection 'idle in
     transaction' until the next request reused it -- which pins a snapshot and
     makes REFRESH MATERIALIZED VIEW CONCURRENTLY wait behind it.
+
+    `timeout` is how long to wait for a free connection, POOL_TIMEOUT when
+    not given. Ask's tools pass the time their call has left, which can be
+    shorter.
     """
+    wait = POOL_TIMEOUT if timeout is None else max(0.0, timeout)
     pool = open_pool()
     slots = _slots
-    if not slots.acquire(timeout=POOL_TIMEOUT):
-        raise PoolTimeout(f"no database connection free within {POOL_TIMEOUT:g}s")
+    if not slots.acquire(timeout=wait):
+        raise PoolTimeout(f"no database connection free within {wait:g}s")
     try:
         conn = _checkout(pool)
     except Exception:

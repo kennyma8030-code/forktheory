@@ -56,7 +56,17 @@ def seed(conn):
     conn.commit()
 
 
+def apply_ask_role(conn):
+    """The owner's hand step for Ask's sql tool (ask_role_schema.sql), which
+    nothing applies on its own; done here so refresh builds the ask views on
+    the test database as it would on one where the owner had applied it."""
+    with open(f"{ROOT}/ask_role_schema.sql", encoding="utf-8") as f, conn.cursor() as cur:
+        cur.execute(f.read())
+    conn.commit()
+
+
 def build_views(conn):
+    apply_ask_role(conn)
     with redirect_stdout(io.StringIO()):
         refresh.apply_sql(conn, verbose=False)
         refresh.refresh_views(conn, verbose=False)

@@ -133,6 +133,15 @@ test("the profile page has a link of its own, and leaving it starts clean", () =
   assert.equal(opened.place, "franklin");
 });
 
+test("a question and the reader's own list each end the other", () => {
+  const listed = applyPatch(nyc, { mine: "been" });
+  assert.equal(applyPatch(listed, { ask: "where for dumplings" }).mine, "");
+  assert.equal(applyPatch({ ...nyc, ask: "where for dumplings" }, { mine: "want" }).ask, "");
+  assert.equal(parseRoute("?subreddit=FoodNYC&mine=been&ask=dumplings").mine, "");
+  // Leaving out where they have been is a filter, and a question keeps it.
+  assert.equal(applyPatch(applyPatch(nyc, { mine: "hide" }), { ask: "where for dumplings" }).mine, "hide");
+});
+
 test("a visit's day in a list drops the year when it is this one", () => {
   assert.equal(dayShort("2026-11-02", 2026), "Nov 2");
   assert.equal(dayShort("2025-11-02", 2026), "Nov 2, 2025");

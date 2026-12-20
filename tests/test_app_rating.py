@@ -23,6 +23,7 @@ import subreddits
 from app import geo, queries
 from app.models import (CATEGORY_VOICE_FILTERS, OVERALL_BOARDS, RATING_CATEGORIES,
                         RatingBoard, VoiceFilter)
+from app.routers import restaurants
 from app.routers.ledger import build_rating, rating_only
 
 RATING_VIEWS = ("rating_mentions", "place_voices", "place_recommenders",
@@ -237,13 +238,26 @@ class Rating(AppCase):
         self.assertEqual([i["entity_key"] for i in taste["items"]], ["alpha"])
 
     def test_the_map_is_given_a_boards_places_in_the_boards_order(self):
+        # alpha on the city's list with a cuisine, which its pin's icon is
+        # picked by; beta on no list, so no cuisine.
+        self.q("""insert into restaurants (name, name_key, cuisine, boroughs)
+                  values ('Alpha', 'alpha', 'Pizza', '{Manhattan}');
+                  refresh materialized view entity_leaderboard; select 1""")
+        self.addCleanup(self.q, "delete from restaurants where name_key = 'alpha'; "
+                                "refresh materialized view entity_leaderboard; select 1")
         top = self.client.get("/api/boards?board=top").json()["items"]
         self.assertEqual([i["entity_key"] for i in top], ["beta", "alpha"])
         where = {"alpha": [[40.72, -73.99, "1 A ST", "Manhattan"]], "beta": [[40.68, -73.95, "", ""]]}
         with mock.patch.dict(geo._LOCATIONS, {subreddits.HOME: where}):
+            # [position, key, name, lat, lng, percent, cuisine]: percent is the
+            # rating's percent positive where it is rankable (beta's three
+            # voices are too few), cuisine the place's label or null.
             self.assertEqual(self.client.get("/api/boards/pins?board=top").json(),
-                             [[1, "beta", top[0]["name"], 40.68, -73.95],
-                              [2, "alpha", top[1]["name"], 40.72, -73.99]])
+                             [[1, "beta", top[0]["name"], 40.68, -73.95, None, None],
+                              [2, "alpha", top[1]["name"], 40.72, -73.99,
+                               round(top[1]["rating"]["pct_pos"] * 100), "Pizza"]])
+            self.assertFalse(top[0]["rating"]["rankable"])
+            self.assertTrue(top[1]["rating"]["rankable"])
             # A board's own places only, and a filter that empties it empties the map.
             self.assertEqual([p[1] for p in self.client.get("/api/boards/pins?board=taste").json()],
                              ["alpha"])
@@ -269,7 +283,9 @@ class Rating(AppCase):
             area_pins = self.client.get("/api/boards/pins?board=top&bbox=-74.1,40.6,-73.9,40.8").json()
             city_pins = self.client.get("/api/boards/pins?board=top").json()
             none_pins = self.client.get("/api/boards/pins?board=top&bbox=-1,-1,1,1").json()
-        self.assertEqual(area_pins, [[1, "alpha", area["items"][0]["name"], 40.7, -74.0]])
+        alpha = area["items"][0]
+        self.assertEqual(area_pins, [[1, "alpha", alpha["name"], 40.7, -74.0,
+                                      round(alpha["rating"]["pct_pos"] * 100), None]])
         self.assertEqual([p[:2] for p in city_pins], [[1, "beta"], [2, "alpha"]])
         self.assertEqual(none_pins, [])
         self.assertIsNone(self.client.get("/api/boards/pins?board=top").headers.get("cache-control"))
@@ -281,6 +297,62 @@ class Rating(AppCase):
         self.assertEqual(([i["entity_key"] for i in both["items"]], both["total"]), (["beta", "alpha"], 2))
         self.assertEqual((past["items"], past["total"]), ([], 2))
         self.assertEqual((empty["items"], empty["total"]), ([], 0))
+
+    def test_comments_sort_by_what_the_extractor_read(self):
+        def levels(qs, field="overall_level", path="mentions"):
+            r = self.client.get(f"/api/restaurants/alpha/{path}?limit=200&extraction=true&{qs}")
+            self.assertEqual(r.status_code, 200, r.text)
+            return [m["extraction"][field] for m in r.json()["items"]]
+
+        def said(got):
+            return [x for x in got if x is not None]
+
+        down = levels("sort=overall")
+        # Highest first, and the comments that gave no overall verdict last.
+        self.assertEqual(down[0], 2)
+        self.assertEqual(said(down), sorted(said(down), reverse=True))
+        self.assertEqual(down[len(said(down)):], [None] * (len(down) - len(said(down))))
+        up = levels("sort=overall&order=asc")
+        # Lowest first is not the list reversed: nothing said is still last.
+        self.assertEqual(up[0], -1)
+        self.assertEqual(said(up), sorted(said(up)))
+        self.assertIsNone(up[-1])
+        self.assertEqual(len(up), len(down))
+        # Each level is its own sort, on a category's voices too.
+        self.assertEqual(said(levels("sort=wait", "wait_level")), [-1])
+        self.assertEqual(levels("sort=wait", "wait_level")[0], -1)
+        taste = levels("sort=taste&order=asc&voice=opinions&category=taste", "taste_level", "voices")
+        self.assertEqual(taste, sorted(taste))
+        self.assertEqual((taste[0], len(taste)), (-1, 11))
+        self.assertEqual(self.client.get(
+            "/api/restaurants/alpha/mentions?sort=overall&order=sideways").status_code, 422)
+
+    def test_a_comment_carries_its_extraction_only_when_asked(self):
+        plain = self.client.get("/api/restaurants/alpha/mentions?limit=200").json()["items"]
+        self.assertTrue(all(m["extraction"] is None for m in plain))
+        got = self.client.get("/api/restaurants/alpha/mentions?limit=200&extraction=true").json()["items"]
+        pd = next(m for m in got if m["author"] == "pd")["extraction"]
+        self.assertEqual((pd["opinion"], pd["overall_level"], pd["timeframe"], pd["trend"], pd["kind"]),
+                         ("stated", -1, "past", "declined", "restaurant"))
+        # The whole schema, filled in or not, so the page can list every field.
+        self.assertEqual(set(pd), {
+            "kind", "named_in", "location", "experience", "opinion", "overall_level", "taste_level",
+            "value_level", "service_level", "atmosphere_level", "wait_level", "avoid", "dish_opinions",
+            "notes", "tags", "price_level", "timeframe", "trend", "status", "is_chain"})
+        self.assertIsNone(pd["wait_level"])
+
+    def test_a_database_without_v6_storage_refuses_the_extraction_instead_of_guessing(self):
+        absent = lambda conn, sql, params=None, default=None: False       # noqa: E731
+        queries.forget_v6_ready()
+        try:
+            with mock.patch.object(restaurants, "fetch_value", absent):
+                for qs in ("sort=overall", "extraction=true"):
+                    for path in ("mentions", "voices"):
+                        r = self.client.get(f"/api/restaurants/alpha/{path}?{qs}")
+                        self.assertEqual(r.status_code, 503, r.text)
+        finally:
+            queries.forget_v6_ready()
+        self.assertEqual(self.client.get("/api/restaurants/alpha/mentions?sort=score").status_code, 200)
 
     def test_every_count_clicks_through(self):
         def total(qs):
