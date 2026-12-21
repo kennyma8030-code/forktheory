@@ -97,7 +97,7 @@ test("leaving out where the reader has been outlasts sorts, filters and searches
 
 test("a rating is so many dots of five, and nothing rated is none", () => {
   assert.deepEqual([2, 1, 0, -1, -2].map((l) => levelDots(l)?.n), [5, 4, 3, 2, 1]);
-  assert.deepEqual([2, 1, 0, -1, -2].map((l) => levelDots(l)?.tone), ["great", "good", "fine", "low", "low"]);
+  assert.deepEqual([2, 1, 0, -1, -2].map((l) => levelDots(l)?.tone), ["great", "good", "fine", "poor", "bad"]);
   assert.equal(levelDots(null), null);
   assert.deepEqual([96, 90, 89, 75, 74, 60, 59, 45, 44, 0].map((p) => pctDots(p)?.n), [5, 5, 4, 4, 3, 3, 2, 2, 1, 1]);
   assert.equal(pctDots(null), null);

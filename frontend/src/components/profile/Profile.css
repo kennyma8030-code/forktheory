@@ -2,19 +2,19 @@
    sitting over them: nothing here is about a place on the map. A side bar
    that stays put, and one page beside it that scrolls.
 
-   The profile is drawn in ink on its ground and nothing else: the orange is
-   kept for the name alone, so the only colour on a page is what a rating's
-   dots say. Its few colours of its own are named here, for both themes. */
+   The profile is drawn in ink on its ground and nothing else, so the only
+   colour on a page besides the name is what a rating says: red for bad
+   through to green for great. Its few colours of its own are named here, for both themes. */
 .profile {
   position: fixed; inset: 0; z-index: 40; display: flex; overflow: hidden; background: var(--p-ground); color: var(--ink);
   --p-ground: #151B22; --p-side: #1B2129; --p-line: rgba(230, 228, 222, .1); --p-tile: rgba(230, 228, 222, .07);
   --p-track: rgba(230, 228, 222, .2); --p-on: #2FA36E; --p-move: .2s var(--ease);
-  --dot-great: #35B87C; --dot-good: #8CC45A; --dot-fine: #E0B83A; --dot-low: var(--muted); --dot-off: rgba(230, 228, 222, .16);
+  --dot-great: #35B87C; --dot-good: #8CC45A; --dot-fine: #E0B83A; --dot-poor: #EE8A3A; --dot-bad: #E5574F; --dot-off: rgba(230, 228, 222, .16);
 }
 :root[data-theme="day"] .profile {
   --p-ground: #FDFBF7; --p-side: #EFEBE3; --p-line: rgba(21, 23, 26, .1); --p-tile: rgba(21, 23, 26, .06);
   --p-track: rgba(21, 23, 26, .2); --p-on: #1F9460;
-  --dot-great: #1F9460; --dot-good: #5E9E35; --dot-fine: #B88A0E; --dot-off: rgba(21, 23, 26, .12);
+  --dot-great: #1F9460; --dot-good: #5E9E35; --dot-fine: #B88A0E; --dot-poor: #CC6A12; --dot-bad: #C8372F; --dot-off: rgba(21, 23, 26, .12);
 }
 .profile :focus-visible { outline-color: var(--ink) }
 /* Nothing on these pages changes at a step: a colour eases to the next, on a
@@ -107,7 +107,8 @@
 .dots.great .on { fill: var(--dot-great) }
 .dots.good .on { fill: var(--dot-good) }
 .dots.fine .on { fill: var(--dot-fine) }
-.dots.low .on { fill: var(--dot-low) }
+.dots.poor .on { fill: var(--dot-poor) }
+.dots.bad .on { fill: var(--dot-bad) }
 
 /* ---- Account: one centred column ---- */
 .account { width: 100%; max-width: 520px; margin: 16px auto 0; display: flex; flex-direction: column; align-items: center }
@@ -185,9 +186,9 @@
 @keyframes rate-veil { from { opacity: 0 } }
 @keyframes rate-veil-out { to { opacity: 0 } }
 .rate-in { display: flex; flex-direction: column; padding: 28px }
-.rate-where { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted) }
-.rate-name { margin: 0; font-family: var(--display); font-weight: 800; font-size: 26px; line-height: 1.1; letter-spacing: -.02em }
-.rate-ask { margin: 28px 0 12px; font-size: 16px; font-weight: 700 }
+/* The place is the small line; the question is the dialog's heading. */
+.rate-name { margin: 0; font-size: 14px; font-weight: 700; color: var(--muted); text-align: center }
+.rate-ask { margin: 8px 0 24px; font-family: var(--display); font-weight: 800; font-size: 28px; line-height: 1.1; letter-spacing: -.02em; text-align: center }
 .rate-main { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px }
 .rate-big {
   height: 56px; padding: 0; border: 1px solid var(--line-2); border-radius: var(--r-item); background: none; color: var(--ink-2);
@@ -201,7 +202,8 @@
 .rate-big.great[aria-checked="true"] { background: var(--dot-great) }
 .rate-big.good[aria-checked="true"] { background: var(--dot-good) }
 .rate-big.fine[aria-checked="true"] { background: var(--dot-fine) }
-.rate-big.low[aria-checked="true"] { background: var(--ink-2) }
+.rate-big.poor[aria-checked="true"] { background: var(--dot-poor) }
+.rate-big.bad[aria-checked="true"] { background: var(--dot-bad) }
 .rate-opt { margin: 28px 0 4px; font-size: 12px; font-weight: 700; color: var(--muted) }
 .rate-row { display: flex; align-items: center; height: 38px }
 .rate-what { flex: 1; font-size: 14px; font-weight: 600; color: var(--ink-2) }
@@ -212,7 +214,8 @@
 .rate-dots.great .on span { background: var(--dot-great) }
 .rate-dots.good .on span { background: var(--dot-good) }
 .rate-dots.fine .on span { background: var(--dot-fine) }
-.rate-dots.low .on span { background: var(--dot-low) }
+.rate-dots.poor .on span { background: var(--dot-poor) }
+.rate-dots.bad .on span { background: var(--dot-bad) }
 .rate-word { flex: 0 0 52px; text-align: right; font-size: 13px; font-weight: 700; color: var(--muted) }
 .rate-note {
   margin-top: 14px; min-height: 84px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r-item); background: none;
@@ -220,7 +223,10 @@
 }
 .rate-note::placeholder { color: var(--muted) }
 .rate-note:focus { border-color: var(--ink); outline: none }
-.rate-acts { display: flex; gap: 12px; margin-top: 24px }
+/* How much of the note is left, said only near the end of it. */
+.rate-left { height: 18px; margin: 6px 0 0; font-size: 12px; font-weight: 600; color: var(--muted); text-align: right; opacity: 0; transition: opacity var(--p-move) }
+.rate-left[data-shown="true"] { opacity: 1 }
+.rate-acts { display: flex; gap: 12px; margin-top: 6px }
 .rate-acts .profile-btn { flex: 1; min-width: 0; cursor: pointer }
 .rate-acts .profile-btn:disabled { cursor: default }
 

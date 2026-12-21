@@ -10,8 +10,6 @@ export interface Said {
 
 interface Props {
   name: string;
-  /** The small line over the name: what kind of place, and where. */
-  where: string;
   /** Called once the dialog has closed: with what was said, or null if it was put aside. */
   onDone: (said: Said | null) => void;
 }
@@ -20,6 +18,8 @@ interface Props {
 const CLOSE_MS = 180;
 // The place as a whole is asked in full; the rest are the lesser rows under it.
 const [, ...PARTS] = RATED;
+/** The note says how much room is left only once it is running out. */
+const NOTE_WARN = 100;
 
 /**
  * Asked when a wishlist place is ticked as visited: how it was. One answer
@@ -31,7 +31,7 @@ const [, ...PARTS] = RATED;
  * Escape. Closing waits for the dialog to be seen to go before the page is
  * told, so it eases out as it eased in.
  */
-export function RateDialog({ name, where, onDone }: Props) {
+export function RateDialog({ name, onDone }: Props) {
   const box = useRef<HTMLDialogElement>(null);
   const nameId = useId();
   const askId = useId();
@@ -71,7 +71,6 @@ export function RateDialog({ name, where, onDone }: Props) {
           if (ratings.overall != null) finish({ ratings, note });
         }}
       >
-        <p className="rate-where">{where}</p>
         <h2 className="rate-name" id={nameId}>{name}</h2>
 
         <p className="rate-ask" id={askId}>How was your experience?</p>
@@ -111,6 +110,7 @@ export function RateDialog({ name, where, onDone }: Props) {
           className="rate-note" aria-label="Note" placeholder="Add a note" rows={3} maxLength={NOTE_MAX}
           value={note} onChange={(e) => setNote(e.target.value)}
         />
+        <p className="rate-left" aria-live="polite" data-shown={NOTE_MAX - note.length <= NOTE_WARN}>{NOTE_MAX - note.length} left</p>
 
         <div className="rate-acts">
           <button type="button" className="profile-btn" onClick={() => finish(null)}>Cancel</button>

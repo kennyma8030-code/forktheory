@@ -73,15 +73,14 @@ export function monthWords(moment: string | null | undefined): string | null {
 }
 
 /** A rating as the profile's lists draw it: so many of five dots filled, in
- *  a colour that says how good. `low` has no colour of its own, on purpose:
- *  the profile keeps red and orange for nothing but the name. */
+ *  a colour that says how good, from red for bad to green for great. */
 export interface Dots {
   n: number;
-  tone: "great" | "good" | "fine" | "low";
+  tone: "great" | "good" | "fine" | "poor" | "bad";
 }
 
 const DOTS: Dots[] = [
-  { n: 1, tone: "low" }, { n: 2, tone: "low" }, { n: 3, tone: "fine" }, { n: 4, tone: "good" }, { n: 5, tone: "great" },
+  { n: 1, tone: "bad" }, { n: 2, tone: "poor" }, { n: 3, tone: "fine" }, { n: 4, tone: "good" }, { n: 5, tone: "great" },
 ];
 
 /** The reader's own level, Bad to Great, as one to five dots. */
