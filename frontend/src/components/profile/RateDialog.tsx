@@ -88,15 +88,17 @@ export function RateDialog({ onDone }: Props) {
           return (
             <div key={key} className="rate-row">
               <span className="rate-what">{label}</span>
-              <span className="rate-word">{levelLabel(level)}</span>
               <span className={`rate-dots ${dots?.tone ?? ""}`} role="radiogroup" aria-label={label}>
                 {LEVELS.map((l, i) => (
                   <button
                     key={l.level} type="button" role="radio" aria-checked={level === l.level} aria-label={l.label} title={l.label}
                     className={dots && i < dots.n ? "on" : undefined} onClick={() => pick(key, l.level)}
-                  />
+                  >
+                    <span />
+                  </button>
                 ))}
               </span>
+              <span className="rate-word">{levelLabel(level)}</span>
             </div>
           );
         })}
