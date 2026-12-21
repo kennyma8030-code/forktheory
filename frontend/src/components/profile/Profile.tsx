@@ -50,6 +50,12 @@ const placeHref = (p: Kept) => formatRoute({ ...HOME_ROUTE, screen: "city", city
  *  window) is left to the link's own address. */
 const plain = (e: ReactMouseEvent) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0);
 
+const rowKey = (p: Kept) => `${p.city.subreddit}|${p.entity_key}`;
+/** How a wishlist row goes, and how long it is watched going before the list
+ *  drops it: Profile.css times its animations to end inside these. */
+type Leaving = "visit" | "remove";
+const LEAVE_MS: Record<Leaving, number> = { visit: 700, remove: 320 };
+
 const sameAs = (p: Kept) => (r: Kept) => r.entity_key === p.entity_key && r.city.subreddit === p.city.subreddit;
 const newestAdded = (a: Kept, b: Kept) => b.created_at.localeCompare(a.created_at);
 
@@ -123,7 +129,8 @@ export function Profile({ cities, page, go, themeChoice, onThemeChoice }: Props)
         ))}
         {email && <a className="profile-nav out" href={SIGN_OUT_HREF}><Line><path d="M9 4H5v16h4M14 8l4 4-4 4M18 12H9" /></Line>Sign out</a>}
       </nav>
-      <main className="profile-main">
+      {/* Keyed by the page, so each one comes in afresh rather than swapping in place. */}
+      <main className="profile-main" key={page}>
         {mine.me && !email && (
           <div className="account">
             <h1 className="profile-title">Profile</h1>
@@ -173,11 +180,25 @@ interface PlacesProps {
 function Places({ been, rows, failed, onOpen, onVisit, onRemove }: PlacesProps) {
   const year = new Date().getFullYear();
   const title = been ? "Visited" : "Wishlist";
+  // The rows on their way out, and which way. A row is seen to go (its tick
+  // fills, or it slides off, and the rows below close up) before the list
+  // drops it, so the change is something the reader watches happen.
+  const [leaving, setLeaving] = useState<Record<string, Leaving>>({});
+  const leave = (p: Kept, how: Leaving) => {
+    const key = rowKey(p);
+    if (leaving[key]) return;
+    const act = how === "visit" ? onVisit : onRemove;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return act(p);
+    setLeaving((l) => ({ ...l, [key]: how }));
+    window.setTimeout(() => {
+      act(p);
+      setLeaving(({ [key]: _gone, ...rest }) => rest);
+    }, LEAVE_MS[how]);
+  };
   return (
     <>
       <div className="profile-head">
         <h1 className="profile-title">{title}</h1>
-        {rows && <span className="profile-count">{rows.length}</span>}
       </div>
       {failed && <p className="profile-note" role="alert">That was not saved: {failed}</p>}
       {rows && rows.length === 0 && <p className="profile-empty">Nothing yet</p>}
@@ -193,7 +214,7 @@ function Places({ been, rows, failed, onOpen, onVisit, onRemove }: PlacesProps) 
             {!been && <span role="columnheader"><span className="sr">Actions</span></span>}
           </div>
           {rows.map((p) => (
-            <div key={`${p.city.subreddit}|${p.entity_key}`} className="places-row places-item" role="row">
+            <div key={rowKey(p)} className={`places-row places-item${leaving[rowKey(p)] ? ` leaving ${leaving[rowKey(p)]}` : ""}`} role="row">
               <span className="c-name" role="cell">
                 <span className="places-tile" aria-hidden="true">
                   <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" dangerouslySetInnerHTML={{ __html: CUISINE_ICON[cuisineKind(p.cuisine)] }} />
@@ -222,11 +243,11 @@ function Places({ been, rows, failed, onOpen, onVisit, onRemove }: PlacesProps) 
               {!been && (
                 <span className="c-acts" role="cell">
                   {p.on_board && (
-                    <button type="button" className="places-act" aria-label={`Mark ${p.name} visited`} title="Mark visited" onClick={() => onVisit(p)}>
+                    <button type="button" className="places-act tick" aria-label={`Mark ${p.name} visited`} title="Mark visited" onClick={() => leave(p, "visit")}>
                       <Line><path d="M6 12.5l4 4 8-9" /></Line>
                     </button>
                   )}
-                  <button type="button" className="places-act quiet" aria-label={`Remove ${p.name} from wishlist`} title="Remove" onClick={() => onRemove(p)}>
+                  <button type="button" className="places-act quiet" aria-label={`Remove ${p.name} from wishlist`} title="Remove" onClick={() => leave(p, "remove")}>
                     <Line><path d="M7 7l10 10M17 7L7 17" /></Line>
                   </button>
                 </span>
@@ -290,12 +311,12 @@ function AccountPage({ email }: { email: string }) {
         )}
       </div>
       {!sure ? (
-        <div className="account-acts">
+        <div className="account-acts" key="ask">
           <a className="profile-btn" href={EXPORT_HREF} download="my-places.json"><Line size={16}><path d="M12 4v11M7 11l5 5 5-5M5 20h14" /></Line>Download my data</a>
           <button type="button" className="profile-btn" onClick={() => setSure(true)}><Line size={16}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></Line>Delete my account</button>
         </div>
       ) : (
-        <div className="account-acts">
+        <div className="account-acts" key="sure">
           <p className="profile-note">This deletes every place and rating you have kept. It cannot be undone.</p>
           <button type="button" className="profile-btn solid" disabled={busy} onClick={forget}>{busy ? "Deleting…" : "Delete everything"}</button>
           <button type="button" className="profile-btn" disabled={busy} onClick={() => setSure(false)}>Keep it</button>
@@ -319,13 +340,80 @@ function SetRow({ icon, label, children }: { icon: ReactNode; label: string; chi
   );
 }
 
+/**
+ * A picker of the profile's own, in place of the browser's select, whose list
+ * of options cannot be styled or eased open. The button keeps the focus and
+ * the list is driven from it, as a select is: arrows move, Enter or Space
+ * takes the marked one, Escape or a click elsewhere closes it. The list stays
+ * in the page while closed, hidden, so it can ease shut as well as open.
+ */
 function Choose({ labelId, value, onChange, options }: { labelId: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
+  const id = useId();
+  const box = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState(0);
+  const chosen = options.findIndex((o) => o.value === value);
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => void (box.current?.contains(e.target as Node) || setOpen(false));
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+  useEffect(() => {
+    if (open) document.getElementById(`${id}-${at}`)?.scrollIntoView({ block: "nearest" });
+  }, [open, at, id]);
+
+  const show = () => {
+    setAt(Math.max(0, chosen));
+    setOpen(true);
+  };
+  const pick = (i: number) => {
+    setOpen(false);
+    if (options[i] && options[i].value !== value) onChange(options[i].value);
+  };
+  const keys: Record<string, () => void> = {
+    ArrowDown: () => (open ? setAt((i) => Math.min(options.length - 1, i + 1)) : show()),
+    ArrowUp: () => (open ? setAt((i) => Math.max(0, i - 1)) : show()),
+    Home: () => open && setAt(0),
+    End: () => open && setAt(options.length - 1),
+    Enter: () => (open ? pick(at) : show()),
+    " ": () => (open ? pick(at) : show()),
+    Escape: () => setOpen(false),
+  };
+
   return (
-    <span className="set-pick">
-      <select aria-labelledby={labelId} value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
-      <Line size={16}><path d="M6 9l6 6 6-6" /></Line>
+    <span className="set-pick" ref={box}>
+      <button
+        type="button" className="set-pick-btn" role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-controls={`${id}-list`}
+        aria-labelledby={`${labelId} ${id}-value`} aria-activedescendant={open ? `${id}-${at}` : undefined}
+        onClick={() => (open ? setOpen(false) : show())}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(e) => {
+          const key = keys[e.key];
+          // An unopened picker leaves Escape, Home and End to the page.
+          if (!key || (!open && !["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key))) return;
+          e.preventDefault();
+          key();
+        }}
+      >
+        <span id={`${id}-value`}>{options[chosen]?.label ?? "…"}</span>
+        <Line size={16}><path d="M6 9l6 6 6-6" /></Line>
+      </button>
+      <span className="set-menu" id={`${id}-list`} role="listbox" aria-labelledby={labelId} data-open={open}>
+        {options.map((o, i) => (
+          <span
+            key={o.value} id={`${id}-${i}`} className="set-opt" role="option" aria-selected={i === chosen} data-at={i === at}
+            // The press is taken before the button's blur can close the list under it.
+            onPointerDown={(e) => e.preventDefault()}
+            onPointerEnter={() => setAt(i)}
+            onClick={() => pick(i)}
+          >
+            {o.label}
+            <Line size={16}><path d="M6 12.5l4 4 8-9" /></Line>
+          </span>
+        ))}
+      </span>
     </span>
   );
 }

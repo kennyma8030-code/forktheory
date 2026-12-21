@@ -8,15 +8,23 @@
 .profile {
   position: fixed; inset: 0; z-index: 40; display: flex; overflow: hidden; background: var(--p-ground); color: var(--ink);
   --p-ground: #151B22; --p-side: #1B2129; --p-line: rgba(230, 228, 222, .1); --p-tile: rgba(230, 228, 222, .07);
-  --p-track: rgba(230, 228, 222, .2); --p-thumb: var(--ink);
+  --p-track: rgba(230, 228, 222, .2); --p-on: #2FA36E; --p-move: .2s var(--ease);
   --dot-great: #35B87C; --dot-good: #8CC45A; --dot-fine: #E0B83A; --dot-low: var(--muted); --dot-off: rgba(230, 228, 222, .16);
 }
 :root[data-theme="day"] .profile {
   --p-ground: #FDFBF7; --p-side: #EFEBE3; --p-line: rgba(21, 23, 26, .1); --p-tile: rgba(21, 23, 26, .06);
-  --p-track: rgba(21, 23, 26, .2); --p-thumb: var(--p-ground);
+  --p-track: rgba(21, 23, 26, .2); --p-on: #1F9460;
   --dot-great: #1F9460; --dot-good: #5E9E35; --dot-fine: #B88A0E; --dot-off: rgba(21, 23, 26, .12);
 }
 .profile :focus-visible { outline-color: var(--ink) }
+/* Nothing on these pages changes at a step: a colour eases to the next, on a
+   hover, a press or a change of theme, and what arrives or leaves is seen to. */
+.profile, .profile-side { transition: background-color var(--p-move), color var(--p-move) }
+.profile-nav, .profile-btn, .places-act, .places-name, .set-word, .set-pick-btn, .set-opt {
+  transition: background-color var(--p-move), color var(--p-move), border-color var(--p-move), transform var(--p-move);
+}
+.profile-btn:active, .places-act:active { transform: scale(.96) }
+@keyframes p-in { from { opacity: 0; transform: translateY(8px) } }
 
 /* ---- The side bar ---- */
 .profile-side { flex: 0 0 240px; padding: 24px 16px; background: var(--p-side); display: flex; flex-direction: column; gap: 4px; overflow-y: auto }
@@ -34,10 +42,9 @@
 .profile-nav.out:hover { color: var(--ink) }
 
 /* ---- The page ---- */
-.profile-main { flex: 1; min-width: 0; overflow-y: auto; padding: 72px 56px 56px }
+.profile-main { flex: 1; min-width: 0; overflow-y: auto; padding: 72px 56px 56px; animation: p-in .32s var(--ease) both }
 .profile-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 28px }
 .profile-title { margin: 0; font-family: var(--display); font-weight: 800; font-size: 36px; line-height: 1; letter-spacing: -.02em }
-.profile-count { font-size: 15px; font-weight: 700; color: var(--muted) }
 .profile-empty { padding: 28px 0; font-size: 14px; font-weight: 600; color: var(--muted) }
 .profile-note { flex-basis: 100%; margin: 0 0 12px; font: var(--small); color: var(--small-ink) }
 
@@ -57,7 +64,21 @@
 .places.want .places-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 180px 96px 92px }
 .places-head { height: 40px; font-size: 12px; font-weight: 700; color: var(--muted) }
 .places-head .narrow { display: none }
-.places-item { height: 68px }
+/* A row fades in, so one that comes back (a change the API refused) does not snap into place. */
+.places-item { height: 68px; animation: row-in .3s ease both }
+@keyframes row-in { from { opacity: 0 } }
+/* A wishlist row on its way out (Profile.tsx LEAVE_MS). Dropped, it slides off
+   and the rows below close up. Visited, its tick fills green and draws itself
+   first, and then the row closes the same way without the slide. */
+.places-item.leaving { overflow: hidden; pointer-events: none; animation: row-out .3s var(--ease) forwards }
+.places-item.leaving.visit { animation: row-done .3s var(--ease) .38s forwards }
+@keyframes row-out { to { height: 0; opacity: 0; border-bottom-color: transparent; transform: translateX(-20px) } }
+@keyframes row-done { to { height: 0; opacity: 0; border-bottom-color: transparent } }
+.places-item.visit .tick { border-color: var(--p-on); background: var(--p-on); color: #FFFFFF; animation: tick-pop .3s var(--ease) }
+.places-item.visit .tick path { stroke-dasharray: 18; animation: tick-draw .3s ease-out .06s both }
+.places-item.visit .places-act.quiet { opacity: 0; transition: opacity var(--p-move) }
+@keyframes tick-pop { 50% { transform: scale(1.14) } }
+@keyframes tick-draw { from { stroke-dashoffset: 18 } }
 .c-name { min-width: 0; display: flex; align-items: center; gap: 16px }
 .places-tile {
   flex-shrink: 0; width: 44px; height: 44px; border-radius: var(--r-item); background: var(--p-tile);
@@ -100,6 +121,7 @@
 .account-val { min-width: 0; margin-left: auto; font-weight: 700; text-align: right; overflow-wrap: anywhere }
 .account-acts { width: 100%; display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px }
 .account-acts .profile-btn { flex: 1 1 200px }
+.account-acts, .profile-note[role="alert"] { animation: p-in .26s var(--ease) both }
 
 /* ---- Settings: a setting to a row, with nothing boxed. The chosen theme is
    the word in full ink; a picker is its value and a chevron. ---- */
@@ -114,16 +136,38 @@
 .set-word:hover, .set-word[aria-pressed="true"] { color: var(--ink) }
 .set-word[aria-pressed="true"] { font-weight: 700 }
 .set-pick { position: relative; display: flex; align-items: center }
-.set-pick select {
-  appearance: none; height: 44px; max-width: 220px; padding: 0 24px 0 0; border: 0; background: none; color: var(--ink);
-  font: 600 14px var(--body); text-align-last: right; cursor: pointer;
+.set-pick-btn {
+  height: 44px; max-width: 220px; padding: 0; border: 0; background: none; color: var(--ink);
+  display: flex; align-items: center; gap: 8px; font: 600 14px var(--body); cursor: pointer;
 }
-.set-pick option { background: var(--raise); color: var(--ink) }
-.set-pick svg { position: absolute; right: 0; pointer-events: none }
-.set-switch { width: 52px; height: 30px; padding: 3px; border: 0; border-radius: var(--r-pill); background: var(--p-track); display: flex; justify-content: flex-start }
-.set-switch span { width: 24px; height: 24px; border-radius: var(--r-pill); background: var(--p-thumb) }
-.set-switch[aria-checked="true"] { background: var(--ink); justify-content: flex-end }
-.set-switch[aria-checked="true"] span { background: var(--p-ground) }
+.set-pick-btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.set-pick-btn svg { flex-shrink: 0; transition: transform var(--p-move) }
+.set-pick-btn[aria-expanded="true"] svg { transform: rotate(180deg) }
+/* The picker's options: the one surface in Settings, since a list over the
+   page has to sit on something. It eases open from the value it hangs from,
+   and shut again; hidden, it is out of reach of the pointer and the reader. */
+.set-menu {
+  position: absolute; top: calc(100% + 4px); right: -12px; z-index: 2; min-width: 200px; max-height: 296px; overflow-y: auto; padding: 6px;
+  border: 1px solid var(--p-line); border-radius: var(--r-item); background: var(--p-side); box-shadow: var(--shadow-soft);
+  display: flex; flex-direction: column; gap: 2px; transform-origin: top right;
+  visibility: hidden; opacity: 0; transform: translateY(-6px) scale(.97);
+  transition: opacity var(--p-move), transform var(--p-move), visibility 0s .2s;
+}
+.set-menu[data-open="true"] { visibility: visible; opacity: 1; transform: none; transition: opacity var(--p-move), transform var(--p-move) }
+.set-opt {
+  flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 40px; padding: 0 10px 0 12px;
+  border-radius: 10px; color: var(--ink-2); font: 600 14px var(--body); white-space: nowrap; cursor: pointer;
+}
+.set-opt[data-at="true"] { background: var(--p-tile); color: var(--ink) }
+.set-opt[aria-selected="true"] { color: var(--ink); font-weight: 700 }
+.set-opt svg { flex-shrink: 0; opacity: 0; transition: opacity var(--p-move) }
+.set-opt[aria-selected="true"] svg { opacity: 1 }
+/* A switch: the track turns green when on, and the knob, the same white
+   either way, slides across rather than jumping. */
+.set-switch { width: 52px; height: 30px; padding: 3px; border: 0; border-radius: var(--r-pill); background: var(--p-track); display: flex; transition: background-color .24s var(--ease) }
+.set-switch span { width: 24px; height: 24px; border-radius: var(--r-pill); background: #FFFFFF; box-shadow: 0 1px 3px rgba(0, 0, 0, .28); transition: transform .24s var(--ease) }
+.set-switch[aria-checked="true"] { background: var(--p-on) }
+.set-switch[aria-checked="true"] span { transform: translateX(22px) }
 
 /* As the page narrows the lists give up a column at a time, the least
    needed first: the cuisine (the tile's icon already says it), then the city. */
@@ -158,5 +202,10 @@
   .places-tile { width: 40px; height: 40px }
   .places-act { width: 44px; height: 44px }
   .set-word { padding-left: 16px }
-  .set-pick select { max-width: 150px }
+  .set-pick-btn { max-width: 150px }
+}
+
+/* A reader who asked for less motion gets the changes without the movement. */
+@media (prefers-reduced-motion: reduce) {
+  .profile *, .profile { animation: none !important; transition: none !important }
 }
