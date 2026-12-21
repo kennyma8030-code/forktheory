@@ -264,7 +264,7 @@ function Places({ been, rows, failed, onOpen, onVisit, onRemove }: PlacesProps) 
       )}
       {rating && (
         <RateDialog
-          key={rowKey(rating)} name={rating.name}
+          key={rowKey(rating)}
           onDone={(said) => {
             setRating(null);
             if (said) leave(rating, said);

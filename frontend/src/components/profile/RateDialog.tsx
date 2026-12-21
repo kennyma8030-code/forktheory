@@ -9,7 +9,6 @@ export interface Said {
 }
 
 interface Props {
-  name: string;
   /** Called once the dialog has closed: with what was said, or null if it was put aside. */
   onDone: (said: Said | null) => void;
 }
@@ -31,9 +30,8 @@ const NOTE_WARN = 100;
  * Escape. Closing waits for the dialog to be seen to go before the page is
  * told, so it eases out as it eased in.
  */
-export function RateDialog({ name, onDone }: Props) {
+export function RateDialog({ onDone }: Props) {
   const box = useRef<HTMLDialogElement>(null);
-  const nameId = useId();
   const askId = useId();
   const [ratings, setRatings] = useState<MyRatings>(NO_RATINGS);
   const [note, setNote] = useState("");
@@ -55,7 +53,7 @@ export function RateDialog({ name, onDone }: Props) {
 
   return (
     <dialog
-      ref={box} className="rate" data-closing={closing} aria-labelledby={nameId}
+      ref={box} className="rate" data-closing={closing} aria-labelledby={askId}
       // Escape, which would otherwise shut it at once.
       onCancel={(e) => {
         e.preventDefault();
@@ -71,9 +69,7 @@ export function RateDialog({ name, onDone }: Props) {
           if (ratings.overall != null) finish({ ratings, note });
         }}
       >
-        <h2 className="rate-name" id={nameId}>{name}</h2>
-
-        <p className="rate-ask" id={askId}>How was your experience?</p>
+        <h2 className="rate-ask" id={askId}>How was your experience?</h2>
         <div className="rate-main" role="radiogroup" aria-labelledby={askId} aria-required="true">
           {LEVELS.map((l) => (
             <button

@@ -186,9 +186,8 @@
 @keyframes rate-veil { from { opacity: 0 } }
 @keyframes rate-veil-out { to { opacity: 0 } }
 .rate-in { display: flex; flex-direction: column; padding: 28px }
-/* The place is the small line; the question is the dialog's heading. */
-.rate-name { margin: 0; font-size: 14px; font-weight: 700; color: var(--muted); text-align: center }
-.rate-ask { margin: 8px 0 24px; font-family: var(--display); font-weight: 800; font-size: 28px; line-height: 1.1; letter-spacing: -.02em; text-align: center }
+/* The question is the dialog's heading, and all that stands over the answers. */
+.rate-ask { margin: 4px 0 24px; font-family: var(--display); font-weight: 800; font-size: 28px; line-height: 1.1; letter-spacing: -.02em; text-align: center }
 .rate-main { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px }
 .rate-big {
   height: 56px; padding: 0; border: 1px solid var(--line-2); border-radius: var(--r-item); background: none; color: var(--ink-2);
