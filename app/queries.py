@@ -1816,8 +1816,8 @@ def v6_ready(conn, fetch_value):
     return ready
 
 
-def item_extraction(conn, sub, item_id, prompt_hash, fetch_all, fetch_one, fetch_value):
-    """(the mention rows `prompt_hash` wrote for a comment (t1_) or post
+def item_extraction(conn, sub, item_id, prompt_hashes, fetch_all, fetch_one, fetch_value):
+    """(the mention rows `prompt_hashes` wrote for a comment (t1_) or post
     (t3_) of this city, what the extractor's cursor says of the item), or
     None when this database has no v6 extraction storage.
 
@@ -1848,7 +1848,7 @@ def item_extraction(conn, sub, item_id, prompt_hash, fetch_all, fetch_one, fetch
     else:
         table, mine = "comments", "m.comment_id = %(id)s"
     in_city = f"exists (select 1 from {table} i where i.id = %(id)s and i.subreddit = %(sub)s)"
-    args = {"id": item_id, "sub": sub, "hash": prompt_hash}
+    args = {"id": item_id, "sub": sub, "hashes": list(prompt_hashes)}
     try:
         rows = fetch_all(conn, f"""
             select m.id as mention_id, m.restaurant_raw, m.entity_key,
@@ -1859,7 +1859,7 @@ def item_extraction(conn, sub, item_id, prompt_hash, fetch_all, fetch_one, fetch
                    m.overall_level, m.taste_level, m.value_level, m.service_level,
                    m.atmosphere_level, m.wait_level,
                    m.dish_opinions, m.notes, m.tags, m.price_level, m.timeframe,
-                   m.trend, m.status, m.is_chain
+                   m.trend, m.status, m.is_chain, m.better_than, m.worse_than
             from mentions m
             left join lateral (
               select al.resolved_key, l.official_name
@@ -1870,14 +1870,14 @@ def item_extraction(conn, sub, item_id, prompt_hash, fetch_all, fetch_one, fetch
               limit 1
             ) r on true
             where {mine}
-              and m.prompt_hash = %(hash)s
+              and m.prompt_hash = any(%(hashes)s)
               and {in_city}
             order by m.id
         """, args)
         state = fetch_one(conn, f"""
             select case when batch_id is null then extracted_at end as extracted_at,
                    extract_error is not null as failed,
-                   coalesce(prompt_hash = %(hash)s, false) as this_prompt,
+                   coalesce(prompt_hash = any(%(hashes)s), false) as this_prompt,
                    batch_id is not null as pending
             from extraction_state
             where item_id = %(id)s and version = 'v6'

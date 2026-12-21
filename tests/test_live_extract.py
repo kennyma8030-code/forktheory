@@ -154,8 +154,8 @@ class LoneChunks(unittest.TestCase):
         chunks = T.chunk_thread("t3_t", rows, {"t1_1"}, post_due=True)
         self.assertEqual([(c.post_item, c.members) for c in chunks], [(True, []), (False, ["t1_1"])])
 
-    def test_the_thread_prompt_hash_is_unchanged(self):
-        self.assertEqual(prompt_v6.PROMPT_HASH_THREAD, "d92ec8610d8c")
+    def test_the_thread_prompt_hash_is_pinned(self):
+        self.assertEqual(prompt_v6.PROMPT_HASH_THREAD, "bcd9f96bfd29")
 
 
 class Parsing(unittest.TestCase):

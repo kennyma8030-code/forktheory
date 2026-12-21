@@ -33,7 +33,7 @@ eval/build_thread_rows.py fetches the raw rows this needs (read-only), and
 eval/run.py re-renders every thread chunk with render_chunk when the prompt
 module defines it.
 
-Production (prompts_v6/v6_thread.py) is this file plus three additions, each
+Production (prompts_v6/v6_thread.py) is this file plus four additions, each
 marked "production addition" below and listed in tests/v6_thread_additions.py:
   * the post can be an item, "[0] POST: ...", extracted under post mode's
     rules (<post_item> in the prompt, which therefore has its own hash);
@@ -43,9 +43,13 @@ marked "production addition" below and listed in tests/v6_thread_additions.py:
     above)", rather than repeating its first 140 characters, and the prompt's
     <input> and thread example say so;
   * the chunk's own comments are cut at 6,000 characters instead of 1,500
-    (MEMBER_CHARS). Only the rendering changes, not the prompt or its hash.
+    (MEMBER_CHARS). Only the rendering changes, not the prompt or its hash;
+  * each mention ends with better_than and worse_than, the places it is ranked
+    above and below, so head-to-heads can be counted instead of read out of
+    notes. They come last so every level is already written when they are.
 """
 import collections
+import copy
 import importlib.util
 import os
 
@@ -61,6 +65,11 @@ MAX_COMMENT_CHARS = 1500   # 0.4% of comments are longer; 700 cut 1.7%
 # character list lost about 25 of them). Quoted context keeps the 1,500 cut.
 MEMBER_CHARS = 6000
 STUB_CHARS = 140           # enough to carry the name a reply is about
+# production addition: the fields that name the other side of a comparison. The
+# levels a comparison sets are rule 5's and stay so; these only say against whom.
+COMPARISON_FIELDS = """better_than  The places THIS place is said to beat, as a list of names: "A beats B", "A over B", "I prefer A to B", "skip B, go to A" give A ["B"]. A comparison of one dish or one side ("A's noodles are better than B's") counts. Only a named place, and in a reply the place it answers ("X is better" under a rec for Y: X ["Y"]). Write each name exactly as in that place's own "name". Not for "as good as", a swap for fit, a list with no order, or a place compared with a category or the whole city ("best in the city"). Ranked picks ("A, then B, then C") name only the next one down: A ["B"], B ["C"]. [] if none.
+worse_than   The same comparison from the other side: the places said to beat THIS one. When A has better_than ["B"], B's mention from that comment has worse_than ["A"]. [] if none. Neither field ever changes a level, an opinion or which places are mentions."""
+COMPARISON_KEYS = ("better_than", "worse_than")
 MAX_INDENT = 6             # indentation is a reading aid now; the marker carries the parent
 # production addition: the post as item [0] gets post mode's body cut, and a
 # quoted ancestor the full comment cut, because both are read for what they say.
@@ -177,7 +186,7 @@ One object per place per comment.
 
 {_c.SCOPE}
 
-{_c.FIELDS.replace("<fields>", "<fields>" + chr(10) + "id          The bracket number of the comment.", 1)}
+{_c.FIELDS.replace("<fields>", "<fields>" + chr(10) + "id          The bracket number of the comment.", 1).replace("</fields>", COMPARISON_FIELDS + chr(10) + "</fields>", 1)}
 
 {_c.SCALE}
 
@@ -208,7 +217,18 @@ u/zed: "Noodle Lab for knife-cut, skip the dumplings"
 
 {_c.CHECK}"""
 
-SCHEMA = _c.SCHEMA_THREAD
+
+def _with_comparisons(schema):
+    """The thread schema with the two comparison lists as each mention's last properties."""
+    s = copy.deepcopy(schema)
+    m = s["$defs"]["mention"]
+    for k in COMPARISON_KEYS:
+        m["properties"][k] = {"type": "array", "items": {"type": "string"}}
+        m["required"].append(k)
+    return s
+
+
+SCHEMA = _with_comparisons(_c.SCHEMA_THREAD)
 RESPONSE_FORMAT = _c.response_format(SCHEMA)
 ANTHROPIC_OUTPUT_FORMAT = _c.anthropic_output_format(SCHEMA)
 PROMPT_HASH = _c.prompt_hash(SYSTEM_PROMPT)

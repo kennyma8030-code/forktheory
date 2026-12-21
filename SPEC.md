@@ -181,8 +181,12 @@ the API's batch list. One v6 run at a time, by advisory lock.
 a post and up to ~25 of its comments as one request, to fit the backfill in
 the owner's budget; it is benchmarked offline first
 (`docs/handoffs/extraction-v6-thread.md`). Same cursor, same mention rows,
-its own prompt hash (`d92ec8610d8c`: round 4's thread prompt plus a
-`<post_item>` section, and replies to quoted comments pointing to the quote).
+its own prompt hash (`bcd9f96bfd29`: round 4's thread prompt plus a
+`<post_item>` section, replies to quoted comments pointing to the quote, and
+two comparison lists). `better_than` / `worse_than` hold the places a comment
+ranks this one above and below, by the names it uses (not resolved keys):
+`[]` means none, null means the prompt did not ask, which is every item read
+under the earlier hash `d92ec8610d8c`; those stay live and are not re-read.
 Whole reply groups (a top-level comment and its
 replies) are packed to a soft budget of 15 items or 3,000 tokens; only a
 group over 25 comments is split, between branches. A chunk whose comments

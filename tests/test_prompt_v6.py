@@ -168,7 +168,7 @@ class ThreadPrompt(unittest.TestCase):
     additions in tests/v6_thread_additions.py. The file checks out with LF
     endings (.gitattributes), so its bytes hash the same on every machine."""
 
-    PINNED = "94d93d604344d33c0cc46c325e466a31e93d8fa45346d24c1f1c9ee9e509a2c8"
+    PINNED = "03f960a40ca900faa88f0a2e3417922030696761a384c65a2d4e7bd15c5fbc2a"
     ROUND4 = "b72ba75edf3964ac902281d8562e77ea311877c56424d0400bb1032e053d75ed"   # the branch's file
     PATH = "eval/prompts/v6_thread.py"
 
@@ -192,7 +192,7 @@ class ThreadPrompt(unittest.TestCase):
 
     def test_vendored_file_is_pinned(self):
         self.assertEqual(sha(os.path.join(ROOT, "prompts_v6", "v6_thread.py")), self.PINNED)
-        self.assertEqual(prompt_v6.PROMPT_HASH_THREAD, "d92ec8610d8c")
+        self.assertEqual(prompt_v6.PROMPT_HASH_THREAD, "bcd9f96bfd29")
         self.assertEqual(hashlib.sha256(prompt_v6.SYSTEM_PROMPT_THREAD.encode()).hexdigest()[:12],
                          prompt_v6.PROMPT_HASH_THREAD)
 
@@ -208,6 +208,9 @@ class ThreadPrompt(unittest.TestCase):
         r4 = self.round4_module()
         block = prompt_v6.SYSTEM_PROMPT_THREAD.split("<post_item>")[1].split("</post_item>\n\n")[0]
         stripped = prompt_v6.SYSTEM_PROMPT_THREAD.replace("<post_item>" + block + "</post_item>\n\n", "")
+        fields = prompt_v6.thread.COMPARISON_FIELDS + "\n"
+        self.assertEqual(stripped.count(fields + "</fields>"), 1)
+        stripped = stripped.replace(fields, "")
         # The <input> sentence and the thread example on quoted replies, put back as round 4 had them.
         for old, new in A.ADDITIONS[-3:]:
             self.assertEqual(stripped.count(new), 1)
@@ -218,7 +221,15 @@ class ThreadPrompt(unittest.TestCase):
         self.assertIn(prompt_v6.thread.CONTEXT_HEADER + "\nu/zed: ", prompt_v6.SYSTEM_PROMPT_THREAD)
         self.assertNotIn("not in this chunk: ", prompt_v6.SYSTEM_PROMPT_THREAD)
         self.assertNotEqual(prompt_v6.PROMPT_HASH_THREAD, r4.PROMPT_HASH)
-        self.assertEqual(prompt_v6.SCHEMA_THREAD, r4.SCHEMA)
+        # The comparison lists are the last things written of a mention, and the only schema change.
+        s = json.loads(json.dumps(prompt_v6.SCHEMA_THREAD))
+        m = s["$defs"]["mention"]
+        keys = ["better_than", "worse_than"]
+        self.assertEqual((list(m["properties"])[-2:], m["required"][-2:]), (keys, keys))
+        for k in keys:
+            self.assertEqual(m["properties"].pop(k), {"type": "array", "items": {"type": "string"}})
+            m["required"].remove(k)
+        self.assertEqual(s, r4.SCHEMA)
         # The post-mode sentences it borrows, word for word.
         post_input = prompt_v6.SYSTEM_PROMPT_POST.split("<input>\n")[1].split("\n</input>")[0]
         for sentence in ("Extract the places the post names and what the poster says about them, their own "
@@ -248,7 +259,7 @@ class ThreadPrompt(unittest.TestCase):
         thread backlog out again (extract_v6.py --redo-cut-before relies on it)."""
         T = prompt_v6.thread
         self.assertEqual((T.MEMBER_CHARS, T.CONTEXT_CHARS, T.MAX_COMMENT_CHARS), (6000, 1500, 1500))
-        self.assertEqual(prompt_v6.PROMPT_HASH_THREAD, "d92ec8610d8c")
+        self.assertEqual(prompt_v6.PROMPT_HASH_THREAD, "bcd9f96bfd29")
         for n in ("1500", "1,500", "6000", "6,000"):
             self.assertNotIn(n, prompt_v6.SYSTEM_PROMPT_THREAD)
         long = " ".join(f"Place{i:04d}" for i in range(600))          # 5,999 characters
@@ -262,6 +273,14 @@ class ThreadPrompt(unittest.TestCase):
         quoted = user.split(T.CONTEXT_HEADER + "\n")[1].split("\n")[0]
         self.assertEqual(quoted, 'u/zed: "' + long[:1500].rstrip() + ' ..."')               # context at 1,500
 
+    def test_every_city_still_knows_the_hash_its_stored_rows_have(self):
+        # As counted on production before the comparison fields.
+        stored = {"FoodNYC": "d92ec8610d8c", "chicagofood": "2652c8543e04", "FoodLosAngeles": "92f078568ac9",
+                  "austinfood": "02cef68b771c", "denverfood": "463b7ad4eaa7", "FoodSanDiego": "e5f320c6f997",
+                  "FoodToronto": "bdef704751ae"}
+        for sub, ph in stored.items():
+            self.assertEqual(prompt_v6.thread_hashes_read(sub), [prompt_v6.thread_prompt(sub)[1], ph])
+
     def test_settings(self):
         self.assertEqual((prompt_v6.THREAD_MAX_TOKENS, prompt_v6.THREAD_EFFORT, prompt_v6.THREAD_EFFORTS),
                          (32000, "medium", ("low", "medium")))
@@ -272,7 +291,7 @@ class CityPrompts(unittest.TestCase):
     about, in every mode, and r/FoodNYC's prompts are still the benchmarked
     ones, byte for byte."""
 
-    HOME = {"comment": "979dcd6b9267", "post": "436d834d7edd", "thread": "d92ec8610d8c"}
+    HOME = {"comment": "979dcd6b9267", "post": "436d834d7edd", "thread": "bcd9f96bfd29"}
 
     def test_new_york_is_the_vendored_prompt_under_its_pinned_hash(self):
         vendored = {"comment": prompt_v6.SYSTEM_PROMPT, "post": prompt_v6.SYSTEM_PROMPT_POST,

@@ -61,7 +61,7 @@ build_user_message = _comment.build_user_message   # (comment_rows record) -> st
 build_post_message = _comment.build_post_message   # (title, selftext) -> str
 SYSTEM_PROMPT_THREAD = thread.SYSTEM_PROMPT
 SCHEMA_THREAD = thread.SCHEMA                      # the comment schema with an integer "id" first
-PROMPT_HASH_THREAD = thread.PROMPT_HASH            # d92ec8610d8c (the eval ran ac9b063da8e6; see the handoff)
+PROMPT_HASH_THREAD = thread.PROMPT_HASH            # bcd9f96bfd29 (d92ec8610d8c before the comparison fields)
 
 # The prompts were written and graded for r/FoodNYC, and say so in these
 # places. For another subreddit each is rewritten from that subreddit's city
@@ -120,6 +120,15 @@ def prompt_for(mode, subreddit=subreddits.HOME):
 
 def thread_prompt(subreddit=subreddits.HOME):
     return prompt_for("thread", subreddit)
+
+
+def thread_hashes_read(subreddit=subreddits.HOME):
+    """This city's thread prompt hashes, the one in use first, then the one
+    it had before better_than and worse_than (2026-12). Items read under the
+    older prompt are not read again, so a reader of what thread mode found
+    must accept both. The older prompt is today's without that one block."""
+    text, ph = thread_prompt(subreddit)
+    return [ph, thread._c.prompt_hash(text.replace(thread.COMPARISON_FIELDS + "\n", "", 1))]
 
 
 def hashes(mode, subs=None):

@@ -284,6 +284,16 @@ class Writer(DbCase):
         self.assertEqual((st[1], float(st[2]), st[3], st[4], st[5], st[6]),
                          ({"input_tokens": 1}, 0.001, 1, None, "979dcd6b9267", "claude-haiku-5-5"))
 
+    def test_comparisons_are_stored_as_named_and_null_when_not_asked(self):
+        out = {"mentions": [F.mention("PlaceAlpha", better_than=[" PlaceBeta ", "", 3], worse_than=[]),
+                            F.mention("PlaceBeta", better_than=[], worse_than=["PlaceAlpha"]),
+                            F.mention("PlaceOld")]}
+        X.store(self.conn, self.item(), out, {}, 0.0)
+        r = self.rows()
+        self.assertEqual({k: (v["better_than"], v["worse_than"]) for k, v in r.items()},
+                         {"placealpha": (["PlaceBeta"], []), "placebeta": ([], ["PlaceAlpha"]),
+                          "placeold": (None, None)})
+
     def test_store_is_idempotent_and_leaves_old_rows(self):
         db.insert_mentions(self.conn, "t1_top", [{"restaurant_raw": "PlaceAlpha", "entity_key": "placealpha"}],
                            "deepseek", "oldhash")
