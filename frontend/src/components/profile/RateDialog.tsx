@@ -88,6 +88,7 @@ export function RateDialog({ onDone }: Props) {
           return (
             <div key={key} className="rate-row">
               <span className="rate-what">{label}</span>
+              <span className="rate-word">{levelLabel(level)}</span>
               <span className={`rate-dots ${dots?.tone ?? ""}`} role="radiogroup" aria-label={label}>
                 {LEVELS.map((l, i) => (
                   <button
@@ -98,7 +99,6 @@ export function RateDialog({ onDone }: Props) {
                   </button>
                 ))}
               </span>
-              <span className="rate-word">{levelLabel(level)}</span>
             </div>
           );
         })}

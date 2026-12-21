@@ -206,7 +206,9 @@
 .rate-opt { margin: 28px 0 4px; font-size: 12px; font-weight: 700; color: var(--muted) }
 .rate-row { display: flex; align-items: center; height: 38px }
 .rate-what { flex: 1; font-size: 14px; font-weight: 600; color: var(--ink-2) }
-.rate-dots { display: flex }
+/* The last dot ends where the Great box does: each dot sits in a wider
+   target, so the row is drawn out by the target's spare half. */
+.rate-dots { display: flex; margin-right: -7px }
 .rate-dots button { width: 28px; height: 32px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center; cursor: pointer }
 .rate-dots button span { width: 14px; height: 14px; border-radius: var(--r-pill); background: var(--dot-off); transition: background-color var(--p-move), transform var(--p-move) }
 .rate-dots button:hover span { transform: scale(1.25) }
@@ -215,7 +217,7 @@
 .rate-dots.fine .on span { background: var(--dot-fine) }
 .rate-dots.poor .on span { background: var(--dot-poor) }
 .rate-dots.bad .on span { background: var(--dot-bad) }
-.rate-word { flex: 0 0 52px; text-align: right; font-size: 13px; font-weight: 700; color: var(--muted) }
+.rate-word { margin-right: 10px; font-size: 13px; font-weight: 700; color: var(--muted) }
 .rate-note {
   margin-top: 14px; min-height: 84px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r-item); background: none;
   color: var(--ink); font: 500 14px/1.45 var(--body); resize: vertical; transition: border-color var(--p-move);
