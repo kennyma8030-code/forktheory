@@ -1,13 +1,13 @@
 // The rules for a reader's own places, without a browser. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NO_RATINGS, dayShort, dayWords, hiddenKeys, isoDay, keptAs, keptLine, levelDots, levelLabel, monthWords, pctDots, withRating, withStatus } from "../src/lib/mine.ts";
+import { NO_RATINGS, dayShort, dayWords, hiddenKeys, isoDay, keptAs, keptLine, levelDots, levelLabel, monthWords, pctDots, withRating, withStatus, withVisit } from "../src/lib/mine.ts";
 import { HOME_ROUTE, applyPatch, formatRoute, parseRoute, type Route } from "../src/state/route.ts";
 import type { MyPlace } from "../src/api/types.ts";
 
 const place = (over: Partial<MyPlace>): MyPlace => ({
   entity_key: "cellos", name: "Cellos", cuisine: "Pizza", location: null, pct: 84, on_board: true,
-  status: "been", visited_on: "2026-11-02", ratings: { ...NO_RATINGS, overall: 2 },
+  status: "been", visited_on: "2026-11-02", ratings: { ...NO_RATINGS, overall: 2 }, note: null,
   created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-03T00:00:00Z", ...over,
 });
 const nyc: Route = { ...HOME_ROUTE, screen: "city" };
@@ -25,14 +25,14 @@ test("a day is the reader's calendar day, read back without a time zone", () => 
 });
 
 test("been for the first time is dated today; been again keeps its day and rating", () => {
-  assert.deepEqual(withStatus(null, "been", "2026-12-07"), { status: "been", visited_on: "2026-12-07", ratings: NO_RATINGS });
+  assert.deepEqual(withStatus(null, "been", "2026-12-07"), { status: "been", visited_on: "2026-12-07", ratings: NO_RATINGS, note: null });
   assert.deepEqual(withStatus(place({ status: "want", visited_on: null, ratings: NO_RATINGS }), "been", "2026-12-07").visited_on, "2026-12-07");
   const again = withStatus(place({}), "been", "2026-12-07");
   assert.deepEqual([again.visited_on, again.ratings.overall], ["2026-11-02", 2]);
 });
 
 test("want to go has no visit and no rating", () => {
-  assert.deepEqual(withStatus(place({}), "want", "2026-12-07"), { status: "want", visited_on: null, ratings: NO_RATINGS });
+  assert.deepEqual(withStatus(place({}), "want", "2026-12-07"), { status: "want", visited_on: null, ratings: NO_RATINGS, note: null });
 });
 
 test("a rating is set by choosing a level and taken off by choosing it again", () => {
@@ -146,4 +146,17 @@ test("a visit's day in a list drops the year when it is this one", () => {
   assert.equal(dayShort("2026-11-02", 2026), "Nov 2");
   assert.equal(dayShort("2025-11-02", 2026), "Nov 2, 2025");
   assert.equal(dayShort(null, 2026), null);
+});
+
+test("a visit from the rating dialog is today's, with its note trimmed, and later changes keep the note", () => {
+  const said = { ...NO_RATINGS, overall: 1, taste: 2 };
+  assert.deepEqual(withVisit(said, "  Get the pastrami.  ", "2026-12-20"), { status: "been", visited_on: "2026-12-20", ratings: said, note: "Get the pastrami." });
+  assert.equal(withVisit(said, "   ", "2026-12-20").note, null);
+  assert.equal(withVisit(said, "x".repeat(600), "2026-12-20").note?.length, 500);
+  // A rating or a status touched afterwards is a whole new save, so it carries the note along.
+  const p = place({ note: "Get the pastrami." });
+  assert.equal(withRating(p, "value", 0).note, "Get the pastrami.");
+  assert.equal(withStatus(p, "been", "2026-12-21").note, "Get the pastrami.");
+  assert.equal(withStatus(p, "want", "2026-12-21").note, null);
+  assert.equal(keptAs([p], "cellos", withRating(p, "value", 0), p)[0].note, "Get the pastrami.");
 });

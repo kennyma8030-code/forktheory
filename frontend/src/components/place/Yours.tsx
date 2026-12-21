@@ -79,7 +79,7 @@ export function Yours({ item }: { item: LedgerItem }) {
             <input
               type="date" value={kept.visited_on ?? ""} max={today} min="2000-01-01"
               // An emptied field is "I don't remember when", which is kept as no date.
-              onChange={(e) => save({ status: "been", visited_on: e.target.value || null, ratings: kept.ratings })}
+              onChange={(e) => save({ status: "been", visited_on: e.target.value || null, ratings: kept.ratings, note: kept.note })}
             />
           </label>
           <ul className="yours-rows">

@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { api } from "../../api/client";
-import type { City, MyPlace } from "../../api/types";
+import type { City, MyPlace, MyRatings } from "../../api/types";
 import { CUISINE_ICON, cuisineKind } from "../../lib/cuisine";
-import { dayShort, isoDay, levelDots, levelLabel, monthWords, pctDots, withStatus, type Dots } from "../../lib/mine";
+import { dayShort, isoDay, levelDots, levelLabel, monthWords, pctDots, withVisit, type Dots } from "../../lib/mine";
 import { SORTS } from "../../lib/sorts";
 import { THEME_CHOICES, type ThemeChoice } from "../../lib/theme";
 import { HOME_ROUTE, formatRoute, type ProfilePage, type Route } from "../../state/route";
 import { EXPORT_HREF, SIGN_OUT_HREF, changedElsewhere, forgetMe, signInHref, useMine } from "../../state/mine";
 import { setSettings, useSettings } from "../../state/settings";
 import { Brand } from "../Brand";
+import { RateDialog, type Said } from "./RateDialog";
 import "./Profile.css";
 
 interface Props {
@@ -99,8 +100,8 @@ export function Profile({ cities, page, go, themeChoice, onThemeChoice }: Props)
       },
     );
   };
-  const visit = (p: Kept) => {
-    const body = withStatus(p, "been", isoDay(new Date()));
+  const visit = (p: Kept, ratings: MyRatings, note: string) => {
+    const body = withVisit(ratings, note, isoDay(new Date()));
     change(p, api.keepPlace(p.city.subreddit, p.entity_key, body), (rows) => rows.map((r) => (sameAs(p)(r) ? { ...r, ...body } : r)));
   };
   const remove = (p: Kept) => change(p, api.unkeepPlace(p.city.subreddit, p.entity_key), (rows) => rows.filter((r) => !sameAs(p)(r)));
@@ -169,7 +170,8 @@ interface PlacesProps {
   rows: Kept[] | null;
   failed: string | null;
   onOpen: (p: Kept) => void;
-  onVisit: (p: Kept) => void;
+  /** Been there now, with what the reader made of it (RateDialog). */
+  onVisit: (p: Kept, ratings: MyRatings, note: string) => void;
   onRemove: (p: Kept) => void;
 }
 
@@ -184,14 +186,18 @@ function Places({ been, rows, failed, onOpen, onVisit, onRemove }: PlacesProps) 
   // fills, or it slides off, and the rows below close up) before the list
   // drops it, so the change is something the reader watches happen.
   const [leaving, setLeaving] = useState<Record<string, Leaving>>({});
-  const leave = (p: Kept, how: Leaving) => {
+  // The wishlist place whose tick was pressed: it is rated in a dialog first,
+  // and only leaves the list once that is saved.
+  const [rating, setRating] = useState<Kept | null>(null);
+  const leave = (p: Kept, said: Said | null) => {
     const key = rowKey(p);
     if (leaving[key]) return;
-    const act = how === "visit" ? onVisit : onRemove;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return act(p);
+    const how: Leaving = said ? "visit" : "remove";
+    const act = () => (said ? onVisit(p, said.ratings, said.note) : onRemove(p));
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return act();
     setLeaving((l) => ({ ...l, [key]: how }));
     window.setTimeout(() => {
-      act(p);
+      act();
       setLeaving(({ [key]: _gone, ...rest }) => rest);
     }, LEAVE_MS[how]);
   };
@@ -243,11 +249,11 @@ function Places({ been, rows, failed, onOpen, onVisit, onRemove }: PlacesProps) 
               {!been && (
                 <span className="c-acts" role="cell">
                   {p.on_board && (
-                    <button type="button" className="places-act tick" aria-label={`Mark ${p.name} visited`} title="Mark visited" onClick={() => leave(p, "visit")}>
+                    <button type="button" className="places-act tick" aria-label={`Mark ${p.name} visited`} title="Mark visited" onClick={() => setRating(p)}>
                       <Line><path d="M6 12.5l4 4 8-9" /></Line>
                     </button>
                   )}
-                  <button type="button" className="places-act quiet" aria-label={`Remove ${p.name} from wishlist`} title="Remove" onClick={() => leave(p, "remove")}>
+                  <button type="button" className="places-act quiet" aria-label={`Remove ${p.name} from wishlist`} title="Remove" onClick={() => leave(p, null)}>
                     <Line><path d="M7 7l10 10M17 7L7 17" /></Line>
                   </button>
                 </span>
@@ -255,6 +261,15 @@ function Places({ been, rows, failed, onOpen, onVisit, onRemove }: PlacesProps) 
             </div>
           ))}
         </div>
+      )}
+      {rating && (
+        <RateDialog
+          key={rowKey(rating)} name={rating.name} where={rating.cuisine ? `${rating.cuisine}, ${rating.city.name}` : rating.city.name}
+          onDone={(said) => {
+            setRating(null);
+            if (said) leave(rating, said);
+          }}
+        />
       )}
     </>
   );

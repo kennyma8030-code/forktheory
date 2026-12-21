@@ -429,6 +429,8 @@ export interface MyPlaceIn {
   /** YYYY-MM-DD. Only with "been". */
   visited_on: string | null;
   ratings: MyRatings;
+  /** A few words about the visit, for the reader alone. Only with "been". */
+  note: string | null;
 }
 
 export interface MyPlace extends MyPlaceIn {

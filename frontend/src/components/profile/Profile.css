@@ -169,6 +169,61 @@
 .set-switch[aria-checked="true"] { background: var(--p-on) }
 .set-switch[aria-checked="true"] span { transform: translateX(22px) }
 
+/* ---- Rating a visit (RateDialog.tsx): a dialog over the page. The one
+   question that has to be answered is large; the five smaller things and the
+   note are plainly lesser, and can all be left alone. ---- */
+.rate {
+  width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; overflow-y: auto;
+  border: 1px solid var(--p-line); border-radius: 24px; background: var(--p-side); color: var(--ink); box-shadow: var(--shadow);
+  animation: rate-in .26s var(--ease) both;
+}
+.rate::backdrop { background: rgba(8, 11, 15, .62); animation: rate-veil .26s ease both }
+.rate[data-closing="true"] { animation: rate-out .18s ease forwards }
+.rate[data-closing="true"]::backdrop { animation: rate-veil-out .18s ease forwards }
+@keyframes rate-in { from { opacity: 0; transform: translateY(12px) scale(.97) } }
+@keyframes rate-out { to { opacity: 0; transform: translateY(8px) scale(.98) } }
+@keyframes rate-veil { from { opacity: 0 } }
+@keyframes rate-veil-out { to { opacity: 0 } }
+.rate-in { display: flex; flex-direction: column; padding: 28px }
+.rate-where { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted) }
+.rate-name { margin: 0; font-family: var(--display); font-weight: 800; font-size: 26px; line-height: 1.1; letter-spacing: -.02em }
+.rate-ask { margin: 28px 0 12px; font-size: 16px; font-weight: 700 }
+.rate-main { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px }
+.rate-big {
+  height: 56px; padding: 0; border: 1px solid var(--line-2); border-radius: var(--r-item); background: none; color: var(--ink-2);
+  font: 700 14px var(--body); cursor: pointer;
+  transition: background-color var(--p-move), color var(--p-move), border-color var(--p-move), transform var(--p-move);
+}
+.rate-big:hover { background: var(--p-tile); color: var(--ink) }
+.rate-big:active { transform: scale(.96) }
+/* The chosen answer is filled in the colour of how good, as the lists' dots are. */
+.rate-big[aria-checked="true"] { border-color: transparent; color: var(--p-ground) }
+.rate-big.great[aria-checked="true"] { background: var(--dot-great) }
+.rate-big.good[aria-checked="true"] { background: var(--dot-good) }
+.rate-big.fine[aria-checked="true"] { background: var(--dot-fine) }
+.rate-big.low[aria-checked="true"] { background: var(--ink-2) }
+.rate-opt { margin: 28px 0 4px; font-size: 12px; font-weight: 700; color: var(--muted) }
+.rate-row { display: flex; align-items: center; height: 38px }
+.rate-what { flex: 1; font-size: 14px; font-weight: 600; color: var(--ink-2) }
+.rate-dots { display: flex }
+.rate-dots button { width: 28px; height: 32px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center; cursor: pointer }
+.rate-dots button span { width: 14px; height: 14px; border-radius: var(--r-pill); background: var(--dot-off); transition: background-color var(--p-move), transform var(--p-move) }
+.rate-dots button:hover span { transform: scale(1.25) }
+.rate-dots.great .on span { background: var(--dot-great) }
+.rate-dots.good .on span { background: var(--dot-good) }
+.rate-dots.fine .on span { background: var(--dot-fine) }
+.rate-dots.low .on span { background: var(--dot-low) }
+.rate-word { flex: 0 0 52px; text-align: right; font-size: 13px; font-weight: 700; color: var(--muted) }
+.rate-note {
+  margin-top: 14px; min-height: 84px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r-item); background: none;
+  color: var(--ink); font: 500 14px/1.45 var(--body); resize: vertical; transition: border-color var(--p-move);
+}
+.rate-note::placeholder { color: var(--muted) }
+.rate-note:focus { border-color: var(--ink); outline: none }
+.rate-acts { display: flex; gap: 12px; margin-top: 24px }
+.rate-acts .profile-btn { flex: 1; min-width: 0; cursor: pointer }
+.rate-acts .profile-btn:disabled { cursor: default }
+
 /* As the page narrows the lists give up a column at a time, the least
    needed first: the cuisine (the tile's icon already says it), then the city. */
 @media (max-width: 1240px) {
@@ -202,6 +257,8 @@
   .places-tile { width: 40px; height: 40px }
   .places-act { width: 44px; height: 44px }
   .set-word { padding-left: 16px }
+  .rate-in { padding: 20px }
+  .rate-big { height: 52px; font-size: 13px }
   .set-pick-btn { max-width: 150px }
 }
 

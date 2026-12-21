@@ -731,6 +731,8 @@ create table if not exists summary_state (
 --   visited_on  when they went. Only with 'been'.
 --   overall to wait  their own rating on the extraction's scale, -2 (bad) to
 --               2 (great), null where they did not say. Only with 'been'.
+--   note        a few words of their own about the visit, for themselves.
+--               Only with 'been', which the API sees to (app/routers/me.py).
 -- New tables only: CREATE TABLE IF NOT EXISTS checks the catalog before it
 -- takes a lock, so a boot after the first waits on nothing for them.
 -- ---------------------------------------------------------------------------
@@ -753,6 +755,7 @@ create table if not exists user_places (
   service    smallint check (service between -2 and 2),
   atmosphere smallint check (atmosphere between -2 and 2),
   wait       smallint check (wait between -2 and 2),
+  note       text check (char_length(note) <= 500),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (user_id, subreddit, entity_key),
@@ -761,6 +764,16 @@ create table if not exists user_places (
                              and value is null and service is null
                              and atmosphere is null and wait is null))
 );
+
+-- The note came after the table. Checked in the catalog first, like the
+-- columns above, so a boot of a current database takes no lock for it.
+do $$
+begin
+  if not exists (select 1 from pg_attribute
+                 where attrelid = 'user_places'::regclass and not attisdropped and attname = 'note') then
+    alter table user_places add column note text check (char_length(note) <= 500);
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- v6 extraction storage (extract_v6.py, extract_v6_schema.sql).

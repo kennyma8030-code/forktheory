@@ -747,6 +747,8 @@ class MyPlaceIn(BaseModel):
     status: Literal["been", "want"]
     visited_on: Optional[date] = None
     ratings: MyRatings = MyRatings()
+    # A few words about the visit, for the reader alone (mine.MAX_NOTE).
+    note: Optional[str] = Field(None, max_length=500)
 
 
 class MyPlace(BaseModel):
@@ -762,6 +764,7 @@ class MyPlace(BaseModel):
     status: Literal["been", "want"]
     visited_on: Optional[date] = None
     ratings: MyRatings
+    note: Optional[str] = None
     # When the place was first kept, on either list: the lists' "Date added".
     created_at: datetime
     updated_at: datetime

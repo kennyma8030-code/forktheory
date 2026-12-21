@@ -98,7 +98,7 @@ def _places(conn, email, sub):
             name=display_name(r["official_name"], key) if r["on_board"] else r["kept_name"],
             cuisine=r["cuisine"], location=at[0] if at else None, pct=percents.get(key),
             on_board=r["on_board"], status=r["status"], visited_on=r["visited_on"],
-            ratings=MyRatings(**{k: r[k] for k in mine.RATED}),
+            ratings=MyRatings(**{k: r[k] for k in mine.RATED}), note=r["note"],
             created_at=r["created_at"], updated_at=r["updated_at"]))
     return out
 
@@ -131,8 +131,8 @@ def places(email: Reader, sub: Sub, response: Response, conn=Depends(get_conn)):
             summary="Keep a place: been or want to go, and my rating")
 def keep(entity_key: EntityKey, body: MyPlaceIn, email: Keeper, sub: Sub, response: Response,
          conn=Depends(get_conn)):
-    """Replaces what was kept for the place. A visit and a rating belong to
-    having been; "want to go" drops them."""
+    """Replaces what was kept for the place. A visit, a rating and a note
+    belong to having been; "want to go" drops them."""
     private(response)
     found = queries.search_places(conn, sub, [entity_key], fetch_all)
     if not found:
@@ -144,10 +144,12 @@ def keep(entity_key: EntityKey, body: MyPlaceIn, email: Keeper, sub: Sub, respon
     if visited and not EARLIEST_VISIT <= visited <= date.today() + timedelta(days=1):
         raise HTTPException(status_code=422, detail="visited_on is not a day you could have been")
     ratings = body.ratings.model_dump() if been else {}
+    # A note of nothing but spaces is no note.
+    note = ((body.note or "").strip() or None) if been else None
     name = display_name(found[0]["official_name"], entity_key)
     with writing():
         try:
-            mine.save(conn, email, sub, entity_key, name, body.status, visited, ratings)
+            mine.save(conn, email, sub, entity_key, name, body.status, visited, ratings, note)
         except mine.TooMany:
             raise HTTPException(status_code=409,
                                 detail=f"an account keeps at most {mine.MAX_PLACES:,} places")

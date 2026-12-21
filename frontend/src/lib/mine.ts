@@ -23,6 +23,9 @@ export const RATED: { key: RatedKey; label: string }[] = [
   { key: "wait", label: "Wait" },
 ];
 
+/** The longest note the API keeps (app/mine.py MAX_NOTE). */
+export const NOTE_MAX = 500;
+
 export const NO_RATINGS: MyRatings = { overall: null, taste: null, value: null, service: null, atmosphere: null, wait: null };
 
 export const levelLabel = (level: number | null | undefined): string | null =>
@@ -94,18 +97,25 @@ export function pctDots(percent: number | null | undefined): Dots | null {
 
 /** What to send to keep a place as `status`, starting from how it is kept
  *  now. Marking a place as been to for the first time dates the visit today;
- *  moving it to "want to go" drops the visit and the rating, as the API does. */
+ *  moving it to "want to go" drops the visit, the rating and the note, as the
+ *  API does. */
 export function withStatus(kept: MyPlace | null, status: MyStatus, today: string): MyPlaceIn {
-  if (status === "want") return { status, visited_on: null, ratings: NO_RATINGS };
-  if (kept?.status === "been") return { status, visited_on: kept.visited_on, ratings: kept.ratings };
-  return { status, visited_on: today, ratings: NO_RATINGS };
+  if (status === "want") return { status, visited_on: null, ratings: NO_RATINGS, note: null };
+  if (kept?.status === "been") return { status, visited_on: kept.visited_on, ratings: kept.ratings, note: kept.note };
+  return { status, visited_on: today, ratings: NO_RATINGS, note: null };
+}
+
+/** A visit as the rating dialog hands it over: been today, with what the
+ *  reader made of it. A note of nothing but spaces is no note. */
+export function withVisit(ratings: MyRatings, note: string, today: string): MyPlaceIn {
+  return { status: "been", visited_on: today, ratings, note: note.trim().slice(0, NOTE_MAX) || null };
 }
 
 /** A rating changed on a place the reader has been to. Choosing the level a
  *  thing already has takes it off: there is no other way to un-rate. */
 export function withRating(kept: MyPlace, key: RatedKey, level: number): MyPlaceIn {
   const ratings = { ...kept.ratings, [key]: kept.ratings[key] === level ? null : level };
-  return { status: "been", visited_on: kept.visited_on, ratings };
+  return { status: "been", visited_on: kept.visited_on, ratings, note: kept.note };
 }
 
 /** The list after a place is kept as `body`, before the API has answered:
@@ -114,7 +124,7 @@ export function keptAs(places: MyPlace[], key: string, body: MyPlaceIn, base: Pi
   const was = places.find((p) => p.entity_key === key);
   const now: MyPlace = {
     ...base, ...was, entity_key: key, on_board: true,
-    status: body.status, visited_on: body.visited_on, ratings: body.ratings,
+    status: body.status, visited_on: body.visited_on, ratings: body.ratings, note: body.note,
     created_at: was?.created_at ?? new Date().toISOString(), updated_at: new Date().toISOString(),
   };
   return [now, ...places.filter((p) => p.entity_key !== key)];

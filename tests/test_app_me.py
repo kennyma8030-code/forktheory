@@ -94,6 +94,18 @@ class Keeping(MeCase):
         self.assertIsNotNone(r.json()["since"])
         self.assertEqual(r.headers["cache-control"], "no-store")
 
+    def test_a_note_is_kept_with_a_visit_and_dropped_with_it(self):
+        self.sign_in()
+        kept = self.client.put("/api/me/places/katzs", json={**BEEN, "note": "  Get the pastrami.  "}).json()
+        self.assertEqual(kept["note"], "Get the pastrami.")
+        self.assertEqual(self.client.get("/api/me/export").json()["places"][0]["note"], "Get the pastrami.")
+        # Saved again without one, it has none: a save replaces what was kept.
+        self.assertIsNone(self.client.put("/api/me/places/katzs", json={**BEEN, "note": "   "}).json()["note"])
+        # A wish has nothing to say about a visit, and a note has a length.
+        wish = self.client.put("/api/me/places/katzs", json={"status": "want", "note": "soon"}).json()
+        self.assertIsNone(wish["note"])
+        self.assertEqual(self.client.put("/api/me/places/katzs", json={**BEEN, "note": "x" * 501}).status_code, 422)
+
     def test_newest_change_first_and_one_city_at_a_time(self):
         self.sign_in()
         self.client.put("/api/me/places/cellos", json=BEEN)

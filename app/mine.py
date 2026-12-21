@@ -18,6 +18,9 @@ from .db import fetch_all, fetch_one, fetch_value, transaction
 
 RATED = ("overall", "taste", "value", "service", "atmosphere", "wait")
 
+# A note is a few lines, not a review; schema.sql holds the same number.
+MAX_NOTE = 500
+
 # More than anyone eats at; it only stops one account filling the table.
 MAX_PLACES = 5000
 
@@ -42,7 +45,7 @@ def places(conn, email, sub):
     rows = fetch_all(conn, f"""
         select distinct on (r.key)
                r.key as entity_key, p.name as kept_name, p.status, p.visited_on,
-               p.overall, p.taste, p.value, p.service, p.atmosphere, p.wait,
+               p.overall, p.taste, p.value, p.service, p.atmosphere, p.wait, p.note,
                p.created_at, p.updated_at,
                l.entity_key is not null as on_board, l.official_name, l.cuisine
         from user_places p
@@ -55,7 +58,7 @@ def places(conn, email, sub):
     return sorted(rows, key=lambda r: r["updated_at"], reverse=True)
 
 
-def save(conn, email, sub, entity_key, name, status, visited_on, ratings):
+def save(conn, email, sub, entity_key, name, status, visited_on, ratings, note=None):
     """Keep one place as given, replacing whatever was kept for it.
 
     The person's row is made here, on their first save, and not when they
@@ -84,15 +87,15 @@ def save(conn, email, sub, entity_key, name, status, visited_on, ratings):
             """, (uid, sub, entity_key, entity_key))
             cur.execute("""
                 insert into user_places (user_id, subreddit, entity_key, name, status, visited_on,
-                                         overall, taste, value, service, atmosphere, wait)
-                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                         overall, taste, value, service, atmosphere, wait, note)
+                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 on conflict (user_id, subreddit, entity_key) do update
                   set name = excluded.name, status = excluded.status,
                       visited_on = excluded.visited_on, overall = excluded.overall,
                       taste = excluded.taste, value = excluded.value,
                       service = excluded.service, atmosphere = excluded.atmosphere,
-                      wait = excluded.wait, updated_at = now()
-            """, (uid, sub, entity_key, name, status, visited_on, *levels))
+                      wait = excluded.wait, note = excluded.note, updated_at = now()
+            """, (uid, sub, entity_key, name, status, visited_on, *levels, note))
 
 
 def remove(conn, email, sub, entity_key):
@@ -133,7 +136,7 @@ def export(conn, email):
     since = fetch_one(conn, "select created_at from users where email = %s", (email,))
     rows = fetch_all(conn, """
         select p.subreddit, p.entity_key, p.name, p.status, p.visited_on,
-               p.overall, p.taste, p.value, p.service, p.atmosphere, p.wait,
+               p.overall, p.taste, p.value, p.service, p.atmosphere, p.wait, p.note,
                p.created_at, p.updated_at
         from user_places p join users u on u.id = p.user_id
         where u.email = %s
