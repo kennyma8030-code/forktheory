@@ -203,21 +203,27 @@
 .rate-big.fine[aria-checked="true"] { background: var(--dot-fine) }
 .rate-big.poor[aria-checked="true"] { background: var(--dot-poor) }
 .rate-big.bad[aria-checked="true"] { background: var(--dot-bad) }
-.rate-opt { margin: 28px 0 4px; font-size: 12px; font-weight: 700; color: var(--muted) }
-.rate-row { display: flex; align-items: center; height: 38px }
-.rate-what { flex: 1; font-size: 14px; font-weight: 600; color: var(--ink-2) }
-.rate-dots { display: flex }
-.rate-dots button { width: 28px; height: 32px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center; cursor: pointer }
-.rate-dots button span { width: 14px; height: 14px; border-radius: var(--r-pill); background: var(--dot-off); transition: background-color var(--p-move), transform var(--p-move) }
-.rate-dots button:hover span { transform: scale(1.25) }
-.rate-dots.great .on span { background: var(--dot-great) }
-.rate-dots.good .on span { background: var(--dot-good) }
-.rate-dots.fine .on span { background: var(--dot-fine) }
-.rate-dots.poor .on span { background: var(--dot-poor) }
-.rate-dots.bad .on span { background: var(--dot-bad) }
-.rate-word { flex: 0 0 52px; text-align: right; font-size: 13px; font-weight: 700; color: var(--muted) }
+.rate-opt { margin: 28px 0 0; font-size: 12px; font-weight: 700; color: var(--muted) }
+/* A lesser thing: its name and the word chosen for it, over five boxes that
+   stand in the main answer's five columns, worst to best, and fill as far as
+   the one chosen. Lower and unlabelled, so they read as less than the answer. */
+.rate-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; margin-top: 12px }
+.rate-what { font-size: 14px; font-weight: 600; color: var(--ink-2) }
+.rate-word { font-size: 13px; font-weight: 700; color: var(--muted) }
+.rate-dots { flex: 0 0 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 6px }
+.rate-dots button {
+  height: 26px; padding: 0; border: 0; border-radius: 8px; background: var(--dot-off); cursor: pointer;
+  transition: background-color var(--p-move), transform var(--p-move);
+}
+.rate-dots button:hover { background: var(--p-track) }
+.rate-dots button:active { transform: scale(.96) }
+.rate-dots.great .on, .rate-dots.great .on:hover { background: var(--dot-great) }
+.rate-dots.good .on, .rate-dots.good .on:hover { background: var(--dot-good) }
+.rate-dots.fine .on, .rate-dots.fine .on:hover { background: var(--dot-fine) }
+.rate-dots.poor .on, .rate-dots.poor .on:hover { background: var(--dot-poor) }
+.rate-dots.bad .on, .rate-dots.bad .on:hover { background: var(--dot-bad) }
 .rate-note {
-  margin-top: 14px; min-height: 84px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r-item); background: none;
+  margin-top: 20px; min-height: 84px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r-item); background: none;
   color: var(--ink); font: 500 14px/1.45 var(--body); resize: vertical; transition: border-color var(--p-move);
 }
 .rate-note::placeholder { color: var(--muted) }
