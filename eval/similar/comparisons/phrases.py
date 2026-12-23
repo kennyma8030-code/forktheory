@@ -84,3 +84,25 @@ def found(body, typed):
                 out.setdefault((min(i, j), max(i, j)), kind)
             at = hit.start() + 1
     return [(i, j, k) for (i, j), k in out.items()]
+
+
+_SEP = r"\s*(?:,\s*(?:or|and)\b|,|/|&|\+|\bor\b|\band\b)\s*(?:the |at |maybe )?"
+RUN = re.compile(rf"{P}(?:{_SEP}{P}){{1,5}}", re.I)
+
+
+def runs(body, typed):
+    """[(i, j, kind)] for places set side by side in one run: 'either' for a
+    choice ("A, B or C", "A/B"), 'together' for two or three joined by "and".
+    A longer list with "and" is a round-up of the city and is left out."""
+    if len(typed) < 2:
+        return []
+    out = {}
+    for hit in RUN.finditer(marked(body, typed)):
+        ids = list(dict.fromkeys(int(x) for x in re.findall(P, hit[0])))
+        gaps = re.sub(P, " ", hit[0]).lower()
+        kind = "either" if re.search(r"\bor\b", gaps) or ("/" in gaps and "," not in gaps) else "together" if len(ids) <= 3 else None
+        if kind:
+            for n, i in enumerate(ids):
+                for j in ids[n + 1:]:
+                    out.setdefault((min(i, j), max(i, j)), kind)
+    return [(i, j, k) for (i, j), k in out.items()]

@@ -44,7 +44,8 @@ def r1(sub, places):
 
 
 SAID = {"ranked": "weighed against it by", "swap": "named in its place by", "like": "likened to it by", "versus": "considered beside it by",
-        "peers": "named in one breath by", "asked": "suggested as something like it by", "chose": "picked between by"}
+        "peers": "named in one breath by", "asked": "suggested as something like it by", "chose": "picked between by",
+        "either": "offered as the other choice by", "together": "named side by side with it by"}
 
 
 def reason(kind, n):
@@ -69,16 +70,21 @@ def tallied(rows, worth):
     return dict(by), sum(worth[k] for k in best.values())
 
 
+def edges(sub, places, worth):
+    """Every pair the given sorts of evidence join, each person once."""
+    e = pd.read_parquet(WORK / f"evidence_{sub}.parquet")
+    for seed, others in pairs(e[e.kind.isin(worth)]).items():
+        for match, rows in others.items():
+            by, score = tallied(rows, worth)
+            yield {"seed": seed, "match": match, "score": score + places.people.get(match, 0) / 1e6, "people": sum(by.values()),
+                   "by": by, "kind": max(by, key=lambda k: (by[k], worth[k])), "evidence": [r.comment_id for r in rows if r.comment_id],
+                   "reasons": [reason(k, n) for k, n in sorted(by.items(), key=lambda x: -x[1]) if k != "chose"]}
+
+
 def r2(sub, places):
     """Everything read from comments and post titles, in all seven cities, each
     person once. 'asked in text' is left out: the probe found 1 good in 12."""
-    e = pd.read_parquet(WORK / f"evidence_{sub}.parquet")
-    for seed, others in pairs(e[e.kind.isin(WORTH)]).items():
-        for match, rows in others.items():
-            by, score = tallied(rows, WORTH)
-            yield {"seed": seed, "match": match, "score": score + places.people.get(match, 0) / 1e6, "people": sum(by.values()),
-                   "kind": max(by, key=lambda k: (by[k], WORTH[k])), "evidence": [r.comment_id for r in rows if r.comment_id],
-                   "reasons": [reason(k, n) for k, n in sorted(by.items(), key=lambda x: -x[1]) if k != "chose"]}
+    return edges(sub, places, WORTH)
 
 
 def chance(worth, same):
@@ -94,18 +100,34 @@ def chance(worth, same):
 ENOUGH = 0.6            # the share right above it was 0.92, and it kept 0.93 of the good
 
 
-def r3(sub, places):
-    """r2's edges, dropped where the places are of different kinds and too few
-    people drew the comparison ("I'd rather eat at McDonald's")."""
+def gated(rows, sub):
+    """The edges that are likely enough to be good, scored by how likely."""
     what = profiles(sub)
-    for r in r2(sub, places):
+    for r in rows:
         same = alike(what.get(r["seed"]), what.get(r["match"]))
         p = chance(r["score"], same)
         if p >= ENOUGH:
             yield {**r, "score": p, "worth": r["score"], "same": same}
 
 
-VERSIONS = {"r1": r1, "r2": r2, "r3": r3}
+def r3(sub, places):
+    """r2's edges, dropped where the places are of different kinds and too few
+    people drew the comparison ("I'd rather eat at McDonald's")."""
+    return gated(edges(sub, places, WORTH), sub)
+
+
+# Places set side by side ("A or B", "A and B"). Between places of one kind the
+# second probe found 20 of 24 and 23 of 24 good, against 15 of 24 for pairs just as
+# alike that nobody joined, so they say something the descriptions do not.
+WIDER = {**WORTH, "either": 0.6, "together": 0.5}
+
+
+def r4(sub, places):
+    """r3 with places named side by side in one comment."""
+    return gated(edges(sub, places, WIDER), sub)
+
+
+VERSIONS = {"r1": r1, "r2": r2, "r3": r3, "r4": r4}
 
 
 def answers(version, sub, top=lab.TOP):

@@ -21,5 +21,14 @@
   "denverfood": ["petes"],
   "austinfood": ["hoodys", "austin terrier", "andice"],
   "FoodSanDiego": ["lolitas"]
+ },
+ "round 4": {
+  "FoodNYC": ["travel bar", "wolfe", "mei lai wah bakery"],
+  "FoodLosAngeles": ["tonchin la", "twin dragon", "pho 2000", "tacos el tijuanense"],
+  "chicagofood": ["irenes"],
+  "FoodToronto": ["bar ape", "cafe diplomatico", "tondou ramen"],
+  "denverfood": ["pizza alley", "cliff youngs"],
+  "austinfood": ["el buen taquero", "ceviche 7"],
+  "FoodSanDiego": ["bread cie", "nozaru", "supernatural sandwiches"]
  }
 }

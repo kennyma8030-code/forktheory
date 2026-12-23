@@ -44,6 +44,16 @@ def ranked(m, near, resolver, log=None):
                     yield r.key, other, r.person, r.comment_id, "ranked", r.key if side == "better_than" else other
 
 
+def side_by_side(m, bodies):
+    """Places set beside each other in one run of names (phrases.runs)."""
+    for cid, g in m[m.typed.notna() & (m.named_in != "context")].groupby("comment_id"):
+        g = g.drop_duplicates("key")
+        if len(g) > 1 and isinstance(bodies.get(cid), str):
+            keys = list(g.key)
+            for i, j, kind in phrases.runs(bodies[cid], list(g.typed)):
+                yield keys[i], keys[j], g.person.iloc[0], cid, kind, None
+
+
 def written(m, bodies):
     """Pairs a comment sets against each other in its own words (phrases.py), and
     replies that set a place they name against the one they answer."""
@@ -168,7 +178,7 @@ def fold(rows):
     return pd.DataFrame(rows, columns=COLUMNS).drop_duplicates(["a", "b", "person", "comment_id", "kind"])
 
 
-def build(sub, parts=("ranked", "written", "posts")):
+def build(sub, parts=("ranked", "written", "runs", "posts")):
     """One city's evidence, saved in parts so a change to one reader does not
     mean running the others again."""
     m = lab.load("mentions", sub, ["key", "typed", "typed_key", "comment_id", "thread_id", "chain_id", "person", "named_in",
@@ -177,9 +187,11 @@ def build(sub, parts=("ranked", "written", "posts")):
     if "ranked" in parts:
         fold(ranked(m, beside(m), resolver)).to_parquet(WORK / f"part_ranked_{sub}.parquet", index=False)
     c = lab.load("comments", sub, ["comment_id", "body"])
+    named = m.groupby("comment_id").key.nunique()
+    some = c[c.comment_id.isin(named[named >= 2].index)]
+    if "runs" in parts:
+        fold(side_by_side(m, dict(zip(some.comment_id, some.body)))).to_parquet(WORK / f"part_runs_{sub}.parquet", index=False)
     if "written" in parts:
-        named = m.groupby("comment_id").key.nunique()
-        some = c[c.comment_id.isin(named[named >= 2].index)]
         fold(written(m, dict(zip(some.comment_id, some.body)))).to_parquet(WORK / f"part_written_{sub}.parquet", index=False)
     if "posts" in parts:
         t = lab.load("threads", sub)
@@ -191,7 +203,7 @@ def build(sub, parts=("ranked", "written", "posts")):
 def combine(sub):
     """The ranked lists first, so where a comment gives both, the extraction's
     reading is the one kept over a pattern's."""
-    df = pd.concat([pd.read_parquet(WORK / f"part_{p}_{sub}.parquet") for p in ("ranked", "written", "posts")])
+    df = pd.concat([pd.read_parquet(WORK / f"part_{p}_{sub}.parquet") for p in ("ranked", "written", "posts", "runs")])
     df = df[df.a != df.b].drop_duplicates(["a", "b", "person", "comment_id"])
     df.to_parquet(WORK / f"evidence_{sub}.parquet", index=False)
     return df
