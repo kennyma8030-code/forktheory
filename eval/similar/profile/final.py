@@ -40,6 +40,9 @@ places.f16     float16, 1024 wide: each place's weighted mean term vector, lengt
     terms = open("terms.txt", encoding="utf-8").read().split("\\n")
     v = np.fromfile("terms.f16", np.float16).reshape(len(terms), 1024).astype(np.float32)
 
+text.f16       float16, 1024 wide, same rows as places.txt: the written profile's vector,
+               less the city's mean and three strongest common directions, length 1
+
 The final score compares two bags word by word; see soft_scores in
 eval/similar/profile/rank.py.
 """
@@ -84,6 +87,16 @@ def spoken(sub, bag, terms):
     return out
 
 
+def written(sub, name, seeds, cands):
+    """The written profile's vectors, kept too, and seed by candidate cosines."""
+    r = RECIPES[name]
+    s, c = rank.spread(*rank.vectors(sub, r, seeds, cands, f"final {sub}"), r["drop"])
+    v = {**dict(zip(cands, c)), **dict(zip(seeds, s))}
+    keys = (facts.WORK / "final" / sub / "places.txt").read_text(encoding="utf-8").split("\n")
+    np.stack([v[k] for k in keys]).astype(np.float16).tofile(facts.WORK / "final" / sub / "text.f16")
+    return s @ c.T
+
+
 def keep_vectors(sub, bag, t, terms):
     out = facts.WORK / "final" / sub
     out.mkdir(parents=True, exist_ok=True)
@@ -105,6 +118,8 @@ def answer(sub, name):
     bag, t, terms = rank.bags(sub, recipe, [*seeds, *cands], f"final {sub}")
     keep_vectors(sub, bag, t, terms)
     s = rank.soft_scores(sub, recipe, seeds, cands, None, (bag, t))
+    if recipe.get("text"):
+        s = rank.blend(s, written(sub, recipe["text"][0], seeds, cands), recipe["text"][1])
     wide = {k: rank.top(s[i], cands, k, WIDE, recipe.get("floor_score", 1e-6), recipe.get("once", False))
             for i, k in enumerate(seeds)}
     del s

@@ -31,12 +31,17 @@ R5 = RECIPES["r5"]
 RECIPES["r6"] = {**R5, "power": 2, "formats": True}
 # r6 and a fifth of the cosine of a written profile, which reads a combination whole.
 RECIPES["r6 text"] = {**RECIPES["r6"], "text": ("text prefix drop3", 0.2)}
+# Three in ten of the people who took it for a "cafe" are counted, or that drowns
+# "french" in a French cafe; and the log is back, so that a word hundreds said of
+# a famous place leaves room for its others.
+RECIPES["r7"] = {**RECIPES["r6 text"], "formats": 0.3, "tf": "log"}
 ASK = ("Instruct: Given a restaurant's profile, retrieve profiles of restaurants a person who likes it could go to "
        "instead: the same kind of place, for the same dishes or occasion\nQuery:")
 SAME = "Instruct: Identify the kind of restaurant and what people go there for\nQuery:"
 R1, R3 = RECIPES["r1"], RECIPES["r3"]
 # Not a version of its own: the written profile that "r6 text" leans on.
 RECIPES["text prefix drop3"] = {"terms": 20, "prefix": SAME, "center": True, "drop": 3}
+R6T = RECIPES["r6 text"]
 S3 = {"kind": "soft", "n": 40, "power": 3}
 # Tried without labels of their own first (see probe.py), to choose what to judge.
 PROBES = {
@@ -127,5 +132,14 @@ PROBES = {
     "p2 text.2": {**R5, "power": 2, "text": ("text prefix drop3", 0.2)},
     "p2 text.5": {**R5, "power": 2, "text": ("text prefix drop3", 0.5)},
     "p2 text1": {**R5, "power": 2, "text": ("text prefix drop3", 1.0)},
+    "r6 kind.5": {**R6T, "formats": 0.5},
+    "r6 kind.3": {**R6T, "formats": 0.3},
+    "r6 kind.1": {**R6T, "formats": 0.1},
+    "r6 kind0": {**R6T, "formats": False},
+    "r6 kind.3 text.3": {**R6T, "formats": 0.3, "text": ("text prefix drop3", 0.3)},
+    "r6 kind.3 text.1": {**R6T, "formats": 0.3, "text": ("text prefix drop3", 0.1)},
+    "r6 kind.3 log": {**R6T, "formats": 0.3, "tf": "log"},
+    "r6 kind.3 drop3": {**R6T, "formats": 0.3, "drop": 3},
+    "r6 kind.3 n80": {**R6T, "formats": 0.3, "n": 80},
     "soft 40 p5": {"kind": "soft", "n": 40, "power": 5},
 }

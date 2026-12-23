@@ -141,12 +141,16 @@ def soft_scores(sub, recipe, seeds, cands, note, made=None):
     return out
 
 
+def blend(own, text, share):
+    """The text only reorders places that share something to begin with."""
+    return np.where(own > 0, own + share * text, 0)
+
+
 def scores(sub, name, seeds, cands):
     recipe = RECIPES[name]
     if recipe.get("text"):      # so much of a written profile's cosine on top
         other, share = recipe["text"]
-        own = soft_scores(sub, recipe, seeds, cands, f"{name} {sub}")
-        return np.where(own > 0, own + share * scores(sub, other, seeds, cands), 0)
+        return blend(soft_scores(sub, recipe, seeds, cands, f"{name} {sub}"), scores(sub, other, seeds, cands), share)
     if recipe.get("kind") == "tfidf":
         return tfidf_scores(sub, recipe, seeds, cands)
     if recipe.get("kind") in ("average", "soft"):

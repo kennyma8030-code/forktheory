@@ -206,5 +206,35 @@
    "tom hams",
    "cafe chloe"
   ]
+ },
+ "round 7": {
+  "FoodNYC": [
+   "woorijip",
+   "zinc bar"
+  ],
+  "FoodLosAngeles": [
+   "blockheads",
+   "valerie"
+  ],
+  "chicagofood": [
+   "cadinho",
+   "untitled supper club"
+  ],
+  "FoodToronto": [
+   "elsas bakery",
+   "soma"
+  ],
+  "denverfood": [
+   "cuba bakery cafe",
+   "rye society"
+  ],
+  "austinfood": [
+   "little deli pizzeria",
+   "wright bros brew brew"
+  ],
+  "FoodSanDiego": [
+   "lions share",
+   "northgate"
+  ]
  }
 }

@@ -88,7 +88,8 @@ def write(kind, said, dishes):
 def weighed(sub, tf="log", idf=1.0, formats=False, dish=1.0):
     c = facts.counts(sub)
     if formats:
-        c = pd.concat([c, facts.formats(sub)])
+        kind = facts.formats(sub)       # True counts those people in full, 0.3 three in ten of them
+        c = pd.concat([c, kind.assign(n=kind.n * float(formats))])
     c = merged(facts.weigh(c, len(facts.lab.seeds(sub)), tf, idf))
     if dish != 1:   # a dish says less about the kind of place than what people call it
         c = c.assign(w=c.w.where(c.field != "dish", c.w * dish))
