@@ -870,6 +870,28 @@ class ReviewFixes(DbCase):
                 extract.main()
             self.assertIn("v6 prompt", str(cm.exception))
 
+    def test_reset_refuses_any_hash_with_v6_rows_and_still_undoes_an_old_run(self):
+        """The older thread hash is made by no prompt in the code, and most of
+        New York's live mentions are under it."""
+        import extract
+        older = prompt_v6.thread_hashes_read()[1]
+        X.store(self.conn, X.Item("comment", "t1_top", None, None, older), OUTPUT, {}, 0.0)
+        db.insert_mentions(self.conn, "t1_top", [{"restaurant_raw": "PlaceOld", "entity_key": "placeold"}],
+                           "deepseek", "oldhash")
+        had = self.q("select count(*) from mentions where prompt_hash = %s", (older,))
+
+        def reset(h):
+            with mock.patch("sys.argv", ["extract.py", "--reset", h]), redirect_stdout(io.StringIO()), \
+                    mock.patch.object(db, "connect", pgtest.connect):
+                extract.main()
+        with self.assertRaises(SystemExit) as cm:
+            reset(older)
+        self.assertIn("v6 prompt", str(cm.exception))
+        self.assertEqual(self.q("select count(*) from mentions where prompt_hash = %s", (older,)), had)
+        self.assertGreater(had[0][0], 0)
+        reset("oldhash")
+        self.assertEqual(self.q("select count(*) from mentions where prompt_hash = 'oldhash'"), [(0,)])
+
     def test_migrate_keys_keeps_post_mentions_of_different_threads(self):
         import migrate_keys
         for tid in ("t3_a", "t3_c"):
