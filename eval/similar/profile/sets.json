@@ -1,0 +1,321 @@
+{
+ "core": {
+  "FoodNYC": [
+   "banh anh em",
+   "tomi jazz",
+   "cachapas y mas",
+   "hey yuet",
+   "jungle bird",
+   "biryani cart"
+  ],
+  "FoodLosAngeles": [
+   "musso frank grill",
+   "tire shop taqueria",
+   "house of mandi",
+   "colombos italian steakhouse",
+   "tibet nepal house",
+   "langham hotel"
+  ],
+  "chicagofood": [
+   "diner grill",
+   "pierogi kitchen",
+   "dell rheas chicken basket",
+   "hideout",
+   "twin dragon",
+   "huaraches bucktown"
+  ],
+  "FoodToronto": [
+   "gryfes",
+   "som tum jinda",
+   "kingston 12",
+   "mon k patisserie",
+   "bahn mi journey",
+   "swaagat"
+  ],
+  "denverfood": [
+   "casa bonita",
+   "makfam",
+   "el jardin",
+   "golden mill",
+   "talnua distillery",
+   "phoenician kebab"
+  ],
+  "austinfood": [
+   "la barbecue",
+   "barley swine",
+   "casita guanajuato",
+   "moonlight bakery",
+   "injera beyond",
+   "charleys cheesesteaks"
+  ],
+  "FoodSanDiego": [
+   "jeune et jolie",
+   "tasty noodle house",
+   "galpao gaucho",
+   "cloud 9 deli",
+   "ed fernandez birria",
+   "miners diner"
+  ]
+ },
+ "round 2": {
+  "FoodNYC": [
+   "s p lunch",
+   "cocoron"
+  ],
+  "FoodLosAngeles": [
+   "tsujita annex",
+   "sushi tomoki"
+  ],
+  "chicagofood": [
+   "chiu quon bakery",
+   "old towne ale house"
+  ],
+  "FoodToronto": [
+   "pho rang dong",
+   "caffe crema"
+  ],
+  "denverfood": [
+   "la calle taqueria",
+   "lous italian specialities"
+  ],
+  "austinfood": [
+   "vua bun bo",
+   "republic of sandwich"
+  ],
+  "FoodSanDiego": [
+   "ponces",
+   "kumi sushi grill"
+  ]
+ },
+ "round 3": {
+  "FoodNYC": [
+   "taftoon",
+   "yaffa cafe"
+  ],
+  "FoodLosAngeles": [
+   "koo koo roo",
+   "micelis italian"
+  ],
+  "chicagofood": [
+   "easy street pizza",
+   "mickeys gyros"
+  ],
+  "FoodToronto": [
+   "swiss chalet",
+   "gourmet malaysia"
+  ],
+  "denverfood": [
+   "safta",
+   "dragon tiger noodle co"
+  ],
+  "austinfood": [
+   "cypress grill",
+   "kuppanna"
+  ],
+  "FoodSanDiego": [
+   "carnitas uruapan",
+   "hodads"
+  ]
+ },
+ "round 4": {
+  "FoodNYC": [
+   "van leeuwen ice cream",
+   "dead rabbit"
+  ],
+  "FoodLosAngeles": [
+   "ono hawaiian bbq",
+   "seoul garden"
+  ],
+  "chicagofood": [
+   "steamboat bbq",
+   "pho cafe"
+  ],
+  "FoodToronto": [
+   "first markham place",
+   "korean village"
+  ],
+  "denverfood": [
+   "hops pie",
+   "scruffy murphys"
+  ],
+  "austinfood": [
+   "don chicken",
+   "lammes candies"
+  ],
+  "FoodSanDiego": [
+   "liberty public market",
+   "raw poke shop"
+  ]
+ },
+ "round 5": {
+  "FoodNYC": [
+   "betos carnitas guisados",
+   "baz"
+  ],
+  "FoodLosAngeles": [
+   "otomisan",
+   "schwartzs"
+  ],
+  "chicagofood": [
+   "three arts club cafe",
+   "masala pizza"
+  ],
+  "FoodToronto": [
+   "beast",
+   "tandoori flame"
+  ],
+  "denverfood": [
+   "house of bread",
+   "santos cafe"
+  ],
+  "austinfood": [
+   "drinks",
+   "raggedy annes"
+  ],
+  "FoodSanDiego": [
+   "formoosa",
+   "starlite"
+  ]
+ },
+ "round 6": {
+  "FoodNYC": [
+   "joe jr",
+   "after eden"
+  ],
+  "FoodLosAngeles": [
+   "just what i kneaded",
+   "sun ha jang la"
+  ],
+  "chicagofood": [
+   "soul vibez",
+   "flash taco"
+  ],
+  "FoodToronto": [
+   "los gyros",
+   "cote de beouf"
+  ],
+  "denverfood": [
+   "long shots",
+   "la bouche"
+  ],
+  "austinfood": [
+   "mum foods smokehouse delicatessen",
+   "shortwave"
+  ],
+  "FoodSanDiego": [
+   "tom hams",
+   "cafe chloe"
+  ]
+ },
+ "round 7": {
+  "FoodNYC": [
+   "woorijip",
+   "zinc bar"
+  ],
+  "FoodLosAngeles": [
+   "blockheads",
+   "valerie"
+  ],
+  "chicagofood": [
+   "cadinho",
+   "untitled supper club"
+  ],
+  "FoodToronto": [
+   "elsas bakery",
+   "soma"
+  ],
+  "denverfood": [
+   "cuba bakery cafe",
+   "rye society"
+  ],
+  "austinfood": [
+   "little deli pizzeria",
+   "wright bros brew brew"
+  ],
+  "FoodSanDiego": [
+   "lions share",
+   "northgate"
+  ]
+ },
+ "round 8": {
+  "FoodNYC": [
+   "guac time",
+   "donohues steak house"
+  ],
+  "FoodLosAngeles": [
+   "hinano cafe",
+   "house of meatballs"
+  ],
+  "chicagofood": [
+   "casa yari",
+   "la esperanza"
+  ],
+  "FoodToronto": [
+   "que ling",
+   "kababia"
+  ],
+  "denverfood": [
+   "devils drink",
+   "dions"
+  ],
+  "austinfood": [
+   "discada",
+   "la feria"
+  ],
+  "FoodSanDiego": [
+   "alexanders",
+   "el armandos"
+  ]
+ },
+ "fresh": {
+  "FoodNYC": [
+   "casa carmen",
+   "theodora",
+   "miss lilys",
+   "gnocco",
+   "la cocina de mama"
+  ],
+  "FoodLosAngeles": [
+   "krispy kreme",
+   "la habit",
+   "tacos el trebol",
+   "vegatinos",
+   "kiff kafe"
+  ],
+  "chicagofood": [
+   "joy yee noodle",
+   "jimmys pizza cafe",
+   "big littles",
+   "t bell",
+   "berghoff cafe"
+  ],
+  "FoodToronto": [
+   "grams",
+   "libretto",
+   "taste of china",
+   "yummy korean",
+   "sushi on gerrard"
+  ],
+  "denverfood": [
+   "jaya",
+   "cativella",
+   "masterpiece deli",
+   "dollar scoop",
+   "hot pot spot"
+  ],
+  "austinfood": [
+   "turf surf poboy",
+   "spicy boys",
+   "baker street pub grill",
+   "urban turban",
+   "samba brazilian cuisine"
+  ],
+  "FoodSanDiego": [
+   "nicos",
+   "stella jeans",
+   "cheetahs",
+   "taste of hong kong",
+   "ceserina"
+  ]
+ }
+}
