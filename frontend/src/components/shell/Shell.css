@@ -56,6 +56,8 @@
 .nav-on.on { opacity: 1 }
 .nav-w { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .nav-head { flex-shrink: 0; height: 36px; margin-top: 16px; padding: 0 12px; color: var(--muted); display: flex; align-items: center; font-size: 12.5px; font-weight: 600 }
+.side .legal { flex-shrink: 0; padding: 8px 4px 0 }
+.icons .legal { display: none }
 .side-foot { flex-shrink: 0; padding-top: 10px; display: flex; align-items: center; gap: 4px }
 .side-foot .me { flex: 1; min-width: 0; padding: 0 8px }
 .side-foot .me[aria-current] { background: var(--nav) }

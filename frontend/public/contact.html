@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Contact | forktheory</title>
+    <link rel="stylesheet" href="/pages.css" />
+    <script>
+      // The theme the reader chose in the app (src/lib/theme.ts), before anything is drawn.
+      try {
+        var kept = localStorage.getItem("theme");
+        if (kept === "day" || (kept === "system" && matchMedia("(prefers-color-scheme: light)").matches)) document.documentElement.dataset.theme = "day";
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <header>
+      <a class="name" href="/">fork<span>theory</span></a>
+      <nav aria-label="Pages">
+        <a href="/terms.html">Terms</a>
+        <a href="/contact.html" aria-current="page">Contact</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Contact</h1>
+      <p>Write to have a comment removed, correct a restaurant, or report a problem. A link to the page you mean helps.</p>
+      <!-- The address is not chosen yet. When it is, this line becomes:
+           <p class="mail"><a href="mailto:NAME@HOST">NAME@HOST</a></p> -->
+      <p class="mail">Email address coming soon</p>
+    </main>
+  </body>
+</html>

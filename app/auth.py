@@ -65,7 +65,12 @@ HEALTH_PATH = "/healthz"
 # nothing else: the static mount at / resolves dot segments, so opening
 # everything under /auth/ would open /auth/../index.html, which is the page.
 # A trailing slash is not one of them; it is gated like any other path.
-OPEN_PATHS = frozenset({"/auth/login", "/auth/callback", "/auth/logout"})
+#
+# The terms and the contact page are open too, with the stylesheet and font
+# that only they use: Google asks for a terms link anyone can open, and
+# someone who wants a comment of theirs removed may not be on the list.
+OPEN_PATHS = frozenset({"/auth/login", "/auth/callback", "/auth/logout",
+                        "/terms.html", "/contact.html", "/pages.css", "/pages.woff2"})
 
 NO_STORE = {"Cache-Control": "no-store"}
 

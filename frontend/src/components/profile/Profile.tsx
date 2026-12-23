@@ -10,6 +10,7 @@ import type { ProfilePage, Route } from "../../state/route";
 import { EXPORT_HREF, SIGN_OUT_HREF, forgetMe, signInHref, useMine } from "../../state/mine";
 import { setSettings, useSettings } from "../../state/settings";
 import { Icon } from "../Icon";
+import { Legal } from "../Legal";
 import { Dropdown, Option } from "../ui/Dropdown";
 import { Scroller } from "../ui/Scroller";
 import { Seg, Switch, Tabs } from "../ui/Tabs";
@@ -158,6 +159,7 @@ function AccountPage({ email, since }: { email: string; since: string | null }) 
           {failed && <p className="set-no" role="alert">It was not deleted: {failed}</p>}
         </div>
       )}
+      <Legal />
     </div>
   );
 }
