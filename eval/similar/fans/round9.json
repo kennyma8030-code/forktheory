@@ -1,0 +1,37 @@
+{
+ "FoodNYC": [
+  "jing fong",
+  "delice sarrasin",
+  "tompkins square bagels"
+ ],
+ "FoodLosAngeles": [
+  "pacos tacos",
+  "tams noodle house",
+  "401k food wine"
+ ],
+ "chicagofood": [
+  "fatsos last stand",
+  "golden crust pizzeria",
+  "alchemist"
+ ],
+ "FoodToronto": [
+  "stop",
+  "banh mi huy ky",
+  "guru lukshmi"
+ ],
+ "denverfood": [
+  "suvipa",
+  "getrights bakery",
+  "zengo"
+ ],
+ "austinfood": [
+  "drink well",
+  "delicias luvianos",
+  "smokey js"
+ ],
+ "FoodSanDiego": [
+  "carnitas snack shack",
+  "pho van",
+  "tobys"
+ ]
+}

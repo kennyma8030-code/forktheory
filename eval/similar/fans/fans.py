@@ -15,6 +15,7 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 import re
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -46,6 +47,7 @@ BASE = {
     "asks": 1,            # what a thread counts when its title asks for anywhere good
     "focus": 1,           # what a thread counts when its title names no kind of
                           # place that the places named there turn out to be
+    "fit": False,         # ask that of the two places, not of everything in the thread
     "names": False,       # hold back other spellings of the seed, and of each other
 }
 VERSIONS = {
@@ -84,6 +86,12 @@ VERSIONS = {
             "names": True, "size": 0.4, "factors": 0.5, "focus": 0.2},
     "v13": {"breadth": "sqrt", "occasion": 1, "history": 0, "shrink": 1, "neighbours": 2, "reach": 0.5, "alone": False, "who": "named",
             "names": True, "size": 0.4, "factors": 0.5, "focus": 0.2, "asks": 0.5},
+    # One off-topic name in "best sandwiches" should not count as a sandwich shop.
+    "v14": {"breadth": "sqrt", "occasion": 1, "history": 0, "shrink": 1, "neighbours": 2, "reach": 0.5, "alone": False, "who": "named",
+            "names": True, "size": 0.4, "factors": 0.5, "focus": 0.2, "fit": True},
+    # v12 with its constants set again, now that the threads are cleaner.
+    "v15": {"breadth": None, "occasion": 1, "history": 0, "shrink": 0.5, "neighbours": 2, "reach": 0.5, "alone": False, "who": "named",
+            "names": True, "size": 0.3, "factors": 0.5, "focus": 0.2},
 }
 
 
@@ -155,6 +163,15 @@ def occasions(m):
     return pd.DataFrame({c: np.concatenate([x[z] for x in out]) if out else np.array([], int) for z, c in enumerate(["p", "a", "b", "n", "thread"])})
 
 
+def _look(fit, thread, k):
+    """fit at each (thread, place), by one integer key, since looking up
+    millions of pairs in a two-level index takes minutes."""
+    codes = pd.Index(fit.index.get_level_values(0).unique())
+    wide = int(fit.index.get_level_values(1).max()) + 1
+    at = pd.Series(fit.values, index=codes.get_indexer(fit.index.get_level_values(0)).astype(np.int64) * wide + fit.index.get_level_values(1).values)
+    return at.reindex(codes.get_indexer(thread).astype(np.int64) * wide + k.values).fillna(0).values
+
+
 # Titles that ask for anywhere good or anywhere near, and not for a kind of place.
 ANYWHERE = re.compile(
     r"visit|first time|must.?(try|eat|have|go)|\bdays?\b|\bnights?\b|weekend|\btrip\b|travel|tourist|itinerary|coming to|in town|"
@@ -174,7 +191,10 @@ def focus(titles, said, named, prior=20, own=4):
     of a place, named is one row a thread and place. For each word of a title,
     the share of the places named under it that are called that word, leaning
     on the same share over every thread with the word when the thread is small.
-    The best word decides: "ramen" scores near one, "weekend" near nothing."""
+    The best word decides: "ramen" scores near one, "weekend" near nothing.
+
+    Also the same for each place in the thread, counting only the words that
+    are said of it. A place few words are said of gets the thread's number."""
     words = pd.DataFrame([(t, w) for t, x in titles.items() for w in singular(x)], columns=["thread_id", "w"])
     words = words[words.w.isin({w for _, w in said})]
     j = words.merge(named, on="thread_id")
@@ -183,7 +203,16 @@ def focus(titles, said, named, prior=20, own=4):
     usual = word["sum"] / (word["size"] + prior)
     t = j.groupby(["thread_id", "w"]).hit.agg(["sum", "size"]).reset_index()
     t["rate"] = (t["sum"] + own * t.w.map(usual)) / (t["size"] + own)
-    return t.groupby("thread_id").rate.max()
+    thread = t.groupby("thread_id").rate.max()
+    j = j.merge(t[["thread_id", "w", "rate"]], on=["thread_id", "w"])
+    own_fit = (j.hit * j.rate).groupby([j.thread_id, j.k]).max()
+    fit = pd.Series(own_fit.reindex(pd.MultiIndex.from_frame(named[["thread_id", "k"]])).fillna(0).values,
+                    index=pd.MultiIndex.from_frame(named[["thread_id", "k"]]))
+    known = Counter(k for k, _ in said)
+    unknown = np.array([known[k] < 3 for k in named.k])
+    whole = named.thread_id.map(thread).fillna(0).values
+    fit[:] = np.where(unknown, np.maximum(fit.values, whole), fit.values)
+    return thread, fit
 
 
 def said_of(sub, where, size):
@@ -199,15 +228,18 @@ def said_of(sub, where, size):
     return {(k, w) for (k, w), p in people.items() if len(p) >= size[k] / 20}
 
 
-def occasion_matrix(m, places, worth=None):
+def occasion_matrix(m, places, worth=None, fit=None):
     """Place x place: people who praised both in one thread. A list of forty
     favourites says less about any two of them than a list of three, and a
     person counts once however often they repeat the list. worth, when given,
-    says what each thread counts."""
+    says what each thread counts; fit says it for each place in a thread, and
+    the worse of the two places decides."""
     q = occasions(m)
     q["w"] = 1 / np.log2(q.n)
     if worth is not None:
-        q["w"] *= q.thread.map(worth)
+        q["w"] *= q.thread.map(worth).values
+    if fit is not None:
+        q["w"] *= np.minimum(*(_look(fit, q.thread, q[c]) for c in "ab"))
     q = q.groupby(["p", "a", "b"], sort=False).w.max().reset_index()
     a, b, w = q.a.values, q.b.values, q.w.values
     return sp.csr_matrix((np.r_[w, w], (np.r_[a, b], np.r_[b, a])), shape=(places, places))
@@ -258,15 +290,19 @@ def scores(sub, cfg):
     shared = (A @ B).tocsr()
     size = np.asarray(X.T @ w).ravel()          # how much praise a place has to share
     if cfg["occasion"]:
-        worth = None
+        worth = fit = None
         if cfg["asks"] != 1 or cfg["focus"] != 1:
             t = lab.load("threads", sub, ["thread_id", "title"]).set_index("thread_id").title.reindex(m.thread_id.unique()).fillna("")
             worth = pd.Series([cfg["asks"] if ANYWHERE.search(x) else 1.0 for x in t], index=t.index)
             if cfg["focus"] != 1:
                 said = said_of(sub, where, np.asarray(X.sum(0)).ravel())
-                f = focus(t, said, m[["thread_id", "k"]].drop_duplicates()).reindex(t.index).fillna(0)
-                worth *= cfg["focus"] + (1 - cfg["focus"]) * np.minimum(1, f / 0.6)
-        every = occasion_matrix(m, len(keys), worth)
+                full = lambda x: cfg["focus"] + (1 - cfg["focus"]) * np.minimum(1, x / 0.6)  # noqa: E731
+                f, fit = focus(t, said, m[["thread_id", "k"]].drop_duplicates())
+                if cfg["fit"]:
+                    fit = full(fit)
+                else:
+                    worth, fit = worth * full(f.reindex(t.index).fillna(0)), None
+        every = occasion_matrix(m, len(keys), worth, fit)
         same = every[si][:, ci].tocsr()
         c = (cfg["occasion"] * same + cfg["history"] * (A @ (sp.diags(w) @ B))).tocoo()
         s = np.asarray(shared[c.row, c.col]).ravel()

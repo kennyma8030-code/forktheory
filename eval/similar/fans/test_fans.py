@@ -44,8 +44,21 @@ def test_a_title_counts_when_its_places_are_what_it_asks_for():
     titles = pd.Series({"r": "Best ramens?", "v": "Where to eat Friday"})
     said = {(k, "ramen") for k in range(6)} | {(6, "friday")}
     named = pd.DataFrame([("r", k) for k in range(5)] + [("v", k) for k in range(6)], columns=["thread_id", "k"])
-    f = fans.focus(titles, said, named, prior=0)
+    f, fit = fans.focus(titles, said, named, prior=0)
     assert f["r"] == 1 and f["v"] == 0
+    # nothing much is said of these places, so each gets its thread's number
+    assert fit["r", 0] == 1 and fit["v", 0] == 0
+
+
+def test_an_off_topic_place_does_not_fit_its_thread():
+    titles = pd.Series({"r": "Best ramen"})
+    said = {(k, "ramen") for k in range(4)} | {(4, w) for w in ("steak", "wine", "date")}
+    named = pd.DataFrame([("r", k) for k in range(5)], columns=["thread_id", "k"])
+    _, fit = fans.focus(titles, said, named, prior=0)
+    assert np.isclose(fit["r", 0], 0.8) and fit["r", 4] == 0
+    m = rows((0, "r", 0), (0, "r", 4), (1, "r", 0), (1, "r", 1))
+    c = fans.occasion_matrix(m, 5, None, fit)
+    assert c[0, 4] == 0 and np.isclose(c[0, 1], 0.8)
 
 
 def test_a_thread_worth_half_gives_half():
