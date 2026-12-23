@@ -1976,7 +1976,8 @@ def item_extraction(conn, sub, item_id, prompt_hashes, fetch_all, fetch_one, fet
     from: without it "read, found nothing" would be said of an item whose
     last read was another prompt's. A row with no prompt recorded is not
     this prompt's. `pending` is the row being in a submitted batch: putting
-    an item in one sets the row's prompt to the batch's and leaves
+    an item in one sets the row's prompt to the batch's (unless the item is
+    done and being read again) and leaves
     extracted_at as the earlier read left it (extract_v6._submit), so until
     the answer is stored that time belongs to a read this prompt may not
     have made, and it is not returned. Only these, when, and whether it
