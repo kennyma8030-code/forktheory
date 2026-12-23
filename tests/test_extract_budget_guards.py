@@ -539,6 +539,22 @@ class Redo(TT.ThreadCase):
         self.assertEqual(api.requests, [])
         self.assertEqual(self.places(), new)
 
+    def test_a_reset_sees_a_redo_that_is_out_under_its_hash(self):
+        # Read under the prompt's earlier hash, and out again under today's.
+        self.old_run()
+        old = prompt_v6.thread_hashes_read()[1]
+        for table, col in (("mentions", "comment_id"), ("extraction_state", "item_id")):
+            self.q(f"update {table} set prompt_hash = %s where {col} = 't1_list' returning 1", (old,))
+        self.conn.commit()
+        before = dt.datetime.now(dt.timezone.utc)
+        with F.FakeAnthropic(TT.answer, polls_until_ended=10**6) as api:
+            jobs = X.build_redo_jobs(self.conn, X.redo_candidates(self.conn, before), self.opts())
+            self.assertIsNotNone(X._submit(self.conn, AV.client("k", api.base_url), X.Budget(10.0, ceiling(50.0)), jobs, QUIET))
+        self.assertEqual(self.q("select prompt_hash from extraction_state where item_id = 't1_list'"), [(old,)])
+        for ph in (TH, old):
+            with self.subTest(hash=ph), self.assertRaisesRegex(SystemExit, "are in a batch"):
+                X.reset_hash(self.conn, ph, yes=True, log=QUIET)
+
     def test_redo_through_a_batch_and_after_a_restart(self):
         self.old_run()
         before = dt.datetime.now(dt.timezone.utc)

@@ -2941,6 +2941,16 @@ def reset_hash(conn, prompt_hash, kinds=KINDS, yes=False, chunk=5000, log=print)
                        from extraction_state where version = %s and prompt_hash = %s and kind = any(%s)""",
                     (VERSION, prompt_hash, kinds))
         inflight, items = cur.fetchone()
+        # A redo's items keep the hash they were first read under until its
+        # answer is stored (_submit), so what is out under this one is asked
+        # of the batched chunks too.
+        cur.execute("""select count(distinct s.item_id)
+                       from extract_chunks k
+                       join extraction_state s on s.item_id = any(k.members) and s.version = k.version
+                       where k.version = %s and k.status = 'batched' and k.prompt_hash = %s
+                         and s.prompt_hash <> k.prompt_hash and s.batch_id is not null and s.kind = any(%s)""",
+                    (VERSION, prompt_hash, kinds))
+        inflight += cur.fetchone()[0]
         cur.execute("""select count(*) from mentions
                        where schema_version = %s and prompt_hash = %s
                          and ((comment_id is not null and 'comment' = any(%s))
