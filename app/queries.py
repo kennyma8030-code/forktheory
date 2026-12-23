@@ -426,6 +426,54 @@ def summaries_for(conn, sub, keys, fetch_all, fetch_value):
     return {r["resolved_key"]: r["summary"] for r in rows}
 
 
+def similar_places(conn, sub, entity_key, fetch_all, fetch_value):
+    """The places similar.py matched to this one, best first, each with its
+    reasons. Empty for a place too little is said of, and where the table is
+    absent (an old or local database, or one similar.py never ran on).
+
+    Joined to the board because the stored names are the ones of the day it
+    ran: a match merged into another place since has no page to open."""
+    if not fetch_value(conn, "select to_regclass('similar_places') is not null", default=False):
+        return []
+    return fetch_all(conn, """
+        select s.match_key as entity_key, s.reasons, l.official_name, l.cuisine, l.boroughs
+        from similar_places s
+        join entity_leaderboard l on l.subreddit = s.subreddit and l.entity_key = s.match_key
+        where s.subreddit = %s and s.entity_key = %s and not coalesce(l.closed, false)
+        order by s.rank
+    """, (sub, entity_key))
+
+
+def similar_evidence(conn, sub, entity_key, match_key, fetch_all, fetch_value):
+    """{'here': [...], 'there': [...]}, the comments behind one match's reasons
+    in the reasons' order; None when the two are not matched. A comment
+    deleted since is left out: there is nothing of it left to read."""
+    if not fetch_value(conn, "select to_regclass('similar_places') is not null", default=False):
+        return None
+    reasons = fetch_value(conn, """
+        select reasons from similar_places
+        where subreddit = %s and entity_key = %s and match_key = %s
+    """, (sub, entity_key, match_key))
+    if reasons is None:
+        return None
+    out = {}
+    for side, place in (("here", entity_key), ("there", match_key)):
+        ids = list(dict.fromkeys(r[f"{side}_comment"] for r in reasons))
+        # One row a comment: it can name a place twice, under two spellings.
+        out[side] = fetch_all(conn, f"""
+            select * from (
+                select distinct on (c.id) {_mention_select(conn, "recent", False, fetch_value)}
+                {PLACE_MENTIONS}
+                join threads t on t.id = c.thread_id
+                where al.subreddit = %s and al.resolved_key = %s and c.id = any(%s)
+                  and not c.was_deleted_later
+                order by c.id, m.id
+            ) found
+            order by array_position(%s, found.comment_id)
+        """, (sub, place, ids, ids))
+    return out
+
+
 def official_record(conn, sub, entity_key, fetch_one):
     """The city's own record of the place, from its city's list (`places`,
     scoring.sql). `boroughs` is the list's areas, under the name the board
