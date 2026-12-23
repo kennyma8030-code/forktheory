@@ -61,9 +61,25 @@ def counts(sub):
     return out
 
 
-def weigh(c, n_places):
-    """Add df (places using the term) and w = (1 + log people) * log(N / df)."""
+def weigh(c, n_places, tf="log", idf=1.0):
+    """Add df (places using the term) and w = (1 + log people) * log(N / df),
+    or with the count's square root in place of its log, or a tempered rarity."""
     # A term counts once for a place whether it was said of the place or of a dish.
     df = c.drop_duplicates(["key", "term"]).groupby("term").size()
     c = c.assign(df=c.term.map(df))
-    return c.assign(w=(1 + np.log(c.n)) * np.log(n_places / c.df))
+    count = {"log": 1 + np.log(c.n), "sqrt": np.sqrt(c.n), "p75": c.n ** 0.75}[tf]
+    return c.assign(w=count * np.log(n_places / c.df).clip(lower=0) ** idf)
+
+
+FORMATS = {"bakery": "bakery", "bar": "bar", "cafe": "cafe", "deli": "deli", "food_hall": "food hall",
+           "truck_or_cart": "food truck", "market_stall": "market stall"}
+
+
+def formats(sub):
+    """What kind of business people took each place for, as if it were one more
+    word said of it. "restaurant" is left out: it is what the rest of the
+    profile describes."""
+    m = lab.load("mentions", sub, ["key", "person", "is_negated", "kind"])
+    m = m[~m.is_negated & m.kind.isin(FORMATS.keys()) & m.key.isin(set(lab.seeds(sub).key))]
+    out = m.groupby(["key", "kind"]).person.nunique().rename("n").reset_index()
+    return out.assign(field="said", term=out.kind.map(FORMATS))[["key", "field", "term", "n"]]

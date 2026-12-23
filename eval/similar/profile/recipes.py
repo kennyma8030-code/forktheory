@@ -11,11 +11,18 @@ RECIPES = {
     # No text: each of the 40 strongest terms has its own vector, and the place
     # is their weighted mean. The model no longer has to guess which words matter.
     "r3": {"kind": "average", "n": 40},
+    # Words are compared pair by pair before anything is averaged, and only close
+    # ones count (their cosine cubed). `once`: no place under two spellings.
+    "r4": {"kind": "soft", "n": 40, "power": 3, "once": True},
+    # The yardstick given the same name filter, so that r4 on is not credited
+    # for something plain overlap could have too.
+    "tfidf once": {"kind": "tfidf", "once": True},
 }
 ASK = ("Instruct: Given a restaurant's profile, retrieve profiles of restaurants a person who likes it could go to "
        "instead: the same kind of place, for the same dishes or occasion\nQuery:")
 SAME = "Instruct: Identify the kind of restaurant and what people go there for\nQuery:"
-R1 = RECIPES["r1"]
+R1, R3 = RECIPES["r1"], RECIPES["r3"]
+S3 = {"kind": "soft", "n": 40, "power": 3}
 # Tried without labels of their own first (see probe.py), to choose what to judge.
 PROBES = {
     "center": {**R1, "center": True},
@@ -45,5 +52,33 @@ PROBES = {
     "soft 15 p5": {"kind": "soft", "n": 15, "power": 5},
     "soft 15 p10": {"kind": "soft", "n": 15, "power": 10},
     "soft 40 p3": {"kind": "soft", "n": 40, "power": 3},
+    "a40 n20": {**R3, "n": 20},
+    "a40 n80": {**R3, "n": 80},
+    "a40 sqrt": {**R3, "tf": "sqrt"},
+    "a40 p75": {**R3, "tf": "p75"},
+    "a40 idf.5": {**R3, "idf": 0.5},
+    "a40 sqrt idf.5": {**R3, "tf": "sqrt", "idf": 0.5},
+    "a40 sqrt idf1.5": {**R3, "tf": "sqrt", "idf": 1.5},
+    "a40 center": {**R3, "center": True},
+    "a40 shed2": {**R3, "center": True, "shed": 2},
+    "a40 drop3": {**R3, "drop": 3},
+    "a40 drop10": {**R3, "drop": 10},
+    "a40 formats": {**R3, "formats": True},
+    "a40 sqrt formats": {**R3, "tf": "sqrt", "formats": True},
+    "soft 40 p2": {"kind": "soft", "n": 40, "power": 2},
+    "soft 40 p2 sqrt": {"kind": "soft", "n": 40, "power": 2, "tf": "sqrt"},
+    "soft 40 p3 sqrt": {"kind": "soft", "n": 40, "power": 3, "tf": "sqrt"},
+    "s3 idf.5": {**S3, "idf": 0.5},
+    "s3 idf.7": {**S3, "idf": 0.7},
+    "s3 p75 idf.5": {**S3, "tf": "p75", "idf": 0.5},
+    "s3 sqrt idf.5": {**S3, "tf": "sqrt", "idf": 0.5},
+    "s3 formats": {**S3, "formats": True},
+    "s3 drop3": {**S3, "drop": 3},
+    "s3 n80": {**S3, "n": 80},
+    "s3 n20": {**S3, "n": 20},
+    "s2 idf.5": {**S3, "power": 2, "idf": 0.5},
+    "s2 drop3": {**S3, "power": 2, "drop": 3},
+    "s2 formats": {**S3, "power": 2, "formats": True},
+    "text prefix drop3": {"terms": 20, "prefix": SAME, "center": True, "drop": 3},
     "soft 40 p5": {"kind": "soft", "n": 40, "power": 5},
 }

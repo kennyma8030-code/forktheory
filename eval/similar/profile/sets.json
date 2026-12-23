@@ -116,5 +116,35 @@
    "carnitas uruapan",
    "hodads"
   ]
+ },
+ "round 4": {
+  "FoodNYC": [
+   "van leeuwen ice cream",
+   "dead rabbit"
+  ],
+  "FoodLosAngeles": [
+   "ono hawaiian bbq",
+   "seoul garden"
+  ],
+  "chicagofood": [
+   "steamboat bbq",
+   "pho cafe"
+  ],
+  "FoodToronto": [
+   "first markham place",
+   "korean village"
+  ],
+  "denverfood": [
+   "hops pie",
+   "scruffy murphys"
+  ],
+  "austinfood": [
+   "don chicken",
+   "lammes candies"
+  ],
+  "FoodSanDiego": [
+   "liberty public market",
+   "raw poke shop"
+  ]
  }
 }

@@ -85,8 +85,11 @@ def write(kind, said, dishes):
 
 
 @functools.lru_cache(maxsize=2)
-def weighed(sub):
-    c = merged(facts.weigh(facts.counts(sub), len(facts.lab.seeds(sub))))
+def weighed(sub, tf="log", idf=1.0, formats=False):
+    c = facts.counts(sub)
+    if formats:
+        c = pd.concat([c, facts.formats(sub)])
+    c = merged(facts.weigh(c, len(facts.lab.seeds(sub)), tf, idf))
     c = c.assign(reach=c.term.map(reach()))
     # Ties go to the term more people said, then to the alphabet, so a rerun
     # writes the same text.

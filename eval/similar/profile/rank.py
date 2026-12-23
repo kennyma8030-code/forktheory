@@ -13,6 +13,7 @@ from scipy import sparse
 import cards
 import devset
 import lab
+import names
 import store
 from recipes import RECIPES
 
@@ -42,10 +43,23 @@ def vectors(sub, recipe, seeds, cands, note):
     return (np.stack([v.get(k, zero) for k in seeds]), np.stack([v.get(k, zero) for k in cands]))
 
 
-def term_vectors(terms, note, drop=0):
+_held = {"sub": None}      # one city's term vectors at a time, so trying ten recipes reads them once
+
+
+def held(sub, terms, note):
+    if _held["sub"] != sub:
+        _held.update(sub=sub, at={}, v=np.empty((0, store.embedding.DIMS), np.float32))
+    new = [t for t in terms if t not in _held["at"]]
+    if new:
+        _held["at"].update({t: len(_held["at"]) + i for i, t in enumerate(new)})
+        _held["v"] = np.concatenate([_held["v"], store.get(new, note)])
+    return _held["v"][[_held["at"][t] for t in terms]]
+
+
+def term_vectors(sub, terms, note, drop=0):
     """Each term's own vector, less what all terms share (their mean, and their
     `drop` strongest directions), so that unrelated words score near zero."""
-    t = store.get(terms, note)
+    t = held(sub, terms, note)
     t -= t.mean(0)
     if drop:
         axes = np.linalg.eigh(t.T @ t)[1][:, ::-1][:, :drop]
@@ -57,12 +71,12 @@ def term_vectors(terms, note, drop=0):
 def bags(sub, recipe, keys, note):
     """({key: (indexes into the vectors, weights)}, the vectors) for the n
     strongest terms of each place."""
-    c = cards.weighed(sub)
-    c = c[c.key.isin(set(keys)) & ~c.term.isin(cards.STATUS)].groupby("key", sort=False).head(recipe["n"])
+    c = cards.weighed(sub, recipe.get("tf", "log"), recipe.get("idf", 1.0), recipe.get("formats", False))
+    c = c[c.key.isin(set(keys)) & ~c.term.isin(cards.STATUS) & (c.w > 0)].groupby("key", sort=False).head(recipe["n"])
     terms = sorted(c.term.unique())
     at = {x: i for i, x in enumerate(terms)}
     return ({k: (np.array([at[x] for x in g.term]), g.w.to_numpy(np.float32)) for k, g in c.groupby("key", sort=False)},
-            term_vectors(terms, note, recipe.get("drop", 0)))
+            term_vectors(sub, terms, note, recipe.get("drop", 0)))
 
 
 def average_scores(sub, recipe, seeds, cands, note):
@@ -78,7 +92,10 @@ def average_scores(sub, recipe, seeds, cands, note):
                 v = w @ t[ix]
                 out[i] = v / np.linalg.norm(v)
         return out
-    return mean(seeds) @ mean(cands).T
+    s, c = mean(seeds), mean(cands)
+    if recipe.get("center"):
+        s, c = spread(s, c, recipe.get("shed", 0))
+    return s @ c.T
 
 
 def soft_scores(sub, recipe, seeds, cands, note):
@@ -139,18 +156,29 @@ def spread(s, c, drop=0):
     return move(s), move(c)
 
 
-def top(row, cands, seed, n, floor=1e-6):
-    """[(match, score)], best first, never the seed itself."""
-    order = np.argsort(-row, kind="stable")[:n + 1]
-    return [(cands[i], float(row[i])) for i in order if cands[i] != seed and row[i] > floor][:n]
+def top(row, cands, seed, n, floor=1e-6, once=False):
+    """[(match, score)], best first, never the seed itself. once: not under
+    another spelling either, and no place twice in one list."""
+    out = []
+    for i in np.argsort(-row, kind="stable"):
+        if len(out) == n or row[i] <= floor:
+            break
+        m = cands[i]
+        if m == seed or (once and any(names.same_place(m, k) for k in (seed, *(k for k, _ in out)))):
+            continue
+        out.append((m, float(row[i])))
+    return out
 
 
 def run(name, seedset):
+    recipe = RECIPES[name]
     for sub, seeds in seedset.items():
         cands = list(lab.candidates(sub).key)
         s = scores(sub, name, seeds, cands)
         rows = [{"seed": seed, "rank": r, "match": m, "score": v, "reasons": [], "evidence": []}
-                for i, seed in enumerate(seeds) for r, (m, v) in enumerate(top(s[i], cands, seed, lab.TOP), 1)]
+                for i, seed in enumerate(seeds)
+                for r, (m, v) in enumerate(top(s[i], cands, seed, lab.TOP, recipe.get("floor_score", 1e-6),
+                                               recipe.get("once", False)), 1)]
         lab.save_run("profile", name, sub, rows)
 
 
