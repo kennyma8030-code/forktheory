@@ -71,7 +71,9 @@ def label(text):
 if __name__ == "__main__":
     what, *versions = sys.argv[1:]
     check()
-    dev = [n for n in sets() if not n.startswith("fresh")]
+    fresh = what.startswith("fresh ")       # the last check: drawn by hash, labelled and scored once
+    what = what.removeprefix("fresh ")
+    dev = [n for n in sets() if n.startswith("fresh") == fresh]
     if what == "sheet":
         out = WORK / "sheet.jsonl"
         print(judge.sheet([(METHOD, v) for v in versions], merged(dev), LABELS, out), "to label")
@@ -80,7 +82,7 @@ if __name__ == "__main__":
         label(" ".join(versions))
     elif what == "score":
         labels = judge.read_labels(LABELS)
-        for name, use in (("core", ["core"]), ("all", dev)):
+        for name, use in [(n, [n]) for n in dev] if fresh else (("core", ["core"]), ("all", dev)):
             for v in versions:
                 s = judge.score((METHOD, v), merged(use), labels)
                 print(name, v, s["all"], {t: (s[t]["good@5"], s[t]["precision"], s[t]["answered"]) for t in ("popular", "known", "thin")})

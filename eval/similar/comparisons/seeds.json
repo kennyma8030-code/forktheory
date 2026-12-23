@@ -48,5 +48,22 @@
   "denverfood": ["sunflower asian cafe", "sportsbook"],
   "austinfood": ["buffet palace", "ezs"],
   "FoodSanDiego": ["tiger tiger", "hangover"]
+ },
+ "fresh any": {
+  "FoodNYC": ["leons", "wild cherry", "somedays bakery", "ollies 42nd", "iris"],
+  "FoodLosAngeles": ["beethoven market", "osawa", "mizlala", "10 speed coffee", "tacos el mas cabron", "el cayote", "rosalind"],
+  "chicagofood": ["la michoacana", "egg tuck", "q sushi bar omakase", "sandlot", "bobo", "lilys"],
+  "FoodToronto": ["il fornello", "danforth dragon", "gloria", "laziz curry"],
+  "denverfood": ["velvet banjo", "a bit twisted"],
+  "austinfood": ["pho with us", "puradak", "arlos"],
+  "FoodSanDiego": ["hannas gourmet", "acapella", "flor seed"]
+ },
+ "fresh answered": {
+  "FoodNYC": ["i sodi", "cervos", "shmone", "salt straw", "ladybird bakery", "irving farm", "sama za", "dolly varden", "lims kitchen", "baylander", "minneta tavern", "wu wontons king", "skylight"],
+  "FoodLosAngeles": ["majordomo", "baar baar", "bill"],
+  "chicagofood": ["athenian room", "itoko", "adalina", "noodlebird", "insomnia", "levitt st"],
+  "denverfood": ["hong king station"],
+  "austinfood": ["league", "las lomas mexican"],
+  "FoodSanDiego": ["ans gelato", "buta", "blue ocean", "panchitas kitchen", "zab linda vista"]
  }
 }

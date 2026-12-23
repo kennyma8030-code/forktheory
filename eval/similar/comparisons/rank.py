@@ -78,7 +78,7 @@ def edges(sub, places, worth, e=None):
         for match, rows in others.items():
             by, score = tallied(rows, worth)
             yield {"seed": seed, "match": match, "score": score + places.people.get(match, 0) / 1e6, "people": sum(by.values()),
-                   "by": by, "kind": max(by, key=lambda k: (by[k], worth[k])), "evidence": [r.comment_id for r in rows if r.comment_id],
+                   "by": by, "kind": max(by, key=lambda k: (by[k], worth[k])), "evidence": [r.comment_id for r in rows if isinstance(r.comment_id, str)],
                    "reasons": [reason(k, n) for k, n in sorted(by.items(), key=lambda x: -x[1]) if k != "chose"]}
 
 
@@ -131,7 +131,8 @@ def r4(sub, places):
 def r5(sub, places, enough=ENOUGH):
     """r4 with one place's several names treated as one: a slip of a better known
     name answers with that place's comparisons, and no place is suggested for
-    itself or listed twice under two spellings."""
+    itself. Two spellings about as well known as each other stay two places, so
+    one list in seventy or so still names a place twice."""
     what, people = profiles(sub), places.people.to_dict()
     same = twins(people, what)
     self_of = {k: known_self(k, people, same) or k for k in people}
