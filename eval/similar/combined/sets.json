@@ -43,5 +43,14 @@
   "denverfood": ["lous", "heidis deli"],
   "austinfood": ["violet crown", "recreation"],
   "FoodSanDiego": ["pomas", "blue boheme"]
+ },
+ "fresh": {
+  "FoodNYC": ["dominique ansel bakery", "dosa delight", "samurai mama", "rauls", "nur thai"],
+  "FoodLosAngeles": ["lares", "tendon tempura carlos jr", "kings", "kk", "old sasson bakery"],
+  "chicagofood": ["crying tiger", "fat pour", "adobo grill", "cabos tacos", "torello"],
+  "FoodToronto": ["dim sum king", "mssm", "king edward", "druid", "arch cafe"],
+  "denverfood": ["bao brewhouse", "bastiens", "9th door", "shahristan kabob gyro", "viva burritos"],
+  "austinfood": ["merfolk coffee", "el coqui", "vipuls kitchen", "central", "crescent city beignets"],
+  "FoodSanDiego": ["el zarape", "city tacos", "buckboards bbq", "kebab shop", "nasons beer hall"]
  }
 }
