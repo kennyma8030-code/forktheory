@@ -454,6 +454,35 @@ create index if not exists restaurant_images_stale_idx
 
 
 -- ---------------------------------------------------------------------------
+-- Researched details: a place's website, phone, hours, price tier and dishes,
+-- looked up on its own site and loaded from a file (load_details.py, which
+-- checks every value; SPEC.md says how to read them).
+--
+-- One row per detail, not one per place, because each was read on its own
+-- page on its own day, and a later file may have the phone and not the hours.
+-- entity_key is the board's key when the row was loaded, so a reader joins
+-- the board and loses any that has since been merged away. Nothing here comes
+-- from a comment, and no refresh can rebuild it.
+--
+-- value is text whatever the field, and other websites' text at that: escape
+-- it. Hours stay the JSON they came as, never a time type: a day can close at
+-- 24:00 or after midnight. branch_address is the one location the phone and
+-- hours are for, null where the place has no branches to tell apart.
+-- ---------------------------------------------------------------------------
+create table if not exists restaurant_details (
+  subreddit      text not null,
+  entity_key     text not null,
+  field          text not null,        -- website | phone | hours | price_tier | dishes
+  value          text not null,
+  source_url     text not null,        -- the page it was read on
+  confidence     text not null,        -- high | medium, the research's own word
+  checked_at     timestamptz not null, -- when it was read, which readers show
+  branch_address text,
+  primary key (subreddit, entity_key, field)
+);
+
+
+-- ---------------------------------------------------------------------------
 -- Embedding caches for semantic search (embed.py, embed_schema.sql).
 --
 -- Same tables as embed_schema.sql, which explains them; that file is the
