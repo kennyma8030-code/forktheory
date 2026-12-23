@@ -1,0 +1,971 @@
+{"sub": "FoodNYC", "seed": "eyval", "match": "sofreh", "basis": "f"}
+{"sub": "FoodNYC", "seed": "eyval", "match": "masquerade", "basis": "f"}
+{"sub": "FoodNYC", "seed": "eyval", "match": "nasrins kitchen", "basis": "f"}
+{"sub": "FoodNYC", "seed": "eyval", "match": "ravagh persian grill", "basis": "f"}
+{"sub": "FoodNYC", "seed": "eyval", "match": "persepolis", "basis": "f"}
+{"sub": "FoodNYC", "seed": "one if by land two if by sea", "match": "river cafe", "basis": "o"}
+{"sub": "FoodNYC", "seed": "one if by land two if by sea", "match": "le coucou", "basis": "o"}
+{"sub": "FoodNYC", "seed": "one if by land two if by sea", "match": "manhatta", "basis": "o"}
+{"sub": "FoodNYC", "seed": "one if by land two if by sea", "match": "clocktower", "basis": "fo"}
+{"sub": "FoodNYC", "seed": "via carota", "match": "don angie", "basis": "fo"}
+{"sub": "FoodNYC", "seed": "via carota", "match": "i sodi", "basis": "fo"}
+{"sub": "FoodNYC", "seed": "via carota", "match": "lartusi", "basis": "fo"}
+{"sub": "FoodNYC", "seed": "charlie bird", "match": "legacy records", "basis": "fo"}
+{"sub": "FoodNYC", "seed": "charlie bird", "match": "pasquale jones", "basis": "f"}
+{"sub": "FoodNYC", "seed": "smalls", "match": "no work allowed", "basis": "o"}
+{"sub": "FoodNYC", "seed": "smalls", "match": "tomi jazz", "basis": "o"}
+{"sub": "FoodNYC", "seed": "smalls", "match": "flatiron room", "basis": "o"}
+{"sub": "FoodNYC", "seed": "warique garden", "match": "artesano", "basis": "f"}
+{"sub": "FoodNYC", "seed": "warique garden", "match": "claudys kitchen", "basis": "f"}
+{"sub": "FoodNYC", "seed": "warique garden", "match": "jora", "basis": "f"}
+{"sub": "FoodNYC", "seed": "warique garden", "match": "pio pio", "basis": "f"}
+{"sub": "FoodNYC", "seed": "warique garden", "match": "llama inn", "basis": "f"}
+{"sub": "FoodNYC", "seed": "il posto acanto", "match": "bar primi", "basis": "f"}
+{"sub": "FoodNYC", "seed": "il posto acanto", "match": "supper", "basis": "f"}
+{"sub": "FoodNYC", "seed": "il posto acanto", "match": "lil frankies pizza", "basis": "f"}
+{"sub": "FoodNYC", "seed": "il posto acanto", "match": "via della pace", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "moos craft barbecue", "match": "swingin door texas bbq", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "moos craft barbecue", "match": "rays bbq", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "moos craft barbecue", "match": "heritage", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "moos craft barbecue", "match": "bludsos", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "moos craft barbecue", "match": "bo daddys bbq", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "mala class", "match": "joy", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "mala class", "match": "sichuan street food", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "mala class", "match": "chengdu taste", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "mala class", "match": "pine crane", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "toscana", "match": "peppone", "basis": "fo"}
+{"sub": "FoodLosAngeles", "seed": "toscana", "match": "madeo ristorante", "basis": "fo"}
+{"sub": "FoodLosAngeles", "seed": "toscana", "match": "cecconis", "basis": "f"}
+{"sub": "chicagofood", "seed": "boeufhaus", "match": "el che steakhouse bar", "basis": "fo"}
+{"sub": "chicagofood", "seed": "boeufhaus", "match": "gibsons", "basis": "f"}
+{"sub": "chicagofood", "seed": "boeufhaus", "match": "swift sons cold storage", "basis": "f"}
+{"sub": "chicagofood", "seed": "boeufhaus", "match": "asador bastian", "basis": "f"}
+{"sub": "chicagofood", "seed": "boeufhaus", "match": "bavettes", "basis": "fo"}
+{"sub": "chicagofood", "seed": "kaufmans", "match": "new york bagel bialy", "basis": "f"}
+{"sub": "chicagofood", "seed": "kaufmans", "match": "helfelds delicatessen catering", "basis": "f"}
+{"sub": "chicagofood", "seed": "kaufmans", "match": "mannys cafeteria delicatessen", "basis": "f"}
+{"sub": "chicagofood", "seed": "kaufmans", "match": "once upon a bagel", "basis": "f"}
+{"sub": "chicagofood", "seed": "kaufmans", "match": "max bennys", "basis": "f"}
+{"sub": "chicagofood", "seed": "good funk", "match": "grand cru", "basis": "o"}
+{"sub": "chicagofood", "seed": "good funk", "match": "websters wine bar", "basis": "o"}
+{"sub": "chicagofood", "seed": "good funk", "match": "alltogether now", "basis": "o"}
+{"sub": "chicagofood", "seed": "good funk", "match": "le midi", "basis": "o"}
+{"sub": "chicagofood", "seed": "good funk", "match": "easy does it", "basis": "o"}
+{"sub": "chicagofood", "seed": "shinnicks", "match": "electric funeral", "basis": "o"}
+{"sub": "chicagofood", "seed": "shinnicks", "match": "marias packaged goods", "basis": "o"}
+{"sub": "chicagofood", "seed": "shinnicks", "match": "cork kerry", "basis": "o"}
+{"sub": "chicagofood", "seed": "el fogon de elena", "match": "las tablas", "basis": "f"}
+{"sub": "chicagofood", "seed": "el fogon de elena", "match": "brasa roja", "basis": "f"}
+{"sub": "chicagofood", "seed": "el fogon de elena", "match": "pueblito viejo", "basis": "f"}
+{"sub": "chicagofood", "seed": "el fogon de elena", "match": "arepa george cantina", "basis": "f"}
+{"sub": "FoodToronto", "seed": "drom taberna", "match": "cafe polonez", "basis": "f"}
+{"sub": "FoodToronto", "seed": "bonimi", "match": "prague", "basis": "f"}
+{"sub": "FoodToronto", "seed": "bonimi", "match": "royal meats", "basis": "f"}
+{"sub": "FoodToronto", "seed": "bonimi", "match": "balkan girl grill", "basis": "f"}
+{"sub": "FoodToronto", "seed": "bonimi", "match": "mrakovic", "basis": "f"}
+{"sub": "FoodToronto", "seed": "rooms", "match": "subtext", "basis": "f"}
+{"sub": "FoodToronto", "seed": "rooms", "match": "ethica", "basis": "f"}
+{"sub": "FoodToronto", "seed": "rooms", "match": "brick room", "basis": "f"}
+{"sub": "FoodToronto", "seed": "rooms", "match": "library", "basis": "f"}
+{"sub": "FoodToronto", "seed": "rooms", "match": "found coffee", "basis": "f"}
+{"sub": "FoodToronto", "seed": "mermaid", "match": "dianas", "basis": "f"}
+{"sub": "FoodToronto", "seed": "mermaid", "match": "chiado", "basis": "f"}
+{"sub": "FoodToronto", "seed": "gelato on the danny", "match": "mizzica", "basis": "f"}
+{"sub": "FoodToronto", "seed": "gelato on the danny", "match": "nanis", "basis": "f"}
+{"sub": "FoodToronto", "seed": "gelato on the danny", "match": "kekou", "basis": "f"}
+{"sub": "FoodToronto", "seed": "gelato on the danny", "match": "lolas gelato", "basis": "f"}
+{"sub": "FoodToronto", "seed": "gelato on the danny", "match": "futura", "basis": "f"}
+{"sub": "denverfood", "seed": "florence supper club", "match": "olivia", "basis": "f"}
+{"sub": "denverfood", "seed": "florence supper club", "match": "na favola", "basis": "f"}
+{"sub": "denverfood", "seed": "florence supper club", "match": "johnny bechamels", "basis": "f"}
+{"sub": "denverfood", "seed": "florence supper club", "match": "dear emilia", "basis": "f"}
+{"sub": "denverfood", "seed": "adrift", "match": "hell or high water", "basis": "o"}
+{"sub": "denverfood", "seed": "adrift", "match": "pretty neat", "basis": "o"}
+{"sub": "denverfood", "seed": "hamburguesas don jesus", "match": "jims", "basis": "f"}
+{"sub": "denverfood", "seed": "cake bar", "match": "eternal flavors", "basis": "f"}
+{"sub": "denverfood", "seed": "cake bar", "match": "gateaux", "basis": "f"}
+{"sub": "denverfood", "seed": "cake bar", "match": "cakes by karen", "basis": "f"}
+{"sub": "denverfood", "seed": "cake bar", "match": "mermaids bakery", "basis": "f"}
+{"sub": "denverfood", "seed": "cake bar", "match": "azucar bakery", "basis": "f"}
+{"sub": "denverfood", "seed": "empenada express", "match": "quiero arepas", "basis": "f"}
+{"sub": "denverfood", "seed": "empenada express", "match": "pupusas lover", "basis": "f"}
+{"sub": "denverfood", "seed": "yahyas mediterranean grill", "match": "boychik", "basis": "f"}
+{"sub": "austinfood", "seed": "bread boat", "match": "sami sumeli", "basis": "f"}
+{"sub": "austinfood", "seed": "bread boat", "match": "nikala", "basis": "f"}
+{"sub": "austinfood", "seed": "perrys", "match": "j carver", "basis": "fo"}
+{"sub": "austinfood", "seed": "perrys", "match": "eddie vs", "basis": "fo"}
+{"sub": "austinfood", "seed": "perrys", "match": "deans", "basis": "f"}
+{"sub": "austinfood", "seed": "perrys", "match": "carve american grille", "basis": "fo"}
+{"sub": "austinfood", "seed": "perrys", "match": "alc", "basis": "f"}
+{"sub": "austinfood", "seed": "casita guanajuato", "match": "julios", "basis": "f"}
+{"sub": "austinfood", "seed": "casita guanajuato", "match": "taco more", "basis": "f"}
+{"sub": "austinfood", "seed": "casita guanajuato", "match": "la posada mexican", "basis": "f"}
+{"sub": "austinfood", "seed": "casita guanajuato", "match": "el borrego de oro", "basis": "f"}
+{"sub": "austinfood", "seed": "casita guanajuato", "match": "las cazuelas", "basis": "f"}
+{"sub": "austinfood", "seed": "flightpath coffeehouse", "match": "barretts coffee", "basis": "o"}
+{"sub": "austinfood", "seed": "flightpath coffeehouse", "match": "epoch coffee", "basis": "o"}
+{"sub": "austinfood", "seed": "flightpath coffeehouse", "match": "cherrywood", "basis": "o"}
+{"sub": "austinfood", "seed": "flightpath coffeehouse", "match": "merfolk coffee", "basis": "o"}
+{"sub": "austinfood", "seed": "flightpath coffeehouse", "match": "marys cafe", "basis": "o"}
+{"sub": "austinfood", "seed": "suarte", "match": "le calamar", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "addison", "match": "kinme", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "addison", "match": "lilo", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "addison", "match": "3131 by deckman", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "addison", "match": "jeune et jolie", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "addison", "match": "fort oak", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "tacos el gordo", "match": "chula tacos", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "tacos el gordo", "match": "los chuchys", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "tacos el gordo", "match": "tacos el franc", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "tacos el gordo", "match": "tj tacos", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "tacos el gordo", "match": "taco stand", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "havana grill", "match": "azucar", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "havana grill", "match": "house of cuban flavor", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "fathom", "match": "bali hai", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "fathom", "match": "livewire", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "fathom", "match": "counterpoint", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "fathom", "match": "hamiltons", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "chicken over rice", "match": "falafel heights", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "chicken over rice", "match": "sahara", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "chicken over rice", "match": "furn saj", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "chicken over rice", "match": "halal guys", "basis": "f"}
+{"sub": "FoodNYC", "seed": "eyval", "match": "taftoon", "basis": "f"}
+{"sub": "FoodNYC", "seed": "eyval", "match": "huda", "basis": "f"}
+{"sub": "FoodNYC", "seed": "one if by land two if by sea", "match": "grill", "basis": "fo"}
+{"sub": "FoodNYC", "seed": "one if by land two if by sea", "match": "fifth avenue hotel cafe carmellini", "basis": "o"}
+{"sub": "FoodNYC", "seed": "one if by land two if by sea", "match": "le pavillon", "basis": "o"}
+{"sub": "FoodNYC", "seed": "via carota", "match": "rezdora", "basis": "f"}
+{"sub": "FoodNYC", "seed": "via carota", "match": "torrisi", "basis": "f"}
+{"sub": "FoodNYC", "seed": "via carota", "match": "lilia", "basis": "f"}
+{"sub": "FoodNYC", "seed": "charlie bird", "match": "supper", "basis": "f"}
+{"sub": "FoodNYC", "seed": "charlie bird", "match": "roscioli", "basis": "f"}
+{"sub": "FoodNYC", "seed": "charlie bird", "match": "palma", "basis": "f"}
+{"sub": "FoodNYC", "seed": "warique garden", "match": "don ceviche", "basis": "f"}
+{"sub": "FoodNYC", "seed": "warique garden", "match": "kausa", "basis": "f"}
+{"sub": "FoodNYC", "seed": "il posto acanto", "match": "peasant", "basis": "f"}
+{"sub": "FoodNYC", "seed": "il posto acanto", "match": "lusardis", "basis": "f"}
+{"sub": "FoodNYC", "seed": "il posto acanto", "match": "franks", "basis": "f"}
+{"sub": "FoodNYC", "seed": "il posto acanto", "match": "la mela", "basis": "f"}
+{"sub": "FoodNYC", "seed": "socarrat", "match": "la nacional", "basis": "f"}
+{"sub": "FoodNYC", "seed": "socarrat", "match": "boqueria", "basis": "f"}
+{"sub": "FoodNYC", "seed": "socarrat", "match": "tomino taberna gallega", "basis": "f"}
+{"sub": "FoodNYC", "seed": "socarrat", "match": "tasca", "basis": "f"}
+{"sub": "FoodNYC", "seed": "socarrat", "match": "salinas", "basis": "f"}
+{"sub": "FoodNYC", "seed": "socarrat", "match": "mercado little spain", "basis": "f"}
+{"sub": "FoodNYC", "seed": "residence of mr moto", "match": "kaoru", "basis": "f"}
+{"sub": "FoodNYC", "seed": "residence of mr moto", "match": "ozakaya", "basis": "f"}
+{"sub": "FoodNYC", "seed": "residence of mr moto", "match": "sendo", "basis": "f"}
+{"sub": "FoodNYC", "seed": "residence of mr moto", "match": "donburiya", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "moos craft barbecue", "match": "woodys bbq", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "moos craft barbecue", "match": "maple block meat co", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "moos craft barbecue", "match": "smoke queen bbq", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "mala class", "match": "mian", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "getty center afternoon tea", "match": "huntington library", "basis": "o"}
+{"sub": "FoodLosAngeles", "seed": "getty center afternoon tea", "match": "peninsula beverly hills", "basis": "o"}
+{"sub": "FoodLosAngeles", "seed": "getty center afternoon tea", "match": "proper", "basis": "o"}
+{"sub": "FoodLosAngeles", "seed": "karibbean cuisine", "match": "mofongos", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "karibbean cuisine", "match": "caribbean gourmet", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "karibbean cuisine", "match": "bridgetown roti", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "karibbean cuisine", "match": "hungry joes", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "twoheys", "match": "mike annes", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "twoheys", "match": "fair oaks pharmacy", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "twoheys", "match": "ghirardelli", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "twoheys", "match": "fosselmans", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "twoheys", "match": "fluffy mcclouds", "basis": "f"}
+{"sub": "chicagofood", "seed": "boeufhaus", "match": "steak 48", "basis": "f"}
+{"sub": "chicagofood", "seed": "boeufhaus", "match": "chicago cut steakhouse", "basis": "f"}
+{"sub": "chicagofood", "seed": "kaufmans", "match": "steingolds", "basis": "f"}
+{"sub": "chicagofood", "seed": "kaufmans", "match": "jbs deli", "basis": "f"}
+{"sub": "chicagofood", "seed": "good funk", "match": "red white", "basis": "o"}
+{"sub": "chicagofood", "seed": "good funk", "match": "deep red", "basis": "o"}
+{"sub": "chicagofood", "seed": "good funk", "match": "apero", "basis": "o"}
+{"sub": "chicagofood", "seed": "el fogon de elena", "match": "sabor a cafe", "basis": "f"}
+{"sub": "chicagofood", "seed": "tea around town", "match": "balmoral", "basis": "o"}
+{"sub": "chicagofood", "seed": "tea around town", "match": "allis", "basis": "o"}
+{"sub": "chicagofood", "seed": "tea around town", "match": "peninsula", "basis": "o"}
+{"sub": "chicagofood", "seed": "tea around town", "match": "langham", "basis": "o"}
+{"sub": "chicagofood", "seed": "tea around town", "match": "vanille pattisserie", "basis": "o"}
+{"sub": "chicagofood", "seed": "tea around town", "match": "drake hotel", "basis": "o"}
+{"sub": "chicagofood", "seed": "tea around town", "match": "deer path inn", "basis": "o"}
+{"sub": "chicagofood", "seed": "tea around town", "match": "london house", "basis": "o"}
+{"sub": "chicagofood", "seed": "grill city", "match": "rubys fast food", "basis": "f"}
+{"sub": "chicagofood", "seed": "grill city", "match": "boonies", "basis": "f"}
+{"sub": "chicagofood", "seed": "grill city", "match": "subo filipino kitchen", "basis": "f"}
+{"sub": "chicagofood", "seed": "grill city", "match": "cebu chicago", "basis": "f"}
+{"sub": "chicagofood", "seed": "grill city", "match": "mano modern cafe", "basis": "f"}
+{"sub": "chicagofood", "seed": "ron of japan", "match": "sakura", "basis": "f"}
+{"sub": "chicagofood", "seed": "ron of japan", "match": "benihana", "basis": "f"}
+{"sub": "FoodToronto", "seed": "drom taberna", "match": "hastings snack bar", "basis": "f"}
+{"sub": "FoodToronto", "seed": "rooms", "match": "forget me not", "basis": "f"}
+{"sub": "FoodToronto", "seed": "rooms", "match": "wallace espresso", "basis": "f"}
+{"sub": "FoodToronto", "seed": "rooms", "match": "matcha haus", "basis": "f"}
+{"sub": "FoodToronto", "seed": "mermaid", "match": "josos", "basis": "f"}
+{"sub": "FoodToronto", "seed": "gelato on the danny", "match": "good behaviour ice cream sub sandwiches", "basis": "f"}
+{"sub": "FoodToronto", "seed": "gelato on the danny", "match": "death in venice", "basis": "f"}
+{"sub": "FoodToronto", "seed": "gelato on the danny", "match": "booyah", "basis": "f"}
+{"sub": "FoodToronto", "seed": "keating channel pub", "match": "loose moose", "basis": "o"}
+{"sub": "FoodToronto", "seed": "pho que ling", "match": "pho 90", "basis": "f"}
+{"sub": "FoodToronto", "seed": "pho que ling", "match": "dzo", "basis": "f"}
+{"sub": "FoodToronto", "seed": "pho que ling", "match": "pho metro", "basis": "f"}
+{"sub": "denverfood", "seed": "florence supper club", "match": "gaetanos", "basis": "fo"}
+{"sub": "denverfood", "seed": "florence supper club", "match": "shells sauce", "basis": "f"}
+{"sub": "denverfood", "seed": "florence supper club", "match": "tavernetta", "basis": "f"}
+{"sub": "denverfood", "seed": "florence supper club", "match": "coperta", "basis": "f"}
+{"sub": "denverfood", "seed": "adrift", "match": "electric cure", "basis": "o"}
+{"sub": "denverfood", "seed": "adrift", "match": "lady jane", "basis": "o"}
+{"sub": "denverfood", "seed": "adrift", "match": "williams graham", "basis": "o"}
+{"sub": "denverfood", "seed": "adrift", "match": "union lodge no 1", "basis": "o"}
+{"sub": "denverfood", "seed": "adrift", "match": "death co", "basis": "o"}
+{"sub": "denverfood", "seed": "hamburguesas don jesus", "match": "grandpas", "basis": "f"}
+{"sub": "denverfood", "seed": "hamburguesas don jesus", "match": "buds", "basis": "f"}
+{"sub": "denverfood", "seed": "hamburguesas don jesus", "match": "jims burger haven", "basis": "f"}
+{"sub": "denverfood", "seed": "hamburguesas don jesus", "match": "snipe", "basis": "f"}
+{"sub": "denverfood", "seed": "hamburguesas don jesus", "match": "bobs atomic", "basis": "f"}
+{"sub": "denverfood", "seed": "hamburguesas don jesus", "match": "snipeburger", "basis": "f"}
+{"sub": "denverfood", "seed": "hamburguesas don jesus", "match": "grandpas burger haven", "basis": "f"}
+{"sub": "denverfood", "seed": "cake bar", "match": "rheinlander", "basis": "f"}
+{"sub": "denverfood", "seed": "cherry creek grill", "match": "hillstone", "basis": "fo"}
+{"sub": "denverfood", "seed": "cherry creek grill", "match": "satchels", "basis": "o"}
+{"sub": "denverfood", "seed": "polish food fest", "match": "pierogies factory", "basis": "f"}
+{"sub": "denverfood", "seed": "polish food fest", "match": "chicago market", "basis": "f"}
+{"sub": "denverfood", "seed": "polish food fest", "match": "cracovia", "basis": "f"}
+{"sub": "austinfood", "seed": "perrys", "match": "bartletts", "basis": "f"}
+{"sub": "austinfood", "seed": "perrys", "match": "jeffreys restaurant bar", "basis": "f"}
+{"sub": "austinfood", "seed": "casita guanajuato", "match": "casa garcias", "basis": "f"}
+{"sub": "austinfood", "seed": "casita guanajuato", "match": "habanero mexican cafe", "basis": "f"}
+{"sub": "austinfood", "seed": "flightpath coffeehouse", "match": "genuine joe coffeehouse", "basis": "o"}
+{"sub": "austinfood", "seed": "flightpath coffeehouse", "match": "houndstooth coffee", "basis": "f"}
+{"sub": "austinfood", "seed": "flightpath coffeehouse", "match": "palomino coffee", "basis": "f"}
+{"sub": "austinfood", "seed": "flightpath coffeehouse", "match": "terrible love coffee", "basis": "f"}
+{"sub": "austinfood", "seed": "flightpath coffeehouse", "match": "flora", "basis": "f"}
+{"sub": "austinfood", "seed": "suarte", "match": "nixta taqueria", "basis": "f"}
+{"sub": "austinfood", "seed": "tulsi", "match": "tandoori lounge", "basis": "f"}
+{"sub": "austinfood", "seed": "tulsi", "match": "nagas", "basis": "f"}
+{"sub": "austinfood", "seed": "tulsi", "match": "bayleaf", "basis": "f"}
+{"sub": "austinfood", "seed": "tulsi", "match": "new sitara indian cuisine", "basis": "f"}
+{"sub": "austinfood", "seed": "tulsi", "match": "sangam chettinad indian cuisine", "basis": "f"}
+{"sub": "austinfood", "seed": "tulsi", "match": "saffron", "basis": "f"}
+{"sub": "austinfood", "seed": "tulsi", "match": "star of india rest bar", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "addison", "match": "animae", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "addison", "match": "lucien", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "addison", "match": "callie", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "tacos el gordo", "match": "ed fernandez", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "fathom", "match": "point loma seafood", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "chicken over rice", "match": "panini kabob grill", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "chicken over rice", "match": "kebab shop", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "lionshare", "match": "kingfisher", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "mama gs", "match": "flama llama", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "realm of the 52 remedies", "match": "noble experiment", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "realm of the 52 remedies", "match": "lafayette hotel", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "realm of the 52 remedies", "match": "raised by wolves", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "realm of the 52 remedies", "match": "convoy music bar", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "realm of the 52 remedies", "match": "false idol", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "realm of the 52 remedies", "match": "part time lover", "basis": "o"}
+{"sub": "FoodNYC", "seed": "via carota", "match": "fiaschetteria pistoia", "basis": "f"}
+{"sub": "FoodNYC", "seed": "via carota", "match": "il cantinori", "basis": "f"}
+{"sub": "FoodNYC", "seed": "charlie bird", "match": "scarpetta", "basis": "f"}
+{"sub": "FoodNYC", "seed": "charlie bird", "match": "mamo", "basis": "f"}
+{"sub": "FoodNYC", "seed": "il posto acanto", "match": "isle of capri", "basis": "f"}
+{"sub": "FoodNYC", "seed": "il posto acanto", "match": "noodle pudding", "basis": "f"}
+{"sub": "FoodNYC", "seed": "il posto acanto", "match": "campagnola", "basis": "f"}
+{"sub": "FoodNYC", "seed": "929", "match": "56709 lic jpop bar", "basis": "fo"}
+{"sub": "FoodNYC", "seed": "929", "match": "all blues", "basis": "o"}
+{"sub": "FoodNYC", "seed": "929", "match": "madame george", "basis": "o"}
+{"sub": "FoodNYC", "seed": "929", "match": "bar contra", "basis": "o"}
+{"sub": "FoodNYC", "seed": "929", "match": "dcp", "basis": "fo"}
+{"sub": "FoodNYC", "seed": "929", "match": "katana kitten", "basis": "fo"}
+{"sub": "FoodNYC", "seed": "thai bkk", "match": "mitr thai", "basis": "f"}
+{"sub": "FoodNYC", "seed": "thai bkk", "match": "lenlen", "basis": "f"}
+{"sub": "FoodNYC", "seed": "thai bkk", "match": "obao", "basis": "f"}
+{"sub": "FoodNYC", "seed": "thai bkk", "match": "chalong", "basis": "f"}
+{"sub": "FoodNYC", "seed": "thai bkk", "match": "lumlum", "basis": "f"}
+{"sub": "FoodNYC", "seed": "thai bkk", "match": "pure thai", "basis": "f"}
+{"sub": "FoodNYC", "seed": "thai bkk", "match": "narkara", "basis": "f"}
+{"sub": "FoodNYC", "seed": "thai bkk", "match": "malii gramercy", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "toscana", "match": "ospi", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "getty center afternoon tea", "match": "rose tree cottage", "basis": "o"}
+{"sub": "FoodLosAngeles", "seed": "karibbean cuisine", "match": "jerk spot", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "twoheys", "match": "cafe 50s", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "aroma cafe", "match": "metro cafe", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "hook plow", "match": "strand house", "basis": "o"}
+{"sub": "FoodLosAngeles", "seed": "hook plow", "match": "mb post", "basis": "f"}
+{"sub": "chicagofood", "seed": "boeufhaus", "match": "mortons steakhouse", "basis": "f"}
+{"sub": "chicagofood", "seed": "boeufhaus", "match": "smith wollensky", "basis": "f"}
+{"sub": "chicagofood", "seed": "kaufmans", "match": "greenwood deli", "basis": "f"}
+{"sub": "chicagofood", "seed": "good funk", "match": "outside voices", "basis": "o"}
+{"sub": "chicagofood", "seed": "classic cobbler", "match": "first slice pie cafe", "basis": "f"}
+{"sub": "chicagofood", "seed": "classic cobbler", "match": "brown sugar bakery", "basis": "f"}
+{"sub": "chicagofood", "seed": "classic cobbler", "match": "magnolia bakery", "basis": "f"}
+{"sub": "chicagofood", "seed": "classic cobbler", "match": "shawn michelles", "basis": "f"}
+{"sub": "chicagofood", "seed": "classic cobbler", "match": "justice of the pies", "basis": "f"}
+{"sub": "chicagofood", "seed": "classic cobbler", "match": "bakehouse chicago", "basis": "f"}
+{"sub": "chicagofood", "seed": "classic cobbler", "match": "hoosier mama pie company", "basis": "f"}
+{"sub": "chicagofood", "seed": "santa masa tamaleria", "match": "tamale lady", "basis": "f"}
+{"sub": "chicagofood", "seed": "santa masa tamaleria", "match": "yvolinas tamales groceries", "basis": "f"}
+{"sub": "chicagofood", "seed": "santa masa tamaleria", "match": "la casa del pueblo taqueria", "basis": "f"}
+{"sub": "chicagofood", "seed": "santa masa tamaleria", "match": "tamales lo mejor de guerrero", "basis": "f"}
+{"sub": "chicagofood", "seed": "santa masa tamaleria", "match": "tamale guy", "basis": "f"}
+{"sub": "FoodToronto", "seed": "rooms", "match": "fahrenheit", "basis": "f"}
+{"sub": "FoodToronto", "seed": "rooms", "match": "isle of coffee", "basis": "f"}
+{"sub": "FoodToronto", "seed": "rooms", "match": "buno", "basis": "f"}
+{"sub": "FoodToronto", "seed": "gelato on the danny", "match": "ice creamonology", "basis": "f"}
+{"sub": "FoodToronto", "seed": "pho que ling", "match": "pho xe lua", "basis": "f"}
+{"sub": "FoodToronto", "seed": "pho que ling", "match": "pho dau bo", "basis": "f"}
+{"sub": "FoodToronto", "seed": "pho que ling", "match": "pho son", "basis": "f"}
+{"sub": "FoodToronto", "seed": "manotas", "match": "st lawrence market", "basis": "l"}
+{"sub": "FoodToronto", "seed": "jama", "match": "little jerry", "basis": "o"}
+{"sub": "FoodToronto", "seed": "jama", "match": "prequel", "basis": "o"}
+{"sub": "denverfood", "seed": "florence supper club", "match": "trattoria stella", "basis": "f"}
+{"sub": "denverfood", "seed": "hamburguesas don jesus", "match": "cherry cricket", "basis": "f"}
+{"sub": "denverfood", "seed": "empenada express", "match": "orejano", "basis": "f"}
+{"sub": "denverfood", "seed": "cherry creek grill", "match": "poppies", "basis": "f"}
+{"sub": "denverfood", "seed": "mango house", "match": "konjo", "basis": "fo"}
+{"sub": "denverfood", "seed": "mango house", "match": "urban burma", "basis": "f"}
+{"sub": "denverfood", "seed": "jamaican jerk bbq", "match": "grilling jerk island", "basis": "f"}
+{"sub": "denverfood", "seed": "jamaican jerk bbq", "match": "reggae pot", "basis": "f"}
+{"sub": "denverfood", "seed": "jamaican jerk bbq", "match": "just kool kitchen", "basis": "f"}
+{"sub": "austinfood", "seed": "perrys", "match": "ruths chris", "basis": "f"}
+{"sub": "austinfood", "seed": "casita guanajuato", "match": "flores mexican", "basis": "f"}
+{"sub": "austinfood", "seed": "casita guanajuato", "match": "taqueria arandinas", "basis": "f"}
+{"sub": "austinfood", "seed": "flightpath coffeehouse", "match": "first light books", "basis": "o"}
+{"sub": "austinfood", "seed": "tulsi", "match": "bombay to kathmandu", "basis": "f"}
+{"sub": "austinfood", "seed": "monument cafe", "match": "bluebonnet cafe", "basis": "f"}
+{"sub": "austinfood", "seed": "monument cafe", "match": "jims", "basis": "f"}
+{"sub": "austinfood", "seed": "monument cafe", "match": "1431 cafe", "basis": "f"}
+{"sub": "austinfood", "seed": "monument cafe", "match": "sawyer company", "basis": "f"}
+{"sub": "austinfood", "seed": "monument cafe", "match": "cafe 290", "basis": "f"}
+{"sub": "austinfood", "seed": "monument cafe", "match": "texan cafe", "basis": "f"}
+{"sub": "austinfood", "seed": "monument cafe", "match": "original pancake house", "basis": "f"}
+{"sub": "austinfood", "seed": "monument cafe", "match": "first watch", "basis": "f"}
+{"sub": "austinfood", "seed": "monument cafe", "match": "gold burger diner", "basis": "f"}
+{"sub": "austinfood", "seed": "cosmics", "match": "houndstooth coffee", "basis": "o"}
+{"sub": "austinfood", "seed": "cosmics", "match": "la holly", "basis": "o"}
+{"sub": "austinfood", "seed": "cosmics", "match": "strangelove", "basis": "o"}
+{"sub": "austinfood", "seed": "cosmics", "match": "first light books", "basis": "o"}
+{"sub": "austinfood", "seed": "cosmics", "match": "anis day night", "basis": "o"}
+{"sub": "austinfood", "seed": "cosmics", "match": "flat track coffee", "basis": "o"}
+{"sub": "austinfood", "seed": "cosmics", "match": "fortune teller", "basis": "o"}
+{"sub": "austinfood", "seed": "cosmics", "match": "carpenter hotel", "basis": "o"}
+{"sub": "austinfood", "seed": "cosmics", "match": "merfolk coffee", "basis": "o"}
+{"sub": "austinfood", "seed": "cosmics", "match": "once over coffee bar", "basis": "o"}
+{"sub": "austinfood", "seed": "cosmics", "match": "vintage books wine", "basis": "o"}
+{"sub": "austinfood", "seed": "cosmics", "match": "buzzmill", "basis": "o"}
+{"sub": "austinfood", "seed": "cosmics", "match": "flightpath coffeehouse", "basis": "o"}
+{"sub": "austinfood", "seed": "cosmics", "match": "epoch coffee", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "addison", "match": "valle", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "tacos el gordo", "match": "tacos el panson", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "fathom", "match": "obriens", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "fathom", "match": "bottlecraft", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "casa machado", "match": "el nopalito", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "casa machado", "match": "tonys jacal", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "casa machado", "match": "fidels", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "casa machado", "match": "ponce", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "casa machado", "match": "el patio", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "casa machado", "match": "miguels cocina", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "casa machado", "match": "jimmy carters", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "casa machado", "match": "el torito", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "casa machado", "match": "casa de bandini", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "casa machado", "match": "el comal", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "casa machado", "match": "cafe coyote", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "torrey pines gliderport", "match": "codys", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "torrey pines gliderport", "match": "bali hai", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "torrey pines gliderport", "match": "carolines", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "torrey pines gliderport", "match": "kitchen at mcasd", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "torrey pines gliderport", "match": "c level lounge", "basis": "o"}
+{"sub": "FoodNYC", "seed": "via carota", "match": "malatesta trattoria", "basis": "f"}
+{"sub": "FoodNYC", "seed": "charlie bird", "match": "santi", "basis": "f"}
+{"sub": "FoodNYC", "seed": "charlie bird", "match": "locanda verde", "basis": "fo"}
+{"sub": "FoodNYC", "seed": "smalls", "match": "all blues", "basis": "o"}
+{"sub": "FoodNYC", "seed": "smalls", "match": "bar orai", "basis": "o"}
+{"sub": "FoodNYC", "seed": "residence of mr moto", "match": "umeko", "basis": "f"}
+{"sub": "FoodNYC", "seed": "residence of mr moto", "match": "tomoni", "basis": "f"}
+{"sub": "FoodNYC", "seed": "thai bkk", "match": "wondee siam", "basis": "f"}
+{"sub": "FoodNYC", "seed": "puglia", "match": "patrizias", "basis": "fo"}
+{"sub": "FoodNYC", "seed": "puglia", "match": "da nico ristorante", "basis": "f"}
+{"sub": "FoodNYC", "seed": "puglia", "match": "arte cafe el coco", "basis": "fo"}
+{"sub": "FoodNYC", "seed": "puglia", "match": "carmines", "basis": "fo"}
+{"sub": "FoodNYC", "seed": "puglia", "match": "la mela", "basis": "fo"}
+{"sub": "FoodNYC", "seed": "puglia", "match": "kyma", "basis": "o"}
+{"sub": "FoodNYC", "seed": "puglia", "match": "hasalon", "basis": "o"}
+{"sub": "FoodNYC", "seed": "puglia", "match": "sammys", "basis": "o"}
+{"sub": "FoodNYC", "seed": "puglia", "match": "il cortile", "basis": "f"}
+{"sub": "FoodNYC", "seed": "oh taisho", "match": "nonono", "basis": "f"}
+{"sub": "FoodNYC", "seed": "oh taisho", "match": "izakaya mew", "basis": "f"}
+{"sub": "FoodNYC", "seed": "oh taisho", "match": "izakaya", "basis": "f"}
+{"sub": "FoodNYC", "seed": "oh taisho", "match": "izakaya juraku", "basis": "f"}
+{"sub": "FoodNYC", "seed": "oh taisho", "match": "village yokocho", "basis": "f"}
+{"sub": "FoodNYC", "seed": "oh taisho", "match": "kenka", "basis": "f"}
+{"sub": "FoodNYC", "seed": "oh taisho", "match": "yopparai", "basis": "f"}
+{"sub": "FoodNYC", "seed": "oh taisho", "match": "toriya", "basis": "f"}
+{"sub": "FoodNYC", "seed": "oh taisho", "match": "rockmeisha", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "moos craft barbecue", "match": "dr hogly woglys tyler texas bbq", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "toscana", "match": "raos hollywood", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "jikoni", "match": "banadir", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "getty center afternoon tea", "match": "hotel bel air", "basis": "o"}
+{"sub": "FoodLosAngeles", "seed": "twoheys", "match": "pie n burger", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "granville", "match": "stanleys", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "granville", "match": "hugos", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "granville", "match": "henry", "basis": "o"}
+{"sub": "FoodLosAngeles", "seed": "granville", "match": "front yard", "basis": "o"}
+{"sub": "FoodLosAngeles", "seed": "granville", "match": "marmalade cafe", "basis": "o"}
+{"sub": "FoodLosAngeles", "seed": "granville", "match": "lunetta", "basis": "o"}
+{"sub": "FoodLosAngeles", "seed": "tomboys", "match": "pinks", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tomboys", "match": "arrys super burger", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tomboys", "match": "hat", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tomboys", "match": "black sheep burgers", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tomboys", "match": "flookys", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tomboys", "match": "chronis", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tomboys", "match": "munch box", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tomboys", "match": "hi life burger", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tomboys", "match": "tail o the pup", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tomboys", "match": "carneys", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tomboys", "match": "cupids", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tomboys", "match": "original tops", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tomboys", "match": "tops jr", "basis": "f"}
+{"sub": "chicagofood", "seed": "tea around town", "match": "russian tea time", "basis": "o"}
+{"sub": "chicagofood", "seed": "ron of japan", "match": "fire bowl hibachi", "basis": "f"}
+{"sub": "chicagofood", "seed": "ron of japan", "match": "tanoshii", "basis": "f"}
+{"sub": "chicagofood", "seed": "happy camper", "match": "dagostinos pizza", "basis": "f"}
+{"sub": "chicagofood", "seed": "happy camper", "match": "paradise park", "basis": "fo"}
+{"sub": "chicagofood", "seed": "happy camper", "match": "graystone tavern", "basis": "o"}
+{"sub": "chicagofood", "seed": "happy camper", "match": "parlor pizza bar", "basis": "fo"}
+{"sub": "chicagofood", "seed": "happy camper", "match": "ranallis", "basis": "fo"}
+{"sub": "chicagofood", "seed": "happy camper", "match": "michaels", "basis": "f"}
+{"sub": "chicagofood", "seed": "happy camper", "match": "homeslice", "basis": "fo"}
+{"sub": "chicagofood", "seed": "caribella", "match": "cafe con leche", "basis": "f"}
+{"sub": "chicagofood", "seed": "caribella", "match": "casa yari", "basis": "f"}
+{"sub": "chicagofood", "seed": "caribella", "match": "tribu caffe", "basis": "f"}
+{"sub": "chicagofood", "seed": "caribella", "match": "tiztal cafe", "basis": "f"}
+{"sub": "chicagofood", "seed": "caribella", "match": "pastores brunch", "basis": "f"}
+{"sub": "chicagofood", "seed": "caribella", "match": "savannah", "basis": "f"}
+{"sub": "chicagofood", "seed": "caribella", "match": "bryn mawr breakfast club", "basis": "f"}
+{"sub": "chicagofood", "seed": "caribella", "match": "sam georges", "basis": "f"}
+{"sub": "chicagofood", "seed": "caribella", "match": "janiks cafe", "basis": "f"}
+{"sub": "chicagofood", "seed": "caribella", "match": "spice by cmb", "basis": "f"}
+{"sub": "chicagofood", "seed": "caribella", "match": "nellies", "basis": "f"}
+{"sub": "FoodToronto", "seed": "gelato on the danny", "match": "mizzica gelato", "basis": "f"}
+{"sub": "FoodToronto", "seed": "keating channel pub", "match": "breakwall", "basis": "fo"}
+{"sub": "FoodToronto", "seed": "pho que ling", "match": "pho linh", "basis": "f"}
+{"sub": "FoodToronto", "seed": "pho que ling", "match": "vietnoms", "basis": "f"}
+{"sub": "FoodToronto", "seed": "manotas", "match": "delicious empanadas", "basis": "f"}
+{"sub": "FoodToronto", "seed": "cactus club", "match": "earls", "basis": "o"}
+{"sub": "FoodToronto", "seed": "cactus club", "match": "king taps", "basis": "o"}
+{"sub": "FoodToronto", "seed": "cactus club", "match": "kelseys", "basis": "o"}
+{"sub": "FoodToronto", "seed": "cactus club", "match": "moxies", "basis": "o"}
+{"sub": "FoodToronto", "seed": "cactus club", "match": "keg", "basis": "f"}
+{"sub": "FoodToronto", "seed": "cactus club", "match": "joeys", "basis": "o"}
+{"sub": "FoodToronto", "seed": "cactus club", "match": "joey", "basis": "o"}
+{"sub": "FoodToronto", "seed": "cocktail bar", "match": "mother", "basis": "o"}
+{"sub": "FoodToronto", "seed": "cocktail bar", "match": "bar pompette", "basis": "o"}
+{"sub": "FoodToronto", "seed": "cocktail bar", "match": "uh bar", "basis": "o"}
+{"sub": "FoodToronto", "seed": "cocktail bar", "match": "suite 115", "basis": "o"}
+{"sub": "FoodToronto", "seed": "cocktail bar", "match": "compton ave", "basis": "o"}
+{"sub": "FoodToronto", "seed": "cocktail bar", "match": "civil works", "basis": "o"}
+{"sub": "FoodToronto", "seed": "cocktail bar", "match": "civil liberties", "basis": "o"}
+{"sub": "FoodToronto", "seed": "cocktail bar", "match": "rhum corner", "basis": "o"}
+{"sub": "denverfood", "seed": "bar max", "match": "room for milly", "basis": "o"}
+{"sub": "denverfood", "seed": "bar max", "match": "salita", "basis": "o"}
+{"sub": "denverfood", "seed": "bar max", "match": "my boy tony", "basis": "o"}
+{"sub": "denverfood", "seed": "bar max", "match": "lowbeam", "basis": "o"}
+{"sub": "denverfood", "seed": "bar max", "match": "cruise room", "basis": "o"}
+{"sub": "denverfood", "seed": "bar max", "match": "w g", "basis": "o"}
+{"sub": "denverfood", "seed": "bar max", "match": "englewood grand", "basis": "o"}
+{"sub": "denverfood", "seed": "bar max", "match": "union lodge no 1", "basis": "o"}
+{"sub": "denverfood", "seed": "bar max", "match": "middleman", "basis": "o"}
+{"sub": "denverfood", "seed": "bar max", "match": "lazy greyhound", "basis": "o"}
+{"sub": "denverfood", "seed": "bar max", "match": "blend co", "basis": "o"}
+{"sub": "denverfood", "seed": "52thirty", "match": "woods", "basis": "o"}
+{"sub": "denverfood", "seed": "52thirty", "match": "peaks lounge", "basis": "o"}
+{"sub": "austinfood", "seed": "bread boat", "match": "russia house", "basis": "f"}
+{"sub": "austinfood", "seed": "flightpath coffeehouse", "match": "cafe creme", "basis": "o"}
+{"sub": "austinfood", "seed": "monument cafe", "match": "phoebes diner", "basis": "f"}
+{"sub": "austinfood", "seed": "cosmics", "match": "genuine joe coffeehouse", "basis": "o"}
+{"sub": "austinfood", "seed": "radio rosewood", "match": "strangelove", "basis": "o"}
+{"sub": "austinfood", "seed": "radio rosewood", "match": "radio coffee beer", "basis": "o"}
+{"sub": "austinfood", "seed": "radio rosewood", "match": "sweet sensei", "basis": "o"}
+{"sub": "austinfood", "seed": "radio rosewood", "match": "cosmic saltillo", "basis": "o"}
+{"sub": "austinfood", "seed": "radio rosewood", "match": "lazydaze coffee shop", "basis": "o"}
+{"sub": "austinfood", "seed": "radio rosewood", "match": "stargazer", "basis": "o"}
+{"sub": "austinfood", "seed": "pins", "match": "bouldin acres", "basis": "o"}
+{"sub": "austinfood", "seed": "pins", "match": "vigilante gaming bar", "basis": "o"}
+{"sub": "austinfood", "seed": "pins", "match": "pinballz", "basis": "o"}
+{"sub": "austinfood", "seed": "pins", "match": "cidercade", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "chicken over rice", "match": "tahini", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "brigantine", "match": "coasterra", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "brigantine", "match": "c level", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "brigantine", "match": "tom hams", "basis": "fo"}
+{"sub": "FoodSanDiego", "seed": "brigantine", "match": "jakes", "basis": "fo"}
+{"sub": "FoodSanDiego", "seed": "brigantine", "match": "ketch", "basis": "fo"}
+{"sub": "FoodSanDiego", "seed": "brigantine", "match": "bali hai", "basis": "o"}
+{"sub": "FoodNYC", "seed": "charlie bird", "match": "popina", "basis": "f"}
+{"sub": "FoodNYC", "seed": "charlie bird", "match": "king", "basis": "f"}
+{"sub": "FoodNYC", "seed": "smalls", "match": "bathtub gin", "basis": "o"}
+{"sub": "FoodNYC", "seed": "929", "match": "sip guzzle", "basis": "o"}
+{"sub": "FoodNYC", "seed": "929", "match": "pegu club", "basis": "o"}
+{"sub": "FoodNYC", "seed": "puglia", "match": "supper", "basis": "f"}
+{"sub": "FoodNYC", "seed": "mis tierras colombianas", "match": "pollos mario", "basis": "f"}
+{"sub": "FoodNYC", "seed": "farook halal", "match": "santa halal", "basis": "f"}
+{"sub": "FoodNYC", "seed": "farook halal", "match": "eat it", "basis": "f"}
+{"sub": "FoodNYC", "seed": "farook halal", "match": "oasis", "basis": "f"}
+{"sub": "FoodNYC", "seed": "farook halal", "match": "sammys", "basis": "f"}
+{"sub": "FoodNYC", "seed": "farook halal", "match": "royal grill", "basis": "f"}
+{"sub": "FoodNYC", "seed": "farook halal", "match": "mahmouds", "basis": "f"}
+{"sub": "FoodNYC", "seed": "farook halal", "match": "midos", "basis": "f"}
+{"sub": "FoodNYC", "seed": "farook halal", "match": "sammys halal", "basis": "f"}
+{"sub": "FoodNYC", "seed": "silvana", "match": "rainbow falafel", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "moos craft barbecue", "match": "kitchens corner", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "karibbean cuisine", "match": "ackee bamboo jamaican cuisine", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "twoheys", "match": "mels drive in", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "twoheys", "match": "bobs big boy", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tomboys", "match": "okis dog", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "jajamyun at the ppong", "match": "young king", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "jajamyun at the ppong", "match": "little china", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "jajamyun at the ppong", "match": "zzamong", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "jajamyun at the ppong", "match": "jumsim", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tierra caliente", "match": "la esquina", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tierra caliente", "match": "barragans", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tierra caliente", "match": "la fogata", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tierra caliente", "match": "sabores oaxaquenos", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tierra caliente", "match": "joselitos", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tierra caliente", "match": "taqueria los anaya", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tierra caliente", "match": "la fonda", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tierra caliente", "match": "cielito lindo", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tierra caliente", "match": "el parian", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tierra caliente", "match": "la abeja", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tierra caliente", "match": "el huarachito", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "tierra caliente", "match": "la carreta", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "redwood pie", "match": "triple beam pizza", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "redwood pie", "match": "fiorelli pizza", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "redwood pie", "match": "lenzinis pizza", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "redwood pie", "match": "flour", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "redwood pie", "match": "two doughs", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "redwood pie", "match": "786 degrees pizza", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "redwood pie", "match": "coop", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "redwood pie", "match": "purgatory pizza", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "redwood pie", "match": "petramale pizza", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "redwood pie", "match": "prime pizza", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "redwood pie", "match": "cosetta", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "redwood pie", "match": "pizza wagon", "basis": "f"}
+{"sub": "chicagofood", "seed": "boeufhaus", "match": "jack gibbons", "basis": "f"}
+{"sub": "chicagofood", "seed": "boeufhaus", "match": "butcher the bear", "basis": "f"}
+{"sub": "chicagofood", "seed": "shinnicks", "match": "delilahs", "basis": "o"}
+{"sub": "chicagofood", "seed": "shinnicks", "match": "chipp inn", "basis": "o"}
+{"sub": "chicagofood", "seed": "caribella", "match": "early morning delight", "basis": "f"}
+{"sub": "chicagofood", "seed": "borinken cakes", "match": "house of cakes", "basis": "f"}
+{"sub": "chicagofood", "seed": "borinken cakes", "match": "jennivees bakery cafe", "basis": "f"}
+{"sub": "chicagofood", "seed": "borinken cakes", "match": "pie pie my darling", "basis": "f"}
+{"sub": "chicagofood", "seed": "borinken cakes", "match": "lutz continental cafe pastry shop", "basis": "f"}
+{"sub": "chicagofood", "seed": "borinken cakes", "match": "marcelas cafe", "basis": "f"}
+{"sub": "chicagofood", "seed": "borinken cakes", "match": "geraldines", "basis": "f"}
+{"sub": "chicagofood", "seed": "borinken cakes", "match": "cafe central", "basis": "f"}
+{"sub": "chicagofood", "seed": "cousins maine lobster", "match": "dirks", "basis": "f"}
+{"sub": "chicagofood", "seed": "cousins maine lobster", "match": "happy lobster", "basis": "f"}
+{"sub": "chicagofood", "seed": "cousins maine lobster", "match": "fish guy", "basis": "f"}
+{"sub": "chicagofood", "seed": "cousins maine lobster", "match": "lukes lobster", "basis": "f"}
+{"sub": "FoodToronto", "seed": "pho que ling", "match": "nang saigon", "basis": "f"}
+{"sub": "FoodToronto", "seed": "karvan", "match": "shamshiri", "basis": "f"}
+{"sub": "FoodToronto", "seed": "karvan", "match": "takht e tavoos", "basis": "f"}
+{"sub": "denverfood", "seed": "hamburguesas don jesus", "match": "snarfburger", "basis": "f"}
+{"sub": "denverfood", "seed": "bar max", "match": "run for the roses", "basis": "o"}
+{"sub": "denverfood", "seed": "auras bakery", "match": "good bread", "basis": "f"}
+{"sub": "denverfood", "seed": "auras bakery", "match": "lodough", "basis": "f"}
+{"sub": "denverfood", "seed": "auras bakery", "match": "trompeau bakery", "basis": "f"}
+{"sub": "denverfood", "seed": "auras bakery", "match": "catira", "basis": "f"}
+{"sub": "denverfood", "seed": "auras bakery", "match": "poulette bakeshop", "basis": "f"}
+{"sub": "denverfood", "seed": "auras bakery", "match": "bakery four", "basis": "f"}
+{"sub": "denverfood", "seed": "auras bakery", "match": "detour bakery", "basis": "f"}
+{"sub": "denverfood", "seed": "auras bakery", "match": "tokyo premium bakery", "basis": "f"}
+{"sub": "denverfood", "seed": "auras bakery", "match": "getrights", "basis": "f"}
+{"sub": "denverfood", "seed": "auras bakery", "match": "mr bakery", "basis": "f"}
+{"sub": "denverfood", "seed": "vin xuong", "match": "bakers palace", "basis": "f"}
+{"sub": "denverfood", "seed": "vin xuong", "match": "ba le", "basis": "f"}
+{"sub": "denverfood", "seed": "vin xuong", "match": "new saigon", "basis": "f"}
+{"sub": "denverfood", "seed": "vin xuong", "match": "golden banh mi", "basis": "f"}
+{"sub": "denverfood", "seed": "vin xuong", "match": "new saigon bakery", "basis": "f"}
+{"sub": "denverfood", "seed": "vin xuong", "match": "bahn mi station", "basis": "f"}
+{"sub": "denverfood", "seed": "vin xuong", "match": "banh mi u", "basis": "f"}
+{"sub": "austinfood", "seed": "monument cafe", "match": "maxines", "basis": "f"}
+{"sub": "austinfood", "seed": "bep co tham", "match": "tan my", "basis": "f"}
+{"sub": "austinfood", "seed": "bep co tham", "match": "fresh bowl", "basis": "f"}
+{"sub": "austinfood", "seed": "bep co tham", "match": "kuways", "basis": "f"}
+{"sub": "austinfood", "seed": "bep co tham", "match": "saigon quan", "basis": "f"}
+{"sub": "austinfood", "seed": "bep co tham", "match": "bun belly", "basis": "f"}
+{"sub": "austinfood", "seed": "bep co tham", "match": "pho phong luu", "basis": "f"}
+{"sub": "austinfood", "seed": "bep co tham", "match": "le bleu", "basis": "f"}
+{"sub": "austinfood", "seed": "bep co tham", "match": "sunflower vietnamese cuisine", "basis": "f"}
+{"sub": "austinfood", "seed": "bep co tham", "match": "lilys sandwich", "basis": "f"}
+{"sub": "austinfood", "seed": "bep co tham", "match": "bep saigon", "basis": "f"}
+{"sub": "austinfood", "seed": "foxys proper pub", "match": "dead rabbit", "basis": "o"}
+{"sub": "austinfood", "seed": "foxys proper pub", "match": "jack gingers", "basis": "o"}
+{"sub": "austinfood", "seed": "foxys proper pub", "match": "kellys irish pub", "basis": "o"}
+{"sub": "austinfood", "seed": "foxys proper pub", "match": "murrays", "basis": "o"}
+{"sub": "austinfood", "seed": "foxys proper pub", "match": "draught house", "basis": "o"}
+{"sub": "austinfood", "seed": "foxys proper pub", "match": "kenney fort pub", "basis": "o"}
+{"sub": "austinfood", "seed": "foxys proper pub", "match": "b d rileys pub at mueller", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "tacos el gordo", "match": "tijuanazo", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "fathom", "match": "ketch", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "chicken over rice", "match": "michelines pita house", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "realm of the 52 remedies", "match": "youngblood", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "casa machado", "match": "ortegas", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "torrey pines gliderport", "match": "fathom bistro", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "brigantine", "match": "mitchs seafood", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "camellia road", "match": "yun tea", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "camellia road", "match": "paru", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "camellia road", "match": "wushiland", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "camellia road", "match": "chagee", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "camellia road", "match": "yun", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "camellia road", "match": "omomo", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "camellia road", "match": "yun tea house", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "surfing crab", "match": "boiling crab", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "surfing crab", "match": "crab hut", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "surfing crab", "match": "shrimp heads", "basis": "f"}
+{"sub": "FoodNYC", "seed": "eyval", "match": "tanoreen caterers", "basis": "f"}
+{"sub": "FoodNYC", "seed": "via carota", "match": "malaparte", "basis": "f"}
+{"sub": "FoodNYC", "seed": "warique garden", "match": "urubamba", "basis": "f"}
+{"sub": "FoodNYC", "seed": "psaraki", "match": "bahari estiatorio", "basis": "f"}
+{"sub": "FoodNYC", "seed": "psaraki", "match": "taverna kyclades", "basis": "f"}
+{"sub": "FoodNYC", "seed": "psaraki", "match": "tellys taverna", "basis": "f"}
+{"sub": "FoodNYC", "seed": "psaraki", "match": "anassa taverna", "basis": "f"}
+{"sub": "FoodNYC", "seed": "psaraki", "match": "stamatis", "basis": "f"}
+{"sub": "FoodNYC", "seed": "psaraki", "match": "agnanti", "basis": "f"}
+{"sub": "FoodNYC", "seed": "psaraki", "match": "symposium", "basis": "f"}
+{"sub": "FoodNYC", "seed": "psaraki", "match": "greek kitchen", "basis": "f"}
+{"sub": "FoodNYC", "seed": "mizu", "match": "sushi hatsune", "basis": "f"}
+{"sub": "FoodNYC", "seed": "mizu", "match": "ki sushi", "basis": "f"}
+{"sub": "FoodNYC", "seed": "mizu", "match": "marumi", "basis": "f"}
+{"sub": "FoodNYC", "seed": "mizu", "match": "samurai mama", "basis": "f"}
+{"sub": "FoodNYC", "seed": "mizu", "match": "geido", "basis": "f"}
+{"sub": "FoodNYC", "seed": "mizu", "match": "douska", "basis": "f"}
+{"sub": "FoodNYC", "seed": "mizu", "match": "sushi by woo", "basis": "f"}
+{"sub": "FoodNYC", "seed": "mizu", "match": "takesushi", "basis": "f"}
+{"sub": "FoodNYC", "seed": "joes ginger", "match": "deluxe green bo", "basis": "f"}
+{"sub": "FoodNYC", "seed": "joes ginger", "match": "shanghai 21", "basis": "f"}
+{"sub": "FoodNYC", "seed": "joes ginger", "match": "liu liu sheng jian", "basis": "f"}
+{"sub": "FoodNYC", "seed": "joes ginger", "match": "nan xiang xiao long bao", "basis": "f"}
+{"sub": "FoodNYC", "seed": "joes ginger", "match": "bao", "basis": "f"}
+{"sub": "FoodNYC", "seed": "joes ginger", "match": "joes shanghai", "basis": "f"}
+{"sub": "FoodNYC", "seed": "joes ginger", "match": "456 new shanghai", "basis": "f"}
+{"sub": "FoodNYC", "seed": "joes ginger", "match": "supreme", "basis": "f"}
+{"sub": "FoodNYC", "seed": "joes ginger", "match": "shanghai you garden", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "redwood pie", "match": "mulberry", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "redwood pie", "match": "luggage room", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "paolis", "match": "fresh brothers", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "paolis", "match": "delicious pizza", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "paolis", "match": "secret pizza", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "paolis", "match": "rances", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "paolis", "match": "lenzinis pizza", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "paolis", "match": "mulberry street pizzeria", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "monsieur dior", "match": "mistral", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "monsieur dior", "match": "providence", "basis": "fo"}
+{"sub": "FoodLosAngeles", "seed": "monsieur dior", "match": "seline", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "monsieur dior", "match": "petit trois", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "monsieur dior", "match": "electric bleu", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "monsieur dior", "match": "meteora", "basis": "fo"}
+{"sub": "FoodLosAngeles", "seed": "monsieur dior", "match": "muse", "basis": "fo"}
+{"sub": "FoodLosAngeles", "seed": "monsieur dior", "match": "little door", "basis": "o"}
+{"sub": "chicagofood", "seed": "shinnicks", "match": "simons", "basis": "o"}
+{"sub": "chicagofood", "seed": "port edward", "match": "elia", "basis": "o"}
+{"sub": "chicagofood", "seed": "port edward", "match": "nobu", "basis": "o"}
+{"sub": "chicagofood", "seed": "marcellos father sons pizza", "match": "franks pizzeria", "basis": "f"}
+{"sub": "chicagofood", "seed": "marcellos father sons pizza", "match": "mama lunas", "basis": "f"}
+{"sub": "chicagofood", "seed": "marcellos father sons pizza", "match": "nancys pizza", "basis": "f"}
+{"sub": "chicagofood", "seed": "marcellos father sons pizza", "match": "villa rosa", "basis": "f"}
+{"sub": "chicagofood", "seed": "marcellos father sons pizza", "match": "maries pizza", "basis": "f"}
+{"sub": "chicagofood", "seed": "marcellos father sons pizza", "match": "pats pizza", "basis": "f"}
+{"sub": "chicagofood", "seed": "marcellos father sons pizza", "match": "gullivers", "basis": "f"}
+{"sub": "chicagofood", "seed": "marcellos father sons pizza", "match": "villa palermo", "basis": "f"}
+{"sub": "chicagofood", "seed": "marcellos father sons pizza", "match": "michaels", "basis": "f"}
+{"sub": "FoodToronto", "seed": "bonimi", "match": "budapest", "basis": "f"}
+{"sub": "FoodToronto", "seed": "manotas", "match": "latin taste", "basis": "f"}
+{"sub": "FoodToronto", "seed": "manotas", "match": "colombian street food", "basis": "f"}
+{"sub": "FoodToronto", "seed": "el inka peruvian", "match": "nuna", "basis": "f"}
+{"sub": "FoodToronto", "seed": "el inka peruvian", "match": "chotto matte", "basis": "f"}
+{"sub": "FoodToronto", "seed": "el inka peruvian", "match": "latin taste", "basis": "f"}
+{"sub": "FoodToronto", "seed": "el inka peruvian", "match": "la bella managua", "basis": "f"}
+{"sub": "FoodToronto", "seed": "insomnia", "match": "mahas", "basis": "f"}
+{"sub": "FoodToronto", "seed": "insomnia", "match": "almond butterfly", "basis": "f"}
+{"sub": "FoodToronto", "seed": "insomnia", "match": "hugs sarcasm", "basis": "f"}
+{"sub": "FoodToronto", "seed": "insomnia", "match": "futures", "basis": "f"}
+{"sub": "FoodToronto", "seed": "insomnia", "match": "easy", "basis": "f"}
+{"sub": "FoodToronto", "seed": "insomnia", "match": "evviva", "basis": "f"}
+{"sub": "FoodToronto", "seed": "insomnia", "match": "chadwicks", "basis": "f"}
+{"sub": "FoodToronto", "seed": "insomnia", "match": "mildreds temple kitchen", "basis": "f"}
+{"sub": "FoodToronto", "seed": "insomnia", "match": "lavenue", "basis": "f"}
+{"sub": "denverfood", "seed": "auras bakery", "match": "poulette", "basis": "f"}
+{"sub": "denverfood", "seed": "josephinas", "match": "pagliaccis", "basis": "f"}
+{"sub": "denverfood", "seed": "irish snug", "match": "doughertys", "basis": "o"}
+{"sub": "denverfood", "seed": "irish snug", "match": "clancys", "basis": "o"}
+{"sub": "denverfood", "seed": "irish snug", "match": "abbey tavern", "basis": "o"}
+{"sub": "denverfood", "seed": "irish snug", "match": "finleys", "basis": "o"}
+{"sub": "denverfood", "seed": "irish snug", "match": "nallens", "basis": "o"}
+{"sub": "austinfood", "seed": "perrys", "match": "garrison", "basis": "f"}
+{"sub": "austinfood", "seed": "tulsi", "match": "rock n grill", "basis": "f"}
+{"sub": "austinfood", "seed": "jjim korean braised bbq", "match": "koriente", "basis": "f"}
+{"sub": "austinfood", "seed": "jjim korean braised bbq", "match": "soha", "basis": "f"}
+{"sub": "austinfood", "seed": "jjim korean braised bbq", "match": "donkey mos korean fried chicken", "basis": "f"}
+{"sub": "austinfood", "seed": "jjim korean braised bbq", "match": "banjoo", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "brigantine", "match": "mabels gone fishing", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "joint", "match": "nekosan", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "joint", "match": "harney sushi", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "joint", "match": "hane sushi", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "joint", "match": "holding company", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "joint", "match": "sushi kuchi", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "joint", "match": "lumi", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "el indio", "match": "humbertos", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "el indio", "match": "las brasas", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "el indio", "match": "taco stand", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "el indio", "match": "maritzas", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "el indio", "match": "tacos el panson", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "el indio", "match": "tj tacos", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "el indio", "match": "tortilleria lily", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "el indio", "match": "papas tacos", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "el indio", "match": "la perla 3", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "el indio", "match": "el nopalito", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "el indio", "match": "pancho villa", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "el indio", "match": "tacos el gordo", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "cannonball sushi", "match": "fish market", "basis": "f"}
+{"sub": "FoodNYC", "seed": "kefi", "match": "beyoglu", "basis": "f"}
+{"sub": "FoodNYC", "seed": "prune", "match": "loring place", "basis": "f"}
+{"sub": "FoodNYC", "seed": "prune", "match": "union square cafe daily provisions", "basis": "f"}
+{"sub": "FoodNYC", "seed": "prune", "match": "northeast kingdom", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "redwood pie", "match": "robertas", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "upper crust pizza", "match": "folks pizzeria", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "upper crust pizza", "match": "mulberry", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "upper crust pizza", "match": "coop", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "upper crust pizza", "match": "prime pizza", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "upper crust pizza", "match": "flour pizzeria", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "upper crust pizza", "match": "pizza boy", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "upper crust pizza", "match": "shins pizza", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "upper crust pizza", "match": "two doughs", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "upper crust pizza", "match": "stella barra pizzeria", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "upper crust pizza", "match": "lenzinis pizza", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "upper crust pizza", "match": "mulberry street pizzeria", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "upper crust pizza", "match": "little dynamite", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "upper crust pizza", "match": "petramale pizza", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "stella barra pizzeria", "match": "coop", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "stella barra pizzeria", "match": "jones", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "stella barra pizzeria", "match": "secret pizza", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "stella barra pizzeria", "match": "little dynamite", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "stella barra pizzeria", "match": "prime pizza", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "stella barra pizzeria", "match": "lenzinis pizza", "basis": "f"}
+{"sub": "chicagofood", "seed": "marcellos father sons pizza", "match": "la villa", "basis": "f"}
+{"sub": "chicagofood", "seed": "marcellos father sons pizza", "match": "porettas", "basis": "f"}
+{"sub": "chicagofood", "seed": "marcellos father sons pizza", "match": "mr vs", "basis": "f"}
+{"sub": "chicagofood", "seed": "macks golden pheasant", "match": "bavarian lodge", "basis": "f"}
+{"sub": "chicagofood", "seed": "macks golden pheasant", "match": "highlander house", "basis": "f"}
+{"sub": "chicagofood", "seed": "macks golden pheasant", "match": "westchester inn", "basis": "f"}
+{"sub": "chicagofood", "seed": "macks golden pheasant", "match": "grand dukes", "basis": "f"}
+{"sub": "chicagofood", "seed": "macks golden pheasant", "match": "cafe prague", "basis": "f"}
+{"sub": "chicagofood", "seed": "nightwood", "match": "giant", "basis": "f"}
+{"sub": "FoodToronto", "seed": "mermaid", "match": "honest weight", "basis": "f"}
+{"sub": "denverfood", "seed": "irish snug", "match": "abbey", "basis": "o"}
+{"sub": "denverfood", "seed": "round the corner", "match": "nadc", "basis": "f"}
+{"sub": "denverfood", "seed": "round the corner", "match": "not a damn chance", "basis": "f"}
+{"sub": "denverfood", "seed": "round the corner", "match": "bobs atomic", "basis": "f"}
+{"sub": "denverfood", "seed": "round the corner", "match": "snarfburger", "basis": "f"}
+{"sub": "denverfood", "seed": "round the corner", "match": "crown burger", "basis": "f"}
+{"sub": "denverfood", "seed": "round the corner", "match": "big sky burger", "basis": "f"}
+{"sub": "denverfood", "seed": "round the corner", "match": "in n out", "basis": "f"}
+{"sub": "denverfood", "seed": "round the corner", "match": "fatburger", "basis": "f"}
+{"sub": "denverfood", "seed": "hornet", "match": "pub on pearl", "basis": "o"}
+{"sub": "denverfood", "seed": "hornet", "match": "wazee supper club", "basis": "o"}
+{"sub": "denverfood", "seed": "hornet", "match": "racines", "basis": "o"}
+{"sub": "denverfood", "seed": "hornet", "match": "hi dive", "basis": "o"}
+{"sub": "austinfood", "seed": "foxys proper pub", "match": "cork barrel", "basis": "o"}
+{"sub": "austinfood", "seed": "naus", "match": "hill berts burgers", "basis": "f"}
+{"sub": "austinfood", "seed": "naus", "match": "frisco", "basis": "f"}
+{"sub": "austinfood", "seed": "naus", "match": "billys on burnet", "basis": "f"}
+{"sub": "austinfood", "seed": "naus", "match": "players", "basis": "f"}
+{"sub": "austinfood", "seed": "naus", "match": "dirtys", "basis": "f"}
+{"sub": "austinfood", "seed": "naus", "match": "jims", "basis": "f"}
+{"sub": "austinfood", "seed": "naus", "match": "burger tex", "basis": "f"}
+{"sub": "austinfood", "seed": "naus", "match": "gold burger diner", "basis": "f"}
+{"sub": "austinfood", "seed": "naus", "match": "gm steakhouse", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "el indio", "match": "lucha libre", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "luckys breakfast", "match": "breakfast republic", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "luckys breakfast", "match": "br", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "luckys breakfast", "match": "big kitchen", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "luckys breakfast", "match": "hob nob hill", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "luckys breakfast", "match": "little lion cafe", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "luckys breakfast", "match": "swamis", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "little miss", "match": "pure project", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "little miss", "match": "stone brewery", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "little miss", "match": "seek", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "little miss", "match": "harland brewing", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "little miss", "match": "blind lady", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "little miss", "match": "villains brewing", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "little miss", "match": "modern times", "basis": "o"}
+{"sub": "FoodNYC", "seed": "jiang nan", "match": "decoy", "basis": "f"}
+{"sub": "FoodNYC", "seed": "jiang nan", "match": "golden wuish", "basis": "f"}
+{"sub": "FoodNYC", "seed": "jiang nan", "match": "juqi", "basis": "f"}
+{"sub": "FoodNYC", "seed": "jiang nan", "match": "chef huang", "basis": "f"}
+{"sub": "FoodNYC", "seed": "jiang nan", "match": "hutong", "basis": "f"}
+{"sub": "FoodNYC", "seed": "jiang nan", "match": "cheli", "basis": "f"}
+{"sub": "FoodNYC", "seed": "jiang nan", "match": "peking duck house", "basis": "f"}
+{"sub": "FoodNYC", "seed": "sao mai", "match": "madame vos", "basis": "f"}
+{"sub": "FoodNYC", "seed": "sao mai", "match": "high lua vietnamese kitchen", "basis": "f"}
+{"sub": "FoodNYC", "seed": "sao mai", "match": "non la", "basis": "f"}
+{"sub": "FoodNYC", "seed": "sao mai", "match": "pho bang", "basis": "f"}
+{"sub": "FoodNYC", "seed": "sao mai", "match": "tenten", "basis": "f"}
+{"sub": "FoodNYC", "seed": "sao mai", "match": "thai son vietnamese cuisine", "basis": "f"}
+{"sub": "FoodNYC", "seed": "nobody told me", "match": "wolfe", "basis": "fo"}
+{"sub": "FoodNYC", "seed": "nobody told me", "match": "5 napkin burger", "basis": "f"}
+{"sub": "FoodNYC", "seed": "nobody told me", "match": "burger pizza heights", "basis": "f"}
+{"sub": "FoodNYC", "seed": "nobody told me", "match": "swoonys", "basis": "f"}
+{"sub": "FoodNYC", "seed": "nobody told me", "match": "pauls da burger joint", "basis": "f"}
+{"sub": "FoodNYC", "seed": "halal cart chicken rice cart across from bryant park", "match": "indian king", "basis": "f"}
+{"sub": "FoodNYC", "seed": "halal cart chicken rice cart across from bryant park", "match": "royal halal", "basis": "f"}
+{"sub": "FoodNYC", "seed": "halal cart chicken rice cart across from bryant park", "match": "santa", "basis": "f"}
+{"sub": "FoodNYC", "seed": "bluestone", "match": "stumptown coffee", "basis": "f"}
+{"sub": "FoodNYC", "seed": "bluestone", "match": "think coffee", "basis": "f"}
+{"sub": "FoodNYC", "seed": "bluestone", "match": "bird branch", "basis": "f"}
+{"sub": "FoodNYC", "seed": "bluestone", "match": "yannis coffee", "basis": "f"}
+{"sub": "FoodNYC", "seed": "bluestone", "match": "everyman espresso", "basis": "f"}
+{"sub": "FoodToronto", "seed": "night baker", "match": "eight cookies", "basis": "f"}
+{"sub": "FoodToronto", "seed": "night baker", "match": "crumbl", "basis": "f"}
+{"sub": "FoodToronto", "seed": "night baker", "match": "cookeys", "basis": "f"}
+{"sub": "FoodToronto", "seed": "night baker", "match": "craigs", "basis": "f"}
+{"sub": "FoodToronto", "seed": "night baker", "match": "andreas cookies", "basis": "f"}
+{"sub": "FoodToronto", "seed": "night baker", "match": "bocados", "basis": "f"}
+{"sub": "FoodToronto", "seed": "night baker", "match": "le gourmand", "basis": "f"}
+{"sub": "FoodToronto", "seed": "night baker", "match": "andreas", "basis": "f"}
+{"sub": "FoodToronto", "seed": "dominos", "match": "nova", "basis": "f"}
+{"sub": "FoodToronto", "seed": "dominos", "match": "pizza pizza", "basis": "f"}
+{"sub": "FoodToronto", "seed": "dominos", "match": "pizza gigi", "basis": "f"}
+{"sub": "FoodToronto", "seed": "dominos", "match": "241", "basis": "f"}
+{"sub": "FoodToronto", "seed": "dominos", "match": "maker", "basis": "f"}
+{"sub": "FoodToronto", "seed": "dominos", "match": "pizzaiolo", "basis": "f"}
+{"sub": "FoodToronto", "seed": "dominos", "match": "pizza nova", "basis": "f"}
+{"sub": "FoodToronto", "seed": "dominos", "match": "blondies", "basis": "f"}
+{"sub": "FoodToronto", "seed": "dominos", "match": "juniors pizza", "basis": "f"}
+{"sub": "FoodToronto", "seed": "tatsuros", "match": "ohiru", "basis": "f"}
+{"sub": "FoodToronto", "seed": "tatsuros", "match": "good fork", "basis": "f"}
+{"sub": "FoodToronto", "seed": "tatsuros", "match": "egg club", "basis": "f"}
+{"sub": "FoodToronto", "seed": "tatsuros", "match": "lady marmalade", "basis": "f"}
+{"sub": "FoodToronto", "seed": "tatsuros", "match": "jjin toast", "basis": "f"}
+{"sub": "FoodToronto", "seed": "tatsuros", "match": "sisters co", "basis": "f"}
+{"sub": "FoodToronto", "seed": "tatsuros", "match": "sakawa coffee", "basis": "f"}
+{"sub": "FoodToronto", "seed": "dairy cream", "match": "ruru", "basis": "f"}
+{"sub": "FoodToronto", "seed": "dairy cream", "match": "booyah", "basis": "f"}
+{"sub": "FoodToronto", "seed": "dairy cream", "match": "summers", "basis": "f"}
+{"sub": "FoodToronto", "seed": "dairy cream", "match": "hollywood gelato", "basis": "f"}
+{"sub": "FoodToronto", "seed": "dairy cream", "match": "ice creamonology", "basis": "f"}
+{"sub": "FoodToronto", "seed": "dairy cream", "match": "butter baker", "basis": "f"}
+{"sub": "FoodToronto", "seed": "dairy cream", "match": "la diperie", "basis": "f"}
+{"sub": "FoodToronto", "seed": "dairy cream", "match": "good behaviour ice cream sub sandwiches", "basis": "f"}
+{"sub": "FoodToronto", "seed": "horseshoe", "match": "ice queen", "basis": "o"}
+{"sub": "FoodToronto", "seed": "horseshoe", "match": "wide open", "basis": "o"}
+{"sub": "FoodToronto", "seed": "horseshoe", "match": "teds", "basis": "o"}
+{"sub": "FoodToronto", "seed": "horseshoe", "match": "bistro 422", "basis": "o"}
+{"sub": "FoodToronto", "seed": "horseshoe", "match": "done right inn", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "friendly", "match": "crispy burger", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "friendly", "match": "hayes", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "friendly", "match": "balboa", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "friendly", "match": "copper kings", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "friendly", "match": "eat crispy burger", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "friendly", "match": "tanners", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "friendly", "match": "rockys", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "friendly", "match": "hayes burger", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "herb wood", "match": "callie", "basis": "fo"}
+{"sub": "FoodSanDiego", "seed": "herb wood", "match": "juniper ivy", "basis": "fo"}
+{"sub": "FoodSanDiego", "seed": "herb wood", "match": "herb sea", "basis": "fo"}
+{"sub": "FoodSanDiego", "seed": "herb wood", "match": "kettner exchange", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "herb wood", "match": "kingfisher", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "herb wood", "match": "animae", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "atelier manna", "match": "wildland", "basis": "fo"}
+{"sub": "FoodSanDiego", "seed": "atelier manna", "match": "morning glory", "basis": "o"}
+{"sub": "FoodSanDiego", "seed": "houstons", "match": "common stock", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "houstons", "match": "nicks", "basis": "f"}
+{"sub": "FoodSanDiego", "seed": "houstons", "match": "joey la jolla", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "daichan", "match": "coco ichibanya", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "daichan", "match": "suehiro mini", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "daichan", "match": "katsu jin", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "daichan", "match": "wako donkasu", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "daichan", "match": "midoh", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "daichan", "match": "kouraku", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "daichan", "match": "curryfornia", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "wood silver lake", "match": "la pergoletta", "basis": "f"}
+{"sub": "FoodLosAngeles", "seed": "wood silver lake", "match": "lasorted", "basis": "f"}
+{"sub": "austinfood", "seed": "pedrosos pizza", "match": "palm pizza", "basis": "f"}
+{"sub": "austinfood", "seed": "pedrosos pizza", "match": "home slice pizza", "basis": "f"}
+{"sub": "austinfood", "seed": "pedrosos pizza", "match": "little deli pizzeria", "basis": "f"}
+{"sub": "austinfood", "seed": "pedrosos pizza", "match": "sammataro", "basis": "f"}
+{"sub": "austinfood", "seed": "pedrosos pizza", "match": "salvation pizza", "basis": "f"}
+{"sub": "austinfood", "seed": "pedrosos pizza", "match": "allday pizza", "basis": "f"}
+{"sub": "austinfood", "seed": "pedrosos pizza", "match": "smalls pizza", "basis": "f"}
+{"sub": "austinfood", "seed": "pedrosos pizza", "match": "feral pizza", "basis": "f"}
+{"sub": "austinfood", "seed": "pedrosos pizza", "match": "pizza den", "basis": "f"}
+{"sub": "austinfood", "seed": "crow bar", "match": "drinks", "basis": "o"}
+{"sub": "austinfood", "seed": "crow bar", "match": "lalas", "basis": "o"}
+{"sub": "austinfood", "seed": "crow bar", "match": "lost well", "basis": "o"}
+{"sub": "austinfood", "seed": "crow bar", "match": "grackle", "basis": "o"}
+{"sub": "austinfood", "seed": "crow bar", "match": "liberty", "basis": "o"}
+{"sub": "austinfood", "seed": "crow bar", "match": "yellow jacket social club", "basis": "o"}
+{"sub": "austinfood", "seed": "donut 7", "match": "shipley do nuts", "basis": "f"}
+{"sub": "austinfood", "seed": "donut 7", "match": "mrs johnsons bakery", "basis": "f"}
+{"sub": "austinfood", "seed": "donut 7", "match": "donut taco palace ii", "basis": "f"}
+{"sub": "austinfood", "seed": "donut 7", "match": "central donut", "basis": "f"}
+{"sub": "austinfood", "seed": "donut 7", "match": "donut taco palace", "basis": "f"}
+{"sub": "austinfood", "seed": "donut 7", "match": "salty", "basis": "f"}
+{"sub": "austinfood", "seed": "donut 7", "match": "donut crown", "basis": "f"}
+{"sub": "austinfood", "seed": "leftys pizza kitchen austin", "match": "chicago slice", "basis": "f"}
+{"sub": "austinfood", "seed": "leftys pizza kitchen austin", "match": "toss pizzeria pub", "basis": "f"}
+{"sub": "austinfood", "seed": "leftys pizza kitchen austin", "match": "rosatis", "basis": "f"}
+{"sub": "austinfood", "seed": "leftys pizza kitchen austin", "match": "mangia", "basis": "f"}
+{"sub": "austinfood", "seed": "leftys pizza kitchen austin", "match": "deft pies", "basis": "f"}
+{"sub": "austinfood", "seed": "leftys pizza kitchen austin", "match": "craigos pizza pastaria", "basis": "f"}
+{"sub": "austinfood", "seed": "mojos", "match": "dame cafe", "basis": "f"}
+{"sub": "austinfood", "seed": "mojos", "match": "genuine joe coffeehouse", "basis": "fo"}
+{"sub": "austinfood", "seed": "mojos", "match": "anis day night", "basis": "f"}
+{"sub": "austinfood", "seed": "mojos", "match": "kick butt coffee", "basis": "fo"}
+{"sub": "austinfood", "seed": "mojos", "match": "spider house", "basis": "fo"}
+{"sub": "austinfood", "seed": "mojos", "match": "flora", "basis": "f"}
+{"sub": "austinfood", "seed": "mojos", "match": "ruta maya", "basis": "f"}
+{"sub": "austinfood", "seed": "mojos", "match": "halcyon coffeehouse", "basis": "fo"}
+{"sub": "chicagofood", "seed": "antico", "match": "macello ristorante", "basis": "f"}
+{"sub": "chicagofood", "seed": "antico", "match": "club lucky", "basis": "f"}
+{"sub": "chicagofood", "seed": "antico", "match": "topo gigio ristorante", "basis": "f"}
+{"sub": "chicagofood", "seed": "antico", "match": "piccolo sogno", "basis": "f"}
+{"sub": "chicagofood", "seed": "antico", "match": "coco pazzo", "basis": "f"}
+{"sub": "chicagofood", "seed": "antico", "match": "osteria langhe", "basis": "f"}
+{"sub": "chicagofood", "seed": "antico", "match": "enoteca roma", "basis": "f"}
+{"sub": "chicagofood", "seed": "antico", "match": "sals trattoria", "basis": "f"}
+{"sub": "chicagofood", "seed": "big bowl", "match": "kow kow", "basis": "f"}
+{"sub": "chicagofood", "seed": "big bowl", "match": "pekin house", "basis": "f"}
+{"sub": "chicagofood", "seed": "big bowl", "match": "lees chop suey", "basis": "f"}
+{"sub": "chicagofood", "seed": "kneads wants", "match": "aya pastry", "basis": "f"}
+{"sub": "chicagofood", "seed": "kneads wants", "match": "au levain", "basis": "f"}
+{"sub": "chicagofood", "seed": "kneads wants", "match": "publican bakery", "basis": "f"}
+{"sub": "chicagofood", "seed": "kneads wants", "match": "house of cakes", "basis": "f"}
+{"sub": "chicagofood", "seed": "kneads wants", "match": "mindys bakery", "basis": "f"}
+{"sub": "chicagofood", "seed": "kneads wants", "match": "broken tart", "basis": "f"}
+{"sub": "chicagofood", "seed": "kneads wants", "match": "deerfield bakery", "basis": "f"}
+{"sub": "chicagofood", "seed": "kneads wants", "match": "button bakery", "basis": "f"}
+{"sub": "chicagofood", "seed": "kneads wants", "match": "hewn", "basis": "f"}
+{"sub": "denverfood", "seed": "original pancake house", "match": "breakfast queen", "basis": "f"}
+{"sub": "denverfood", "seed": "original pancake house", "match": "mccoys", "basis": "f"}
+{"sub": "denverfood", "seed": "original pancake house", "match": "sunrise sunset", "basis": "f"}
+{"sub": "denverfood", "seed": "original pancake house", "match": "dougs diner", "basis": "f"}
+{"sub": "denverfood", "seed": "original pancake house", "match": "snooze", "basis": "f"}
+{"sub": "denverfood", "seed": "original pancake house", "match": "universal", "basis": "f"}
+{"sub": "denverfood", "seed": "original pancake house", "match": "urban egg", "basis": "f"}
+{"sub": "denverfood", "seed": "original pancake house", "match": "first watch", "basis": "f"}
+{"sub": "denverfood", "seed": "oskar blues", "match": "copper kettle", "basis": "fo"}
+{"sub": "denverfood", "seed": "oskar blues", "match": "sportsbook", "basis": "f"}
+{"sub": "denverfood", "seed": "oskar blues", "match": "hogshead", "basis": "f"}
+{"sub": "denverfood", "seed": "oskar blues", "match": "bierstadt", "basis": "f"}
+{"sub": "denverfood", "seed": "oskar blues", "match": "westfax brewery", "basis": "f"}
+{"sub": "denverfood", "seed": "native foods", "match": "v revolution", "basis": "f"}
+{"sub": "denverfood", "seed": "native foods", "match": "city o city", "basis": "f"}
+{"sub": "denverfood", "seed": "native foods", "match": "next level burger", "basis": "f"}
+{"sub": "denverfood", "seed": "native foods", "match": "meta burger", "basis": "f"}
+{"sub": "denverfood", "seed": "native foods", "match": "watercourse", "basis": "f"}
+{"sub": "denverfood", "seed": "native foods", "match": "gladys", "basis": "f"}
+{"sub": "denverfood", "seed": "native foods", "match": "vegan van", "basis": "f"}
+{"sub": "denverfood", "seed": "poor boys", "match": "revival denver public house", "basis": "f"}
+{"sub": "denverfood", "seed": "poor boys", "match": "nonos cafe", "basis": "f"}
+{"sub": "denverfood", "seed": "poor boys", "match": "nola voodoo tavern", "basis": "f"}
+{"sub": "denverfood", "seed": "saverina", "match": "cativella", "basis": "f"}
+{"sub": "denverfood", "seed": "saverina", "match": "le french", "basis": "f"}
+{"sub": "denverfood", "seed": "saverina", "match": "sierra", "basis": "f"}
+{"sub": "denverfood", "seed": "saverina", "match": "gusto", "basis": "f"}
+{"sub": "denverfood", "seed": "saverina", "match": "ambli", "basis": "f"}

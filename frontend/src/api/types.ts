@@ -171,6 +171,28 @@ export interface RestaurantDetail {
   locations?: Location[];
 }
 
+/** One thing two places are both described by: the word said of the open one
+ *  and the word said of the match, often the same. */
+export interface SimilarReason {
+  here: string;
+  there: string;
+}
+
+/** A place people describe the way they describe the open one. */
+export interface SimilarPlace {
+  entity_key: string;
+  name: string;
+  cuisine: string | null;
+  /** Its neighborhood, or the wider area when that is all there is. */
+  area: string | null;
+  location: Location | null;
+  pct: number | null;
+  reasons: SimilarReason[];
+}
+
+/** The comments behind one match, said of the open place and of the match. */
+export type SimilarSaid = Record<keyof SimilarReason, Mention[]>;
+
 export interface Mention {
   mention_id: number;
   comment_id: string;

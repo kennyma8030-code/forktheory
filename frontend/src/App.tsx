@@ -564,7 +564,7 @@ export default function App() {
                   <PlacePanel
                     key={route.city}
                     entityKey={shownKey} item={shownItem} detail={detail.data} error={!shownItem ? lone.error : null} match={match}
-                    onStep={steps ? step : undefined} onClose={closePlace} onRetry={() => setTries((n) => n + 1)} dev={route.dev}
+                    onStep={steps ? step : undefined} onClose={closePlace} onOpen={openPlace} onRetry={() => setTries((n) => n + 1)} dev={route.dev}
                   />
                 )}
               </section>

@@ -1,0 +1,324 @@
+{
+ "core": {
+  "FoodNYC": [
+   "via carota",
+   "jeju noodle bar",
+   "sabrys seafood",
+   "harbs",
+   "bibi",
+   "charless pan fried chicken"
+  ],
+  "FoodLosAngeles": [
+   "king taco",
+   "andres italian restaurant pizzeria",
+   "neris",
+   "moffetts chicken pie shoppe",
+   "mitsi",
+   "cara hotel"
+  ],
+  "chicagofood": [
+   "hawksmoor",
+   "big star",
+   "bru",
+   "mac arthurs",
+   "borinken cakes",
+   "uno due"
+  ],
+  "FoodToronto": [
+   "frans",
+   "mozys",
+   "wanaag restaurant grill",
+   "civil works",
+   "la gourmand",
+   "new quality"
+  ],
+  "denverfood": [
+   "ace eat serve",
+   "rise shine",
+   "brewery bar",
+   "smrcka",
+   "appleridge cafe",
+   "blue island oyster"
+  ],
+  "austinfood": [
+   "little deli pizzeria",
+   "fleet coffee",
+   "valhalla",
+   "souper salad",
+   "everything new orleans",
+   "al demashqi"
+  ],
+  "FoodSanDiego": [
+   "animae",
+   "ans dry cleaning",
+   "common stock",
+   "mitsuwa",
+   "furnsaj",
+   "bernardo winery"
+  ]
+ },
+ "r2": {
+  "FoodNYC": [
+   "zen sushi omakase",
+   "awesum dim sum",
+   "golden diners"
+  ],
+  "FoodLosAngeles": [
+   "sushi nozawa",
+   "carboncito"
+  ],
+  "chicagofood": [
+   "shin ya ramen house",
+   "travelle"
+  ],
+  "FoodToronto": [
+   "ding tai fung",
+   "laziza"
+  ],
+  "denverfood": [
+   "mango mango"
+  ],
+  "austinfood": [
+   "freddo atx",
+   "birria mama rosa"
+  ],
+  "FoodSanDiego": [
+   "a chau",
+   "boba life la mesa"
+  ]
+ },
+ "r3": {
+  "FoodNYC": [
+   "nai brothers",
+   "woodbines"
+  ],
+  "FoodLosAngeles": [
+   "flookys",
+   "halal burger"
+  ],
+  "chicagofood": [
+   "amatos",
+   "stanleys grill"
+  ],
+  "FoodToronto": [
+   "golden patty",
+   "buk chang"
+  ],
+  "denverfood": [
+   "tacos y tortas el pluche",
+   "pho 89"
+  ],
+  "austinfood": [
+   "taquitos michoacanos",
+   "ruthies"
+  ],
+  "FoodSanDiego": [
+   "mings revolving sushi bar",
+   "con pane"
+  ]
+ },
+ "r4": {
+  "FoodNYC": [
+   "portrait bar",
+   "wildair"
+  ],
+  "FoodLosAngeles": [
+   "corridor 109",
+   "barbaras at the brewery"
+  ],
+  "chicagofood": [
+   "matchbox",
+   "silver palm"
+  ],
+  "FoodToronto": [
+   "cest what",
+   "tanghulu"
+  ],
+  "denverfood": [
+   "danny rays",
+   "venice ristorante"
+  ],
+  "austinfood": [
+   "lucky rabbit"
+  ],
+  "FoodSanDiego": [
+   "liberty public market",
+   "mr peabodys",
+   "ob brewery"
+  ]
+ },
+ "r5": {
+  "FoodNYC": [
+   "santa fe bk",
+   "redgate bakery"
+  ],
+  "FoodLosAngeles": [
+   "chick fil a",
+   "miller butler"
+  ],
+  "chicagofood": [
+   "robey hotel rooftop",
+   "hubbard inn"
+  ],
+  "FoodToronto": [
+   "lunch lady",
+   "dear darling"
+  ],
+  "denverfood": [
+   "rino country club",
+   "denver diner",
+   "sunnyside"
+  ],
+  "austinfood": [
+   "uchiba austin",
+   "corner bar"
+  ],
+  "FoodSanDiego": [
+   "georges at the cove",
+   "et voila"
+  ]
+ },
+ "r6": {
+  "FoodNYC": [
+   "lingo",
+   "brooklyn baklava"
+  ],
+  "FoodLosAngeles": [
+   "destroyer",
+   "madres"
+  ],
+  "chicagofood": [
+   "reggies",
+   "turtles"
+  ],
+  "FoodToronto": [
+   "gochu libre",
+   "shopsys"
+  ],
+  "denverfood": [
+   "corner beet",
+   "registan kebab house"
+  ],
+  "austinfood": [
+   "lazarus brewing company",
+   "purely provisions"
+  ],
+  "FoodSanDiego": [
+   "two ducks",
+   "mitchs point loma"
+  ]
+ },
+ "r7": {
+  "FoodNYC": [
+   "lakou cafe",
+   "zinc bar",
+   "pearl oyster bar"
+  ],
+  "FoodLosAngeles": [
+   "got kosher",
+   "melody wine bar"
+  ],
+  "chicagofood": [
+   "countryside saloon",
+   "melatte"
+  ],
+  "FoodToronto": [
+   "dhoom danforth",
+   "kome shokudo"
+  ],
+  "denverfood": [
+   "golden diner",
+   "jesses smokin nola"
+  ],
+  "austinfood": [
+   "hills",
+   "hanshin pocha",
+   "vinyl brews"
+  ],
+  "FoodSanDiego": [
+   "fish guts in the barrio",
+   "trilogy sanctuary"
+  ]
+ },
+ "r8": {
+  "FoodNYC": [
+   "le b",
+   "bar madonna"
+  ],
+  "FoodLosAngeles": [
+   "miya",
+   "kappo miyabi"
+  ],
+  "chicagofood": [
+   "old irving brewing",
+   "sweet maple cafe"
+  ],
+  "FoodToronto": [
+   "mimi",
+   "affinity fish"
+  ],
+  "denverfood": [
+   "goldfinch",
+   "jacks"
+  ],
+  "austinfood": [
+   "heb true tx bbq",
+   "mola"
+  ],
+  "FoodSanDiego": [
+   "fathom bait bistro",
+   "mayas cookies"
+  ]
+ },
+ "fresh": {
+  "FoodNYC": [
+   "kings kitchen",
+   "times square olive garden",
+   "manus dabeli station",
+   "artara",
+   "patricias"
+  ],
+  "FoodLosAngeles": [
+   "mother wolf",
+   "bay state hot pastrami popup",
+   "el flamin taco",
+   "aikan pasadena",
+   "oh banzai"
+  ],
+  "chicagofood": [
+   "ever",
+   "three fold",
+   "highlander house",
+   "v ns",
+   "homebody"
+  ],
+  "FoodToronto": [
+   "masa deli",
+   "bar filo",
+   "skyview",
+   "river tai",
+   "quality bread bakery"
+  ],
+  "denverfood": [
+   "curtis park deli",
+   "park hill hub",
+   "peppers",
+   "pardon my cheesesteak",
+   "origami den"
+  ],
+  "austinfood": [
+   "azul tequila",
+   "nomadic outpost",
+   "frisco",
+   "tx gyro",
+   "morning glory"
+  ],
+  "FoodSanDiego": [
+   "la fachada",
+   "phatties",
+   "dos palmas",
+   "barley sword",
+   "limoncello"
+  ]
+ }
+}

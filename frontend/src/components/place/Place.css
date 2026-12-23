@@ -95,6 +95,41 @@
 .info-more ul { padding: 0 0 10px 29px }
 .info-more ul li { height: 32px; color: var(--ink-2); display: flex; align-items: center; gap: 12px; font-size: 14px }
 
+/* ---- Similar places: a row that slides, and the comments behind one of them.
+   Its fades and buttons are the cuisines' (city/City.css .rail-b). ---- */
+.similar { margin-top: 10px; padding-top: 20px; border-top: 1px solid var(--rim); animation: rise .36s var(--out) }
+.similar h2 { font-size: 16px; line-height: 22px }
+.sim-in { position: relative; margin: 12px calc(var(--edge) * -1) 0 }
+.sims {
+  padding: 0 var(--edge); display: flex; gap: 10px; overflow: auto hidden; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 var(--edge);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
+  mask: linear-gradient(90deg, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
+  transition: --fade-l .24s, --fade-r .24s;
+}
+.sims::-webkit-scrollbar { display: none }
+.sim-in.l .sims { --fade-l: 40px }
+.sim-in.r .sims { --fade-r: 40px }
+.sim-in .rail-b { top: calc(50% - 16px) }
+.sim-in .rail-b.left { left: 8px }
+.sim-in .rail-b.right { right: 8px }
+.sim-in.l .rail-b.left, .sim-in.r .rail-b.right { visibility: visible; opacity: 1; transform: none; transition: opacity .24s, transform .24s var(--out) }
+.sim-in .rail-b:hover { transform: scale(1.08) }
+.sim {
+  position: relative; flex: 0 0 186px; min-width: 0; padding: 14px 14px 8px; border-radius: 14px; background: var(--face); display: flex; flex-direction: column; scroll-snap-align: start; cursor: pointer;
+  transition: background-color .24s; animation: rise .34s calc(var(--i, 0) * 25ms) var(--out) backwards;
+}
+.sim:hover, .sim.on { background: var(--face-on) }
+.sim-h { display: flex; align-items: center; justify-content: space-between }
+.sim .name { margin-top: 10px; font-size: 15px; line-height: 20px }
+/* The words sit at the foot of every card, however many lines the longest takes. */
+.sim-why { position: relative; z-index: 1; margin: 8px -8px 0; padding: 6px 8px; border: 0; border-radius: 9px; background: none; color: var(--ink-2); display: flex; align-items: flex-start; gap: 6px; font-size: 13px; line-height: 18px; text-align: left; transition: background-color var(--move), color var(--move) }
+.sim-why:hover, .sim-why[aria-expanded="true"] { background: var(--wash); color: var(--ink) }
+.sim-why span { flex: 1; min-width: 0; min-height: 36px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere }
+.sim-why svg.i { margin-top: 2px; color: var(--muted); transition: transform .24s var(--out) }
+.sim-why[aria-expanded="true"] svg.i { transform: rotate(180deg) }
+.sim-said { padding-top: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px }
+.sim-said h3 { margin-bottom: 8px; font-size: 14.5px; line-height: 20px }
+
 /* ---- Comments: look for one, put them in order ---- */
 .cf { margin-bottom: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px }
 .cs { height: 40px; padding: 0 6px 0 13px; border-radius: 12px; background: var(--well); box-shadow: var(--cut); display: flex; align-items: center; gap: 9px; cursor: text; transition: box-shadow var(--move) }

@@ -339,6 +339,27 @@ class RestaurantDetail(BaseModel):
     neighborhoods: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class SimilarReason(BaseModel):
+    """One thing two places are both described by. `here` is the word said of
+    the place that was asked about and `there` the word said of the match: the
+    same word, or two that mean nearly the same."""
+    here: str
+    there: str
+
+
+class SimilarPlace(BaseModel):
+    """A place people describe the way they describe the one asked about, as
+    much of it as a card shows. There is no number for how alike they are:
+    the order is that, and `reasons` say why."""
+    entity_key: str
+    name: str
+    cuisine: Optional[str] = None
+    area: Optional[str] = None          # its neighborhood, else its borough
+    location: Optional[Location] = None
+    pct: Optional[int] = None           # percent positive; None with too few voices
+    reasons: list[SimilarReason]
+
+
 class Mention(BaseModel):
     """One piece of evidence. `permalink` is None when the comment was deleted
     from Reddit -- the UI must never link something that 404s (SPEC.md,
@@ -395,6 +416,13 @@ class Mention(BaseModel):
         return {k: (float(x) if isinstance(x, (int, float)) and not isinstance(x, bool)
                     else None)
                 for k, x in v.items()}
+
+
+class SimilarEvidence(BaseModel):
+    """The comments behind one match's reasons, in the reasons' order: what was
+    said of the place asked about, and what was said of the match."""
+    here: list[Mention]
+    there: list[Mention]
 
 
 class FacetValue(BaseModel):

@@ -1,0 +1,56 @@
+{
+ "core": {
+  "FoodNYC": ["pastis", "buddha bodai", "cafe lily", "cecchis", "echo lake", "sigri"],
+  "FoodLosAngeles": ["iii mas bakery", "homage brewing", "yakiya", "king tuts hibachi", "battambong bbq", "lokl haus"],
+  "chicagofood": ["lao der", "skylark", "cross rhodes", "palmer house", "bawarchi", "grounds of being"],
+  "FoodToronto": ["island foods", "360", "tilt", "levande", "queen of soups", "low bar"],
+  "denverfood": ["butcher block", "sap sua", "dolce sicilia", "molotov kitschen cocktails", "edwards meats", "mk"],
+  "austinfood": ["elizabeth street cafe", "omg squee", "hive", "marylander", "pasta co", "casino south"],
+  "FoodSanDiego": ["marine room", "tacotarian", "asian bistro", "anjappar", "altitude", "muse cheesecakes"]
+ },
+ "round2": {
+  "FoodNYC": ["joon", "leos latticini"],
+  "FoodLosAngeles": ["hengry", "simpang asia"],
+  "chicagofood": ["paiks", "marcelas cafe"],
+  "FoodToronto": ["gasa", "budapest"],
+  "denverfood": ["taw win", "aroma de brazil"],
+  "austinfood": ["ehab", "kiin di"],
+  "FoodSanDiego": ["sang dao", "uruapan"]
+ },
+ "round3": {
+  "FoodNYC": ["catch", "lalyn", "na slice"],
+  "FoodLosAngeles": ["all time", "thyme cafe", "samgyeopjib"],
+  "chicagofood": ["katys dumplings", "jefferson tap", "kennedy rooftop"],
+  "FoodToronto": ["hot pork", "beachhill", "lev bakery"],
+  "denverfood": ["fork n film", "primohoagies", "juicing tree"],
+  "austinfood": ["east side pies", "sazon", "opies barbecue"],
+  "FoodSanDiego": ["nobu", "cellar hand", "bootlegger"]
+ },
+ "round4": {
+  "FoodNYC": ["gramercy tavern", "mimis pizza", "ryujin"],
+  "FoodLosAngeles": ["albertos", "vibrato grill", "sorrentos deli"],
+  "chicagofood": ["kurimu", "sc", "lobster bar"],
+  "FoodToronto": ["ruths chris", "luna", "well pie shop"],
+  "denverfood": ["atomic cowboy", "bad daddies burgers", "capitol thai"],
+  "austinfood": ["emerald tavern games cafe", "rice bowl cafe", "boiling crab"],
+  "FoodSanDiego": ["buona forchetta", "bowlegged", "charlis landing"]
+ },
+ "round5": {
+  "FoodNYC": ["sal carmine pizza", "nuaa table"],
+  "FoodLosAngeles": ["tacos 1986", "kosuke"],
+  "chicagofood": ["tao", "arabella"],
+  "FoodToronto": ["cherry street bar b que", "3 food street"],
+  "denverfood": ["lous", "heidis deli"],
+  "austinfood": ["violet crown", "recreation"],
+  "FoodSanDiego": ["pomas", "blue boheme"]
+ },
+ "fresh": {
+  "FoodNYC": ["dominique ansel bakery", "dosa delight", "samurai mama", "rauls", "nur thai"],
+  "FoodLosAngeles": ["lares", "tendon tempura carlos jr", "kings", "kk", "old sasson bakery"],
+  "chicagofood": ["crying tiger", "fat pour", "adobo grill", "cabos tacos", "torello"],
+  "FoodToronto": ["dim sum king", "mssm", "king edward", "druid", "arch cafe"],
+  "denverfood": ["bao brewhouse", "bastiens", "9th door", "shahristan kabob gyro", "viva burritos"],
+  "austinfood": ["merfolk coffee", "el coqui", "vipuls kitchen", "central", "crescent city beignets"],
+  "FoodSanDiego": ["el zarape", "city tacos", "buckboards bbq", "kebab shop", "nasons beer hall"]
+ }
+}

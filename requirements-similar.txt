@@ -1,0 +1,4 @@
+# What similar.py needs beyond requirements.txt. Kept apart because the site
+# and the poller never import it: they read the table it leaves behind.
+numpy>=2.0
+rapidfuzz>=3.9

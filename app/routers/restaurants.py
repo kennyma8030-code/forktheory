@@ -15,15 +15,15 @@ from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Response
 
-from .. import geo, images, queries
+from .. import geo, hoods, images, queries
 from ..city import Sub
 from ..db import connection, fetch_all, fetch_one, fetch_value, get_conn
 from ..models import (CATEGORY_VOICE_FILTERS, Algo, AspectDetail, ImageOut, Mention,
                       MentionQuery, MentionSort, MomentumWindow, Page, RatingCategory,
-                      PlaceSummary, RestaurantDetail, LeaderboardRow, SortOrder, Spelling,
-                      VoiceFilter)
+                      PlaceSummary, RestaurantDetail, LeaderboardRow, SimilarEvidence,
+                      SimilarPlace, SortOrder, Spelling, VoiceFilter)
 from .admin import require_token
-from .ledger import build_rating, rating_only
+from .ledger import build_rating, display_name, rating_only
 
 router = APIRouter(prefix="/api/restaurants")
 
@@ -205,6 +205,42 @@ def standout_negatives(
     """
     _require_entity(conn, sub, entity_key)
     return queries.standout_negatives(conn, sub, entity_key, limit, fetch_all)
+
+
+@router.get("/{entity_key}/similar", response_model=list[SimilarPlace],
+            summary="Places people describe the same way")
+def similar(entity_key: EntityKey, sub: Sub, conn=Depends(get_conn)):
+    """Up to ten, best first, worked out ahead of time by similar.py. Ordered
+    by how alike the two are described and by nothing else: the score beside
+    each is only shown. Empty for a place fewer than three people named, or
+    one nothing could be matched to with a reason."""
+    _require_entity(conn, sub, entity_key)
+    rows = queries.similar_places(conn, sub, entity_key, fetch_all, fetch_value)
+    keys = [r["entity_key"] for r in rows]
+    if not keys:
+        return []
+    near = hoods.names(conn, sub, keys, fetch_all)
+    percents = queries.pin_percents(conn, sub, keys, fetch_all)
+    return [SimilarPlace(
+        entity_key=r["entity_key"],
+        name=display_name(r["official_name"], r["entity_key"]),
+        cuisine=r["cuisine"],
+        area=near.get(r["entity_key"]) or (r["boroughs"] or [None])[0],
+        location=next(iter(geo.locations(sub, r["entity_key"])), None),
+        pct=percents.get(r["entity_key"]),
+        reasons=r["reasons"],
+    ) for r in rows]
+
+
+@router.get("/{entity_key}/similar/{match_key}", response_model=SimilarEvidence,
+            summary="The comments behind one of them")
+def similar_evidence(entity_key: EntityKey, match_key: EntityKey, sub: Sub, conn=Depends(get_conn)):
+    """What was said of each place that put the two together. Read only when
+    someone asks why, since a card's words are enough for most."""
+    found = queries.similar_evidence(conn, sub, entity_key, match_key, fetch_all, fetch_value)
+    if found is None:
+        raise HTTPException(status_code=404, detail=f"{match_key!r} is not matched to {entity_key!r}")
+    return found
 
 
 # Resolution is up to a minute of outbound HTTP to Wikidata and Commons. Each

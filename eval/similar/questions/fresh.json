@@ -1,0 +1,46 @@
+{
+ "FoodNYC": [
+  "jiang nan",
+  "sao mai",
+  "nobody told me",
+  "halal cart chicken rice cart across from bryant park",
+  "bluestone"
+ ],
+ "FoodToronto": [
+  "night baker",
+  "dominos",
+  "tatsuros",
+  "dairy cream",
+  "horseshoe"
+ ],
+ "FoodSanDiego": [
+  "friendly",
+  "herb wood",
+  "atelier manna",
+  "houstons"
+ ],
+ "FoodLosAngeles": [
+  "daichan",
+  "wood silver lake",
+  "basket burger"
+ ],
+ "austinfood": [
+  "pedrosos pizza",
+  "crow bar",
+  "donut 7",
+  "leftys pizza kitchen austin",
+  "mojos"
+ ],
+ "chicagofood": [
+  "antico",
+  "big bowl",
+  "kneads wants"
+ ],
+ "denverfood": [
+  "original pancake house",
+  "oskar blues",
+  "native foods",
+  "poor boys",
+  "saverina"
+ ]
+}

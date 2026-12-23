@@ -722,6 +722,59 @@ every paid call is in `summary_calls`, which the caps are checked against.
 
 ---
 
+## Decided — similar places
+
+For each place, up to ten that people describe the same way. Built in
+`similar.py`, `similar_names.py` and `similar_schema.sql`; shown at the foot of
+a restaurant's About tab. Needs `requirements-similar.txt`, which the site and
+the poller do not.
+
+It is a **cache**: `similar_places`, one row per place and rank, rebuilt whole
+for a city from the mentions the board counts.
+
+- **From descriptions, not from comments naming two places.** Most places
+  are never named beside another, so shared comments answer for very few.
+- **How.** A place is its descriptors and dishes, counted in people, a rarer
+  word weighing more and a dish half as much. Two places are compared word
+  by word, with close words (by embedding) counting too, plus a fifth of the
+  likeness of a short written profile. A place known for one thing is marked
+  down beside one known for many.
+- **One axis.** Likeness only. Rating, price and distance are shown or not,
+  never mixed in, and the site gives no number for likeness.
+- **Who.** 3 people for a place to have answers, 10 to be one.
+- **Not itself.** Three name tests, any one enough (`similar_names.py`). They
+  drop a match and must never be used to merge places.
+- **Not closed.** `closed` on the board is never set, so closings are read from
+  what people say (`similar.is_closed`). Right on 82% of the hard cases:
+  enough to stop recommending a place, not enough to tell a reader it closed.
+- **Always explained.** A match needs a word for each of the two and a comment
+  still up that says it, or it is dropped. The row keeps comment ids only, so
+  a comment deleted since never shows.
+- **Why this one.** Five methods and their combination were compared on
+  labelled pairs, then on 84 places nobody had looked at, with the rule for
+  choosing written down first (`eval/similar/exam`). Of its first five answers
+  91.5% were judged good. The combination had 93.6%, but beat it clearly under
+  only one of the two judges and needs a second method run beside it.
+  `eval/similar/combined/check_port.py` checks that `similar.py` still gives
+  the answers that were judged.
+
+```
+python similar.py --status                    # what is built, and when; reads only
+python similar.py --city FoodSanDiego         # work a city out, store nothing
+python similar.py --write --max-usd 0.10      # every city, stored
+```
+
+Run by hand after an extraction backfill or when names have been merged; no
+service runs it. The poller would need numpy and a gigabyte or two for it. Word
+vectors are kept on the machine that runs it (`SIMILAR_CACHE`), not in the
+database, and buying all of them again costs about five cents.
+
+**Known weaknesses.** A word that misleads (Bao Brewhouse gets breweries), a
+place that is two things, and a few places still listed under two spellings
+("kats" beside Katz's).
+
+---
+
 ## Decided — who can open the site
 
 The web app can be closed to a list of email addresses (`app/auth.py`,

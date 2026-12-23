@@ -16,6 +16,7 @@ import { Scroller } from "../ui/Scroller";
 import { Tabs } from "../ui/Tabs";
 import { About } from "./About";
 import { Comments, type Look, type MatchView, type OrderId } from "./Comments";
+import { Similar } from "./Similar";
 import { Yours } from "./Yours";
 import "./Place.css";
 
@@ -33,6 +34,8 @@ interface Props {
   /** The next or the one before in the list it was opened from; absent where there is none. */
   onStep?: (by: 1 | -1) => void;
   onClose: () => void;
+  /** Opens another restaurant in its place. */
+  onOpen: (key: string) => void;
   /** ?dev=1: each comment can show what was extracted from it. */
   dev: boolean;
 }
@@ -48,7 +51,7 @@ const PAST = 56;
  * out. Which tab is open, and the order of the comments, are the panel's and
  * not the restaurant's, so that stepping down a list compares like with like.
  */
-export function PlacePanel({ entityKey, item, detail, error, onRetry, match, onStep, onClose, dev }: Props) {
+export function PlacePanel({ entityKey, item, detail, error, onRetry, match, onStep, onClose, onOpen, dev }: Props) {
   // Opened from a search it starts at the comments that search counted, until the reader chooses.
   const [chosen, setTab] = useState<Tab | null>(null);
   const [order, setOrder] = useState<OrderId>("top");
@@ -87,7 +90,7 @@ export function PlacePanel({ entityKey, item, detail, error, onRetry, match, onS
       {item && place ? (
         <Body
           key={entityKey} item={item} place={place} detail={detail} match={match} dev={dev} heading={heading}
-          tab={chosen ?? (match ? "comments" : "about")} onTab={setTab} order={order} onOrder={setOrder} onPast={setPast}
+          onOpen={onOpen} tab={chosen ?? (match ? "comments" : "about")} onTab={setTab} order={order} onOrder={setOrder} onPast={setPast}
         />
       ) : error ? (
         <div className="empty" role="alert">
@@ -100,7 +103,7 @@ export function PlacePanel({ entityKey, item, detail, error, onRetry, match, onS
   );
 }
 
-interface BodyProps extends Pick<Props, "detail" | "match" | "dev"> {
+interface BodyProps extends Pick<Props, "detail" | "match" | "onOpen" | "dev"> {
   item: LedgerItem;
   place: Keepable;
   heading: RefObject<HTMLHeadingElement>;
@@ -113,7 +116,7 @@ interface BodyProps extends Pick<Props, "detail" | "match" | "dev"> {
 
 /** What scrolls under the bar. It belongs to one restaurant: the next one
  *  starts from its top, with nothing looked for. */
-function Body({ item, place, detail, match, dev, heading, tab, onTab, order, onOrder, onPast }: BodyProps) {
+function Body({ item, place, detail, match, onOpen, dev, heading, tab, onTab, order, onOrder, onPast }: BodyProps) {
   const [look, setLook] = useState<Look>({ find: "", topic: null, by: order, matched: true });
   const patch = useCallback((p: Partial<Look>) => {
     // A score's comments come best first. Out of them the reader is back in the order they chose.
@@ -179,6 +182,7 @@ function Body({ item, place, detail, match, dev, heading, tab, onTab, order, onO
           item={item} detail={known} failed={!known && read.error !== null} onRetry={() => setTries((n) => n + 1)}
           onTopic={onTopic} onFind={(find) => show({ find, by: "top" })}
         />
+        <Similar entityKey={item.entity_key} name={item.name} ready={known !== null || read.error !== null} onOpen={onOpen} />
       </div>
       <div className="tab-body" role="tabpanel" aria-label="Comments" tabIndex={-1} ref={panes.comments} hidden={tab !== "comments"}>
         {opened.current && <Comments entityKey={item.entity_key} name={item.name} match={match} look={look} onLook={patch} dev={dev} box={box} />}

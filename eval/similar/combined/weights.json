@@ -1,0 +1,135 @@
+{
+ "blend": {
+  "start": -4.604,
+  "weights": {
+   "profile": 6.866,
+   "words": 2.017,
+   "topics": 1.598,
+   "together": 0.263,
+   "questions": 0.914
+  }
+ },
+ "no topics": {
+  "start": -4.531,
+  "weights": {
+   "profile": 7.502,
+   "words": 3.101,
+   "together": 0.266,
+   "questions": 0.933
+  }
+ },
+ "no profile": {
+  "start": -3.695,
+  "weights": {
+   "words": 5.553,
+   "topics": 3.861,
+   "together": 0.327,
+   "questions": 1.498
+  }
+ },
+ "no terms": {
+  "start": -4.058,
+  "weights": {
+   "profile": 8.747,
+   "together": 0.272,
+   "questions": 1.064
+  }
+ },
+ "no fans": {
+  "start": -4.611,
+  "weights": {
+   "profile": 6.928,
+   "words": 2.042,
+   "topics": 1.615,
+   "questions": 1.035
+  }
+ },
+ "no questions": {
+  "start": -4.602,
+  "weights": {
+   "profile": 7.168,
+   "words": 2.291,
+   "topics": 1.637,
+   "together": 0.36
+  }
+ },
+ "with comparisons": {
+  "start": -4.647,
+  "weights": {
+   "profile": 6.902,
+   "words": 2.037,
+   "topics": 1.598,
+   "together": 0.21,
+   "questions": 0.91,
+   "compared": 0.184
+  }
+ },
+ "three": {
+  "start": -4.524,
+  "weights": {
+   "profile": 7.565,
+   "words": 3.134,
+   "questions": 1.046
+  }
+ },
+ "two": {
+  "start": -4.485,
+  "weights": {
+   "profile": 7.94,
+   "words": 3.484
+  }
+ },
+ "broad": {
+  "start": -4.42,
+  "weights": {
+   "profile": 7.586,
+   "words": 3.206,
+   "questions": 1.056,
+   "narrow": -1.181
+  }
+ },
+ "trio less profile": {
+  "start": -3.139,
+  "weights": {
+   "words": 9.771,
+   "questions": 1.849,
+   "narrow": -1.152
+  }
+ },
+ "trio less terms": {
+  "start": -3.94,
+  "weights": {
+   "profile": 8.869,
+   "questions": 1.189,
+   "narrow": -1.088
+  }
+ },
+ "trio less questions": {
+  "start": -4.389,
+  "weights": {
+   "profile": 7.966,
+   "words": 3.579,
+   "narrow": -1.167
+  }
+ },
+ "trio plus fans": {
+  "start": -4.428,
+  "weights": {
+   "profile": 7.52,
+   "words": 3.179,
+   "questions": 0.938,
+   "narrow": -1.198,
+   "together": 0.282
+  }
+ },
+ "trio plus comparisons": {
+  "start": -4.489,
+  "weights": {
+   "profile": 7.609,
+   "words": 3.238,
+   "questions": 0.995,
+   "narrow": -1.211,
+   "compared": 0.342
+  }
+ }
+}
