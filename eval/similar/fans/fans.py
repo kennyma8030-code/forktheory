@@ -20,7 +20,9 @@ import pandas as pd
 import scipy.sparse as sp
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lab  # noqa: E402
+import names  # noqa: E402
 
 WIDE = 50
 
@@ -36,6 +38,8 @@ BASE = {
     "alone": True,        # whether that history is evidence with no shared thread
     "neighbours": 0,      # weight of support from the seed's other matches
     "reach": 0,           # share of that support given to places nobody listed with the seed
+    "size": 0.5,          # how far a place's own popularity is divided out
+    "names": False,       # hold back other spellings of the seed, and of each other
 }
 VERSIONS = {
     "v1": {},
@@ -54,6 +58,12 @@ VERSIONS = {
     # Naming two places in one thread says as much about what they are as
     # praising them does, and thin places have few praises to spare.
     "v7": {"breadth": "sqrt", "occasion": 1, "history": 0.3, "shrink": 1, "neighbours": 1, "reach": 0.5, "alone": False, "who": "named"},
+    "v8": {"breadth": "sqrt", "occasion": 1, "history": 0.3, "shrink": 1, "neighbours": 1, "reach": 0.5, "alone": False, "who": "named",
+           "names": True},
+    # History turned out to add nothing once a shared thread is required, so it
+    # goes. Backing counts double, and size is divided out a little less.
+    "v9": {"breadth": "sqrt", "occasion": 1, "history": 0, "shrink": 1, "neighbours": 2, "reach": 0.5, "alone": False, "who": "named",
+           "names": True, "size": 0.4},
 }
 
 
@@ -136,11 +146,11 @@ def occasion_matrix(m, places):
     return sp.csr_matrix((np.r_[w, w], (np.r_[a, b], np.r_[b, a])), shape=(places, places))
 
 
-def strength(c, row, col, shrink):
+def strength(c, row, col, shrink, size=0.5):
     """Shared praise over the geometric mean of what each place has to share,
     pulled toward zero when there is little of it."""
     c = c.tocoo()
-    v = c.data / np.sqrt(row[c.row] * col[c.col]) * c.data / (c.data + shrink)
+    v = c.data / (row[c.row] * col[c.col]) ** size * c.data / (c.data + shrink)
     return sp.csr_matrix((v, (c.row, c.col)), shape=c.shape)
 
 
@@ -169,15 +179,15 @@ def scores(sub, cfg):
         c = (cfg["occasion"] * same + cfg["history"] * (A @ (sp.diags(w) @ B))).tocoo()
         s = np.asarray(shared[c.row, c.col]).ravel()
         once = np.asarray(same[c.row, c.col]).ravel() > 0
-        v = c.data / np.sqrt(size[si][c.row] * size[ci][c.col]) * c.data / (c.data + cfg["shrink"])
+        v = c.data / (size[si][c.row] * size[ci][c.col]) ** cfg["size"] * c.data / (c.data + cfg["shrink"])
         keep = (s >= cfg["min_shared"]) | once if cfg["alone"] else once
         if cfg["neighbours"]:
             direct = sp.csr_matrix((v[keep], (c.row[keep], c.col[keep])), shape=c.shape)
             # only through places that may be suggested: a name three people
             # used links whatever those three happened to list
-            step = strength(every[ci][:, ci].tocsr(), size[ci], size[ci], cfg["shrink"])
+            step = strength(every[ci][:, ci].tocsr(), size[ci], size[ci], cfg["shrink"], cfg["size"])
             direct, top = scale(direct)
-            near, _ = scale((strength(same, size[si], size[ci], cfg["shrink"]) @ step).tocsr())
+            near, _ = scale((strength(same, size[si], size[ci], cfg["shrink"], cfg["size"]) @ step).tocsr())
             listed = near.multiply(same > 0)
             total = direct + cfg["neighbours"] * ((1 - cfg["reach"]) * listed + cfg["reach"] * near)
             c = (sp.diags(top) @ total).tocoo()
@@ -199,11 +209,39 @@ def rank(out, top):
     return out[out["rank"] <= top]
 
 
+def one_name_each(df, sub, top):
+    """Drop other spellings of the seed. When two answers are one place, keep
+    the higher slot and the spelling more people use."""
+    people = lab.load("places", sub, ["key", "people"]).set_index("key").people
+    words = names.city_words(people.index[people >= lab.SEED_PEOPLE])
+    seeds, cands = sorted(set(df.seed)), sorted(set(df["match"]))
+    itself = names.twins(seeds, cands, words)
+    twin_of = {}
+    for a, b in names.twins(cands, cands, words):
+        twin_of.setdefault(a, set()).add(b)
+    keep = []
+    for seed, g in df.groupby("seed", sort=False):
+        rows = []
+        for r in g.itertuples(index=False):
+            if (seed, r.match) in itself:
+                continue
+            twin = next((i for i, q in enumerate(rows) if q[1] in twin_of[r.match]), None)
+            if twin is None:
+                if len(rows) < top:
+                    rows.append([seed, r.match, r.score, r.shared_people])
+            elif people[r.match] > people[rows[twin][1]]:
+                rows[twin][1], rows[twin][3] = r.match, r.shared_people
+        keep += [[s, i, m, v, n] for i, (s, m, v, n) in enumerate(rows, 1)]
+    return pd.DataFrame(keep, columns=["seed", "rank", "match", "score", "shared_people"])
+
+
 def answer(sub, version, top=WIDE):
-    out, seed, cand, m = scores(sub, config(version))
-    out = rank(out, top)
+    cfg = config(version)
+    out, seed, cand, m = scores(sub, cfg)
+    out = rank(out, top + 10 * cfg["names"])
     out["seed"], out["match"] = seed[out.i], cand[out.j]
-    return out[["seed", "rank", "match", "score", "shared_people"]].reset_index(drop=True), m
+    out = out[["seed", "rank", "match", "score", "shared_people"]].reset_index(drop=True)
+    return (one_name_each(out, sub, top) if cfg["names"] else out), m
 
 
 def save(sub, version):

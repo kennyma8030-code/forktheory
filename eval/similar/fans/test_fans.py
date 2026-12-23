@@ -1,0 +1,72 @@
+"""The pure parts: who counts, what a shared thread is worth, and which names
+are one place. Run with: python -m pytest eval/similar/fans/test_fans.py"""
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import scipy.sparse as sp
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fans  # noqa: E402
+import names  # noqa: E402
+
+
+def rows(*r):
+    return pd.DataFrame(r, columns=["p", "thread_id", "k"])
+
+
+def test_a_critic_is_never_a_fan():
+    m = pd.DataFrame({"is_negated": [False, False, False, True, False],
+                      "opinion": ["endorse", "stated", "none", "endorse", "stated"],
+                      "overall_level": [np.nan, -1, np.nan, 1, 1],
+                      "avoid": pd.array([None, None, None, None, True], dtype="boolean")})
+    assert list(fans.fans(m, "positive").index) == [0]
+    assert list(fans.fans(m, "named").index) == [0, 2]
+
+
+def test_pairs_come_from_one_person_in_one_thread():
+    q = fans.occasions(rows((0, "t", 1), (0, "t", 2), (0, "u", 3), (1, "t", 3)))
+    assert q[["p", "a", "b", "n"]].values.tolist() == [[0, 1, 2, 2]]
+
+
+def test_repeating_a_list_counts_once_and_long_lists_count_less():
+    short = fans.occasion_matrix(rows((0, "t", 0), (0, "t", 1), (0, "u", 0), (0, "u", 1)), 2)
+    assert short[0, 1] == short[1, 0] == 1
+    long = fans.occasion_matrix(rows(*[(0, "t", k) for k in range(8)]), 8)
+    assert np.isclose(long[0, 1], 1 / 3)
+    two = fans.occasion_matrix(rows((0, "t", 0), (0, "t", 1), (1, "t", 0), (1, "t", 1)), 2)
+    assert two[0, 1] == 2
+
+
+def test_strength_divides_out_popularity_and_shrinks_little_evidence():
+    s = fans.strength(sp.csr_matrix([[1.0, 1.0]]), np.array([4.0]), np.array([4.0, 100.0]), 1)
+    assert np.isclose(s[0, 0], 1 / 4 * 1 / 2) and s[0, 1] < s[0, 0]
+
+
+def test_scale_leaves_an_empty_seed_alone():
+    x, top = fans.scale(sp.csr_matrix([[2.0, 1.0], [0.0, 0.0]]))
+    assert x.toarray().tolist() == [[1, 0.5], [0, 0]] and list(top) == [2, 0]
+
+
+def test_spellings_and_branches_of_one_place():
+    w = names.city_words(["via carota", "carota", "riot bbq", "riot chicken", "joes pizza", "joes shanghai", "pho duy"])
+    same = lambda a, b: names.same_place(a, b, w)  # noqa: E731
+    assert same("sripraphai", "sri pra phai") and same("jeune et jolie", "juene et jolie")
+    assert same("riot bbq", "riot") and same("duy", "pho duy") and same("gerrard st bakery", "gerrard street bakery")
+    assert same("ccg", "cherry creek grill") and same("walters 303", "walters303 pizzeria publik house")
+
+
+def test_different_places_with_similar_names():
+    w = names.city_words(["pho 777", "pho 888", "taste of peru", "taste of persia", "riot bbq", "riot chicken", "thai pastry"])
+    same = lambda a, b: names.same_place(a, b, w)  # noqa: E731
+    assert not same("pho 777", "pho 888") and not same("taste of peru", "taste of lebanon")
+    assert not same("riot bbq", "riot chicken") and not same("thai pastry", "thai")
+
+
+def test_twins_finds_what_same_place_would():
+    ks = ["sripraphai", "sri pra phai", "hfs", "hawaiian fresh seafood", "duy", "pho duy", "zahav", "eileens", "eileens special cheesecake"]
+    w = names.city_words(ks)
+    slow = {(a, b) for a in ks for b in ks if names.same_place(a, b, w)}
+    assert names.twins(ks, ks, w) == slow and len(slow) == len(ks) + 8
