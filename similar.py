@@ -85,6 +85,7 @@ KINDS = {"bakery": "bakery", "bar": "bar", "cafe": "cafe", "deli": "deli", "food
 PREFIX = "Instruct: Identify the kind of restaurant and what people go there for\nQuery:"
 
 CLOSED_SHARE = 0.25     # of those naming it as current since the first report, how many must say closed
+CLOSED_ALONE = 50       # one person's word that a place closed is taken only below this many people
 
 
 # --- reading a city ----------------------------------------------------------
@@ -182,12 +183,18 @@ def is_closed(mentions):
     """Whether people say this place has closed. Nothing else knows: the board's
     own `closed` is never set.
 
-    One report settles nothing: it may be about Mondays, one branch of six, a
-    rumour, or a closing since undone. A place counts as closed when those who
-    say so, with those who since speak of it only in the past, outnumber the
-    people who came after the last report and spoke of it as open; when they
-    are not a small part of the talk, as they are when one branch of a chain
-    shuts; and when two people or more have not since said it is back.
+    A report may be about Mondays, one branch of six, a rumour, or a closing
+    since undone. A place counts as closed when those who say so, with those
+    who since speak of it only in the past, outnumber the people who came
+    after the last report and spoke of it as open; when they are not a small
+    part of the talk, as they are when one branch of a chain shuts; and when
+    two people or more have not since said it is back.
+
+    Of a place many know, it also takes two people. One person's word with
+    nobody after it was right 10 times in 46 there: mostly it was one branch,
+    or a slip of the model that read it. Of a place few know it was right 20
+    times in 33, and often nobody else will ever say it, so there it stands
+    until somebody speaks of the place as open.
 
     Right on 82% of the hard cases it was checked on (eval/similar/combined),
     which is enough to stop recommending a place and not enough to tell a
@@ -206,6 +213,8 @@ def is_closed(mentions):
     live = {x[1] for x in now} - set(first)
     past = {x[1] for x in since if x[3] == "past"} - set(first) - live
     here = {x[1] for x in now if x[0] > last}
+    if len(first) + len(past) < 2 and len({x[1] for x in m}) >= CLOSED_ALONE:
+        return False
     # Back only counts after half of the closing reports were in, so that a
     # farewell week's confusion is not taken for a return.
     half = list(first.values())[len(first) // 2]

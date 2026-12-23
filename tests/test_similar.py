@@ -119,6 +119,16 @@ class Closed(unittest.TestCase):
     def test_one_rumour_among_many_diners_is_open(self):
         self.assertFalse(self.fate((0, "a", "closed", None), *((i, f"d{i}", None, None) for i in range(1, 9))))
 
+    def test_one_persons_word_closes_a_place_few_know_and_not_one_many_do(self):
+        def shut(diners, *more):
+            return self.fate(*((i, f"d{i}", None, None) for i in range(diners)), (900, "z", "closed", "past"), *more)
+        self.assertTrue(shut(similar.CLOSED_ALONE - 2))
+        self.assertFalse(shut(similar.CLOSED_ALONE - 1))
+        self.assertFalse(shut(similar.CLOSED_ALONE, (901, "z", "closed", "past")))      # the same person again
+        self.assertTrue(shut(similar.CLOSED_ALONE, (901, "y", "closed", "past")))
+        self.assertTrue(shut(similar.CLOSED_ALONE, (901, "y", None, "past")))           # missing it says it too
+        self.assertFalse(shut(3, (901, "y", None, None)))       # one diner since is enough to undo it
+
     def test_reopened_is_open_and_shut_again_is_closed(self):
         back = [(0, "a", "closed", None), (1, "b", "closed", None), (9, "c", "opened", None), (10, "d", "opened", None)]
         self.assertFalse(self.fate(*back))

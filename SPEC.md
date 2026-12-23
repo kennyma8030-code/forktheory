@@ -751,6 +751,7 @@ for a city from the mentions the board counts.
 - **Not closed.** `closed` on the board is never set, so closings are read from
   what people say (`similar.is_closed`). Right on 82% of the hard cases:
   enough to stop recommending a place, not enough to tell a reader it closed.
+  Of a place 50 people or more have named, one person's word is not taken.
 - **Always explained.** A match needs a word for each of the two and a comment
   still up that says it, or it is dropped. The row keeps comment ids only, so
   a comment deleted since never shows.
