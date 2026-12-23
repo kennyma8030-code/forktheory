@@ -4,6 +4,12 @@ The exam judged the `simple product` run. similar.py is that method written
 again without pandas or the other four methods around it, so here it answers
 the same frozen snapshot and the two are compared, place by place.
 
+Since the exam it has been changed on purpose in three ways, so the lists are
+no longer the same word for word: a place is given under the name most people
+use, a closed twin no longer hides it, and one person's word does not close a
+place many know. "same five" counts names, "same five places" counts a place
+under another of its names as the same; the second is the one to watch.
+
     python check_port.py CITY CACHE
 
 CACHE is a folder of vectors (similar.Vectors); nothing is bought: a word that
@@ -51,12 +57,15 @@ def main(sub, cache):
     mine = {k: [m for m, _, _ in v] for k, v in got.items()}
     both = set(want) & set(mine)
     five = sum(len(set(want[k][:5]) & set(mine[k][:5])) for k in both) / sum(len(want[k][:5]) for k in both)
+    same = similar.SamePlace(c.places, everywhere, [h for h, n in c.hints.items() if n >= similar.HINT_MENTIONS])
+    missing = {k: [m for m in want[k][:5] if not any(m == x or same(m, x) for x in mine[k][:5])] for k in both}
+    places = 1 - sum(map(len, missing.values())) / sum(len(want[k][:5]) for k in both)
     print(json.dumps({
         "city": sub, "answered": len(mine), "expected": len(want), "only one side": len(set(want) ^ set(mine)),
-        "first": round(sum(want[k][0] == mine[k][0] for k in both) / len(both), 4), "same five": round(five, 4),
+        "first": round(sum(want[k][0] == mine[k][0] for k in both) / len(both), 4), "same five": round(five, 4), "same five places": round(places, 4),
         "all ten in order": round(sum(want[k] == mine[k] for k in both) / len(both), 4),
         "read s": round(read - began), "work s": round(took)}), flush=True)
-    odd = [k for k in sorted(both) if want[k][:5] != mine[k][:5]][:3]
+    odd = [k for k in sorted(both) if missing[k]][:3]
     for k in odd:
         print(" ", k, "| tested:", want[k][:5], "| now:", mine[k][:5])
 

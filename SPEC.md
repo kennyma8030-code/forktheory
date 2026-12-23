@@ -747,7 +747,8 @@ for a city from the mentions the board counts.
   never mixed in, and the site gives no number for likeness.
 - **Who.** 3 people for a place to have answers, 10 to be one.
 - **Not itself.** Three name tests, any one enough (`similar_names.py`). They
-  drop a match and must never be used to merge places.
+  drop a match and must never be used to merge places. A place listed under
+  two names is given the one most people use, after closed ones are dropped.
 - **Not closed.** `closed` on the board is never set, so closings are read from
   what people say (`similar.is_closed`). Right on 82% of the hard cases:
   enough to stop recommending a place, not enough to tell a reader it closed.
@@ -760,8 +761,9 @@ for a city from the mentions the board counts.
   choosing written down first (`eval/similar/exam`). Of its first five answers
   91.5% were judged good. The combination had 93.6%, but beat it clearly under
   only one of the two judges and needs a second method run beside it.
-  `eval/similar/combined/check_port.py` checks that `similar.py` still gives
-  the answers that were judged.
+  `eval/similar/combined/check_port.py` compares `similar.py` with the answers
+  that were judged: 98% of the first fives are the same places. The names
+  differ more often, since the judged run often gave a misspelling.
 
 ```
 python similar.py --status                    # what is built, and when; reads only

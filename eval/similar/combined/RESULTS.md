@@ -164,6 +164,28 @@ versions are firmer than levels.
   is flattered. On 447 other seeds, profile's lead by the rubric is .830 to .838:
   +.008 (+.000, +.016). **A gain of about one point is the realistic figure.**
 
+## After the exam: one name for a place
+
+The judged run kept whichever name of a place scored best, so "hawksmore" (11
+people) stood for Hawksmoor (676), and a closed twin could take the place off
+the list with it. similar.py now drops closed places first and gives the name
+most people use, in the best twin's position. Over the seven cities, against
+the judged first fives (242,158 slots):
+
+| | same name | same place |
+|---|---|---|
+| before | 99.9% | |
+| now | 91.5% | 98.1% |
+
+Nearly all of the change is a bigger name for a place already listed (17,874
+slots, 1,558 pairs of names). The rest follows from it: the bigger name is
+marked down less for being known for one thing and moves up, or a place moves
+into a slot that two names had shared. A closed twin had hidden 83, and rule 4
+below lets 92 back in. Of 100 swaps drawn at random about 5 were two different
+places ("one bite omakase" and "omakaseed", "michaels of brooklyn" and
+"michaels"): the name test's known error, which used to hide the bigger place
+and now hides the smaller one.
+
 ## Closed places
 
 `closed.py` decides from what people say (`python closed.py check` scores it on

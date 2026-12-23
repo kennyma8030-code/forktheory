@@ -181,6 +181,25 @@ class Answers(unittest.TestCase):
         self.assertEqual([m for m, _, _ in found["kichi"]], ["marugame"])
         self.assertIn("sanuki", found)
 
+    def test_a_place_is_suggested_under_the_name_most_people_use(self):
+        # The misspelling is described more like the seed, so it comes first.
+        city = town(kichi=["udon", "casual"], marugame_udon=["udon", "casual", "chain"], marugami_udon=["udon", "casual"], roma=["pizza"])
+        city.people["marugame udon"] = 400
+        self.assertEqual([m for m, _, _ in self.ask(city)["kichi"]], ["marugame udon"])
+
+    def test_a_closed_twin_does_not_hide_the_place(self):
+        city = town(kichi=["udon", "casual"], marugame_udon=["udon", "casual", "chain"], marugami_udon=["udon", "casual"], roma=["pizza"])
+        for p in range(6):
+            say(city, "marugami udon", f"late{p}", day=30, status="closed")
+        self.assertEqual([m for m, _, _ in self.ask(city)["kichi"]], ["marugame udon"])
+
+    def test_the_name_most_use_replaces_every_twin_it_has(self):
+        people = {"levin deli": 12, "leven": 183, "leven deli": 286, "ikes": 20}
+        # "levin deli" and "leven" are not taken for one, but each is for "leven deli".
+        same = lambda a, b: "leven deli" in (a, b) and not {"ikes", "heidis"} & {a, b}  # noqa: E731
+        found = [("levin deli", 0.9), ("ikes", 0.8), ("leven", 0.7), ("leven deli", 0.6)]
+        self.assertEqual(similar.choose("heidis", found, people, same, 10), [("leven deli", 0.9), ("ikes", 0.8)])
+
     def test_each_side_keeps_the_form_its_own_comment_has(self):
         found = self.ask(town(kichi=["tacos"], sanuki=["taco"], roma=["pizza"]), near=[("tacos", "taco")])
         why = found["kichi"][0][2][0]

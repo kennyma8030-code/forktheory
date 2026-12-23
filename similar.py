@@ -500,32 +500,46 @@ def likeness(city, vectors, seeds, cands):
 
 # --- choosing, and saying why --------------------------------------------------
 
-def nearest(row, cands, seed, same):
-    """The first WIDE by score, each place once."""
+def add(kept, m, score, people, same, n):
+    """Put a match on the list, each place once under the name most people
+    use: that name takes the place of the first of its twins, and the others
+    go. False when it is one too many."""
+    twins = [i for i, (k, _) in enumerate(kept) if same(k, m)]
+    if not twins:
+        if len(kept) == n:
+            return False
+        kept.append((m, score))
+    elif people[m] > max(people[kept[i][0]] for i in twins):
+        kept[twins[0]] = (m, kept[twins[0]][1])
+        for i in reversed(twins[1:]):
+            del kept[i]
+    return True
+
+
+def nearest(row, cands, seed, same, people, shut):
+    """The first WIDE by score. What has closed goes before names are
+    compared, or a closed twin would stand in for the place and then take it
+    off the list with it."""
     out = []
     for i in np.argsort(-row, kind="stable"):
-        if len(out) == WIDE or row[i] <= 1e-6:
+        if row[i] <= 1e-6:
             break
         m = cands[i]
-        if m != seed and not any(same.by_rarity(m, k) for k in (seed, *(k for k, _ in out))):
-            out.append((m, float(row[i])))
+        if m == seed or m in shut or same.by_rarity(m, seed):
+            continue
+        if not add(out, m, float(row[i]), people, same.by_rarity, WIDE):
+            break
     return out
 
 
 def choose(seed, found, people, same, n):
-    """The best n, each place once under the name most people use, and never
-    the seed under another."""
+    """The best n, and never the seed under another name."""
     kept = []
     for m, s in sorted(found, key=lambda x: (-x[1], -people[x[0]], x[0])):
         if s <= 0 or same(seed, m):
             continue
-        twin = next((i for i, (k, _) in enumerate(kept) if same(k, m)), None)
-        if twin is None:
-            if len(kept) == n:
-                break
-            kept.append((m, s))
-        elif people[m] > people[kept[twin][0]]:
-            kept[twin] = (m, kept[twin][1])
+        if not add(kept, m, s, people, same, n):
+            break
     return kept
 
 
@@ -566,10 +580,9 @@ def answers(city, everywhere, vectors):
     one, shut, out = city.one_thing(), city.closed(), {}
     for i, k in enumerate(seeds):
         found = []
-        for m, s in nearest(scores[i], cands, k, same):
-            if m not in shut:
-                narrow = max(0.0, one[m] - one[k]) if k in one and m in one else 0.0
-                found.append((m, min(s, 1.0) - NARROW * narrow))
+        for m, s in nearest(scores[i], cands, k, same, city.people, shut):
+            narrow = max(0.0, one[m] - one[k]) if k in one and m in one else 0.0
+            found.append((m, min(s, 1.0) - NARROW * narrow))
         kept = ((m, s, reasons(k, m, bag, rows, t, city.comment)) for m, s in choose(k, found, city.people, same, SPARE))
         kept = [x for x in kept if x[2]][:TOP]
         if kept:
