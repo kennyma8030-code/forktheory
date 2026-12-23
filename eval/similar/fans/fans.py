@@ -25,13 +25,15 @@ import lab  # noqa: E402
 WIDE = 50
 
 BASE = {
-    "who": "positive",    # whose mention makes them a fan: positive, or any
+    "who": "positive",    # whose mention counts: positive, or named (anyone who
+                          # named the place and did not speak against it)
     "breadth": None,      # how a person's vote shrinks with the places they praise
     "norm": "cosine",     # correction for both places being popular
     "shrink": 5,          # shared people at which half the strength is kept
     "min_shared": 2,      # fewer shared people than this is no evidence
     "occasion": 0,        # what praise of both in one thread adds, per person
     "history": 1,         # what praise of both at any time adds, per person
+    "alone": True,        # whether that history is evidence with no shared thread
     "neighbours": 0,      # weight of support from the seed's other matches
     "reach": 0,           # share of that support given to places nobody listed with the seed
 }
@@ -46,6 +48,12 @@ VERSIONS = {
     # only reorders the places listed with the seed, v5 may go one step past them.
     "v4": {"breadth": "sqrt", "occasion": 1, "history": 0.3, "shrink": 1, "neighbours": 1},
     "v5": {"breadth": "sqrt", "occasion": 1, "history": 0.3, "shrink": 1, "neighbours": 1, "reach": 0.5},
+    # Of the labelled pairs that only shared people's histories, one in twenty
+    # was a good match. From here on, history can add to a pair but not make it.
+    "v6": {"breadth": "sqrt", "occasion": 1, "history": 0.3, "shrink": 1, "neighbours": 1, "reach": 0.5, "alone": False},
+    # Naming two places in one thread says as much about what they are as
+    # praising them does, and thin places have few praises to spare.
+    "v7": {"breadth": "sqrt", "occasion": 1, "history": 0.3, "shrink": 1, "neighbours": 1, "reach": 0.5, "alone": False, "who": "named"},
 }
 
 
@@ -56,10 +64,14 @@ def config(version):
 def fans(m, who="positive"):
     """The mentions that make someone a fan."""
     ok = ~m.is_negated.astype(bool)
+    level = m.overall_level.fillna(0)
+    ok &= ~m.avoid.fillna(False).astype(bool)
     if who == "positive":
-        level = m.overall_level.fillna(0)
-        ok &= ~m.avoid.fillna(False).astype(bool)
         ok &= (m.opinion == "endorse") | ((m.opinion == "stated") & (level > 0))
+    elif who == "named":
+        ok &= level >= 0
+    else:
+        raise ValueError(who)
     return m[ok]
 
 
@@ -158,7 +170,7 @@ def scores(sub, cfg):
         s = np.asarray(shared[c.row, c.col]).ravel()
         once = np.asarray(same[c.row, c.col]).ravel() > 0
         v = c.data / np.sqrt(size[si][c.row] * size[ci][c.col]) * c.data / (c.data + cfg["shrink"])
-        keep = (s >= cfg["min_shared"]) | once
+        keep = (s >= cfg["min_shared"]) | once if cfg["alone"] else once
         if cfg["neighbours"]:
             direct = sp.csr_matrix((v[keep], (c.row[keep], c.col[keep])), shape=c.shape)
             # only through places that may be suggested: a name three people
