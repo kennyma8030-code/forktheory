@@ -25,8 +25,6 @@ if __name__ == "__main__":
             print(i, "|", " ".join(c.get(i, "").split())[:350])
     else:
         a, b = sorted(keys)
-        for f in sorted(WORK.glob(f"*_{sub}.parquet")):
-            e = pd.read_parquet(f)
-            if "a" in e:
-                for r in e[(e.a == a) & (e.b == b)].itertuples():
-                    print(f.stem, r.kind, r.comment_id, "|", " ".join(c.get(r.comment_id, "").split())[:500])
+        e = pd.read_parquet(WORK / f"evidence_{sub}.parquet")
+        for r in e[(e.a == a) & (e.b == b)].itertuples():
+            print(r.kind, r.comment_id or r.person, "|", " ".join(c.get(r.comment_id, "").split())[:500])

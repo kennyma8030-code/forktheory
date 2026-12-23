@@ -30,7 +30,7 @@ def pairs(e):
 def r1(sub, places):
     """Baseline: every place ranked against the seed, by how many people did it,
     then by how known the place is."""
-    f = WORK / f"ranked_{sub}.parquet"
+    f = WORK / f"part_ranked_{sub}.parquet"
     if not f.exists():
         return
     for seed, others in pairs(pd.read_parquet(f)).items():
@@ -41,7 +41,45 @@ def r1(sub, places):
                    "reasons": [f"weighed against it by {n} {'person' if n == 1 else 'people'}"]}
 
 
-VERSIONS = {"r1": r1}
+SAID = {"ranked": "weighed against it by", "swap": "named in its place by", "like": "likened to it by", "versus": "considered beside it by",
+        "peers": "named in one breath by", "asked": "suggested as something like it by", "chose": "picked between by"}
+
+
+def reason(kind, n):
+    return f"{SAID[kind]} {n} {'person' if n == 1 else 'people'}"
+
+
+# What one person's word is worth, by how it was said: the share of single
+# mentions of each sort that were good on the first probe (probe.py, p1).
+WORTH = {"ranked": 0.8, "swap": 0.75, "like": 0.5, "versus": 0.6, "peers": 0.6, "asked": 0.6, "chose": 0.3}
+
+
+def tallied(rows, worth):
+    """One pair's rows as {kind: people}, each person counted once, for the most
+    telling thing they said, and the sum of what that is worth."""
+    best = {}
+    for r in rows:
+        if worth.get(r.kind, 0) > worth.get(best.get(r.person), 0):
+            best[r.person] = r.kind
+    by = defaultdict(int)
+    for k in best.values():
+        by[k] += 1
+    return dict(by), sum(worth[k] for k in best.values())
+
+
+def r2(sub, places):
+    """Everything read from comments and post titles, in all seven cities, each
+    person once. 'asked in text' is left out: the probe found 1 good in 12."""
+    e = pd.read_parquet(WORK / f"evidence_{sub}.parquet")
+    for seed, others in pairs(e[e.kind.isin(WORTH)]).items():
+        for match, rows in others.items():
+            by, score = tallied(rows, WORTH)
+            yield {"seed": seed, "match": match, "score": score + places.people.get(match, 0) / 1e6, "people": sum(by.values()),
+                   "kind": max(by, key=lambda k: (by[k], WORTH[k])), "evidence": [r.comment_id for r in rows if r.comment_id],
+                   "reasons": [reason(k, n) for k, n in sorted(by.items(), key=lambda x: -x[1]) if k != "chose"]}
+
+
+VERSIONS = {"r1": r1, "r2": r2}
 
 
 def answers(version, sub, top=lab.TOP):

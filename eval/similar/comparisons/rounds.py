@@ -45,9 +45,9 @@ def show(sheet):
     n, key = 0, []
     for line in sheet.read_text(encoding="utf-8").splitlines():
         b = json.loads(line)
-        card = lambda c: (f"{c['key']} ({c['people']}p; {c['cuisine'] or '?'}; {str(c['area'])[:28]}) said: {c['said'][:170]}"
-                          f" || dishes: {c['dishes'][:150]}")
-        print(f"\n### {b['sub']} SEED {card(b['seed'])}\n    {b['seed']['summary'][:260]}")
+        card = lambda c: (f"{c['key']} ({c['people']}p; {c['cuisine'] or '?'}; {str(c['area'])[:28]}) {c['said'][:130]}"
+                          f" || {c['dishes'][:90]}")
+        print(f"\n### {b['sub']} SEED {card(b['seed'])}\n    {b['seed']['summary'][:170]}")
         for m in b["matches"]:
             n += 1
             key.append((b["sub"], b["seed"]["key"], m["key"]))

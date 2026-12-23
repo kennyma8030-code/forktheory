@@ -3,5 +3,14 @@
   "FoodNYC": ["lartusi", "strip house", "zaab zaab", "davids brisket house", "schmackarys", "hou yi hot pot", "vinnies pizzeria", "reserve cut", "imilky", "kam hing cafe", "bajeko sekuwa", "el rey tacos", "ponty bistro", "otani"],
   "FoodLosAngeles": ["petit trois", "versailles", "california donuts", "astro burger", "hide sushi", "rahel vegan cuisine", "corner place", "guss bbq", "blvd steak", "mater", "beverly hills bagel", "star of india", "lucys ethiopian", "dong ting chun"],
   "chicagofood": ["ramen wasabi", "violet hour", "zarella pizzeria taverna", "gundis kurdish kitchen", "same day cafe", "chicken inn", "salam", "sip of hope", "la mexicana grill", "yokocho", "pho tam", "greektown gyros", "best bar", "friends bbq"]
+ },
+ "round 2": {
+  "FoodToronto": ["barberians", "shunoko", "bothams", "kunafas", "hyderabad biryani hut"],
+  "denverfood": ["bagel deli", "kikes red tacos", "tacos jalisco", "cracovia", "milkroll"],
+  "austinfood": ["lin", "lucky robot japanese kitchen", "mexta", "edis chocolates", "shawarma king"],
+  "FoodSanDiego": ["wolf in the woods", "el comal", "point loma fish shop", "mostra coffee", "puerto la boca"],
+  "FoodNYC": ["curry ya"],
+  "FoodLosAngeles": ["simonette"],
+  "chicagofood": ["briny swine smokehouse"]
  }
 }
