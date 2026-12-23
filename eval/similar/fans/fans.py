@@ -11,6 +11,7 @@ import os
 for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_v, "3")
 
+import re
 import sys
 import time
 from pathlib import Path
@@ -18,6 +19,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import scipy.sparse as sp
+from sklearn.utils.extmath import randomized_svd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -39,6 +41,8 @@ BASE = {
     "neighbours": 0,      # weight of support from the seed's other matches
     "reach": 0,           # share of that support given to places nobody listed with the seed
     "size": 0.5,          # how far a place's own popularity is divided out
+    "factors": 0,         # weight of closeness on 256 learned directions
+    "asks": 1,            # what a thread counts when its title asks for anywhere good
     "names": False,       # hold back other spellings of the seed, and of each other
 }
 VERSIONS = {
@@ -64,6 +68,13 @@ VERSIONS = {
     # goes. Backing counts double, and size is divided out a little less.
     "v9": {"breadth": "sqrt", "occasion": 1, "history": 0, "shrink": 1, "neighbours": 2, "reach": 0.5, "alone": False, "who": "named",
            "names": True, "size": 0.4},
+    # Compress who is named with whom into a few hundred directions, so two
+    # places can be close through many weak links and not only through one.
+    "v10": {"breadth": "sqrt", "occasion": 1, "history": 0, "shrink": 1, "neighbours": 2, "reach": 0.5, "alone": False, "who": "named",
+            "names": True, "size": 0.4, "factors": 0.5},
+    # "What should I eat this weekend" collects whatever is good or nearby.
+    "v11": {"breadth": "sqrt", "occasion": 1, "history": 0, "shrink": 1, "neighbours": 2, "reach": 0.5, "alone": False, "who": "named",
+            "names": True, "size": 0.4, "factors": 0.5, "asks": 0.5},
 }
 
 
@@ -119,11 +130,11 @@ def load(sub, who="positive"):
 
 def occasions(m):
     """Every pair of places one person praised in one thread: person, a, b
-    (a < b), and how many places that person praised there."""
+    (a < b), how many places that person praised there, and the thread."""
     q = m[["p", "thread_id", "k"]].drop_duplicates()
     g = q.groupby(["p", "thread_id"], sort=False).ngroup().values
     o = np.lexsort((q.k.values, g))
-    g, k, p = g[o], q.k.values[o], q.p.values[o]
+    g, k, p, t = g[o], q.k.values[o], q.p.values[o], q.thread_id.values[o]
     start = np.r_[0, np.flatnonzero(np.diff(g)) + 1]
     size = np.diff(np.r_[start, len(g)])
     out = []
@@ -131,16 +142,26 @@ def occasions(m):
         at = start[size == n]
         block = k[at[:, None] + np.arange(n)]
         i, j = np.triu_indices(n, 1)
-        out.append((np.repeat(p[at], len(i)), block[:, i].ravel(), block[:, j].ravel(), np.full(len(at) * len(i), n)))
-    return pd.DataFrame({c: np.concatenate([x[z] for x in out]) if out else np.array([], int) for z, c in enumerate("pabn")})
+        out.append((np.repeat(p[at], len(i)), block[:, i].ravel(), block[:, j].ravel(), np.full(len(at) * len(i), n), np.repeat(t[at], len(i))))
+    return pd.DataFrame({c: np.concatenate([x[z] for x in out]) if out else np.array([], int) for z, c in enumerate(["p", "a", "b", "n", "thread"])})
 
 
-def occasion_matrix(m, places):
+# Titles that ask for anywhere good or anywhere near, and not for a kind of place.
+ANYWHERE = re.compile(
+    r"visit|first time|must.?(try|eat|have|go)|\bdays?\b|\bnights?\b|weekend|\btrip\b|travel|tourist|itinerary|coming to|in town|"
+    r"moving|moved|near|around|neighbou?rhood|\bbucket|\btop \d|favou?rite (restaurant|spot|place)|"
+    r"best (restaurant|spot|place|food)s?\b(?! for)|recommend|\brecs?\b|suggest|anniversary|birthday|\bdate\b|special occasion|honeymoon", re.I)
+
+
+def occasion_matrix(m, places, worth=None):
     """Place x place: people who praised both in one thread. A list of forty
     favourites says less about any two of them than a list of three, and a
-    person counts once however often they repeat the list."""
+    person counts once however often they repeat the list. worth, when given,
+    says what each thread counts."""
     q = occasions(m)
     q["w"] = 1 / np.log2(q.n)
+    if worth is not None:
+        q["w"] *= q.thread.map(worth)
     q = q.groupby(["p", "a", "b"], sort=False).w.max().reset_index()
     a, b, w = q.a.values, q.b.values, q.w.values
     return sp.csr_matrix((np.r_[w, w], (np.r_[a, b], np.r_[b, a])), shape=(places, places))
@@ -160,6 +181,23 @@ def scale(x):
     return (sp.diags(1 / np.where(top > 0, top, 1)) @ x).tocsr(), top
 
 
+def learned(m, si, ci, directions=256, top=50):
+    """Seed x candidate cosine after compressing the place x place links into
+    a few hundred directions, the nearest `top` for each seed."""
+    use = np.unique(np.r_[si, ci])
+    u, s, _ = randomized_svd(m[use][:, use], directions, n_iter=4, random_state=0)
+    e = (u * s).astype(np.float32)
+    e /= np.maximum(np.linalg.norm(e, axis=1, keepdims=True), 1e-9)
+    left, right = e[np.searchsorted(use, si)], e[np.searchsorted(use, ci)].T
+    row, col, val = [], [], []
+    for lo in range(0, len(si), 1000):
+        x = left[lo:lo + 1000] @ right
+        j = np.argpartition(-x, top, axis=1)[:, :top]
+        i = np.repeat(np.arange(len(x)), top)
+        row.append(i + lo), col.append(j.ravel()), val.append(np.maximum(x[i, j.ravel()], 0))
+    return sp.csr_matrix((np.concatenate(val), (np.concatenate(row), np.concatenate(col))), shape=(len(si), len(ci)))
+
+
 def scores(sub, cfg):
     """(seed x candidate scores, shared people, seed keys, candidate keys)"""
     m, keys = load(sub, cfg["who"])
@@ -174,7 +212,11 @@ def scores(sub, cfg):
     shared = (A @ B).tocsr()
     size = np.asarray(X.T @ w).ravel()          # how much praise a place has to share
     if cfg["occasion"]:
-        every = occasion_matrix(m, len(keys))
+        worth = None
+        if cfg["asks"] != 1:
+            t = lab.load("threads", sub, ["thread_id", "title"]).set_index("thread_id").title.reindex(m.thread_id.unique()).fillna("")
+            worth = pd.Series([cfg["asks"] if ANYWHERE.search(x) else 1.0 for x in t], index=t.index)
+        every = occasion_matrix(m, len(keys), worth)
         same = every[si][:, ci].tocsr()
         c = (cfg["occasion"] * same + cfg["history"] * (A @ (sp.diags(w) @ B))).tocoo()
         s = np.asarray(shared[c.row, c.col]).ravel()
@@ -190,6 +232,8 @@ def scores(sub, cfg):
             near, _ = scale((strength(same, size[si], size[ci], cfg["shrink"], cfg["size"]) @ step).tocsr())
             listed = near.multiply(same > 0)
             total = direct + cfg["neighbours"] * ((1 - cfg["reach"]) * listed + cfg["reach"] * near)
+            if cfg["factors"]:
+                total = total + cfg["factors"] * learned(strength(every, size, size, cfg["shrink"]), si, ci)
             c = (sp.diags(top) @ total).tocoo()
             s = np.asarray(shared[c.row, c.col]).ravel()
             v, keep = c.data, c.data > 0
