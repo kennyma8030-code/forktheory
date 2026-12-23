@@ -30,20 +30,113 @@ def tfidf_scores(sub, seeds, cands):
 
 def vectors(sub, recipe, seeds, cands, note):
     """Unit vectors for seeds and candidates; an all-zero row where there is no text."""
-    text = cards.texts(sub, recipe)
     want = sorted(set(seeds) | set(cands))
+    zero = np.zeros(store.embedding.DIMS, np.float32)
+    text = cards.texts(sub, recipe, want)
     has = [k for k in want if text.get(k)]
     v = dict(zip(has, store.get([text[k] for k in has], note)))
-    zero = np.zeros(store.embedding.DIMS, np.float32)
+    if recipe.get("ask"):   # the seed put as a question, the candidates as documents
+        asks = [k for k in seeds if text.get(k)]
+        q = dict(zip(asks, store.get([recipe["ask"] + text[k] for k in asks], note)))
+        return (np.stack([q.get(k, zero) for k in seeds]), np.stack([v.get(k, zero) for k in cands]))
     return (np.stack([v.get(k, zero) for k in seeds]), np.stack([v.get(k, zero) for k in cands]))
+
+
+def term_vectors(terms, note, drop=0):
+    """Each term's own vector, less what all terms share (their mean, and their
+    `drop` strongest directions), so that unrelated words score near zero."""
+    t = store.get(terms, note)
+    t -= t.mean(0)
+    if drop:
+        axes = np.linalg.eigh(t.T @ t)[1][:, ::-1][:, :drop]
+        t -= (t @ axes) @ axes.T
+    t /= np.linalg.norm(t, axis=1, keepdims=True)
+    return t
+
+
+def bags(sub, recipe, keys, note):
+    """({key: (indexes into the vectors, weights)}, the vectors) for the n
+    strongest terms of each place."""
+    c = cards.weighed(sub)
+    c = c[c.key.isin(set(keys)) & ~c.term.isin(cards.STATUS)].groupby("key", sort=False).head(recipe["n"])
+    terms = sorted(c.term.unique())
+    at = {x: i for i, x in enumerate(terms)}
+    return ({k: (np.array([at[x] for x in g.term]), g.w.to_numpy(np.float32)) for k, g in c.groupby("key", sort=False)},
+            term_vectors(terms, note, recipe.get("drop", 0)))
+
+
+def average_scores(sub, recipe, seeds, cands, note):
+    """Each place as the weighted mean of its terms' own vectors, instead of one
+    vector for a text that lists them: the weights then count."""
+    bag, t = bags(sub, recipe, [*seeds, *cands], note)
+
+    def mean(keys):
+        out = np.zeros((len(keys), t.shape[1]), np.float32)
+        for i, k in enumerate(keys):
+            if k in bag:
+                ix, w = bag[k]
+                v = w @ t[ix]
+                out[i] = v / np.linalg.norm(v)
+        return out
+    return mean(seeds) @ mean(cands).T
+
+
+def soft_scores(sub, recipe, seeds, cands, note):
+    """Term overlap in which two words may match without being equal: every seed
+    term against every candidate term, both weights, times (their cosine) ^ power.
+    A high power lets only near-synonyms count and in the limit is plain
+    overlap; a power of one is the average above."""
+    bag, t = bags(sub, recipe, [*seeds, *cands], note)
+    p, floor = recipe["power"], recipe.get("floor", 0)
+
+    def kernel(a, b):
+        s = np.clip(t[a] @ t[b].T, 0, 1)
+        return np.where(s < floor, 0, s ** p)
+    full = [i for i, k in enumerate(cands) if k in bag]
+    flat = np.concatenate([bag[cands[i]][0] for i in full])
+    weight = np.concatenate([bag[cands[i]][1] for i in full])
+    start = np.cumsum([0] + [len(bag[cands[i]][0]) for i in full])[:-1]
+
+    def size(k):
+        ix, w = bag[k]
+        return np.sqrt(w @ kernel(ix, ix) @ w)
+    sizes = np.array([size(cands[i]) for i in full])
+    uniq, back = np.unique(flat, return_inverse=True)
+    out = np.zeros((len(seeds), len(cands)), np.float32)
+    for r, k in enumerate(seeds):
+        if k in bag:
+            ix, w = bag[k]
+            out[r, full] = np.add.reduceat((w @ kernel(ix, uniq))[back] * weight, start) / (sizes * size(k))
+    return out
 
 
 def scores(sub, name, seeds, cands):
     recipe = RECIPES[name]
     if recipe.get("kind") == "tfidf":
         return tfidf_scores(sub, seeds, cands)
+    if recipe.get("kind") in ("average", "soft"):
+        return (average_scores if recipe["kind"] == "average" else soft_scores)(sub, recipe, seeds, cands, f"{name} {sub}")
     s, c = vectors(sub, recipe, seeds, cands, f"{name} {sub}")
+    if recipe.get("center") or recipe.get("drop"):
+        s, c = spread(s, c, recipe.get("drop", 0))
     return s @ c.T
+
+
+def spread(s, c, drop=0):
+    """Take away what every profile in the city shares: the candidates' mean, and
+    their `drop` strongest common directions. Short texts in one format sit close
+    together, and the format is most of what they share."""
+    full = c[np.any(c, 1)]
+    mean = full.mean(0)
+    axes = np.linalg.svd(full - mean, full_matrices=False)[2][:drop] if drop else None
+
+    def move(x):
+        y = x - mean
+        if drop:
+            y = y - (y @ axes.T) @ axes
+        n = np.linalg.norm(y, axis=1, keepdims=True)
+        return np.where(np.any(x, 1, keepdims=True), y / np.where(n > 0, n, 1), 0).astype(np.float32)
+    return move(s), move(c)
 
 
 def top(row, cands, seed, n, floor=1e-6):

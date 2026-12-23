@@ -6,6 +6,7 @@ the cap covers all rounds together and not each run by itself.
 """
 
 import concurrent.futures
+import contextlib
 import json
 import os
 import threading
@@ -35,8 +36,15 @@ def _index():
     return {k: i for i, k in enumerate(KEYS.read_text().split())}
 
 
-def _open(n):
-    return np.memmap(VEC, dtype=np.float16, mode="r", shape=(n, embedding.DIMS))
+def _read(rows):
+    """The rows asked for and no others. Not a memmap: on a machine this full,
+    Windows refuses to map a file that size."""
+    out, size = np.empty((len(rows), embedding.DIMS), np.float32), embedding.DIMS * 2
+    with open(VEC, "rb") as f:
+        for i in np.argsort(rows):
+            f.seek(rows[i] * size)
+            out[i] = np.frombuffer(f.read(size), np.float16)
+    return out
 
 
 def get(texts, note=""):
@@ -47,8 +55,27 @@ def get(texts, note=""):
     if todo:
         buy(todo, note)
         have = _index()
-    v = np.asarray(_open(len(have))[[have[h] for h in hashes]], dtype=np.float32)
+    v = _read([have[h] for h in hashes])
     return v / np.linalg.norm(v, axis=1, keepdims=True)
+
+
+@contextlib.contextmanager
+def _alone():
+    """One process appends at a time. Two did once, each counted the rows before
+    the other had written, and vectors ended up under other texts' hashes."""
+    path = facts.WORK / "vectors.lock"
+    for _ in range(600):
+        try:
+            os.close(os.open(path, os.O_CREAT | os.O_EXCL))
+            break
+        except (FileExistsError, PermissionError):
+            time.sleep(0.1)
+    else:
+        raise RuntimeError(f"{path} has been held for a minute; delete it if no run is going")
+    try:
+        yield
+    finally:
+        os.remove(path)
 
 
 def buy(todo, note):
@@ -61,8 +88,8 @@ def buy(todo, note):
 
     def one(batch):
         got = embedding.embed_batch([t for _, t in batch], budget)
-        good = [(h, v) for (h, _), (v, err) in zip(batch, got) if v is not None]
-        with lock:
+        good = [(h, v) for (h, _), (v, err) in zip(batch, got) if v is not None and np.isfinite(v).all()]
+        with lock, _alone():
             # Vectors first, keys second: a crash between them leaves extra
             # bytes, which the next append trims, never a key with no vector.
             n = len(_index())
