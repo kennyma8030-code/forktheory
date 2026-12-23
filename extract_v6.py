@@ -843,8 +843,9 @@ _STATE_FAILED = """
 
 class Done:
     """An answer to store: the item, the parsed output, what it cost. replace
-    is set for an item extracted again under the same prompt (a redo): its
-    earlier mention rows of that prompt are deleted as the new ones go in."""
+    is set for an item extracted again (a redo): its earlier mention rows of
+    that prompt, under any hash the prompt has had
+    (prompt_v6.same_prompt_hashes), are deleted as the new ones go in."""
     __slots__ = ("item", "output", "usage", "cost", "replace")
 
     def __init__(self, item, output, usage, cost, replace=False):
@@ -899,15 +900,19 @@ def write(conn, entries, before=None):
         # A redo replaces the item's rows of its prompt: the places the new
         # answer names again are inserted afresh below, and the ones it no
         # longer names are gone, in the same transaction as its new state row.
+        # The rows it replaces can be under the prompt's earlier hash, so the
+        # delete names every hash the prompt has had, and no other prompt's.
         for ph in sorted({it.prompt_hash for it in redone}):
             cids = [it.id for it in redone if it.prompt_hash == ph and it.kind == "comment"]
             tids = [it.id for it in redone if it.prompt_hash == ph and it.kind == "post"]
+            hashes = prompt_v6.same_prompt_hashes(ph)
             if cids:
-                cur.execute("delete from mentions where schema_version = %s and prompt_hash = %s "
-                            "and comment_id = any(%s)", (prompt_v6.SCHEMA_VERSION, ph, cids))
+                cur.execute("delete from mentions where schema_version = %s and prompt_hash = any(%s) "
+                            "and comment_id = any(%s)", (prompt_v6.SCHEMA_VERSION, hashes, cids))
             if tids:
-                cur.execute("delete from mentions where schema_version = %s and prompt_hash = %s "
-                            "and comment_id is null and thread_id = any(%s)", (prompt_v6.SCHEMA_VERSION, ph, tids))
+                cur.execute("delete from mentions where schema_version = %s and prompt_hash = any(%s) "
+                            "and comment_id is null and thread_id = any(%s)",
+                            (prompt_v6.SCHEMA_VERSION, hashes, tids))
         cur.execute("select item_id, attempts, coalesce(cost_usd, 0) from extraction_state "
                     "where version = %s and item_id = any(%s)", (VERSION, [e.item.id for e in entries]))
         prev = {r[0]: (r[1], float(r[2])) for r in cur.fetchall()}
@@ -1198,6 +1203,12 @@ def _submit(conn, cl, budget, batch, log):
     'batched'; its count of sends goes up only once the API has taken the
     batch, so a refused submission leaves it as it was.
 
+    An item already done is in a batch only for a redo, and its row keeps the
+    prompt hash its mentions are under until the new answer is stored: a
+    mention counts only while the two agree (live_mentions), so taking the
+    new hash here would drop the item's places from the board while the batch
+    runs, and for good if the redo fails.
+
     Returns None, having written nothing, when the batch's worst case does
     not fit under the cap and the ceiling as they stand now (Budget.admit,
     which reads the database when there is a ceiling)."""
@@ -1221,8 +1232,9 @@ def _submit(conn, cl, budget, batch, log):
             select u.item_id, %(v)s, u.kind, u.prompt_hash, %(model)s, %(pid)s
             from unnest(%(ids)s::text[], %(kinds)s::text[], %(hashes)s::text[]) as u(item_id, kind, prompt_hash)
             on conflict (item_id, version) do update set
-              prompt_hash = excluded.prompt_hash, model = excluded.model, batch_id = excluded.batch_id,
-              updated_at = now()""",
+              prompt_hash = case when extraction_state.extracted_at is null then excluded.prompt_hash
+                                 else extraction_state.prompt_hash end,
+              model = excluded.model, batch_id = excluded.batch_id, updated_at = now()""",
                     {"pid": pid, "v": VERSION, "n": len(batch), "held": held, "model": prompt_v6.MODEL,
                      "ids": [m[0] for m in rows], "kinds": [m[1] for m in rows], "hashes": [m[2] for m in rows]})
         if chunks:
@@ -2489,15 +2501,17 @@ def run_batch_threads(conn, cl, budget, opts, limit=None, since=None, ids=None, 
 # ---------------------------------------------------------------- redo of cut members
 # Until MEMBER_CHARS, thread mode cut a chunk's own comments at 1,500
 # characters, so a long list of places lost its tail. --redo-cut-before T
-# extracts those comments again, with the same prompt (the hash is
-# unchanged) and under the same cap and ceiling, and replaces their mentions.
+# extracts those comments again, with the thread prompt in use and under the
+# same cap and ceiling, and replaces their mentions. They were read under
+# either of the prompt's hashes (prompt_v6.thread_hashes_read): the one before
+# better_than and worse_than is what most of them have.
 OLD_MEMBER_CHARS = 1500
 
 
 def redo_candidates(conn, before, tids=None, subs=None):
     """{thread_id: [comment ids]} of the thread-mode comments read with the old cut.
 
-    Done under the thread prompt before `before`, longer than OLD_MEMBER_CHARS
+    Done under the thread prompt, by either of its hashes, before `before`, longer than OLD_MEMBER_CHARS
     as the renderer flattens them, with no record of a longer cut in their
     output, not in a batch now, and not already failed MAX_ATTEMPTS times in
     a redo chunk of their own. A redo stores a new extracted_at (after
@@ -2524,7 +2538,8 @@ def redo_candidates(conn, before, tids=None, subs=None):
                    where k.version = %(v)s and k.status = 'failed' and k.id like %(prefix)s
                      and cardinality(k.members) = 1 and s.item_id = any(k.members)) < %(tries)s
             order by c.thread_id, c.created_utc, c.id""",
-                    {"v": VERSION, "ph": list(prompt_v6.thread_hashes(subs or [subreddits.HOME])),
+                    {"v": VERSION,
+                     "ph": [h for s in (subs or [subreddits.HOME]) for h in prompt_v6.thread_hashes_read(s)],
                      "before": before, "subs": list(subs) if subs else [subreddits.HOME],
                      "tids": list(tids) if tids is not None else None,
                      "old": OLD_MEMBER_CHARS, "new": prompt_v6.thread.MEMBER_CHARS,

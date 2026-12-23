@@ -131,6 +131,18 @@ def thread_hashes_read(subreddit=subreddits.HOME):
     return [ph, thread._c.prompt_hash(text.replace(thread.COMPARISON_FIELDS + "\n", "", 1))]
 
 
+def same_prompt_hashes(prompt_hash):
+    """Every hash one item's rows of this prompt can be under: a thread
+    prompt's hash stands for its city's older one too (thread_hashes_read),
+    any other hash only for itself. What replaces an item's extraction must
+    replace the rows under all of these, or it leaves two sets."""
+    for sub in subreddits.SUBREDDITS:
+        read = thread_hashes_read(sub)
+        if prompt_hash in read:
+            return read
+    return [prompt_hash]
+
+
 def hashes(mode, subs=None):
     """{prompt hash: subreddit} for one mode's prompts in these subreddits (default: every collected one)."""
     return {prompt_for(mode, s)[1]: s for s in (subs or subreddits.SUBREDDITS)}
