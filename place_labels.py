@@ -1,6 +1,6 @@
 """Load place_labels: the cuisine and neighborhood of the other cities' places.
 
-The health departments of Chicago, Los Angeles and Austin say what kind of
+The health departments of the cities outside New York say what kind of
 premises a licence is, not what it serves, so those boards had no cuisine to
 filter by. place_labels.json fills that in for the places that are on a board
 and pinned on the map (app/data/*_locations.json):
@@ -12,11 +12,16 @@ descriptors commenters attached to the place, in New York's vocabulary
 (the city's cuisine_description) plus Vietnamese and Bar, and null where the
 place is not a restaurant or nothing says what it serves. It was labeled
 once, without a second pass, so it is a good guess and not a record; a wrong
-one is fixed by editing the file and loading it again.
+one is fixed by editing the file and loading it again. Toronto, Denver and San
+Diego came later and did get a second pass, which matters because a labeler
+that loses its place gives a run of places their neighbours' cuisines. 400 of
+them were also labeled independently, and 371 came out the same.
 
 The neighborhood is the one the place's first pin falls in: the City of
 Chicago's neighborhoods, the Los Angeles Times' for the city of Los Angeles
-(the town's name outside it), and the City of Austin's.
+(the town's name outside it), and the City of Austin's. Toronto, Denver and
+San Diego have none here yet; their rows fall back to the neighborhood
+commenters name (queries.top_neighborhoods).
 
 The file is the whole table: a load upserts every row in it and deletes the
 rows it no longer has, in one transaction. The board picks the cuisine up
