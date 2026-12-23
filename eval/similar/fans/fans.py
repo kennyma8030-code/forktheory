@@ -1,0 +1,178 @@
+"""Similar restaurants from shared fans: two places are alike when the same
+people praise both, anywhere in their history.
+
+Every version tried is kept in VERSIONS and stays runnable, because each round
+scores the earlier versions again on the newer seeds.
+
+    python fans.py v1 [v2 ...]      answers for every seed in every city
+"""
+
+import os
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "3")
+
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import scipy.sparse as sp
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import lab  # noqa: E402
+
+WIDE = 50
+
+BASE = {
+    "who": "positive",    # whose mention makes them a fan: positive, or any
+    "breadth": None,      # how a person's vote shrinks with the places they praise
+    "norm": "cosine",     # correction for both places being popular
+    "shrink": 5,          # shared people at which half the strength is kept
+    "min_shared": 2,      # fewer shared people than this is no evidence
+    "occasion": 0,        # what praise of both in one thread adds, per person
+    "history": 1,         # what praise of both at any time adds, per person
+}
+VERSIONS = {
+    "v1": {},
+    "v2": {"breadth": "sqrt"},
+    # Somebody answering one post names places for one reason. A single such
+    # person is enough evidence, where two strangers' whole histories were not.
+    "v3": {"breadth": "sqrt", "occasion": 1, "history": 0.3, "shrink": 1},
+}
+
+
+def config(version):
+    return {**BASE, **VERSIONS[version]}
+
+
+def fans(m, who="positive"):
+    """The mentions that make someone a fan."""
+    ok = ~m.is_negated.astype(bool)
+    if who == "positive":
+        level = m.overall_level.fillna(0)
+        ok &= ~m.avoid.fillna(False).astype(bool)
+        ok &= (m.opinion == "endorse") | ((m.opinion == "stated") & (level > 0))
+    return m[ok]
+
+
+def breadth_weight(n, how):
+    """What one person's vote is worth when they praise n places. Someone who
+    praises two hundred places says little about any pair of them."""
+    n = np.asarray(n, dtype=float)
+    if how is None:
+        return np.ones_like(n)
+    if how == "log":
+        return 1 / np.log2(1 + np.maximum(n, 2))
+    if how == "sqrt":
+        return 1 / np.sqrt(np.maximum(n, 1))
+    if how == "inverse":
+        return 1 / np.maximum(n, 1)
+    raise ValueError(how)
+
+
+def matrix(rows, cols, shape, data=None):
+    """0/1 sparse matrix (or weighted), repeats counted once."""
+    x = sp.csr_matrix((np.ones(len(rows)), (rows, cols)), shape=shape)
+    x.data[:] = 1
+    if data is not None:
+        x = sp.diags(data) @ x
+    return x.tocsr()
+
+
+def load(sub, who="positive"):
+    m = lab.load("mentions", sub, ["key", "person", "comment_id", "thread_id", "is_negated", "opinion", "overall_level", "avoid"])
+    m = fans(m, who)[["key", "person", "comment_id", "thread_id"]].drop_duplicates()
+    m["p"] = pd.factorize(m.person)[0]
+    m["k"], keys = pd.factorize(m.key)
+    return m, np.array(keys, dtype=object)
+
+
+def occasions(m):
+    """Every pair of places one person praised in one thread: person, a, b
+    (a < b), and how many places that person praised there."""
+    q = m[["p", "thread_id", "k"]].drop_duplicates()
+    g = q.groupby(["p", "thread_id"], sort=False).ngroup().values
+    o = np.lexsort((q.k.values, g))
+    g, k, p = g[o], q.k.values[o], q.p.values[o]
+    start = np.r_[0, np.flatnonzero(np.diff(g)) + 1]
+    size = np.diff(np.r_[start, len(g)])
+    out = []
+    for n in np.unique(size[size > 1]):
+        at = start[size == n]
+        block = k[at[:, None] + np.arange(n)]
+        i, j = np.triu_indices(n, 1)
+        out.append((np.repeat(p[at], len(i)), block[:, i].ravel(), block[:, j].ravel(), np.full(len(at) * len(i), n)))
+    return pd.DataFrame({c: np.concatenate([x[z] for x in out]) if out else np.array([], int) for z, c in enumerate("pabn")})
+
+
+def occasion_matrix(m, places):
+    """Place x place: people who praised both in one thread. A list of forty
+    favourites says less about any two of them than a list of three, and a
+    person counts once however often they repeat the list."""
+    q = occasions(m)
+    q["w"] = 1 / np.log2(q.n)
+    q = q.groupby(["p", "a", "b"], sort=False).w.max().reset_index()
+    a, b, w = q.a.values, q.b.values, q.w.values
+    return sp.csr_matrix((np.r_[w, w], (np.r_[a, b], np.r_[b, a])), shape=(places, places))
+
+
+def scores(sub, cfg):
+    """(seed x candidate scores, shared people, seed keys, candidate keys)"""
+    m, keys = load(sub, cfg["who"])
+    where = {k: i for i, k in enumerate(keys)}
+    seed = [k for k in lab.seeds(sub).key if k in where]
+    cand = [k for k in lab.candidates(sub).key if k in where]
+    si, ci = np.array([where[k] for k in seed]), np.array([where[k] for k in cand])
+    X = matrix(m.p, m.k, (m.p.max() + 1, len(keys)))
+    w = breadth_weight(np.asarray(X.sum(1)).ravel(), cfg["breadth"])
+    Xc = X.tocsc()
+    A, B = Xc[:, si].T.tocsr(), Xc[:, ci].tocsr()
+    shared = (A @ B).tocsr()
+    size = np.asarray(X.T @ w).ravel()          # how much praise a place has to share
+    if cfg["occasion"]:
+        same = occasion_matrix(m, len(keys))[si][:, ci].tocsr()
+        c = (cfg["occasion"] * same + cfg["history"] * (A @ (sp.diags(w) @ B))).tocoo()
+        s = np.asarray(shared[c.row, c.col]).ravel()
+        once = np.asarray(same[c.row, c.col]).ravel() > 0
+        v = c.data / np.sqrt(size[si][c.row] * size[ci][c.col]) * c.data / (c.data + cfg["shrink"])
+        keep = (s >= cfg["min_shared"]) | once
+    else:
+        c = (A @ (sp.diags(w) @ B)).tocoo()
+        s = np.asarray(shared[c.row, c.col]).ravel()
+        v = c.data / np.sqrt(size[si][c.row] * size[ci][c.col]) * s / (s + cfg["shrink"])
+        keep = s >= cfg["min_shared"]
+    keep &= si[c.row] != ci[c.col]
+    out = pd.DataFrame({"i": c.row[keep], "j": c.col[keep], "score": v[keep], "shared_people": s[keep].astype(int)})
+    return out, np.array(seed, object), np.array(cand, object), m
+
+
+def rank(out, top):
+    out = out.sort_values(["i", "score", "shared_people", "j"], ascending=[True, False, False, True])
+    out["rank"] = out.groupby("i").cumcount() + 1
+    return out[out["rank"] <= top]
+
+
+def answer(sub, version, top=WIDE):
+    out, seed, cand, m = scores(sub, config(version))
+    out = rank(out, top)
+    out["seed"], out["match"] = seed[out.i], cand[out.j]
+    return out[["seed", "rank", "match", "score", "shared_people"]].reset_index(drop=True), m
+
+
+def save(sub, version):
+    wide, _ = answer(sub, version)
+    path = lab.RUNS / "fans" / version / "wide" / f"{sub}.parquet"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    wide.to_parquet(path, index=False)
+    rows = [{**r, "reasons": [f"{r['shared_people']} people like both"], "evidence": []}
+            for r in wide[wide["rank"] <= lab.TOP].to_dict("records")]
+    lab.save_run("fans", version, sub, rows)
+    return len(wide)
+
+
+if __name__ == "__main__":
+    for version in sys.argv[1:]:
+        for sub in lab.CITIES:
+            t = time.time()
+            print(version, sub, save(sub, version), round(time.time() - t, 1), flush=True)
