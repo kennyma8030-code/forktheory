@@ -1,0 +1,7 @@
+{
+ "core": {
+  "FoodNYC": ["lartusi", "strip house", "zaab zaab", "davids brisket house", "schmackarys", "hou yi hot pot", "vinnies pizzeria", "reserve cut", "imilky", "kam hing cafe", "bajeko sekuwa", "el rey tacos", "ponty bistro", "otani"],
+  "FoodLosAngeles": ["petit trois", "versailles", "california donuts", "astro burger", "hide sushi", "rahel vegan cuisine", "corner place", "guss bbq", "blvd steak", "mater", "beverly hills bagel", "star of india", "lucys ethiopian", "dong ting chun"],
+  "chicagofood": ["ramen wasabi", "violet hour", "zarella pizzeria taverna", "gundis kurdish kitchen", "same day cafe", "chicken inn", "salam", "sip of hope", "la mexicana grill", "yokocho", "pho tam", "greektown gyros", "best bar", "friends bbq"]
+ }
+}
