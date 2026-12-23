@@ -25,5 +25,14 @@
   "denverfood": ["fork n film", "primohoagies", "juicing tree"],
   "austinfood": ["east side pies", "sazon", "opies barbecue"],
   "FoodSanDiego": ["nobu", "cellar hand", "bootlegger"]
+ },
+ "round4": {
+  "FoodNYC": ["gramercy tavern", "mimis pizza", "ryujin"],
+  "FoodLosAngeles": ["albertos", "vibrato grill", "sorrentos deli"],
+  "chicagofood": ["kurimu", "sc", "lobster bar"],
+  "FoodToronto": ["ruths chris", "luna", "well pie shop"],
+  "denverfood": ["atomic cowboy", "bad daddies burgers", "capitol thai"],
+  "austinfood": ["emerald tavern games cafe", "rice bowl cafe", "boiling crab"],
+  "FoodSanDiego": ["buona forchetta", "bowlegged", "charlis landing"]
  }
 }

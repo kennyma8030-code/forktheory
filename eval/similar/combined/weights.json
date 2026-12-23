@@ -78,5 +78,14 @@
    "profile": 7.94,
    "words": 3.484
   }
+ },
+ "broad": {
+  "start": -4.42,
+  "weights": {
+   "profile": 7.586,
+   "words": 3.206,
+   "questions": 1.056,
+   "narrow": -1.181
+  }
  }
 }

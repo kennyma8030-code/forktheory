@@ -29,7 +29,9 @@ def features(d):
     return pd.DataFrame({
         "profile": d.p_all.clip(0, 1), "words": np.sqrt(d.t_words.clip(0)), "topics": d.t_topic.clip(0),
         "together": np.log1p(3 * d.f_together_worth.fillna(0)), "questions": d.q_score.fillna(0).clip(0, 1.2),
-        "compared": np.log1p(d.c_people.fillna(0))}, index=d.index)
+        "compared": np.log1p(d.c_people.fillna(0)),
+        # Known for one thing beside a seed known for many: a cookie shop for a cafe.
+        "narrow": (d.m_one - d.s_one).clip(0, 1).fillna(0)}, index=d.index)
 
 
 def rrf(d, methods=signals.METHODS, k=60):
@@ -69,6 +71,8 @@ VERSIONS = {
     "four": lambda d: chance(d, "no topics"),
     "three": lambda d: chance(d, "three"),
     "two": lambda d: chance(d, "two"),
+    # Round 4: a place known for one thing is a poor stand-in for one known for many.
+    "broad": lambda d: chance(d, "broad"),
     # Profile as it is, under this folder's name test: what the blend must beat
     # if the gain is to be the blend's and not the name test's.
     "profile alone": lambda d: d.p_all,

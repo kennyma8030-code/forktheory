@@ -8,6 +8,7 @@ means they found nothing, which is not the same as unlike.
 """
 
 import functools
+import json
 import os
 import sys
 from pathlib import Path
@@ -106,6 +107,23 @@ def usable_posts(sub):
     return links[links.thread_id.isin(ok) & (links.ok > 0)].groupby("key").size()
 
 
+def one_thing(sub):
+    """How much of what is said about each place is one word: 0.9 for a cookie
+    shop, 0.1 for the cafe whose cookies somebody also liked. The share its
+    commonest descriptor has of all of them, singular and plural as one."""
+    c = lab.load("mentions", sub, ["key", "descriptors"])
+    c = c[c.descriptors.str.len() > 2]
+    w = c.assign(w=c.descriptors.map(json.loads))[["key", "w"]].explode("w").dropna()
+    n = w.assign(w=w.w.str.lower().str.rstrip("s")).groupby("key").w.value_counts()
+    return n.groupby("key").max() / n.groupby("key").sum()
+
+
+def with_one_thing(d, sub):
+    """The same table with that share for the seed and for the match."""
+    s = one_thing(sub)
+    return d.assign(s_one=d.seed.map(s), m_one=d["match"].map(s))
+
+
 def build(sub, only=None):
     """One row a pair any method suggested in its first fifty."""
     d = None
@@ -126,14 +144,15 @@ def build(sub, only=None):
     d["s_people"], d["m_people"] = d.seed.map(people), d["match"].map(people)
     d["s_posts"] = d.seed.map(usable_posts(sub)).fillna(0).astype(int)
     d.insert(0, "sub", sub)
-    return d
+    return with_one_thing(d, sub)
 
 
 def main():
     import time
-    for sub in sys.argv[1:] or lab.CITIES:
+    more = "--more" in sys.argv  # only add the columns that came later
+    for sub in [a for a in sys.argv[1:] if a != "--more"] or lab.CITIES:
         t = time.time()
-        d = build(sub)
+        d = with_one_thing(pd.read_parquet(WORK / f"pairs_{sub}.parquet"), sub) if more else build(sub)
         d.to_parquet(WORK / f"pairs_{sub}.parquet", index=False)
         print(sub, d.shape, round(time.time() - t, 1), "s", flush=True)
 

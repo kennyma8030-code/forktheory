@@ -38,6 +38,8 @@ BLENDS = {
     # Round 3: how little will do.
     "three": ["profile", "words", "questions"],
     "two": ["profile", "words"],
+    # Round 4.
+    "broad": ["profile", "words", "questions", "narrow"],
 }
 
 
