@@ -34,5 +34,14 @@
   "denverfood": ["atomic cowboy", "bad daddies burgers", "capitol thai"],
   "austinfood": ["emerald tavern games cafe", "rice bowl cafe", "boiling crab"],
   "FoodSanDiego": ["buona forchetta", "bowlegged", "charlis landing"]
+ },
+ "round5": {
+  "FoodNYC": ["sal carmine pizza", "nuaa table"],
+  "FoodLosAngeles": ["tacos 1986", "kosuke"],
+  "chicagofood": ["tao", "arabella"],
+  "FoodToronto": ["cherry street bar b que", "3 food street"],
+  "denverfood": ["lous", "heidis deli"],
+  "austinfood": ["violet crown", "recreation"],
+  "FoodSanDiego": ["pomas", "blue boheme"]
  }
 }

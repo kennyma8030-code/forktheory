@@ -61,6 +61,26 @@ def profile_first(d, sure=0.6, least=0.3):
     return p + np.where(p >= sure, 2.0, np.where((p >= least) & vouched(d), 1.0, 0.0))
 
 
+def backed(d, step=0.1):
+    """Profile ranks, and each of two other methods can lift a match one step:
+    terms when the two share a tenth of their words, questions when they answer
+    much the same posts."""
+    return d.p_all + step * ((d.t_words >= 0.1).astype(int) + (d.q_score.fillna(0) >= 0.6))
+
+
+def veto(d):
+    """Profile ranks, and a match that neither of the two backs goes last."""
+    return d.p_all + 2.0 * ((d.t_words >= 0.1) | (d.q_score.fillna(0) >= 0.6))
+
+
+def points(d):
+    """The fitted weighing on profile's own scale and rounded: profile's score,
+    up to 0.4 more for shared words, up to 0.17 for the same questions, and up
+    to 0.15 less for a match known for one thing."""
+    f = features(d)
+    return f.profile + 0.4 * f.words + 0.14 * f.questions - 0.15 * f.narrow
+
+
 VERSIONS = {
     "rrf": rrf,
     "blend": lambda d: chance(d, "blend"),
@@ -73,6 +93,10 @@ VERSIONS = {
     "two": lambda d: chance(d, "two"),
     # Round 4: a place known for one thing is a poor stand-in for one known for many.
     "broad": lambda d: chance(d, "broad"),
+    # Round 5: simpler designs, given a second and better chance.
+    "backed": backed,
+    "veto": veto,
+    "points": points,
     # Profile as it is, under this folder's name test: what the blend must beat
     # if the gain is to be the blend's and not the name test's.
     "profile alone": lambda d: d.p_all,
