@@ -1,0 +1,117 @@
+"""Every way of combining the five methods that was tried, one function each.
+
+A version turns the table of pairs (signals.py) into one score a pair. Then the
+same rules for all: best first, never the seed under another name, and each
+place once. Old versions stay runnable, because a round scores all of them again
+on the enlarged set.
+
+    python combine.py v1 v2 ...     answers this method's own sets, and saves the runs
+"""
+
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import signals  # noqa: E402  first: it caps the thread counts before numpy loads
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+import lab  # noqa: E402
+from names import Same  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+
+
+def features(d):
+    """The signals on scales a straight line can use. A method that found nothing
+    gives zero, which the weights then treat as no news."""
+    return pd.DataFrame({
+        "profile": d.p_all.clip(0, 1), "words": np.sqrt(d.t_words.clip(0)), "topics": d.t_topic.clip(0),
+        "together": np.log1p(3 * d.f_together_worth.fillna(0)), "questions": d.q_score.fillna(0).clip(0, 1.2),
+        "compared": np.log1p(d.c_people.fillna(0))}, index=d.index)
+
+
+def rrf(d, methods=signals.METHODS, k=60):
+    """Reciprocal rank fusion, the usual plain way to join ranked lists."""
+    return sum((1 / (k + d[f"{signals.SHORT[m]}_rank"])).fillna(0) for m in methods)
+
+
+def chance(d, name):
+    """How likely a pair is to be good, by a weighing fitted on the five
+    methods' own labels (fit.py), never on this folder's."""
+    w = json.loads((HERE / "weights.json").read_text(encoding="utf-8"))[name]
+    f = features(d)
+    z = w["start"] + sum(v * f[k] for k, v in w["weights"].items())
+    return 1 / (1 + np.exp(-z))
+
+
+def vouched(d):
+    """Somebody put the two together: in one thread narrow enough to mean it, in
+    a comparison, or in answer to much the same posts."""
+    return (d.f_together_worth.fillna(0) >= 0.35) | d.c_people.notna() | (d.q_score.fillna(0) >= 0.6)
+
+
+def profile_first(d, sure=0.6, least=0.3):
+    """Profile ranks. Below `sure` it is right too seldom, so there a pair that
+    people themselves put together goes before one nobody did."""
+    p = d.p_all
+    return p + np.where(p >= sure, 2.0, np.where((p >= least) & vouched(d), 1.0, 0.0))
+
+
+VERSIONS = {
+    "rrf": rrf,
+    "blend": lambda d: chance(d, "blend"),
+    "simple": profile_first,
+}
+
+
+def choose(d, score, same, people, n=lab.TOP, floor=None):
+    """{seed: [(match, score), ...]}: the best n of each seed, each place once,
+    under the name most people use."""
+    d = d.assign(s=score)
+    d = d[d.s.notna() & (d.s > (0 if floor is None else floor))].sort_values(["seed", "s", "m_people", "match"], ascending=[True, False, False, True])
+    out = {}
+    for seed, g in d.groupby("seed", sort=False):
+        kept = []
+        for m, v in zip(g["match"], g.s):
+            if same(seed, m):
+                continue
+            twin = next((i for i, (k, _) in enumerate(kept) if same(k, m)), None)
+            if twin is None:
+                if len(kept) == n:
+                    break
+                kept.append((m, float(v)))
+            elif people[m] > people[kept[twin][0]] and not same(seed, m):
+                kept[twin] = (m, kept[twin][1])
+        out[seed] = kept
+    return out
+
+
+_held = {}
+
+
+def city(sub, seeds):
+    """The pairs of these seeds and the test for names, read once a run."""
+    if sub not in _held:
+        _held[sub] = {"same": Same(sub), "people": lab.load("places", sub).set_index("key").people, "d": {}}
+    c = _held[sub]
+    key = tuple(sorted(seeds))
+    if key not in c["d"]:
+        c["d"][key] = pd.read_parquet(signals.WORK / f"pairs_{sub}.parquet", filters=[("seed", "in", list(key))])
+    return c["d"][key], (lambda a, b: a == b or c["same"](a, b, 1)), c["people"]
+
+
+def run(version, seedset, method="combined"):
+    for sub, seeds in seedset.items():
+        d, same, people = city(sub, seeds)
+        got = choose(d, VERSIONS[version](d), same, people)
+        lab.save_run(method, version, sub, [{"seed": s, "rank": r, "match": m, "score": v, "reasons": [], "evidence": []}
+                                            for s, ms in got.items() for r, (m, v) in enumerate(ms, 1)])
+
+
+if __name__ == "__main__":
+    from sheets import sets
+    for v in sys.argv[1:] or VERSIONS:
+        run(v, sets())
+        print("answered", v, flush=True)

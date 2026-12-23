@@ -1,0 +1,11 @@
+{
+ "core": {
+  "FoodNYC": ["pastis", "buddha bodai", "cafe lily", "cecchis", "echo lake", "sigri"],
+  "FoodLosAngeles": ["iii mas bakery", "homage brewing", "yakiya", "king tuts hibachi", "battambong bbq", "lokl haus"],
+  "chicagofood": ["lao der", "skylark", "cross rhodes", "palmer house", "bawarchi", "grounds of being"],
+  "FoodToronto": ["island foods", "360", "tilt", "levande", "queen of soups", "low bar"],
+  "denverfood": ["butcher block", "sap sua", "dolce sicilia", "molotov kitschen cocktails", "edwards meats", "mk"],
+  "austinfood": ["elizabeth street cafe", "omg squee", "hive", "marylander", "pasta co", "casino south"],
+  "FoodSanDiego": ["marine room", "tacotarian", "asian bistro", "anjappar", "altitude", "muse cheesecakes"]
+ }
+}

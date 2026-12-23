@@ -1,0 +1,12 @@
+{
+ "blend": {
+  "start": -4.604,
+  "weights": {
+   "profile": 6.866,
+   "words": 2.017,
+   "topics": 1.598,
+   "together": 0.263,
+   "questions": 0.914
+  }
+ }
+}
