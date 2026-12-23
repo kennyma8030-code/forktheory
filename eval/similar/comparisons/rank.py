@@ -117,7 +117,7 @@ def r3(sub, places):
 
 
 # Places set side by side ("A or B", "A and B"). Between places of one kind the
-# second probe found 20 of 24 and 23 of 24 good, against 15 of 24 for pairs just as
+# second probe found 20 of 24 and 23 of 24 good, against 14 of 24 for pairs just as
 # alike that nobody joined, so they say something the descriptions do not.
 WIDER = {**WORTH, "either": 0.6, "together": 0.5}
 
