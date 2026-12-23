@@ -8,13 +8,13 @@ A request costs real money, so it passes four gates before the model is
 called: Ask must be configured (503), the body must be a conversation that
 ends on the user's question (422), the process must have a free Ask slot,
 and then the caller must be under their rate limits (429). The daily budget
-is checked inside the loop (429 too). A 503 tells the reader only that Ask
-is off; why goes to the log.
+is checked inside the loop (429 too), and so is this caller's share of it,
+without which one person's questions could spend everyone's day. A 503 tells
+the reader only that Ask is off; why goes to the log.
 
-Nothing about the caller is kept. The signed-in address, when the sign-in
-gate is on, only tells callers apart for the rate limit, which is more
-honest than the address of a shared network; the log row records only
-whether the caller was signed in.
+Nothing about the caller is stored. Who they are (ratelimit.caller) is a key
+in this process's memory, for the rate limits and for what they have spent
+today; the log row records only whether the caller was signed in.
 """
 
 import json
@@ -24,7 +24,6 @@ import queue
 import threading
 import time
 import types
-from collections import deque
 
 import anyio.from_thread
 from typing import Annotated, Literal
@@ -33,10 +32,9 @@ from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from .. import auth
+from .. import ratelimit
 from ..ask import flow, loop
 from ..city import Sub
-from .search import caller as ip_of
 
 log = logging.getLogger("uvicorn.error")
 
@@ -57,40 +55,11 @@ MAX_TOTAL = 48_000
 # hostile client can make the server parse, far past any real conversation.
 MAX_SENT = 101
 
-class Rate:
-    """At most `limit` questions per `seconds` for each caller, for every
-    (limit, seconds) pair at once, per process; with two workers a caller
-    gets up to twice this, as with search.Window.
 
-    Unlike search.Window it checks every window before it records a hit in
-    any, and the route asks only once the question has a slot to run in: a
-    caller told "busy" or refused by the hourly limit has not used up a
-    question."""
-
-    def __init__(self, windows):
-        self.windows = list(windows)
-        self._hits = {}
-        self._lock = threading.Lock()
-
-    def take(self, key):
-        now = time.monotonic()
-        longest = max(s for _, s in self.windows)
-        with self._lock:
-            if len(self._hits) > 10_000:        # a scan of addresses: start over
-                self._hits.clear()
-            q = self._hits.setdefault(key, deque())
-            while q and now - q[0] > longest:
-                q.popleft()
-            for limit, seconds in self.windows:
-                if sum(1 for t in q if now - t <= seconds) >= limit:
-                    return False
-            q.append(now)
-            return True
-
-
-#                                                                       TUNE
-RATE = Rate([(int(os.environ.get("ASK_RATE_PER_MIN", "4")), 60),
-             (int(os.environ.get("ASK_RATE_PER_HOUR", "30")), 3600)])
+# Questions per caller. Taken only once a question has a slot to run in, so
+# a caller told "busy" has not used one up.                             TUNE
+RATE = ratelimit.Window([(int(os.environ.get("ASK_RATE_PER_MIN", "4")), 60),
+                         (int(os.environ.get("ASK_RATE_PER_HOUR", "30")), 3600)])
 # Ask requests running at once in this process. Each holds a threadpool
 # thread for up to ASK_SECONDS, and the pool's 40 threads also serve every
 # other route; the image route's semaphore is the same idea.
@@ -158,16 +127,6 @@ def trimmed_note(dropped):
             "question and the most recent turns.")
 
 
-def who(request: Request):
-    """The rate-limit key: the signed-in address when the gate is on and
-    the cookie is good, else the client's address as search reads it."""
-    if auth.CONFIG is not None:
-        email = auth.read_session(auth.CONFIG, request.cookies.get(auth.SESSION_COOKIE))
-        if email:
-            return "user:" + email, True
-    return "ip:" + ip_of(request), False
-
-
 @router.post("/api/ask", response_model=AskResponse, summary="Ask a question about restaurants")
 def ask(request: Request, sub: Sub, body: Annotated[AskBody, Body()],
         trace: Annotated[bool, Query(description="Add the request's whole flow (the dev view)")] = False,
@@ -211,14 +170,14 @@ def ask(request: Request, sub: Sub, body: Annotated[AskBody, Body()],
     if problem:
         raise HTTPException(status_code=422, detail=problem)
     messages, dropped = trim([m.model_dump() for m in body.messages])
-    key, signed_in = who(request)
+    key, signed_in = ratelimit.caller(request)
     notes = [trimmed_note(dropped)] if dropped else None
     mine = admit(key, request)
     if stream:
         # From here the worker owns the slot and gives it back (streamed).
-        return streamed(request, sub, messages, settings, signed_in, notes, mine, trace)
+        return streamed(request, sub, messages, settings, key, signed_in, notes, mine, trace)
     try:
-        result = loop.ask(sub, messages, settings=settings, signed_in=signed_in,
+        result = loop.ask(sub, messages, settings=settings, caller=key, signed_in=signed_in,
                           client_gone=lambda: mine.stop.is_set() or client_left(request), notes=notes)
     except loop.Gone:
         # Nobody is waiting for this response; it is logged as abandoned.
@@ -247,11 +206,12 @@ def admit(key, request):
             raise HTTPException(status_code=429, headers={"Retry-After": "10"},
                                 detail="Ask is busy answering other questions. Try again in a few seconds.")
         # Counted only now that the question has somewhere to run.
-        if not RATE.take(key):
+        wait = RATE.take(key)
+        if wait:
             SLOTS.release()
-            raise HTTPException(status_code=429, headers={"Retry-After": "60"},
+            raise HTTPException(status_code=429, headers=ratelimit.retry_after(wait),
                                 detail="You have asked a lot of questions in a short time. "
-                                       "Wait a minute and try again.")
+                                       f"Try again {ratelimit.in_words(wait)}.")
     except BaseException:
         RUNNING.end(mine)
         raise
@@ -271,7 +231,7 @@ STREAM_KEEPALIVE_TICKS = 10
 STREAM_FAILED = "Ask failed unexpectedly. Try again in a minute."
 
 
-def streamed(request, sub, messages, settings, signed_in, notes, mine, trace):
+def streamed(request, sub, messages, settings, key, signed_in, notes, mine, trace):
     """The question answered as server-sent events (see ask).
 
     The loop runs on a thread of its own and hands its events to a queue;
@@ -289,7 +249,7 @@ def streamed(request, sub, messages, settings, signed_in, notes, mine, trace):
 
     def work():
         try:
-            result = loop.ask(sub, messages, settings=settings, signed_in=signed_in,
+            result = loop.ask(sub, messages, settings=settings, caller=key, signed_in=signed_in,
                               client_gone=mine.stop.is_set, notes=notes, on_event=events.put)
             out = result.public()
             if trace:
@@ -420,7 +380,7 @@ def _refusal(e):
     and the detail (which can name variables and modules) for the log."""
     if e.status == 503:
         log.warning("ask unavailable: %s", e.detail)
-    headers = {"Retry-After": "60"} if e.status in (429, 502, 503) else None
+    headers = ratelimit.retry_after(e.wait) if e.status in (429, 502, 503) else None
     return HTTPException(status_code=e.status, detail=e.public, headers=headers)
 
 
