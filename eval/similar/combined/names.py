@@ -47,7 +47,7 @@ class Same:
         keys = list(lab.seeds(sub).key)
         h = lab.load("mentions", sub, ["neighborhood_hint"]).neighborhood_hint.dropna().str.lower().value_counts()
         self.names, self.words = self.t.Names(keys, h[h >= 20].index), self.f.city_words(keys)
-        self.votes = functools.lru_cache(None)(self._votes)
+        self.votes, self._either = functools.lru_cache(None)(self._votes), functools.lru_cache(None)(self._any)
 
     def _votes(self, a, b):
         return {"terms": bool(self.names.same(a, b)), "profile": bool(self.p.same_place(a, b)), "fans": bool(self.f.same_place(a, b, self.words)),
@@ -64,6 +64,7 @@ class Same:
         replaced by the next. A lone vote from questions was wrong ten times
         in twelve ("banh" is not Banh Anh Em), and comparisons never catches
         what the rest miss."""
-        a, b = sorted((a, b))
-        v = self.votes(a, b)
-        return v["terms"] or v["profile"] or v["fans"]
+        return self._either(*sorted((a, b)))
+
+    def _any(self, a, b):
+        return bool(self.names.same(a, b) or self.p.same_place(a, b) or self.f.same_place(a, b, self.words))

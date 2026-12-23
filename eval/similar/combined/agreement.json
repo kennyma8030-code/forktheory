@@ -1,0 +1,722 @@
+[
+{
+"folder": "questions",
+"sub": "austinfood",
+"seed": "foxys proper pub",
+"match": "dead rabbit",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "profile",
+"sub": "austinfood",
+"seed": "kuppanna",
+"match": "bangalore tiffin room",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "profile",
+"sub": "FoodNYC",
+"seed": "joe jr",
+"match": "jackson hole",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "fans",
+"sub": "austinfood",
+"seed": "j prime steakhouse",
+"match": "jeffreys restaurant bar",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "fans",
+"sub": "FoodLosAngeles",
+"seed": "diddy riese",
+"match": "cookie good",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "questions",
+"sub": "FoodNYC",
+"seed": "oh taisho",
+"match": "kenka",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "profile",
+"sub": "FoodNYC",
+"seed": "gnocco",
+"match": "gelso grand",
+"theirs": "3",
+"mine": "2"
+},
+{
+"folder": "fans",
+"sub": "austinfood",
+"seed": "chez zee",
+"match": "bartletts",
+"theirs": "3",
+"mine": "2"
+},
+{
+"folder": "terms",
+"sub": "FoodNYC",
+"seed": "kings kitchen",
+"match": "new kim tuong",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "questions",
+"sub": "FoodNYC",
+"seed": "il posto acanto",
+"match": "bar primi",
+"theirs": "2",
+"mine": "2"
+},
+{
+"folder": "terms",
+"sub": "FoodLosAngeles",
+"seed": "bay state hot pastrami popup",
+"match": "big beautiful bbq",
+"theirs": "2",
+"mine": "1"
+},
+{
+"folder": "fans",
+"sub": "FoodToronto",
+"seed": "pho tien",
+"match": "pho 90",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "terms",
+"sub": "FoodToronto",
+"seed": "bar filo",
+"match": "sotto sotto",
+"theirs": "2",
+"mine": "2"
+},
+{
+"folder": "questions",
+"sub": "FoodNYC",
+"seed": "puglia",
+"match": "carmines",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "questions",
+"sub": "FoodNYC",
+"seed": "psaraki",
+"match": "bahari estiatorio",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "terms",
+"sub": "FoodNYC",
+"seed": "harbs",
+"match": "chikalicious",
+"theirs": "2",
+"mine": "2"
+},
+{
+"folder": "profile",
+"sub": "FoodSanDiego",
+"seed": "galpao gaucho",
+"match": "ruths chris",
+"theirs": "1",
+"mine": "2"
+},
+{
+"folder": "terms",
+"sub": "chicagofood",
+"seed": "countryside saloon",
+"match": "hub 51 t5 m10",
+"theirs": "0",
+"mine": "0"
+},
+{
+"folder": "questions",
+"sub": "FoodNYC",
+"seed": "charlie bird",
+"match": "popina",
+"theirs": "2",
+"mine": "2"
+},
+{
+"folder": "terms",
+"sub": "austinfood",
+"seed": "taquitos michoacanos",
+"match": "la plancha",
+"theirs": "3",
+"mine": "2"
+},
+{
+"folder": "questions",
+"sub": "FoodToronto",
+"seed": "night baker",
+"match": "cookeys",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "terms",
+"sub": "austinfood",
+"seed": "fleet coffee",
+"match": "merfolk coffee",
+"theirs": "2",
+"mine": "2"
+},
+{
+"folder": "comparisons",
+"sub": "FoodLosAngeles",
+"seed": "mayura indian",
+"match": "cali tandoor",
+"theirs": "1",
+"mine": "2"
+},
+{
+"folder": "profile",
+"sub": "austinfood",
+"seed": "baker street pub grill",
+"match": "ah sing den",
+"theirs": "0",
+"mine": "1"
+},
+{
+"folder": "comparisons",
+"sub": "denverfood",
+"seed": "petes",
+"match": "urban egg",
+"theirs": "1",
+"mine": "2"
+},
+{
+"folder": "fans",
+"sub": "denverfood",
+"seed": "corner ramen",
+"match": "sukiya",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "terms",
+"sub": "denverfood",
+"seed": "rino country club",
+"match": "candlelight",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "profile",
+"sub": "chicagofood",
+"seed": "chiu quon bakery",
+"match": "sweet bean",
+"theirs": "2",
+"mine": "3"
+},
+{
+"folder": "terms",
+"sub": "FoodLosAngeles",
+"seed": "andres italian restaurant pizzeria",
+"match": "osteria la buca",
+"theirs": "1",
+"mine": "2"
+},
+{
+"folder": "fans",
+"sub": "FoodSanDiego",
+"seed": "cluck sip",
+"match": "antica trattoria",
+"theirs": "0",
+"mine": "0"
+},
+{
+"folder": "profile",
+"sub": "FoodLosAngeles",
+"seed": "sushi tomoki",
+"match": "sushi kisen",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "profile",
+"sub": "austinfood",
+"seed": "urban turban",
+"match": "bomb tacos",
+"theirs": "1",
+"mine": "1"
+},
+{
+"folder": "questions",
+"sub": "austinfood",
+"seed": "suarte",
+"match": "hestia",
+"theirs": "1",
+"mine": "1"
+},
+{
+"folder": "questions",
+"sub": "FoodLosAngeles",
+"seed": "monsieur dior",
+"match": "muse",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "comparisons",
+"sub": "denverfood",
+"seed": "kikes red tacos",
+"match": "casa bonita",
+"theirs": "1",
+"mine": "1"
+},
+{
+"folder": "terms",
+"sub": "austinfood",
+"seed": "taquitos michoacanos",
+"match": "midnight taco",
+"theirs": "2",
+"mine": "2"
+},
+{
+"folder": "profile",
+"sub": "chicagofood",
+"seed": "hideout",
+"match": "sky ride tap",
+"theirs": "1",
+"mine": "2"
+},
+{
+"folder": "fans",
+"sub": "FoodToronto",
+"seed": "nobu",
+"match": "shunoko",
+"theirs": "2",
+"mine": "2"
+},
+{
+"folder": "questions",
+"sub": "austinfood",
+"seed": "casita guanajuato",
+"match": "casa garcias",
+"theirs": "2",
+"mine": "3"
+},
+{
+"folder": "terms",
+"sub": "FoodSanDiego",
+"seed": "barley sword",
+"match": "fall brewing",
+"theirs": "2",
+"mine": "3"
+},
+{
+"folder": "profile",
+"sub": "chicagofood",
+"seed": "pho cafe",
+"match": "noodle",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "comparisons",
+"sub": "FoodToronto",
+"seed": "longos",
+"match": "metro",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "profile",
+"sub": "chicagofood",
+"seed": "la esperanza",
+"match": "los asadores mexican grill",
+"theirs": "1",
+"mine": "3"
+},
+{
+"folder": "fans",
+"sub": "FoodToronto",
+"seed": "pizza pizza",
+"match": "badialis",
+"theirs": "2",
+"mine": "2"
+},
+{
+"folder": "profile",
+"sub": "FoodSanDiego",
+"seed": "liberty public market",
+"match": "tower bar",
+"theirs": "0",
+"mine": "0"
+},
+{
+"folder": "profile",
+"sub": "FoodSanDiego",
+"seed": "kumi sushi grill",
+"match": "hane",
+"theirs": "2",
+"mine": "2"
+},
+{
+"folder": "fans",
+"sub": "FoodNYC",
+"seed": "dhamaka",
+"match": "semma",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "comparisons",
+"sub": "FoodNYC",
+"seed": "rua",
+"match": "love mama",
+"theirs": "2",
+"mine": "2"
+},
+{
+"folder": "fans",
+"sub": "denverfood",
+"seed": "jelly",
+"match": "fire",
+"theirs": "0",
+"mine": "1"
+},
+{
+"folder": "fans",
+"sub": "FoodToronto",
+"seed": "karaikudi",
+"match": "guru lukshmi",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "comparisons",
+"sub": "FoodNYC",
+"seed": "clinton",
+"match": "golden diner",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "terms",
+"sub": "FoodNYC",
+"seed": "bar madonna",
+"match": "chinato",
+"theirs": "2",
+"mine": "2"
+},
+{
+"folder": "fans",
+"sub": "FoodToronto",
+"seed": "pizza pizza",
+"match": "a w",
+"theirs": "1",
+"mine": "1"
+},
+{
+"folder": "questions",
+"sub": "FoodToronto",
+"seed": "organ grinder",
+"match": "scotland yard",
+"theirs": "0",
+"mine": "1"
+},
+{
+"folder": "questions",
+"sub": "FoodToronto",
+"seed": "el inka peruvian",
+"match": "grandma loves you",
+"theirs": "0",
+"mine": "0"
+},
+{
+"folder": "questions",
+"sub": "FoodToronto",
+"seed": "night baker",
+"match": "eight cookies",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "terms",
+"sub": "FoodLosAngeles",
+"seed": "moffetts chicken pie shoppe",
+"match": "dupars",
+"theirs": "2",
+"mine": "3"
+},
+{
+"folder": "fans",
+"sub": "FoodNYC",
+"seed": "la morada",
+"match": "nenes taqueria",
+"theirs": "1",
+"mine": "2"
+},
+{
+"folder": "fans",
+"sub": "FoodToronto",
+"seed": "june plum",
+"match": "crumbs",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "terms",
+"sub": "FoodNYC",
+"seed": "patricias",
+"match": "ferdi",
+"theirs": "2",
+"mine": "3"
+},
+{
+"folder": "terms",
+"sub": "denverfood",
+"seed": "golden diner",
+"match": "wishbone",
+"theirs": "2",
+"mine": "2"
+},
+{
+"folder": "questions",
+"sub": "FoodNYC",
+"seed": "psaraki",
+"match": "red onion",
+"theirs": "0",
+"mine": "0"
+},
+{
+"folder": "fans",
+"sub": "austinfood",
+"seed": "ensenada",
+"match": "suerte",
+"theirs": "1",
+"mine": "2"
+},
+{
+"folder": "comparisons",
+"sub": "FoodLosAngeles",
+"seed": "blvd steak",
+"match": "ruth chris",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "fans",
+"sub": "chicagofood",
+"seed": "peking mandarin",
+"match": "woo chon",
+"theirs": "1",
+"mine": "1"
+},
+{
+"folder": "questions",
+"sub": "austinfood",
+"seed": "cosmics",
+"match": "once over coffee bar",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "comparisons",
+"sub": "FoodToronto",
+"seed": "kunafas",
+"match": "laderach",
+"theirs": "2",
+"mine": "1"
+},
+{
+"folder": "profile",
+"sub": "FoodSanDiego",
+"seed": "northgate",
+"match": "tortilleria lily",
+"theirs": "2",
+"mine": "2"
+},
+{
+"folder": "fans",
+"sub": "FoodLosAngeles",
+"seed": "viet noodle bar",
+"match": "blossom",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "comparisons",
+"sub": "FoodToronto",
+"seed": "valerie",
+"match": "kost",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "comparisons",
+"sub": "FoodNYC",
+"seed": "lions tigers",
+"match": "jets pizza",
+"theirs": "2",
+"mine": "3"
+},
+{
+"folder": "comparisons",
+"sub": "FoodNYC",
+"seed": "sunnys bar",
+"match": "brooklyn ice house",
+"theirs": "3",
+"mine": "2"
+},
+{
+"folder": "comparisons",
+"sub": "austinfood",
+"seed": "barbs",
+"match": "moreno bbq",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "profile",
+"sub": "austinfood",
+"seed": "mum foods smokehouse delicatessen",
+"match": "katzs",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "profile",
+"sub": "FoodNYC",
+"seed": "taftoon",
+"match": "afghan kebab house",
+"theirs": "1",
+"mine": "1"
+},
+{
+"folder": "questions",
+"sub": "FoodToronto",
+"seed": "manotas",
+"match": "la cubana",
+"theirs": "1",
+"mine": "1"
+},
+{
+"folder": "profile",
+"sub": "denverfood",
+"seed": "golden mill",
+"match": "table public house",
+"theirs": "1",
+"mine": "1"
+},
+{
+"folder": "comparisons",
+"sub": "FoodNYC",
+"seed": "lost tacos",
+"match": "el tenampa",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "terms",
+"sub": "chicagofood",
+"seed": "turtles",
+"match": "old plank",
+"theirs": "2",
+"mine": "3"
+},
+{
+"folder": "comparisons",
+"sub": "FoodSanDiego",
+"seed": "pokeez",
+"match": "old town mexican cafe",
+"theirs": "2",
+"mine": "3"
+},
+{
+"folder": "terms",
+"sub": "austinfood",
+"seed": "taquitos michoacanos",
+"match": "tortilleria rio grande",
+"theirs": "1",
+"mine": "2"
+},
+{
+"folder": "comparisons",
+"sub": "denverfood",
+"seed": "star",
+"match": "empress",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "comparisons",
+"sub": "FoodToronto",
+"seed": "bar ape",
+"match": "mizzica",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "questions",
+"sub": "denverfood",
+"seed": "bar max",
+"match": "blend co",
+"theirs": "2",
+"mine": "2"
+},
+{
+"folder": "comparisons",
+"sub": "FoodLosAngeles",
+"seed": "blvd steak",
+"match": "mortons",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "fans",
+"sub": "denverfood",
+"seed": "suvipa",
+"match": "js star thai noodle",
+"theirs": "3",
+"mine": "3"
+},
+{
+"folder": "terms",
+"sub": "chicagofood",
+"seed": "matchbox",
+"match": "violet hour",
+"theirs": "2",
+"mine": "3"
+},
+{
+"folder": "questions",
+"sub": "FoodToronto",
+"seed": "dairy cream",
+"match": "ruru",
+"theirs": "2",
+"mine": "3"
+},
+{
+"folder": "comparisons",
+"sub": "chicagofood",
+"seed": "romanian kosher sausage co",
+"match": "andys deli bakery",
+"theirs": "1",
+"mine": "2"
+},
+{
+"folder": "profile",
+"sub": "FoodLosAngeles",
+"seed": "house of meatballs",
+"match": "pasta sisters",
+"theirs": "2",
+"mine": "2"
+}
+]

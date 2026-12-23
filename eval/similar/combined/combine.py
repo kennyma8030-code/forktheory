@@ -90,7 +90,7 @@ def only(d, methods, score):
 KEPT = ("profile", "terms", "questions")
 
 
-def final(d):
+def trio(d):
     return only(d, KEPT, points(d))
 
 
@@ -101,10 +101,16 @@ def lean(d):
     return only(d, ("profile", "questions"), f.profile + 0.14 * f.questions - 0.15 * f.narrow)
 
 
+def simple(d):
+    """Profile alone, with the one markdown: no second method to run."""
+    f = features(d)
+    return only(d, ("profile",), f.profile - 0.15 * f.narrow)
+
+
 VERSIONS = {
     "rrf": rrf,
     "blend": lambda d: chance(d, "blend"),
-    "simple": profile_first,
+    "profile first": profile_first,
     # Round 2: topics put a Thai place beside a Lao one. And each method left out.
     **{k: (lambda d, k=k: chance(d, k)) for k in ("no topics", "no profile", "no terms", "no fans", "no questions", "with comparisons")},
     # Round 3: fewer signals, and a name test that does not lose "banh" to Banh Anh Em
@@ -119,18 +125,22 @@ VERSIONS = {
     "veto": veto,
     "points": points,
     # Round 6: the methods left out for good, their candidates included.
-    "final": final,
-    **{f"final less {m}": (lambda d, m=m: only(d, [k for k in KEPT if k != m], chance(d, f"final less {m}"))) for m in KEPT},
-    **{f"final plus {m}": (lambda d, m=m: only(d, [*KEPT, m], chance(d, f"final plus {m}"))) for m in ("fans", "comparisons")},
-    # Settled before the fresh seeds were drawn: "final" and "lean" go to them,
-    # with "backed". If lean is within noise of final on the fresh seeds and on
+    "trio": trio,
+    **{f"trio less {m}": (lambda d, m=m: only(d, [k for k in KEPT if k != m], chance(d, f"trio less {m}"))) for m in KEPT},
+    **{f"trio plus {m}": (lambda d, m=m: only(d, [*KEPT, m], chance(d, f"trio plus {m}"))) for m in ("fans", "comparisons")},
+    # Settled before the fresh seeds were drawn: "trio" and "lean" go to them,
+    # with "backed". If lean is within noise of trio on the fresh seeds and on
     # all seeds together, lean is the answer, being one method less to run.
     "lean": lean,
+    # Asked after the fresh seeds were scored, and so only a check: does the
+    # gain need questions at all, or do the name test and the markdown carry it?
+    "lean less questions": simple,
+    "lean less narrow": lambda d: only(d, ("profile", "questions"), features(d).profile + 0.14 * features(d).questions),
     # Profile as it is, under this folder's name test: what the blend must beat
     # if the gain is to be the blend's and not the name test's.
     "profile alone": lambda d: d.p_all,
 }
-ANY_VOTE = {"rrf", "blend", "simple", "no topics", "no profile", "no terms", "no fans", "no questions", "with comparisons"}
+ANY_VOTE = {"rrf", "blend", "profile first", "no topics", "no profile", "no terms", "no fans", "no questions", "with comparisons"}
 
 
 def choose(d, score, same, people, n=lab.TOP, floor=None):
