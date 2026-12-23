@@ -1,0 +1,34 @@
+judges: 1415 and 1415 labels; same good/bad on 0.959, same label on 0.864
+
+== judge a
+terms/final        good@5 0.802 (0.909 / 0.829 / 0.590)  precision 0.806  wrong 0.041  dup 0.007  vs profile -0.090 [-0.145, -0.038]
+profile/final      good@5 0.893 (0.949 / 0.871 / 0.829)  precision 0.893  wrong 0.017  dup 0.019  vs profile +0.000 [+0.000, +0.000]
+fans/final         good@5 0.574 (0.760 / 0.507 / 0.352)  precision 0.588  wrong 0.161  dup 0.002  vs profile -0.319 [-0.402, -0.236]
+questions/final    good@5 0.781 (0.886 / 0.807 / 0.571)  precision 0.781  wrong 0.057  dup 0.002  vs profile -0.112 [-0.179, -0.048]
+comparisons/final  good@5 0.433 (0.726 / 0.271 / 0.162)  precision 0.929  wrong 0.005  dup 0.0  vs profile -0.460 [-0.543, -0.376]
+combined/final     good@5 0.929 (0.971 / 0.900 / 0.895)  precision 0.929  wrong 0.007  dup 0.0  vs profile +0.036 [+0.010, +0.064]
+combined/simple    good@5 0.912 (0.960 / 0.893 / 0.857)  precision 0.912  wrong 0.012  dup 0.002  vs profile +0.019 [+0.000, +0.038]
+final vs simple +0.017 [-0.002, +0.038]
+by city, simple: {'FoodNYC': 0.8, 'FoodLosAngeles': 0.933, 'chicagofood': 0.933, 'FoodToronto': 0.9, 'denverfood': 0.9, 'austinfood': 0.933, 'FoodSanDiego': 0.983}
+
+== judge b
+terms/final        good@5 0.800 (0.920 / 0.821 / 0.571)  precision 0.804  wrong 0.033  dup 0.007  vs profile -0.102 [-0.157, -0.052]
+profile/final      good@5 0.902 (0.949 / 0.886 / 0.848)  precision 0.902  wrong 0.014  dup 0.019  vs profile +0.000 [+0.000, +0.000]
+fans/final         good@5 0.538 (0.703 / 0.486 / 0.333)  precision 0.551  wrong 0.163  dup 0.002  vs profile -0.364 [-0.440, -0.286]
+questions/final    good@5 0.752 (0.829 / 0.800 / 0.562)  precision 0.752  wrong 0.055  dup 0.002  vs profile -0.150 [-0.217, -0.086]
+comparisons/final  good@5 0.431 (0.709 / 0.286 / 0.162)  precision 0.923  wrong 0.005  dup 0.0  vs profile -0.471 [-0.557, -0.388]
+combined/final     good@5 0.943 (0.971 / 0.929 / 0.914)  precision 0.943  wrong 0.007  dup 0.0  vs profile +0.040 [+0.014, +0.071]
+combined/simple    good@5 0.919 (0.960 / 0.907 / 0.867)  precision 0.919  wrong 0.01  dup 0.002  vs profile +0.017 [-0.002, +0.036]
+final vs simple +0.024 [+0.002, +0.050]
+by city, simple: {'FoodNYC': 0.85, 'FoodLosAngeles': 0.967, 'chicagofood': 0.917, 'FoodToronto': 0.883, 'denverfood': 0.9, 'austinfood': 0.933, 'FoodSanDiego': 0.983}
+
+== judge both
+terms/final        good@5 0.783 (0.903 / 0.807 / 0.552)  precision 0.787  wrong 0.213  dup 0.0  vs profile -0.102 [-0.155, -0.052]
+profile/final      good@5 0.886 (0.943 / 0.864 / 0.819)  precision 0.886  wrong 0.114  dup 0.0  vs profile +0.000 [+0.000, +0.000]
+fans/final         good@5 0.531 (0.691 / 0.479 / 0.333)  precision 0.544  wrong 0.456  dup 0.0  vs profile -0.355 [-0.433, -0.274]
+questions/final    good@5 0.748 (0.829 / 0.793 / 0.552)  precision 0.748  wrong 0.252  dup 0.0  vs profile -0.138 [-0.205, -0.074]
+comparisons/final  good@5 0.424 (0.703 / 0.271 / 0.162)  precision 0.908  wrong 0.092  dup 0.0  vs profile -0.462 [-0.545, -0.381]
+combined/final     good@5 0.926 (0.966 / 0.900 / 0.895)  precision 0.926  wrong 0.074  dup 0.0  vs profile +0.040 [+0.012, +0.071]
+combined/simple    good@5 0.902 (0.954 / 0.886 / 0.838)  precision 0.902  wrong 0.098  dup 0.0  vs profile +0.017 [-0.002, +0.036]
+final vs simple +0.024 [+0.002, +0.050]
+by city, simple: {'FoodNYC': 0.8, 'FoodLosAngeles': 0.933, 'chicagofood': 0.917, 'FoodToronto': 0.883, 'denverfood': 0.9, 'austinfood': 0.9, 'FoodSanDiego': 0.983}
