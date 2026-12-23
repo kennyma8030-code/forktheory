@@ -8,6 +8,9 @@ RECIPES = {
     "r1": {"terms": 12},
     # Opens with the two things most people call the place, however common the words.
     "r2": {"terms": 12, "kind": 2},
+    # No text: each of the 40 strongest terms has its own vector, and the place
+    # is their weighted mean. The model no longer has to guess which words matter.
+    "r3": {"kind": "average", "n": 40},
 }
 ASK = ("Instruct: Given a restaurant's profile, retrieve profiles of restaurants a person who likes it could go to "
        "instead: the same kind of place, for the same dishes or occasion\nQuery:")

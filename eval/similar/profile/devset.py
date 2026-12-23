@@ -35,10 +35,10 @@ def seedset(rounds=None):
     return out
 
 
-def short(c, summary=110):
+def short(c, summary=90):
     head = f"{c['key']} ({c['people']}{', ' + c['cuisine'] if c['cuisine'] else ''})"
-    said = ", ".join(c["said"].split(", ")[:9])
-    dishes = ", ".join(c["dishes"].split(", ")[:6])
+    said = ", ".join(c["said"].split(", ")[:8])
+    dishes = ", ".join(c["dishes"].split(", ")[:5])
     return f"{head} | {said} | {dishes}" + (f" | {c['summary'][:summary]}" if c["summary"] else "")
 
 

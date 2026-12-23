@@ -86,5 +86,35 @@
    "ponces",
    "kumi sushi grill"
   ]
+ },
+ "round 3": {
+  "FoodNYC": [
+   "taftoon",
+   "yaffa cafe"
+  ],
+  "FoodLosAngeles": [
+   "koo koo roo",
+   "micelis italian"
+  ],
+  "chicagofood": [
+   "easy street pizza",
+   "mickeys gyros"
+  ],
+  "FoodToronto": [
+   "swiss chalet",
+   "gourmet malaysia"
+  ],
+  "denverfood": [
+   "safta",
+   "dragon tiger noodle co"
+  ],
+  "austinfood": [
+   "cypress grill",
+   "kuppanna"
+  ],
+  "FoodSanDiego": [
+   "carnitas uruapan",
+   "hodads"
+  ]
  }
 }
