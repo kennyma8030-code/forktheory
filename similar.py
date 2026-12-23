@@ -532,7 +532,9 @@ def choose(seed, found, people, same, n):
 def reasons(seed, match, bag, rows, t, comment):
     """The word pairs that did most to match two places, strongest first. One
     repeating words already given is skipped, for "taco" after "tacos" tells a
-    reader nothing, and so is one no comment stands behind."""
+    reader nothing, and so is one no comment stands behind. Each side keeps
+    the form its own comment has, "taco" or "tacos", since that is what is
+    looked for in it to mark."""
     a, b = bag.get(seed), bag.get(match)
     if not a or not b:
         return []
@@ -548,7 +550,7 @@ def reasons(seed, match, bag, rows, t, comment):
         if words(x) <= seen or words(y) <= seen or (seed, x) not in comment or (match, y) not in comment:
             continue
         seen |= words(x) | words(y)
-        out.append({"here": x, "there": x if words(x) == words(y) else y,
+        out.append({"here": x, "there": y,
                     "here_comment": comment[seed, x][1], "there_comment": comment[match, y][1]})
     return out
 
@@ -621,7 +623,7 @@ def show(key, found):
     print(f"\n{key}")
     for m, s, why in found.get(key, []):
         print(f"  {s:.3f}  {m}: " + "; ".join(
-            w["here"] if w["here"] == w["there"] else f"{w['here']} / {w['there']}" for w in why))
+            w["here"] if words(w["here"]) == words(w["there"]) else f"{w['here']} / {w['there']}" for w in why))
     if key not in found:
         print("  no answers")
 

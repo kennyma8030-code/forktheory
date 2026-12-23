@@ -181,6 +181,11 @@ class Answers(unittest.TestCase):
         self.assertEqual([m for m, _, _ in found["kichi"]], ["marugame"])
         self.assertIn("sanuki", found)
 
+    def test_each_side_keeps_the_form_its_own_comment_has(self):
+        found = self.ask(town(kichi=["tacos"], sanuki=["taco"], roma=["pizza"]), near=[("tacos", "taco")])
+        why = found["kichi"][0][2][0]
+        self.assertEqual((why["here"], why["there"]), ("tacos", "taco"))
+
     def test_a_place_few_named_asks_but_is_not_suggested(self):
         city = town(kichi=["udon"], sanuki=["udon"], roma=["pizza"])
         city.people["kichi"] = similar.MATCH_PEOPLE - 1
