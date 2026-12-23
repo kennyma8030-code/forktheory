@@ -11,7 +11,8 @@ from app import queries
 from app.routers import extraction
 import prompt_v6
 
-THREAD = "d92ec8610d8c"
+THREAD = "bcd9f96bfd29"
+THREAD_BEFORE = "d92ec8610d8c"        # before the comparison fields
 COMMENT = "979dcd6b9267"
 LA = "FoodLosAngeles"
 LA_THREAD = prompt_v6.thread_prompt(LA)[1]
@@ -135,10 +136,10 @@ class Extraction(AppCase):
         absent = lambda conn, sql, params=None, default=None: False       # noqa: E731
         never = mock.Mock(side_effect=AssertionError("queried a schema that is not there"))
         conn = mock.Mock()
-        self.assertIsNone(queries.item_extraction(conn, "FoodNYC", "t1_c1", THREAD, never, never, absent))
+        self.assertIsNone(queries.item_extraction(conn, "FoodNYC", "t1_c1", [THREAD], never, never, absent))
         queries._v6_ready.update(at=queries.time.monotonic(), ready=True)
         gone = mock.Mock(side_effect=UndefinedTable("extraction_state"))
-        self.assertIsNone(queries.item_extraction(conn, "FoodNYC", "t1_c1", THREAD, gone, never, absent))
+        self.assertIsNone(queries.item_extraction(conn, "FoodNYC", "t1_c1", [THREAD], gone, never, absent))
         conn.rollback.assert_called_once()
         self.assertIsNone(queries._v6_ready["at"])
         with mock.patch.object(queries, "item_extraction", return_value=None):
@@ -148,7 +149,7 @@ class Extraction(AppCase):
     def test_a_prompt_that_cannot_be_built_fails_this_route_only(self):
         # The hashes used to be computed when the module was imported, where
         # the same error stopped the app from starting.
-        extraction.thread_hash.cache_clear()
+        extraction.thread_hashes.cache_clear()
         try:
             with mock.patch.object(prompt_v6, "thread_prompt", side_effect=ValueError("the prompt still says NYC")):
                 r = self.client.get("/api/extractions/t1_c1")
@@ -161,7 +162,7 @@ class Extraction(AppCase):
                     self.client.get("/api/extractions/t1_c1")
             self.assertEqual(self.client.get("/api/cities").status_code, 200)
         finally:
-            extraction.thread_hash.cache_clear()
+            extraction.thread_hashes.cache_clear()
         self.assertEqual(self.get("t1_c1")["groups"][0]["label"], "v6 thread mode")      # not cached as failed
 
     def test_each_kind_of_item_is_read_by_its_own_column(self):
@@ -174,7 +175,7 @@ class Extraction(AppCase):
             sqls.append(sql)
             return []
         for item in ("t1_c1", "t3_a"):
-            real(self.conn, "FoodNYC", item, THREAD, fetch_all, lambda *a, **k: None,
+            real(self.conn, "FoodNYC", item, [THREAD], fetch_all, lambda *a, **k: None,
                  lambda *a, **k: True)
         self.conn.rollback()
         self.assertIn("m.comment_id = %(id)s", sqls[0])
@@ -192,6 +193,23 @@ class Extraction(AppCase):
         # the views were built before this comment was added.
         self.assertEqual((m["entity_key"], m["resolved_key"]), ("cellos", None))
         self.assertIsNotNone(body["state"]["extracted_at"])
+
+    def test_a_read_from_before_the_comparison_fields_is_still_shown(self):
+        # Most of the board was read under the older thread prompt and is not read again.
+        self.assertEqual(prompt_v6.thread_hashes_read(), [THREAD, THREAD_BEFORE])
+        with self.conn.cursor() as cur:
+            cur.execute("""insert into mentions (comment_id, restaurant_raw, entity_key, model_version,
+                               prompt_hash, schema_version) values ('t1_c7', 'Cellos', 'cellos', 'v6', %s, 6)""",
+                        (THREAD_BEFORE,))
+        self.conn.commit()
+        try:
+            g = self.get("t1_c7")["groups"]
+            self.assertEqual([x["prompt_hash"] for x in g], [THREAD_BEFORE])
+            self.assertIsNone(g[0]["mentions"][0]["better_than"])            # never asked, not "none"
+        finally:
+            with self.conn.cursor() as cur:
+                cur.execute("delete from mentions where comment_id = 't1_c7' and prompt_hash = %s", (THREAD_BEFORE,))
+            self.conn.commit()
 
     def test_an_item_is_not_shown_under_another_city(self):
         for item, sub in (("t1_la1", None), ("t1_c1", LA), ("t3_a", LA), ("t1_c4", LA)):

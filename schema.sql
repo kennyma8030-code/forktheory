@@ -861,6 +861,18 @@ begin
     alter table mentions alter column comment_id drop not null;
   end if;
 
+  -- The comparison lists came after the first v6 columns, so they are checked
+  -- on their own. Names as the comment gives them, not resolved keys: ["B"] on
+  -- A for "A beats B". Null means the prompt did not ask (every row before
+  -- 2026-12, and comment and post mode); [] means it asked and found none.
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = current_schema() and table_name = 'mentions'
+                   and column_name = 'worse_than') then
+    alter table mentions
+      add column if not exists better_than jsonb,
+      add column if not exists worse_than  jsonb;
+  end if;
+
   -- NOT VALID: every existing row is null and passes anyway, and this skips
   -- a full-table scan under lock. They are still enforced on every new row.
   if not exists (select 1 from pg_constraint

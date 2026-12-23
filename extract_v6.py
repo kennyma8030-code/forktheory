@@ -146,13 +146,17 @@ def schema_ready(conn):
     thread mode's extract_chunks included: every batch collection and
     pending-batch settlement looks there, whichever mode submitted it. Its
     `alone` column is checked too, since a table made before it lacks it
-    until the file's guarded ALTER has run."""
+    until the file's guarded ALTER has run, and so are the comparison columns
+    on mentions, which every insert names."""
     with conn.cursor() as cur:
         cur.execute("""select to_regclass('extraction_state') is not null
                           and to_regclass('extract_batches') is not null
                           and to_regclass('extract_chunks') is not null
                           and exists (select 1 from information_schema.columns
                                       where table_name = 'mentions' and column_name = 'schema_version'
+                                        and table_schema = current_schema())
+                          and exists (select 1 from information_schema.columns
+                                      where table_name = 'mentions' and column_name = 'worse_than'
                                         and table_schema = current_schema())
                           and exists (select 1 from information_schema.columns
                                       where table_name = 'extract_chunks' and column_name = 'alone'
@@ -742,6 +746,14 @@ def _level(v):
     return LEVELS.get(v) if isinstance(v, str) else None
 
 
+def _names(m, field):
+    """A comparison list as stored: the names, blanks dropped. None (SQL null)
+    when the prompt never asked, as comment and post mode do not, so "not
+    asked" is never read as "compared with nothing"."""
+    v = m.get(field)
+    return Json([x.strip() for x in v if isinstance(x, str) and x.strip()]) if isinstance(v, list) else None
+
+
 def mention_row(item, m):
     """One v6 mention as a mentions row: v6 columns, plus the legacy columns
     filled by the benchmark's adapter so scoring.sql reads it unchanged.
@@ -785,6 +797,8 @@ def mention_row(item, m):
                                 "avoid": bool(d.get("avoid"))} for d in dishes]),
         "notes": Json([n for n in (m.get("notes") or []) if isinstance(n, dict)]),
         "tags": Json([str(t) for t in (m.get("tags") or [])]),
+        "better_than": _names(m, "better_than"),
+        "worse_than": _names(m, "worse_than"),
         "price_level": prompt_v6.PRICE_INT.get(m.get("price")),
         "timeframe": m.get("timeframe"),
         "trend": m.get("trend"),
@@ -798,7 +812,7 @@ COLUMNS = ("comment_id", "thread_id", "restaurant_raw", "entity_key", "neighborh
            "prompt_hash", "schema_version", "raw", "kind", "named_in", "experience", "opinion",
            "overall_level", "taste_level", "value_level", "service_level", "atmosphere_level",
            "wait_level", "avoid", "dish_opinions", "notes", "tags", "price_level", "timeframe",
-           "trend", "status", "is_chain")
+           "trend", "status", "is_chain", "better_than", "worse_than")
 _INSERT = (f"insert into mentions ({', '.join(COLUMNS)}) values %s "
            # Must match mentions_unique_idx / mentions_post_unique_idx exactly.
            "on conflict {target} do nothing returning id")

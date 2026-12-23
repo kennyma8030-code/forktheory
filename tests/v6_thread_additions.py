@@ -23,7 +23,10 @@ reviewable diff against what the benchmark ran:
  10. MEMBER_CHARS and its use for the chunk's own comments, two entries
      placed in file order among the first five: members are cut at 6,000
      characters, quoted context still at 1,500. Rendering only, so the
-     prompt hash stays d92ec8610d8c.
+     prompt hash stays d92ec8610d8c;
+ 11. better_than and worse_than (COMPARISONS below, applied after the rest):
+     two field definitions after tags, and the two lists as the last
+     properties of the thread schema. They change the prompt hash.
 """
 
 ADDITIONS = [
@@ -145,9 +148,51 @@ u/zed: "Noodle Lab for knife-cut, skip the dumplings"
      '''[5] u/cal (reply to u/zed, quoted above): meh'''),
 ]
 
+# Applied after ADDITIONS, to the text they leave.
+COMPARISONS = [
+    ('''    (MEMBER_CHARS). Only the rendering changes, not the prompt or its hash.
+"""
+import collections
+''',
+     '''    (MEMBER_CHARS). Only the rendering changes, not the prompt or its hash;
+  * each mention ends with better_than and worse_than, the places it is ranked
+    above and below, so head-to-heads can be counted instead of read out of
+    notes. They come last so every level is already written when they are.
+"""
+import collections
+import copy
+'''),
+    ('''is this file plus three additions''',
+     '''is this file plus four additions'''),
+    ('''MAX_INDENT = 6             # indentation''',
+     '''# production addition: the fields that name the other side of a comparison. The
+# levels a comparison sets are rule 5's and stay so; these only say against whom.
+COMPARISON_FIELDS = """better_than  The places THIS place is said to beat, as a list of names: "A beats B", "A over B", "I prefer A to B", "skip B, go to A" give A ["B"]. A comparison of one dish or one side ("A's noodles are better than B's") counts. Only a named place, and in a reply the place it answers ("X is better" under a rec for Y: X ["Y"]). Write each name exactly as in that place's own "name". Not for "as good as", a swap for fit, a list with no order, or a place compared with a category or the whole city ("best in the city"). Ranked picks ("A, then B, then C") name only the next one down: A ["B"], B ["C"]. [] if none.
+worse_than   The same comparison from the other side: the places said to beat THIS one. When A has better_than ["B"], B's mention from that comment has worse_than ["A"]. [] if none. Neither field ever changes a level, an opinion or which places are mentions."""
+COMPARISON_KEYS = ("better_than", "worse_than")
+MAX_INDENT = 6             # indentation'''),
+    ('''"id          The bracket number of the comment.", 1)}''',
+     '''"id          The bracket number of the comment.", 1).replace("</fields>", COMPARISON_FIELDS + chr(10) + "</fields>", 1)}'''),
+    ('''SCHEMA = _c.SCHEMA_THREAD
+''',
+     '''
+def _with_comparisons(schema):
+    """The thread schema with the two comparison lists as each mention's last properties."""
+    s = copy.deepcopy(schema)
+    m = s["$defs"]["mention"]
+    for k in COMPARISON_KEYS:
+        m["properties"][k] = {"type": "array", "items": {"type": "string"}}
+        m["required"].append(k)
+    return s
+
+
+SCHEMA = _with_comparisons(_c.SCHEMA_THREAD)
+'''),
+]
+
 
 def apply(text):
-    for old, new in ADDITIONS:
+    for old, new in ADDITIONS + COMPARISONS:
         if text.count(old) != 1:
             raise ValueError(f"round-4 text not found exactly once: {old[:60]!r}")
         text = text.replace(old, new)
