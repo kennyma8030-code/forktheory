@@ -7,5 +7,23 @@
   "denverfood": ["butcher block", "sap sua", "dolce sicilia", "molotov kitschen cocktails", "edwards meats", "mk"],
   "austinfood": ["elizabeth street cafe", "omg squee", "hive", "marylander", "pasta co", "casino south"],
   "FoodSanDiego": ["marine room", "tacotarian", "asian bistro", "anjappar", "altitude", "muse cheesecakes"]
+ },
+ "round2": {
+  "FoodNYC": ["joon", "leos latticini"],
+  "FoodLosAngeles": ["hengry", "simpang asia"],
+  "chicagofood": ["paiks", "marcelas cafe"],
+  "FoodToronto": ["gasa", "budapest"],
+  "denverfood": ["taw win", "aroma de brazil"],
+  "austinfood": ["ehab", "kiin di"],
+  "FoodSanDiego": ["sang dao", "uruapan"]
+ },
+ "round3": {
+  "FoodNYC": ["catch", "lalyn", "na slice"],
+  "FoodLosAngeles": ["all time", "thyme cafe", "samgyeopjib"],
+  "chicagofood": ["katys dumplings", "jefferson tap", "kennedy rooftop"],
+  "FoodToronto": ["hot pork", "beachhill", "lev bakery"],
+  "denverfood": ["fork n film", "primohoagies", "juicing tree"],
+  "austinfood": ["east side pies", "sazon", "opies barbecue"],
+  "FoodSanDiego": ["nobu", "cellar hand", "bootlegger"]
  }
 }

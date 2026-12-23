@@ -25,7 +25,20 @@ import lab  # noqa: E402
 import signals  # noqa: E402
 
 ALL = ["profile", "words", "topics", "together", "questions", "compared"]
-BLENDS = {"blend": ["profile", "words", "topics", "together", "questions"]}
+FIRST = ["profile", "words", "topics", "together", "questions"]
+BLENDS = {
+    "blend": FIRST,
+    "no topics": [k for k in FIRST if k != "topics"],
+    # Each method taken away in turn; terms gives two of the signals.
+    "no profile": [k for k in FIRST if k != "profile"],
+    "no terms": [k for k in FIRST if k not in ("words", "topics")],
+    "no fans": [k for k in FIRST if k != "together"],
+    "no questions": [k for k in FIRST if k != "questions"],
+    "with comparisons": ALL,
+    # Round 3: how little will do.
+    "three": ["profile", "words", "questions"],
+    "two": ["profile", "words"],
+}
 
 
 def others():

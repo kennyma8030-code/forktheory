@@ -8,5 +8,75 @@
    "together": 0.263,
    "questions": 0.914
   }
+ },
+ "no topics": {
+  "start": -4.531,
+  "weights": {
+   "profile": 7.502,
+   "words": 3.101,
+   "together": 0.266,
+   "questions": 0.933
+  }
+ },
+ "no profile": {
+  "start": -3.695,
+  "weights": {
+   "words": 5.553,
+   "topics": 3.861,
+   "together": 0.327,
+   "questions": 1.498
+  }
+ },
+ "no terms": {
+  "start": -4.058,
+  "weights": {
+   "profile": 8.747,
+   "together": 0.272,
+   "questions": 1.064
+  }
+ },
+ "no fans": {
+  "start": -4.611,
+  "weights": {
+   "profile": 6.928,
+   "words": 2.042,
+   "topics": 1.615,
+   "questions": 1.035
+  }
+ },
+ "no questions": {
+  "start": -4.602,
+  "weights": {
+   "profile": 7.168,
+   "words": 2.291,
+   "topics": 1.637,
+   "together": 0.36
+  }
+ },
+ "with comparisons": {
+  "start": -4.647,
+  "weights": {
+   "profile": 6.902,
+   "words": 2.037,
+   "topics": 1.598,
+   "together": 0.21,
+   "questions": 0.91,
+   "compared": 0.184
+  }
+ },
+ "three": {
+  "start": -4.524,
+  "weights": {
+   "profile": 7.565,
+   "words": 3.134,
+   "questions": 1.046
+  }
+ },
+ "two": {
+  "start": -4.485,
+  "weights": {
+   "profile": 7.94,
+   "words": 3.484
+  }
  }
 }

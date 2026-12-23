@@ -56,3 +56,11 @@ class Same:
     def __call__(self, a, b, need=2):
         a, b = sorted((a, b))
         return sum(self.votes(a, b).values()) >= need
+
+    def either(self, a, b):
+        """Terms' test or profile's. On 147 hand-labelled duplicates the other
+        three add three between them, and a lone vote from questions was wrong
+        nine times in ten ("banh" is not Banh Anh Em)."""
+        a, b = sorted((a, b))
+        v = self.votes(a, b)
+        return v["terms"] or v["profile"]

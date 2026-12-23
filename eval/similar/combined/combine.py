@@ -63,7 +63,17 @@ VERSIONS = {
     "rrf": rrf,
     "blend": lambda d: chance(d, "blend"),
     "simple": profile_first,
+    # Round 2: topics put a Thai place beside a Lao one. And each method left out.
+    **{k: (lambda d, k=k: chance(d, k)) for k in ("no topics", "no profile", "no terms", "no fans", "no questions", "with comparisons")},
+    # Round 3: fewer signals, and a name test that does not lose "banh" to Banh Anh Em.
+    "four": lambda d: chance(d, "no topics"),
+    "three": lambda d: chance(d, "three"),
+    "two": lambda d: chance(d, "two"),
+    # Profile as it is, under this folder's name test: what the blend must beat
+    # if the gain is to be the blend's and not the name test's.
+    "profile alone": lambda d: d.p_all,
 }
+ANY_VOTE = {"rrf", "blend", "simple", "no topics", "no profile", "no terms", "no fans", "no questions", "with comparisons"}
 
 
 def choose(d, score, same, people, n=lab.TOP, floor=None):
@@ -91,7 +101,7 @@ def choose(d, score, same, people, n=lab.TOP, floor=None):
 _held = {}
 
 
-def city(sub, seeds):
+def city(sub, seeds, any_vote=False):
     """The pairs of these seeds and the test for names, read once a run."""
     if sub not in _held:
         _held[sub] = {"same": Same(sub), "people": lab.load("places", sub).set_index("key").people, "d": {}}
@@ -99,12 +109,13 @@ def city(sub, seeds):
     key = tuple(sorted(seeds))
     if key not in c["d"]:
         c["d"][key] = pd.read_parquet(signals.WORK / f"pairs_{sub}.parquet", filters=[("seed", "in", list(key))])
-    return c["d"][key], (lambda a, b: a == b or c["same"](a, b, 1)), c["people"]
+    test = (lambda a, b: a == b or c["same"](a, b, 1)) if any_vote else (lambda a, b: a == b or c["same"].either(a, b))
+    return c["d"][key], test, c["people"]
 
 
 def run(version, seedset, method="combined"):
     for sub, seeds in seedset.items():
-        d, same, people = city(sub, seeds)
+        d, same, people = city(sub, seeds, version in ANY_VOTE)
         got = choose(d, VERSIONS[version](d), same, people)
         lab.save_run(method, version, sub, [{"seed": s, "rank": r, "match": m, "score": v, "reasons": [], "evidence": []}
                                             for s, ms in got.items() for r, (m, v) in enumerate(ms, 1)])
