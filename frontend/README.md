@@ -78,8 +78,9 @@ restyles the map in place, keeping the camera and the pins.
 Coordinates come from the API (`location` on every list row, `locations` on a
 restaurant), which serves them from the per-city files in `app/data/` (`app/geo.py`
 lists them). They are written by `locations.py` at the repo root from each
-city's public inspection data; re-run it to refresh. New York, Los Angeles,
-Austin and Chicago have one. Every other city opens centred on the table in
+city's public inspection or licence data; re-run it to refresh. New York, Los Angeles,
+San Diego, Austin, Chicago, Toronto and Denver have one; San Diego's county publishes no
+coordinates, so its addresses are geocoded by the US Census Bureau. Every other city opens centred on the table in
 `src/lib/cities.ts`, with a list and no pins.
 
 ## URLs

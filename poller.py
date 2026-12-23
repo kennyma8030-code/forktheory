@@ -912,7 +912,7 @@ def main():
     # The list of every other polled city that has a source and none yet
     # (city_restaurants.py), a no-op once each is loaded. Started after the
     # collectors and on connections of its own, never before the first poll:
-    # it is up to four full open-data downloads, and a city is collected and
+    # it is up to a full open-data download per city, and a city is collected and
     # scored without its list. --once exits after one pass and a daemon dies
     # with it, so there it runs first, like the sweep.
     if args.once:
