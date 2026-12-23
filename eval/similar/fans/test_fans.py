@@ -10,6 +10,7 @@ import scipy.sparse as sp
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fans  # noqa: E402
+import final  # noqa: E402
 import names  # noqa: E402
 
 
@@ -96,3 +97,17 @@ def test_twins_finds_what_same_place_would():
     w = names.city_words(ks)
     slow = {(a, b) for a in ks for b in ks if names.same_place(a, b, w)}
     assert names.twins(ks, ks, w) == slow and len(slow) == len(ks) + 8
+
+
+def test_evidence_shows_both_halves_and_counts_a_person_once():
+    q = pd.DataFrame([(1, 0, 1, "t1", 1.0), (1, 0, 1, "t2", 0.5), (2, 0, 1, "t3", 0.6), (3, 0, 2, "t4", 1.0)], columns=["p", "a", "b", "thread", "w"])
+    comments = {(1, "t1", 0): ["c1"], (1, "t1", 1): ["c1", "c2"], (2, "t3", 0): ["c3"], (2, "t3", 1): ["c4"]}
+    got = final.together(q, comments, [(1, 0)], 6)
+    assert got == {(0, 1): (2, 1.6, ["c1", "c3", "c4"])}
+    assert final.together(q, comments, [(0, 1)], 2)[0, 1][2] == ["c1"]
+
+
+def test_a_bridge_is_the_strongest_path_or_none():
+    left = sp.csr_matrix([[0.9, 0.5, 0], [0, 0, 0.4]])
+    right = sp.csr_matrix([[0.1, 0], [0.8, 0], [0, 0.7]])
+    assert final.best_bridges(left, right, [(0, 0), (1, 1), (1, 0)]).tolist() == [1, 2, -1]

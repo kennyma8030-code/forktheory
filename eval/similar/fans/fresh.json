@@ -1,0 +1,46 @@
+{
+ "FoodNYC": [
+  "north dumpling",
+  "lemon ice king of corona",
+  "bashir halal",
+  "il fornaretto",
+  "banh am en"
+ ],
+ "FoodLosAngeles": [
+  "kuya lord",
+  "vespaio",
+  "off vine",
+  "donut hole"
+ ],
+ "chicagofood": [
+  "phodega",
+  "guthries",
+  "river",
+  "outdoor cafe"
+ ],
+ "FoodToronto": [
+  "primrose",
+  "breadhead",
+  "gift shop",
+  "imonay",
+  "evergold centre"
+ ],
+ "denverfood": [
+  "rioja",
+  "home team deli",
+  "helgas haus bier garden",
+  "el karajo",
+  "taqueria mi pueblo"
+ ],
+ "austinfood": [
+  "small victory",
+  "corner",
+  "lone star cafe"
+ ],
+ "FoodSanDiego": [
+  "eddie vs",
+  "whistle stop",
+  "village vino",
+  "that boy good"
+ ]
+}

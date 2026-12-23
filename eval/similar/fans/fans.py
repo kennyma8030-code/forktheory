@@ -276,6 +276,22 @@ def learned(m, si, ci, directions=256, top=50):
     return sp.csr_matrix((np.concatenate(val), (np.concatenate(row), np.concatenate(col))), shape=(len(si), len(ci)))
 
 
+def thread_worth(sub, m, where, people, cfg):
+    """What each thread counts (None for one apiece), and, when asked for, what
+    it counts for each place named there."""
+    if cfg["asks"] == 1 and cfg["focus"] == 1:
+        return None, None
+    t = lab.load("threads", sub, ["thread_id", "title"]).set_index("thread_id").title.reindex(m.thread_id.unique()).fillna("")
+    worth = pd.Series([cfg["asks"] if ANYWHERE.search(x) else 1.0 for x in t], index=t.index)
+    if cfg["focus"] == 1:
+        return worth, None
+    full = lambda x: cfg["focus"] + (1 - cfg["focus"]) * np.minimum(1, x / 0.6)  # noqa: E731
+    f, fit = focus(t, said_of(sub, where, people), m[["thread_id", "k"]].drop_duplicates())
+    if cfg["fit"]:
+        return worth, full(fit)
+    return worth * full(f.reindex(t.index).fillna(0)), None
+
+
 def scores(sub, cfg):
     """(seed x candidate scores, shared people, seed keys, candidate keys)"""
     m, keys = load(sub, cfg["who"])
@@ -290,18 +306,7 @@ def scores(sub, cfg):
     shared = (A @ B).tocsr()
     size = np.asarray(X.T @ w).ravel()          # how much praise a place has to share
     if cfg["occasion"]:
-        worth = fit = None
-        if cfg["asks"] != 1 or cfg["focus"] != 1:
-            t = lab.load("threads", sub, ["thread_id", "title"]).set_index("thread_id").title.reindex(m.thread_id.unique()).fillna("")
-            worth = pd.Series([cfg["asks"] if ANYWHERE.search(x) else 1.0 for x in t], index=t.index)
-            if cfg["focus"] != 1:
-                said = said_of(sub, where, np.asarray(X.sum(0)).ravel())
-                full = lambda x: cfg["focus"] + (1 - cfg["focus"]) * np.minimum(1, x / 0.6)  # noqa: E731
-                f, fit = focus(t, said, m[["thread_id", "k"]].drop_duplicates())
-                if cfg["fit"]:
-                    fit = full(fit)
-                else:
-                    worth, fit = worth * full(f.reindex(t.index).fillna(0)), None
+        worth, fit = thread_worth(sub, m, where, np.asarray(X.sum(0)).ravel(), cfg)
         every = occasion_matrix(m, len(keys), worth, fit)
         same = every[si][:, ci].tocsr()
         c = (cfg["occasion"] * same + cfg["history"] * (A @ (sp.diags(w) @ B))).tocoo()
