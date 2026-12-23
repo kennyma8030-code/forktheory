@@ -40,6 +40,12 @@ BLENDS = {
     "two": ["profile", "words"],
     # Round 4.
     "broad": ["profile", "words", "questions", "narrow"],
+    # Round 6: the final four signals, less one or more one, each fitted afresh.
+    "final less profile": ["words", "questions", "narrow"],
+    "final less terms": ["profile", "questions", "narrow"],
+    "final less questions": ["profile", "words", "narrow"],
+    "final plus fans": ["profile", "words", "questions", "narrow", "together"],
+    "final plus comparisons": ["profile", "words", "questions", "narrow", "compared"],
 }
 
 

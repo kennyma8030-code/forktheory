@@ -87,5 +87,49 @@
    "questions": 1.056,
    "narrow": -1.181
   }
+ },
+ "final less profile": {
+  "start": -3.139,
+  "weights": {
+   "words": 9.771,
+   "questions": 1.849,
+   "narrow": -1.152
+  }
+ },
+ "final less terms": {
+  "start": -3.94,
+  "weights": {
+   "profile": 8.869,
+   "questions": 1.189,
+   "narrow": -1.088
+  }
+ },
+ "final less questions": {
+  "start": -4.389,
+  "weights": {
+   "profile": 7.966,
+   "words": 3.579,
+   "narrow": -1.167
+  }
+ },
+ "final plus fans": {
+  "start": -4.428,
+  "weights": {
+   "profile": 7.52,
+   "words": 3.179,
+   "questions": 0.938,
+   "narrow": -1.198,
+   "together": 0.282
+  }
+ },
+ "final plus comparisons": {
+  "start": -4.489,
+  "weights": {
+   "profile": 7.609,
+   "words": 3.238,
+   "questions": 0.995,
+   "narrow": -1.211,
+   "compared": 0.342
+  }
  }
 }

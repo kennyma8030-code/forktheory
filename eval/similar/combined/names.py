@@ -58,9 +58,12 @@ class Same:
         return sum(self.votes(a, b).values()) >= need
 
     def either(self, a, b):
-        """Terms' test or profile's. On 147 hand-labelled duplicates the other
-        three add three between them, and a lone vote from questions was wrong
-        nine times in ten ("banh" is not Banh Anh Em)."""
+        """Terms' test, profile's or fans'. A lone vote from one of these was
+        right 16 times in 20 on the other folders' labels and is worth taking,
+        since a repeat wastes a slot for sure and a place wrongly dropped is
+        replaced by the next. A lone vote from questions was wrong ten times
+        in twelve ("banh" is not Banh Anh Em), and comparisons never catches
+        what the rest miss."""
         a, b = sorted((a, b))
         v = self.votes(a, b)
-        return v["terms"] or v["profile"]
+        return v["terms"] or v["profile"] or v["fans"]

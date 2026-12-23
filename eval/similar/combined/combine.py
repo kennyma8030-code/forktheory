@@ -81,13 +81,34 @@ def points(d):
     return f.profile + 0.4 * f.words + 0.14 * f.questions - 0.15 * f.narrow
 
 
+def only(d, methods, score):
+    """The score where one of these methods put the pair in its first fifty, and
+    nothing elsewhere: a method that is dropped takes its candidates with it."""
+    return score.where(d[[f"{signals.SHORT[m]}_rank" for m in methods]].notna().any(axis=1))
+
+
+KEPT = ("profile", "terms", "questions")
+
+
+def final(d):
+    return only(d, KEPT, points(d))
+
+
+def lean(d):
+    """The same without terms: profile ranks, and the same questions or a match
+    known for one thing move it a little. Two methods to run instead of three."""
+    f = features(d)
+    return only(d, ("profile", "questions"), f.profile + 0.14 * f.questions - 0.15 * f.narrow)
+
+
 VERSIONS = {
     "rrf": rrf,
     "blend": lambda d: chance(d, "blend"),
     "simple": profile_first,
     # Round 2: topics put a Thai place beside a Lao one. And each method left out.
     **{k: (lambda d, k=k: chance(d, k)) for k in ("no topics", "no profile", "no terms", "no fans", "no questions", "with comparisons")},
-    # Round 3: fewer signals, and a name test that does not lose "banh" to Banh Anh Em.
+    # Round 3: fewer signals, and a name test that does not lose "banh" to Banh Anh Em
+    # (terms or profile then; fans was added back after round 5).
     "four": lambda d: chance(d, "no topics"),
     "three": lambda d: chance(d, "three"),
     "two": lambda d: chance(d, "two"),
@@ -97,6 +118,14 @@ VERSIONS = {
     "backed": backed,
     "veto": veto,
     "points": points,
+    # Round 6: the methods left out for good, their candidates included.
+    "final": final,
+    **{f"final less {m}": (lambda d, m=m: only(d, [k for k in KEPT if k != m], chance(d, f"final less {m}"))) for m in KEPT},
+    **{f"final plus {m}": (lambda d, m=m: only(d, [*KEPT, m], chance(d, f"final plus {m}"))) for m in ("fans", "comparisons")},
+    # Settled before the fresh seeds were drawn: "final" and "lean" go to them,
+    # with "backed". If lean is within noise of final on the fresh seeds and on
+    # all seeds together, lean is the answer, being one method less to run.
+    "lean": lean,
     # Profile as it is, under this folder's name test: what the blend must beat
     # if the gain is to be the blend's and not the name test's.
     "profile alone": lambda d: d.p_all,
