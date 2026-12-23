@@ -36,10 +36,13 @@ answers until then.
 
 import argparse
 import concurrent.futures
+import contextlib
+import errno
 import json
 import os
 import re
 import threading
+import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -51,6 +54,11 @@ import db
 import embedding as E
 import subreddits
 from similar_names import SamePlace
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 PLACE_PEOPLE = 3        # a place this many people named gets suggestions
 MATCH_PEOPLE = 10       # only a place this many named is ever suggested
@@ -273,12 +281,51 @@ def profiles(city):
 
 # --- vectors -----------------------------------------------------------------
 
+ROW = E.DIMS * 2        # bytes of one vector in vectors.f16
+
+
+@contextlib.contextmanager
+def alone(path):
+    """Hold a file so that no other run does, waiting for one that has it. The
+    system keeps the hold and drops it when the process ends, however it ends,
+    so a run that was killed leaves nothing to clear away; the file itself
+    stays and means nothing."""
+    with open(path, "a+b") as f:
+        told = False
+        while True:
+            try:
+                if os.name == "nt":
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError as e:
+                if e.errno not in (errno.EACCES, errno.EAGAIN):
+                    raise
+            if not told:
+                print("another run is buying vectors; waiting for it", flush=True)
+                told = True
+            time.sleep(0.2)
+        try:
+            yield
+        finally:
+            if os.name == "nt":
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(f, fcntl.LOCK_UN)
+
+
 class Vectors:
     """Embeddings kept on this machine by the hash of their text, so a rebuild
     buys only what is new. Not in the database: they are half a gigabyte that
     only this script reads, and a few cents replaces them.
 
-    vectors.keys names the rows of vectors.f16. One process at a time.
+    Line n of vectors.keys names row n of vectors.f16, so a line lost or cut
+    short would give every later text its neighbor's vector. Both files only
+    grow, by one run at a time (alone), and a run that needs nothing new
+    writes to neither.
     """
 
     BATCH, THREADS = E.DOC_BATCH, 6
@@ -289,20 +336,37 @@ class Vectors:
         self.folder.mkdir(parents=True, exist_ok=True)
         self.budget, self.lock = budget, threading.Lock()
         self.vec, self.keys = self.folder / "vectors.f16", self.folder / "vectors.keys"
-        self.at = {k: i for i, k in enumerate(self.keys.read_text().split())} if self.keys.exists() else {}
+        self._load()
+
+    def _load(self):
+        """Take as many rows as both files hold whole. A run killed while it
+        wrote leaves a vector or a name cut short, or vectors without names;
+        what is past the last good row is cut off by the next write."""
+        names = self.keys.read_bytes() if self.keys.exists() else b""
+        held = self.vec.stat().st_size // ROW if self.vec.exists() else 0
+        self.at, self.rows, self.end = {}, 0, 0         # {hash: row}, how many rows, and the bytes of names they take
+        # \r: the files written on Windows before this have it.
+        for line in re.compile(rb"([0-9a-f]{64})\r?\n").finditer(names):
+            if self.rows == held or line.start() != self.end:
+                break
+            self.at[line[1].decode()] = self.rows
+            self.rows, self.end = self.rows + 1, line.end()
 
     def get(self, texts):
         """One unit vector for each text, in order."""
         hashes = [E.input_hash(t) for t in texts]
-        new = list({h: t for h, t in zip(hashes, texts) if h not in self.at}.items())
-        if new:
-            self._buy(new)
+        if any(h not in self.at for h in hashes):
+            with alone(self.folder / "vectors.lock"):
+                self._load()        # another run may have bought them since
+                new = list({h: t for h, t in zip(hashes, texts) if h not in self.at}.items())
+                if new:
+                    self._buy(new)
         rows = np.array([self.at[h] for h in hashes])
-        out, size = np.empty((len(rows), E.DIMS), np.float32), E.DIMS * 2
+        out = np.empty((len(rows), E.DIMS), np.float32)
         with open(self.vec, "rb") as f:
             for i in np.argsort(rows):
-                f.seek(int(rows[i]) * size)
-                out[i] = np.frombuffer(f.read(size), np.float16)
+                f.seek(int(rows[i]) * ROW)
+                out[i] = np.frombuffer(f.read(ROW), np.float16)
         return out / np.linalg.norm(out, axis=1, keepdims=True)
 
     def _buy(self, new):
@@ -322,16 +386,23 @@ class Vectors:
         got = E.embed_batch([t for _, t in batch], self.budget)
         good = [(h, v) for (h, _), (v, _) in zip(batch, got) if v is not None]
         with self.lock:
-            # Vectors first, names second: a crash between them leaves bytes the
-            # next write trims, never a name with no vector.
-            with open(self.vec, "r+b" if self.vec.exists() else "w+b") as f:
-                f.truncate(len(self.at) * E.DIMS * 2)
-                f.seek(0, 2)
-                f.write(np.asarray([v for _, v in good], np.float16).tobytes())
-            with open(self.keys, "a") as f:
-                f.write("".join(h + "\n" for h, _ in good))
+            # Vectors first, names second: a crash between them leaves vectors
+            # nothing names, never a name with no vector.
+            self._append(self.vec, self.rows * ROW, np.asarray([v for _, v in good], np.float16).tobytes())
+            names = "".join(h + "\n" for h, _ in good).encode()
+            self._append(self.keys, self.end, names)
             for h, _ in good:
-                self.at[h] = len(self.at)
+                self.at[h] = self.rows
+                self.rows += 1
+            self.end += len(names)
+
+    @staticmethod
+    def _append(path, size, data):
+        """Write after the first `size` bytes, dropping whatever a killed run left past them."""
+        with open(path, "r+b" if path.exists() else "w+b") as f:
+            f.truncate(size)
+            f.seek(size)
+            f.write(data)
 
 
 def unit(x):

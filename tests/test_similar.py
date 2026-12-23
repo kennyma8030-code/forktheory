@@ -6,9 +6,13 @@ Whether it still gives the answers that were judged is
 eval/similar/combined/check_port.py's to say, since that needs the snapshot.
 """
 
+import subprocess
+import sys
 import tempfile
+import threading
 import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -217,6 +221,97 @@ class Kept(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     similar.Vectors(d, E.Budget(1.0)).get(["udon", "bad"])
                 self.assertEqual(len(similar.Vectors(d, E.Budget(1.0)).at), 1)
+
+    @staticmethod
+    def sold(asked=None):
+        def batch(texts, budget):
+            if asked is not None:
+                asked.extend(texts)
+            return [(fake_vector(t, E.DIMS), None) for t in texts]
+        return mock.patch.object(E, "embed_batch", batch)
+
+    def right(self, got, texts):
+        want = np.array([fake_vector(t, E.DIMS) for t in texts], np.float32)
+        np.testing.assert_allclose(got, want / np.linalg.norm(want, axis=1, keepdims=True), atol=2e-3)
+
+    def test_a_run_killed_while_it_wrote_shifts_nothing(self):
+        texts = [f"word {i}" for i in range(6)]
+        row, line = E.DIMS * 2, 65
+        # What is left of (vectors, names), in bytes, and how many rows of it are good.
+        for vec, keys, good in ((6 * row, 3 * line + 20, 3), (6 * row, 3 * line, 3), (6 * row, 4 * line - 1, 3), (4 * row + 7, 4 * line, 4),
+                                (2 * row + 7, 6 * line, 2), (0, 2 * line, 0), (6 * row, 0, 0)):
+            with self.subTest(vec=vec, keys=keys), tempfile.TemporaryDirectory() as d, self.sold():
+                v = similar.Vectors(d, E.Budget(1.0))
+                v.get(texts)
+                for path, size in ((v.vec, vec), (v.keys, keys)):
+                    with open(path, "r+b") as f:
+                        f.truncate(size)
+                self.assertEqual(len(similar.Vectors(d, E.Budget(1.0)).at), good)
+                asked = []
+                with self.sold(asked):
+                    self.right(similar.Vectors(d, E.Budget(1.0)).get(["new", *texts]), ["new", *texts])
+                self.assertEqual(len(asked), 1 + 6 - good)
+                # And the files are whole again: a third run buys nothing.
+                again = similar.Vectors(d, E.Budget(0.0))
+                self.right(again.get([*texts, "new"]), [*texts, "new"])
+                self.assertEqual((v.vec.stat().st_size, v.keys.stat().st_size), (7 * row, 7 * line))
+
+    def test_a_name_run_into_the_next_ends_what_is_trusted(self):
+        # What a killed run and the one after it left behind before this was checked.
+        with tempfile.TemporaryDirectory() as d, self.sold():
+            v = similar.Vectors(d, E.Budget(1.0))
+            v.get(["a", "b", "c"])
+            names = v.keys.read_bytes().split(b"\n")
+            v.keys.write_bytes(names[0] + b"\r\n" + names[1][:9] + names[1] + b"\n" + names[2] + b"\n")
+            v = similar.Vectors(d, E.Budget(1.0))
+            self.assertEqual(len(v.at), 1)      # the first, with the line end Windows gave it
+            self.right(v.get(["c", "b", "a"]), ["c", "b", "a"])
+
+    def test_two_runs_at_once_keep_each_others(self):
+        with tempfile.TemporaryDirectory() as d, self.sold():
+            wants = [[f"{who} {i}" for i in range(80)] + ["both"] for who in "xyz"]
+            runs = [similar.Vectors(d, E.Budget(1.0)) for _ in wants]
+            got = {}
+            work = [threading.Thread(target=lambda i=i: got.update({i: runs[i].get(wants[i])})) for i in range(3)]
+            for t in work:
+                t.start()
+            for t in work:
+                t.join()
+            for i, w in enumerate(wants):
+                self.right(got[i], w)
+                self.right(similar.Vectors(d, E.Budget(0.0)).get(w), w)
+            self.assertEqual(len(similar.Vectors(d, E.Budget(0.0)).at), 241)     # "both" was bought once
+
+    def test_a_run_that_was_killed_holds_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            lock = Path(d) / "vectors.lock"
+            other = subprocess.Popen([sys.executable, "-c", "import sys, time; sys.path.insert(0, sys.argv[1]); import similar\n"
+                                      "with similar.alone(sys.argv[2]): print('held', flush=True); time.sleep(60)", ROOT, str(lock)],
+                                     stdout=subprocess.PIPE, text=True)
+            try:
+                self.assertEqual(other.stdout.readline().strip(), "held")
+                got = threading.Event()
+
+                def wait():
+                    with similar.alone(lock):
+                        got.set()
+                t = threading.Thread(target=wait)
+                t.start()
+                self.assertFalse(got.wait(0.6))
+                other.kill()
+                self.assertTrue(got.wait(10))
+                t.join()
+            finally:
+                other.kill()
+                other.communicate()
+
+    def test_a_run_that_needs_nothing_new_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as d, self.sold():
+            v = similar.Vectors(d, E.Budget(1.0))
+            v.get(["udon"])
+            (v.folder / "vectors.lock").unlink()
+            similar.Vectors(d, E.Budget(0.0)).get(["udon"])
+            self.assertFalse((v.folder / "vectors.lock").exists())
 
     def test_nothing_is_bought_past_the_cap(self):
         with tempfile.TemporaryDirectory() as d, self.assertRaises(E.BudgetExceeded):
