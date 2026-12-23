@@ -3,6 +3,8 @@
     python devset.py sheet r1 tfidf     write the pairs still to label, and print them
     python devset.py label < answers    store labels, one line per seed: "12: 3 2 1 0 dup"
     python devset.py score r1 tfidf     score each on the core and on the whole set
+    python devset.py fresh r1           the same sheet for the fresh check (rank.py --fresh first)
+    python devset.py "score fresh" r1   and its score
 """
 
 import json
@@ -104,6 +106,12 @@ if __name__ == "__main__":
         n = judge.sheet([("profile", v) for v in args], seedset(), LABELS, SHEET)
         print(n, "pairs to label")
         show()
+    elif cmd == "fresh":
+        n = judge.sheet([("profile", f"fresh {v}") for v in args], seedset(["fresh"]), LABELS, SHEET)
+        print(n, "pairs to label")
+        show()
+    elif cmd == "score fresh":
+        table([f"fresh {v}" for v in args], {"fresh check": seedset(["fresh"])})
     elif cmd == "show":
         show()
     elif cmd == "label":

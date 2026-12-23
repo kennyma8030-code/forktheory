@@ -266,5 +266,56 @@
    "alexanders",
    "el armandos"
   ]
+ },
+ "fresh": {
+  "FoodNYC": [
+   "casa carmen",
+   "theodora",
+   "miss lilys",
+   "gnocco",
+   "la cocina de mama"
+  ],
+  "FoodLosAngeles": [
+   "krispy kreme",
+   "la habit",
+   "tacos el trebol",
+   "vegatinos",
+   "kiff kafe"
+  ],
+  "chicagofood": [
+   "joy yee noodle",
+   "jimmys pizza cafe",
+   "big littles",
+   "t bell",
+   "berghoff cafe"
+  ],
+  "FoodToronto": [
+   "grams",
+   "libretto",
+   "taste of china",
+   "yummy korean",
+   "sushi on gerrard"
+  ],
+  "denverfood": [
+   "jaya",
+   "cativella",
+   "masterpiece deli",
+   "dollar scoop",
+   "hot pot spot"
+  ],
+  "austinfood": [
+   "turf surf poboy",
+   "spicy boys",
+   "baker street pub grill",
+   "urban turban",
+   "samba brazilian cuisine"
+  ],
+  "FoodSanDiego": [
+   "nicos",
+   "stella jeans",
+   "cheetahs",
+   "taste of hong kong",
+   "ceserina"
+  ]
  }
 }
