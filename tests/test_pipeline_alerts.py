@@ -160,6 +160,20 @@ class Alerts(pgtest.PgCase):
         self.x("delete from mentions m using comments c where c.id = m.comment_id and c.subreddit = %s", DEN)
         self.assertNotIn("Embeddings", self.told())
 
+    def test_a_big_load_in_one_city_does_not_hide_another(self):
+        # More of Denver's mentions than a check looks at, all newer than New York's that wait.
+        self.x("""insert into mentions (comment_id, restaurant_raw, entity_key, model_version, prompt_hash, schema_version,
+                                        kind, aspects, created_at)
+                  select (select m.comment_id from mentions m join comments c on c.id = m.comment_id
+                          where c.subreddit = %s limit 1), 'x' || n, 'x' || n, 'm', 'p', 6, 'restaurant', '{}',
+                         now() - interval '25 hours'
+                  from generate_series(1, 10050) n""", DEN)
+        self.x("delete from comment_embeddings e using comments c where c.id = e.comment_id and c.subreddit = %s", NYC)
+        self.x("update place_summaries set seen_comment_ids = '{}' where subreddit = %s", NYC)
+        told = self.told(EMBED_SUBREDDITS=NYC, SUMMARY_SUBREDDITS=NYC)
+        self.assertIn("Embeddings", told)
+        self.assertIn("Summaries", told)
+
     # ------------------------------------------------------------ summaries
     def test_summaries_notice_a_stopped_step_and_a_refused_key(self):
         self.x("update summary_state set last_pass_at = now() - interval '13 hours'")

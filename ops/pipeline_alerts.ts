@@ -184,14 +184,15 @@ async function pipeline(url: string) {
     await check("Embeddings", async () => {
       const [w] = await sql`
         with recent as materialized (
-          select comment_id, created_at from mentions
-          where created_at > now() - interval '7 days' and created_at < now() - interval '24 hours'
-          order by created_at desc limit ${SAMPLE}::int)
+          select m.comment_id, m.created_at
+          from mentions m join comments c on c.id = m.comment_id
+          where m.created_at > now() - interval '7 days' and m.created_at < now() - interval '24 hours'
+            and c.subreddit = any(string_to_array(${cities("EMBED_SUBREDDITS", known, [HOME])}::text, ','))
+          order by m.created_at desc limit ${SAMPLE}::int)
         select count(distinct c.id)::int as missing, min(r.created_at) as since
         from recent r
         join comments c on c.id = r.comment_id
-        where c.subreddit = any(string_to_array(${cities("EMBED_SUBREDDITS", known, [HOME])}::text, ','))
-          and c.body not in ('[deleted]', '[removed]')
+        where c.body not in ('[deleted]', '[removed]')
           and (select e.comment_id from comment_embeddings e where e.comment_id = c.id and e.model = ${MODEL_KEY}::text) is null
           and not exists (select 1 from embedding_errors x
                           where x.kind = 'comment' and x.item_id = c.id and x.model = ${MODEL_KEY}::text
@@ -215,16 +216,17 @@ async function pipeline(url: string) {
       const fresh = Math.max(1, number("SUMMARY_NEW_MENTIONS", 5));
       const [w] = await sql`
         with recent as materialized (
-          select comment_id, entity_key, created_at from live_mentions
-          where created_at > now() - interval '7 days' and created_at < now() - interval '24 hours'
-          order by created_at desc limit ${SAMPLE}::int),
+          select m.comment_id, m.entity_key, m.created_at
+          from live_mentions m join comments c on c.id = m.comment_id
+          where m.created_at > now() - interval '7 days' and m.created_at < now() - interval '24 hours'
+            and c.subreddit = any(string_to_array(${cities("SUMMARY_SUBREDDITS", known, [HOME])}::text, ','))
+          order by m.created_at desc limit ${SAMPLE}::int),
         said as (
           select c.subreddit, coalesce(a.resolved_key, r.entity_key) as place, c.id, min(r.created_at) as at
           from recent r
           join comments c on c.id = r.comment_id
           left join entity_alias a on a.subreddit = c.subreddit and a.entity_key = r.entity_key
-          where c.subreddit = any(string_to_array(${cities("SUMMARY_SUBREDDITS", known, [HOME])}::text, ','))
-            and c.created_utc > now() - interval '365 days'
+          where c.created_utc > now() - interval '365 days'
             and not coalesce(c.was_deleted_later, false) and c.author is distinct from 'AutoModerator'
           group by 1, 2, 3),
         due as (
