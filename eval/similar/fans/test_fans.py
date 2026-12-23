@@ -40,6 +40,19 @@ def test_repeating_a_list_counts_once_and_long_lists_count_less():
     assert two[0, 1] == 2
 
 
+def test_a_title_counts_when_its_places_are_what_it_asks_for():
+    titles = pd.Series({"r": "Best ramens?", "v": "Where to eat Friday"})
+    said = {(k, "ramen") for k in range(6)} | {(6, "friday")}
+    named = pd.DataFrame([("r", k) for k in range(5)] + [("v", k) for k in range(6)], columns=["thread_id", "k"])
+    f = fans.focus(titles, said, named, prior=0)
+    assert f["r"] == 1 and f["v"] == 0
+
+
+def test_a_thread_worth_half_gives_half():
+    m = rows((0, "t", 0), (0, "t", 1))
+    assert fans.occasion_matrix(m, 2, pd.Series({"t": 0.5}))[0, 1] == 0.5
+
+
 def test_strength_divides_out_popularity_and_shrinks_little_evidence():
     s = fans.strength(sp.csr_matrix([[1.0, 1.0]]), np.array([4.0]), np.array([4.0, 100.0]), 1)
     assert np.isclose(s[0, 0], 1 / 4 * 1 / 2) and s[0, 1] < s[0, 0]

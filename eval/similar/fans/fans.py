@@ -7,6 +7,7 @@ scores the earlier versions again on the newer seeds.
     python fans.py v1 [v2 ...]      answers for every seed in every city
 """
 
+import json
 import os
 for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_v, "3")
@@ -43,6 +44,8 @@ BASE = {
     "size": 0.5,          # how far a place's own popularity is divided out
     "factors": 0,         # weight of closeness on 256 learned directions
     "asks": 1,            # what a thread counts when its title asks for anywhere good
+    "focus": 1,           # what a thread counts when its title names no kind of
+                          # place that the places named there turn out to be
     "names": False,       # hold back other spellings of the seed, and of each other
 }
 VERSIONS = {
@@ -75,6 +78,12 @@ VERSIONS = {
     # "What should I eat this weekend" collects whatever is good or nearby.
     "v11": {"breadth": "sqrt", "occasion": 1, "history": 0, "shrink": 1, "neighbours": 2, "reach": 0.5, "alone": False, "who": "named",
             "names": True, "size": 0.4, "factors": 0.5, "asks": 0.5},
+    # The same thought without a list of phrases: "best ramen" is about the ramen
+    # shops named under it, "what should I eat on Friday" is about nothing.
+    "v12": {"breadth": "sqrt", "occasion": 1, "history": 0, "shrink": 1, "neighbours": 2, "reach": 0.5, "alone": False, "who": "named",
+            "names": True, "size": 0.4, "factors": 0.5, "focus": 0.2},
+    "v13": {"breadth": "sqrt", "occasion": 1, "history": 0, "shrink": 1, "neighbours": 2, "reach": 0.5, "alone": False, "who": "named",
+            "names": True, "size": 0.4, "factors": 0.5, "focus": 0.2, "asks": 0.5},
 }
 
 
@@ -153,6 +162,43 @@ ANYWHERE = re.compile(
     r"best (restaurant|spot|place|food)s?\b(?! for)|recommend|\brecs?\b|suggest|anniversary|birthday|\bdate\b|special occasion|honeymoon", re.I)
 
 
+def singular(text):
+    """The words of a phrase, with a plain plural s taken off."""
+    return {w[:-1] if w.endswith("s") and len(w) > 3 else w for w in re.findall(r"[a-zà-ÿ]{3,}", text.lower())}
+
+
+def focus(titles, said, named, prior=20, own=4):
+    """How far each thread's title names what its places are, 0 to 1.
+
+    titles is thread to title, said is {(place, word)} for the words people use
+    of a place, named is one row a thread and place. For each word of a title,
+    the share of the places named under it that are called that word, leaning
+    on the same share over every thread with the word when the thread is small.
+    The best word decides: "ramen" scores near one, "weekend" near nothing."""
+    words = pd.DataFrame([(t, w) for t, x in titles.items() for w in singular(x)], columns=["thread_id", "w"])
+    words = words[words.w.isin({w for _, w in said})]
+    j = words.merge(named, on="thread_id")
+    j["hit"] = [kw in said for kw in zip(j.k, j.w)]
+    word = j.groupby("w").hit.agg(["sum", "size"])
+    usual = word["sum"] / (word["size"] + prior)
+    t = j.groupby(["thread_id", "w"]).hit.agg(["sum", "size"]).reset_index()
+    t["rate"] = (t["sum"] + own * t.w.map(usual)) / (t["size"] + own)
+    return t.groupby("thread_id").rate.max()
+
+
+def said_of(sub, where, size):
+    """{(place, word)}: what at least one in twenty of the people who named a
+    place call it, or say they ate there."""
+    m = lab.load("mentions", sub, ["key", "person", "descriptors", "dishes"])
+    people = {}
+    for key, person, a, b in zip(m.key, m.person, m.descriptors, m.dishes):
+        if key not in where or (a == "[]" and b == "[]"):
+            continue
+        for w in set().union(*(singular(x) for x in json.loads(a) + json.loads(b) if isinstance(x, str)), set()):
+            people.setdefault((where[key], w), set()).add(person)
+    return {(k, w) for (k, w), p in people.items() if len(p) >= size[k] / 20}
+
+
 def occasion_matrix(m, places, worth=None):
     """Place x place: people who praised both in one thread. A list of forty
     favourites says less about any two of them than a list of three, and a
@@ -213,9 +259,13 @@ def scores(sub, cfg):
     size = np.asarray(X.T @ w).ravel()          # how much praise a place has to share
     if cfg["occasion"]:
         worth = None
-        if cfg["asks"] != 1:
+        if cfg["asks"] != 1 or cfg["focus"] != 1:
             t = lab.load("threads", sub, ["thread_id", "title"]).set_index("thread_id").title.reindex(m.thread_id.unique()).fillna("")
             worth = pd.Series([cfg["asks"] if ANYWHERE.search(x) else 1.0 for x in t], index=t.index)
+            if cfg["focus"] != 1:
+                said = said_of(sub, where, np.asarray(X.sum(0)).ravel())
+                f = focus(t, said, m[["thread_id", "k"]].drop_duplicates()).reindex(t.index).fillna(0)
+                worth *= cfg["focus"] + (1 - cfg["focus"]) * np.minimum(1, f / 0.6)
         every = occasion_matrix(m, len(keys), worth)
         same = every[si][:, ci].tocsr()
         c = (cfg["occasion"] * same + cfg["history"] * (A @ (sp.diags(w) @ B))).tocoo()

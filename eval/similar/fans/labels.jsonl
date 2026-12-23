@@ -1988,3 +1988,477 @@
 {"sub": "FoodSanDiego", "seed": "parfait paris", "match": "azucar", "sheet": "r7", "label": "2"}
 {"sub": "FoodSanDiego", "seed": "parfait paris", "match": "furn saj", "sheet": "r7", "label": "1"}
 {"sub": "FoodSanDiego", "seed": "parfait paris", "match": "mikes red tacos", "sheet": "r7", "label": "0"}
+{"sub": "FoodNYC", "seed": "barney greengrass", "match": "ess a bagel", "sheet": "r8", "label": "2"}
+{"sub": "FoodNYC", "seed": "barney greengrass", "match": "sables", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "la morada", "match": "carnitas ramirez", "sheet": "r8", "label": "2"}
+{"sub": "FoodNYC", "seed": "la morada", "match": "tacos el bronco", "sheet": "r8", "label": "2"}
+{"sub": "FoodNYC", "seed": "eileens special cheesecake", "match": "red gate bakery", "sheet": "r8", "label": "2"}
+{"sub": "FoodNYC", "seed": "eileens special cheesecake", "match": "pastry box", "sheet": "r8", "label": "2"}
+{"sub": "FoodNYC", "seed": "theodora", "match": "i sodi", "sheet": "r8", "label": "1"}
+{"sub": "FoodNYC", "seed": "eileens", "match": "mias bakery", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "mei lai wah", "match": "fay da bakery", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "el aguila", "match": "los tacos no 1", "sheet": "r8", "label": "2"}
+{"sub": "FoodNYC", "seed": "el aguila", "match": "taqueria el chato", "sheet": "r8", "label": "2"}
+{"sub": "FoodNYC", "seed": "53", "match": "golden unicorn gourmet", "sheet": "r8", "label": "1"}
+{"sub": "FoodNYC", "seed": "53", "match": "house of joy", "sheet": "r8", "label": "1"}
+{"sub": "FoodNYC", "seed": "53", "match": "dim sum go go", "sheet": "r8", "label": "1"}
+{"sub": "FoodNYC", "seed": "53", "match": "jing fong", "sheet": "r8", "label": "1"}
+{"sub": "FoodNYC", "seed": "53", "match": "cosme", "sheet": "r8", "label": "1"}
+{"sub": "FoodNYC", "seed": "honest", "match": "angel indian", "sheet": "r8", "label": "2"}
+{"sub": "FoodNYC", "seed": "mamouns falafel", "match": "oasis", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "mamouns falafel", "match": "zyara", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "clam", "match": "pastis", "sheet": "r8", "label": "1"}
+{"sub": "FoodNYC", "seed": "peace food cafe", "match": "toloache", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "peace food cafe", "match": "uptaco", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "peace food cafe", "match": "downtown burritos", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "ruffian wine bar", "match": "elvis", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "tio pio", "match": "pauls da burger joint", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "tio pio", "match": "pauls", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "west new malaysia", "match": "mee sum cafe", "sheet": "r8", "label": "1"}
+{"sub": "FoodNYC", "seed": "west new malaysia", "match": "nyonya", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "west new malaysia", "match": "taste good", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "west new malaysia", "match": "kuih cafe", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "west new malaysia", "match": "chicha san chen", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "west new malaysia", "match": "malay bakery", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "west new malaysia", "match": "kopitiam", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "west new malaysia", "match": "hainan chicken house", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "west new malaysia", "match": "pulau pinang", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "west new malaysia", "match": "noodle village", "sheet": "r8", "label": "1"}
+{"sub": "FoodNYC", "seed": "west new malaysia", "match": "laut", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "west new malaysia", "match": "do not feed alligators", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "west new malaysia", "match": "lou yau kee hainan chicken rice ii", "sheet": "r8", "label": "2"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "joe jr", "sheet": "r8", "label": "1"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "bark barbecue", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "lords", "sheet": "r8", "label": "2"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "churrascaria plataforma", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "arirang", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "ice vice", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "oiji", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "dojo", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "zhego", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "saltie", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "villabate alba pasticceria", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "crevette", "sheet": "r8", "label": "1"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "fan fan donuts", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "little cupcake bakeshop", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "two little red hens", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "ramen lab", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "dame", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "lutece", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "iden quanjude", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "chip shop", "match": "fatty crab", "sheet": "r8", "label": "0"}
+{"sub": "FoodNYC", "seed": "noods chill", "match": "saran rom", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "noods chill", "match": "zaab zaab", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "noods chill", "match": "sappe", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "noods chill", "match": "soothr", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "noods chill", "match": "somtum der", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "noods chill", "match": "khao nom", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "noods chill", "match": "chao thai", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "noods chill", "match": "ayada", "sheet": "r8", "label": "3"}
+{"sub": "FoodNYC", "seed": "noods chill", "match": "mao mao", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "thunderbolt", "match": "daisy", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "tun lahmajo usa", "match": "brents deli", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "tun lahmajo usa", "match": "daughters deli", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "tun lahmajo usa", "match": "langers delicatessen", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "amboy burger", "match": "heavy handed", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "amboy burger", "match": "burgers never say die", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "amboy burger", "match": "burger she wrote", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "si mon", "match": "bavel", "sheet": "r8", "label": "1"}
+{"sub": "FoodLosAngeles", "seed": "si mon", "match": "funke", "sheet": "r8", "label": "1"}
+{"sub": "FoodLosAngeles", "seed": "si mon", "match": "antico nuovo", "sheet": "r8", "label": "1"}
+{"sub": "FoodLosAngeles", "seed": "si mon", "match": "jame enoteca", "sheet": "r8", "label": "1"}
+{"sub": "FoodLosAngeles", "seed": "golden hunan", "match": "mian", "sheet": "r8", "label": "1"}
+{"sub": "FoodLosAngeles", "seed": "golden hunan", "match": "mama lus dumpling house", "sheet": "r8", "label": "2"}
+{"sub": "FoodLosAngeles", "seed": "zacatecas", "match": "leos tacos", "sheet": "r8", "label": "2"}
+{"sub": "FoodLosAngeles", "seed": "zacatecas", "match": "tacos el venado", "sheet": "r8", "label": "2"}
+{"sub": "FoodLosAngeles", "seed": "zacatecas", "match": "angels tijuana tacos", "sheet": "r8", "label": "2"}
+{"sub": "FoodLosAngeles", "seed": "zacatecas", "match": "dunsmoor", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "jincook", "match": "gushi", "sheet": "r8", "label": "2"}
+{"sub": "FoodLosAngeles", "seed": "kodo", "match": "yeems coffee", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "kodo", "match": "stagger coffee", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "kodo", "match": "rok", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "kodo", "match": "haru cake", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "kodo", "match": "damo", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "surfas", "match": "pasta sisters", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "surfas", "match": "colapasta", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "surfas", "match": "la puglia", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "surfas", "match": "uovo", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "church state", "match": "bicyclette", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "la provence patisserie", "match": "goop kitchen", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "la provence patisserie", "match": "la colombe", "sheet": "r8", "label": "1"}
+{"sub": "FoodLosAngeles", "seed": "la provence patisserie", "match": "sycamore kitchen", "sheet": "r8", "label": "2"}
+{"sub": "FoodLosAngeles", "seed": "la provence patisserie", "match": "la chouquette", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "blue salt fish grill", "match": "fishwives", "sheet": "r8", "label": "2"}
+{"sub": "FoodLosAngeles", "seed": "blue salt fish grill", "match": "sushi kisen", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "blue salt fish grill", "match": "matsuhisa", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "blue salt fish grill", "match": "osawa", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "blue salt fish grill", "match": "oinkster", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "barbrix", "match": "angelini osteria", "sheet": "r8", "label": "1"}
+{"sub": "FoodLosAngeles", "seed": "barbrix", "match": "maccheroni republic", "sheet": "r8", "label": "1"}
+{"sub": "FoodLosAngeles", "seed": "laurel tavern", "match": "brews brothers", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "laurel tavern", "match": "win dow", "sheet": "r8", "label": "1"}
+{"sub": "FoodLosAngeles", "seed": "laurel tavern", "match": "in n out", "sheet": "r8", "label": "1"}
+{"sub": "FoodLosAngeles", "seed": "laurel tavern", "match": "cupids", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "laurel tavern", "match": "osteria mozza", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "laurel tavern", "match": "granville", "sheet": "r8", "label": "2"}
+{"sub": "FoodLosAngeles", "seed": "laurel tavern", "match": "firefly", "sheet": "r8", "label": "2"}
+{"sub": "FoodLosAngeles", "seed": "laurel tavern", "match": "heavy handed", "sheet": "r8", "label": "1"}
+{"sub": "FoodLosAngeles", "seed": "laurel tavern", "match": "osteria la buca", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "laurel tavern", "match": "formans", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "laurel tavern", "match": "ernies", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "laurel tavern", "match": "black market liquor bar", "sheet": "r8", "label": "2"}
+{"sub": "FoodLosAngeles", "seed": "laurel tavern", "match": "idle hour", "sheet": "r8", "label": "2"}
+{"sub": "FoodLosAngeles", "seed": "laurel tavern", "match": "good neighbor", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "hot tongue pizza", "match": "betsy", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "hot tongue pizza", "match": "frogtown brewery", "sheet": "r8", "label": "1"}
+{"sub": "FoodLosAngeles", "seed": "hot tongue pizza", "match": "bub grandmas pizza", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "hot tongue pizza", "match": "bub grandmas", "sheet": "r8", "label": "2"}
+{"sub": "FoodLosAngeles", "seed": "hot tongue pizza", "match": "taco social", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "hot tongue pizza", "match": "park pizza", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "hot tongue pizza", "match": "danny boys pizza", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "hot tongue pizza", "match": "pi la", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "hot tongue pizza", "match": "dunsmoor", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "hot tongue pizza", "match": "tsubaki", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "hot tongue pizza", "match": "quarter sheets", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "hot tongue pizza", "match": "apollonias pizzeria", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "hot tongue pizza", "match": "prime pizza", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "hot tongue pizza", "match": "secret pizza", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "hot tongue pizza", "match": "pizza cafe la", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "camelia", "sheet": "r8", "label": "1"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "master burger", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "royal lobster", "sheet": "r8", "label": "1"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "san laurel", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "craigs", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "abc seafood", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "pijja", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "antico nuovo", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "kings road cafe", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "88 club", "sheet": "r8", "label": "1"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "ji rong", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "coucou", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "cecconis", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "black angus steakhouse", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "zinque", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "osteria mozza", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "sootbulljip", "sheet": "r8", "label": "1"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "portos bakery", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "musso frank grill", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "jinpachi", "match": "stella", "sheet": "r8", "label": "0"}
+{"sub": "FoodLosAngeles", "seed": "355 burger", "match": "win dow", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "355 burger", "match": "fatburger", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "355 burger", "match": "habit burger grill", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "355 burger", "match": "fathers office", "sheet": "r8", "label": "2"}
+{"sub": "FoodLosAngeles", "seed": "355 burger", "match": "pharos", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "355 burger", "match": "five guys", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "355 burger", "match": "hiho cheeseburger", "sheet": "r8", "label": "3"}
+{"sub": "FoodLosAngeles", "seed": "355 burger", "match": "carls jr", "sheet": "r8", "label": "2"}
+{"sub": "FoodLosAngeles", "seed": "355 burger", "match": "tommys", "sheet": "r8", "label": "2"}
+{"sub": "FoodLosAngeles", "seed": "355 burger", "match": "in n out", "sheet": "r8", "label": "3"}
+{"sub": "chicagofood", "seed": "big jones", "match": "roost chicken biscuits", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "big jones", "match": "dell rheas chicken basket", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "big jones", "match": "white fence farm", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "big jones", "match": "tweet", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "badou senegalese cuisine", "match": "goree cuisine", "sheet": "r8", "label": "3"}
+{"sub": "chicagofood", "seed": "woodlawn tap", "match": "monochrome brewing", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "woodlawn tap", "match": "cerdito muerto", "sheet": "r8", "label": "1"}
+{"sub": "chicagofood", "seed": "woodlawn tap", "match": "three aces", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "nickys hot dogs", "match": "huck finn", "sheet": "r8", "label": "1"}
+{"sub": "chicagofood", "seed": "el asadero colombiano", "match": "sabor a cafe", "sheet": "r8", "label": "3"}
+{"sub": "chicagofood", "seed": "el asadero colombiano", "match": "patio", "sheet": "r8", "label": "1"}
+{"sub": "chicagofood", "seed": "taxim", "match": "kronos", "sheet": "r8", "label": "1"}
+{"sub": "chicagofood", "seed": "taxim", "match": "motorshucker", "sheet": "r8", "label": "0"}
+{"sub": "chicagofood", "seed": "taxim", "match": "red white", "sheet": "r8", "label": "1"}
+{"sub": "chicagofood", "seed": "taxim", "match": "outside voices", "sheet": "r8", "label": "0"}
+{"sub": "chicagofood", "seed": "taxim", "match": "plateia", "sheet": "r8", "label": "3"}
+{"sub": "chicagofood", "seed": "rakkan ramen", "match": "ramen misoya", "sheet": "r8", "label": "3"}
+{"sub": "chicagofood", "seed": "rakkan ramen", "match": "rudys ramen", "sheet": "r8", "label": "3"}
+{"sub": "chicagofood", "seed": "pozoleria san juan", "match": "el taco azteca", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "pozoleria san juan", "match": "dona tola", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "kohoku ku", "match": "nhu lan bakery", "sheet": "r8", "label": "1"}
+{"sub": "chicagofood", "seed": "yellow rose cafe", "match": "sam georges", "sheet": "r8", "label": "3"}
+{"sub": "chicagofood", "seed": "pizza di farfalla", "match": "zazas", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "pizza di farfalla", "match": "sbarro", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "peking mandarin", "match": "dancen", "sheet": "r8", "label": "1"}
+{"sub": "chicagofood", "seed": "twisted spoke", "match": "mariscos san pedro", "sheet": "r8", "label": "0"}
+{"sub": "chicagofood", "seed": "twisted spoke", "match": "mjs", "sheet": "r8", "label": "1"}
+{"sub": "chicagofood", "seed": "twisted spoke", "match": "cardozos pub", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "irazu", "match": "giant", "sheet": "r8", "label": "0"}
+{"sub": "chicagofood", "seed": "irazu", "match": "jibek jolu", "sheet": "r8", "label": "0"}
+{"sub": "chicagofood", "seed": "irazu", "match": "art of pizza", "sheet": "r8", "label": "0"}
+{"sub": "chicagofood", "seed": "irazu", "match": "handlebar chicago", "sheet": "r8", "label": "1"}
+{"sub": "chicagofood", "seed": "irazu", "match": "mi tocaya", "sheet": "r8", "label": "1"}
+{"sub": "chicagofood", "seed": "irazu", "match": "manchamanteles", "sheet": "r8", "label": "1"}
+{"sub": "chicagofood", "seed": "irazu", "match": "cafe colao", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "irazu", "match": "frontera", "sheet": "r8", "label": "1"}
+{"sub": "chicagofood", "seed": "irazu", "match": "kabobi", "sheet": "r8", "label": "0"}
+{"sub": "chicagofood", "seed": "irazu", "match": "lula cafe", "sheet": "r8", "label": "1"}
+{"sub": "chicagofood", "seed": "irazu", "match": "falafel grill", "sheet": "r8", "label": "1"}
+{"sub": "chicagofood", "seed": "irazu", "match": "phodega", "sheet": "r8", "label": "1"}
+{"sub": "chicagofood", "seed": "irazu", "match": "stopalong", "sheet": "r8", "label": "0"}
+{"sub": "chicagofood", "seed": "irazu", "match": "silom 12", "sheet": "r8", "label": "0"}
+{"sub": "chicagofood", "seed": "irazu", "match": "nellies", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "irazu", "match": "5 rabanitos", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "irazu", "match": "j p graziano", "sheet": "r8", "label": "0"}
+{"sub": "chicagofood", "seed": "irazu", "match": "bari", "sheet": "r8", "label": "0"}
+{"sub": "chicagofood", "seed": "irazu", "match": "daisies", "sheet": "r8", "label": "0"}
+{"sub": "chicagofood", "seed": "irazu", "match": "quesadilla la reina del sur", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "irazu", "match": "innjoy", "sheet": "r8", "label": "0"}
+{"sub": "chicagofood", "seed": "irazu", "match": "le cafe station grill", "sheet": "r8", "label": "0"}
+{"sub": "chicagofood", "seed": "mr ds shish kebabs", "match": "hangrys", "sheet": "r8", "label": "1"}
+{"sub": "chicagofood", "seed": "mr ds shish kebabs", "match": "bob os hot dogs", "sheet": "r8", "label": "3"}
+{"sub": "chicagofood", "seed": "mr ds shish kebabs", "match": "taqueria moran", "sheet": "r8", "label": "0"}
+{"sub": "chicagofood", "seed": "mr ds shish kebabs", "match": "parkys hot dogs", "sheet": "r8", "label": "3"}
+{"sub": "chicagofood", "seed": "mr ds shish kebabs", "match": "rexs", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "mr ds shish kebabs", "match": "jays", "sheet": "r8", "label": "3"}
+{"sub": "chicagofood", "seed": "mr ds shish kebabs", "match": "mr ds shish kabobs", "sheet": "r8", "label": "dup"}
+{"sub": "chicagofood", "seed": "mr ds shish kebabs", "match": "riviera", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "mr ds shish kebabs", "match": "wentworth seafood house", "sheet": "r8", "label": "0"}
+{"sub": "chicagofood", "seed": "mr ds shish kebabs", "match": "yummy yummy noodles inc", "sheet": "r8", "label": "0"}
+{"sub": "chicagofood", "seed": "mr ds shish kebabs", "match": "franks pizzeria", "sheet": "r8", "label": "1"}
+{"sub": "chicagofood", "seed": "mr ds shish kebabs", "match": "rex italian foods", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "mr ds shish kebabs", "match": "nottoli", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "mr ds shish kebabs", "match": "alpine food shop", "sheet": "r8", "label": "2"}
+{"sub": "chicagofood", "seed": "las casitas", "match": "gilt bar", "sheet": "r8", "label": "0"}
+{"sub": "FoodToronto", "seed": "gerrard street bakery", "match": "pie commission", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "olde york fish chips", "match": "frescos", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "karaikudi", "match": "charminar", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "karaikudi", "match": "south indian dosa mahal", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "pho tien", "match": "saigon pai", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "st lawrence market", "match": "primrose", "sheet": "r8", "label": "1"}
+{"sub": "FoodToronto", "seed": "st lawrence market", "match": "hale", "sheet": "r8", "label": "1"}
+{"sub": "FoodToronto", "seed": "cafe diplomatico", "match": "am bagel", "sheet": "r8", "label": "0"}
+{"sub": "FoodToronto", "seed": "cafe diplomatico", "match": "rustic bakery", "sheet": "r8", "label": "2"}
+{"sub": "FoodToronto", "seed": "cafe diplomatico", "match": "craque de creme", "sheet": "r8", "label": "1"}
+{"sub": "FoodToronto", "seed": "pho tien tanh", "match": "lunch lady", "sheet": "r8", "label": "2"}
+{"sub": "FoodToronto", "seed": "pho tien tanh", "match": "pho 90", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "belle isle", "match": "quetzal", "sheet": "r8", "label": "1"}
+{"sub": "FoodToronto", "seed": "belle isle", "match": "dreyfus", "sheet": "r8", "label": "1"}
+{"sub": "FoodToronto", "seed": "belle isle", "match": "dailo", "sheet": "r8", "label": "2"}
+{"sub": "FoodToronto", "seed": "ryus noodle bar", "match": "oji seichi", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "yeti kitchen", "match": "lakeview diner", "sheet": "r8", "label": "0"}
+{"sub": "FoodToronto", "seed": "hanmoto", "match": "new retro", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "mad radish", "match": "alphas", "sheet": "r8", "label": "1"}
+{"sub": "FoodToronto", "seed": "mad radish", "match": "wok theory", "sheet": "r8", "label": "0"}
+{"sub": "FoodToronto", "seed": "mad radish", "match": "chef harwash", "sheet": "r8", "label": "1"}
+{"sub": "FoodToronto", "seed": "june plum", "match": "soma", "sheet": "r8", "label": "0"}
+{"sub": "FoodToronto", "seed": "june plum", "match": "allwyns", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "june plum", "match": "nanis gelato", "sheet": "r8", "label": "0"}
+{"sub": "FoodToronto", "seed": "june plum", "match": "chubbys", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "mattys pattys", "match": "harrys", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "mattys pattys", "match": "busters sea cove", "sheet": "r8", "label": "0"}
+{"sub": "FoodToronto", "seed": "mattys pattys", "match": "cabanos", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "mochi mochi", "match": "davang luna", "sheet": "r8", "label": "2"}
+{"sub": "FoodToronto", "seed": "mochi mochi", "match": "kosam", "sheet": "r8", "label": "0"}
+{"sub": "FoodToronto", "seed": "storm crow manor", "match": "pasta forever", "sheet": "r8", "label": "0"}
+{"sub": "FoodToronto", "seed": "storm crow manor", "match": "lucky donkatsu", "sheet": "r8", "label": "0"}
+{"sub": "FoodToronto", "seed": "storm crow manor", "match": "spring rolls", "sheet": "r8", "label": "0"}
+{"sub": "FoodToronto", "seed": "jimmy the greek", "match": "athens", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "jimmy the greek", "match": "pape village", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "jimmy the greek", "match": "square boy", "sheet": "r8", "label": "2"}
+{"sub": "FoodToronto", "seed": "canoe", "match": "scaramouche", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "canoe", "match": "danico", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "canoe", "match": "20 victoria", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "farooj abo alabed", "match": "alforat", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "farooj abo alabed", "match": "kajiken", "sheet": "r8", "label": "0"}
+{"sub": "FoodToronto", "seed": "farooj abo alabed", "match": "al forat", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "farooj abo alabed", "match": "ghadir", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "farooj abo alabed", "match": "sumaq", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "farooj abo alabed", "match": "aleppo kebab", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "farooj abo alabed", "match": "aleppo", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "farooj abo alabed", "match": "farroj abo alabed", "sheet": "r8", "label": "dup"}
+{"sub": "FoodToronto", "seed": "farooj abo alabed", "match": "shawarma empire", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "farooj abo alabed", "match": "alphas", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "farooj abo alabed", "match": "cheng du street food", "sheet": "r8", "label": "0"}
+{"sub": "FoodToronto", "seed": "moko sushi", "match": "omai", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "moko sushi", "match": "j san", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "moko sushi", "match": "taros", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "moko sushi", "match": "yuzuki", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "moko sushi", "match": "taros fish", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "moko sushi", "match": "oroshi", "sheet": "r8", "label": "3"}
+{"sub": "FoodToronto", "seed": "moko sushi", "match": "ami no", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "bistro barbes", "match": "wolfs tailor", "sheet": "r8", "label": "2"}
+{"sub": "denverfood", "seed": "bistro barbes", "match": "mother other", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "bistro barbes", "match": "beckon", "sheet": "r8", "label": "2"}
+{"sub": "denverfood", "seed": "jelly", "match": "paperboy", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "corner ramen", "match": "katsu ramen", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "corner ramen", "match": "tokio", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "corner ramen", "match": "jinya", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "onefold", "match": "bonfire", "sheet": "r8", "label": "2"}
+{"sub": "denverfood", "seed": "onefold", "match": "santiagos", "sheet": "r8", "label": "2"}
+{"sub": "denverfood", "seed": "duy", "match": "now pho", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "duy", "match": "dan da", "sheet": "r8", "label": "2"}
+{"sub": "denverfood", "seed": "duy", "match": "pho 555", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "duy", "match": "tony pho", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "walters 303", "match": "cosmos", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "walters 303", "match": "joy hill", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "taco river", "match": "pho ok", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "taco river", "match": "long shots", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "ninja ramen", "match": "katsu ramen", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "el valle", "match": "chicken riot", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "el valle", "match": "chook chicken", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "hillstone", "match": "satchels", "sheet": "r8", "label": "2"}
+{"sub": "denverfood", "seed": "hillstone", "match": "9th door", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "hillstone", "match": "snarfburger", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "hillstone", "match": "grateful gnome", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "hillstone", "match": "appaloosa", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "hillstone", "match": "fortune wok", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "cafe mexicali", "match": "5280 burger bar", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "finns manor", "match": "peach crease club", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "finns manor", "match": "cohesion", "sheet": "r8", "label": "2"}
+{"sub": "denverfood", "seed": "finns manor", "match": "hogshead", "sheet": "r8", "label": "2"}
+{"sub": "denverfood", "seed": "basta", "match": "spuntino", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "tocabe", "match": "odie bs", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "tocabe", "match": "la diabla", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "shannahans", "match": "j alexanders", "sheet": "r8", "label": "2"}
+{"sub": "denverfood", "seed": "reggae pot jamaican grill", "match": "juicy seafood", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "reggae pot jamaican grill", "match": "star of india", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "reggae pot jamaican grill", "match": "a bit twisted bbq", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "reggae pot jamaican grill", "match": "new canton bbq", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "reggae pot jamaican grill", "match": "reggae pot", "sheet": "r8", "label": "dup"}
+{"sub": "denverfood", "seed": "reggae pot jamaican grill", "match": "rosalees", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "reggae pot jamaican grill", "match": "hampton social", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "reggae pot jamaican grill", "match": "darlenes", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "birdcall", "match": "daves", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "birdcall", "match": "starbird", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "birdcall", "match": "columbine steak house", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "birdcall", "match": "right cream", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "birdcall", "match": "biker jims", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "birdcall", "match": "bonos", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "birdcall", "match": "little finch", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "birdcall", "match": "kikis", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "birdcall", "match": "good times", "sheet": "r8", "label": "2"}
+{"sub": "denverfood", "seed": "birdcall", "match": "waldos chicken beer", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "birdcall", "match": "waldos", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "birdcall", "match": "bastiens", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "birdcall", "match": "dough counter", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "birdcall", "match": "kokoro", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "birdcall", "match": "el taco de mexico", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "birdcall", "match": "toms", "sheet": "r8", "label": "2"}
+{"sub": "denverfood", "seed": "birdcall", "match": "illegal petes", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "birdcall", "match": "snarfs", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "birdcall", "match": "olive finch", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "birdcall", "match": "cluck", "sheet": "r8", "label": "3"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "barolo grill", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "tavernetta", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "rioja", "sheet": "r8", "label": "2"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "olivia", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "levin", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "abejas", "sheet": "r8", "label": "2"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "cafe brazil", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "fort", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "uchi", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "strings", "sheet": "r8", "label": "2"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "indias castle", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "alma fonda fina", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "pollo lima", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "beckon", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "stone cellar bistro", "sheet": "r8", "label": "2"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "savinas", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "capital grille", "sheet": "r8", "label": "1"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "fogo de chao", "sheet": "r8", "label": "0"}
+{"sub": "denverfood", "seed": "highlands garden cafe", "match": "texas de brazil", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "tzintzuntzan", "match": "el alma", "sheet": "r8", "label": "3"}
+{"sub": "austinfood", "seed": "indian roller", "match": "austins moontower saloon", "sheet": "r8", "label": "2"}
+{"sub": "austinfood", "seed": "kens donuts", "match": "frisco", "sheet": "r8", "label": "1"}
+{"sub": "austinfood", "seed": "kens donuts", "match": "nighthawk", "sheet": "r8", "label": "1"}
+{"sub": "austinfood", "seed": "pour house", "match": "home slice pizza", "sheet": "r8", "label": "2"}
+{"sub": "austinfood", "seed": "pour house", "match": "conans pizza", "sheet": "r8", "label": "2"}
+{"sub": "austinfood", "seed": "pour house", "match": "arpeggio grill", "sheet": "r8", "label": "1"}
+{"sub": "austinfood", "seed": "thundercloud subs", "match": "knuckle sandwich", "sheet": "r8", "label": "3"}
+{"sub": "austinfood", "seed": "thundercloud subs", "match": "delaware subs shop", "sheet": "r8", "label": "3"}
+{"sub": "austinfood", "seed": "san gines", "match": "dairy queen", "sheet": "r8", "label": "1"}
+{"sub": "austinfood", "seed": "san gines", "match": "zeds", "sheet": "r8", "label": "1"}
+{"sub": "austinfood", "seed": "san gines", "match": "amys ice cream", "sheet": "r8", "label": "1"}
+{"sub": "austinfood", "seed": "chez nous", "match": "dots", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "asters ethiopian", "match": "vegan nom", "sheet": "r8", "label": "1"}
+{"sub": "austinfood", "seed": "asters ethiopian", "match": "nori", "sheet": "r8", "label": "1"}
+{"sub": "austinfood", "seed": "asters ethiopian", "match": "flower child", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "edis chocolates", "match": "lammes candies", "sheet": "r8", "label": "3"}
+{"sub": "austinfood", "seed": "edis chocolates", "match": "kerbey lane", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "edis chocolates", "match": "mala chili", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "edis chocolates", "match": "jalopy", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "edis chocolates", "match": "ehab", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "edis chocolates", "match": "seven spice", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "edis chocolates", "match": "biscuit bamboo", "sheet": "r8", "label": "1"}
+{"sub": "austinfood", "seed": "edis chocolates", "match": "tiffs treats", "sheet": "r8", "label": "2"}
+{"sub": "austinfood", "seed": "edis chocolates", "match": "old jerusalem", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "edis chocolates", "match": "peace bakery", "sheet": "r8", "label": "1"}
+{"sub": "austinfood", "seed": "edis chocolates", "match": "maie day", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "edis chocolates", "match": "trulucks", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "edis chocolates", "match": "eddie vs", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "edis chocolates", "match": "baklava house", "sheet": "r8", "label": "2"}
+{"sub": "austinfood", "seed": "edis chocolates", "match": "ng cafe", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "edis chocolates", "match": "brentwood social house", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "edis chocolates", "match": "sees candy shop", "sheet": "r8", "label": "3"}
+{"sub": "austinfood", "seed": "ensenada", "match": "macoco", "sheet": "r8", "label": "3"}
+{"sub": "austinfood", "seed": "ensenada", "match": "paprika atx", "sheet": "r8", "label": "2"}
+{"sub": "austinfood", "seed": "ensenada", "match": "discada", "sheet": "r8", "label": "2"}
+{"sub": "austinfood", "seed": "ensenada", "match": "la santa barbacha", "sheet": "r8", "label": "2"}
+{"sub": "austinfood", "seed": "ensenada", "match": "loro", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "ensenada", "match": "nixta taqueria", "sheet": "r8", "label": "2"}
+{"sub": "austinfood", "seed": "ensenada", "match": "suerte", "sheet": "r8", "label": "1"}
+{"sub": "austinfood", "seed": "ensenada", "match": "comedor", "sheet": "r8", "label": "1"}
+{"sub": "austinfood", "seed": "ensenada", "match": "este", "sheet": "r8", "label": "2"}
+{"sub": "austinfood", "seed": "ensenada", "match": "sour duck market", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "ensenada", "match": "cuantos", "sheet": "r8", "label": "2"}
+{"sub": "austinfood", "seed": "palmetto superfoods", "match": "cheba hut", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "palmetto superfoods", "match": "paperboy", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "palmetto superfoods", "match": "sazan ramen", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "palmetto superfoods", "match": "kome sushi kitchen", "sheet": "r8", "label": "0"}
+{"sub": "austinfood", "seed": "palmetto superfoods", "match": "ema", "sheet": "r8", "label": "0"}
+{"sub": "FoodSanDiego", "seed": "jeune et jolie", "match": "lucien", "sheet": "r8", "label": "3"}
+{"sub": "FoodSanDiego", "seed": "cluck sip", "match": "sunday ice cream", "sheet": "r8", "label": "0"}
+{"sub": "FoodSanDiego", "seed": "brockton villa", "match": "jakes", "sheet": "r8", "label": "2"}
+{"sub": "FoodSanDiego", "seed": "brockton villa", "match": "mission", "sheet": "r8", "label": "2"}
+{"sub": "FoodSanDiego", "seed": "hawaiian fresh seafood", "match": "its raw poke", "sheet": "r8", "label": "3"}
+{"sub": "FoodSanDiego", "seed": "ironside", "match": "blue water", "sheet": "r8", "label": "3"}
+{"sub": "FoodSanDiego", "seed": "ironside", "match": "lionfish", "sheet": "r8", "label": "3"}
+{"sub": "FoodSanDiego", "seed": "ironside", "match": "mabels", "sheet": "r8", "label": "2"}
+{"sub": "FoodSanDiego", "seed": "baklava king", "match": "la posta de acapulcos 8", "sheet": "r8", "label": "0"}
+{"sub": "FoodSanDiego", "seed": "baklava king", "match": "pablos cafe", "sheet": "r8", "label": "0"}
+{"sub": "FoodSanDiego", "seed": "baklava king", "match": "mal al sham", "sheet": "r8", "label": "2"}
+{"sub": "FoodSanDiego", "seed": "baklava king", "match": "konos", "sheet": "r8", "label": "0"}
+{"sub": "FoodSanDiego", "seed": "baklava king", "match": "seasurf", "sheet": "r8", "label": "0"}
+{"sub": "FoodSanDiego", "seed": "india palace", "match": "fall brewing", "sheet": "r8", "label": "0"}
+{"sub": "FoodSanDiego", "seed": "india palace", "match": "himalayan yak yeti", "sheet": "r8", "label": "3"}
+{"sub": "FoodSanDiego", "seed": "harumama noodles buns", "match": "kens sushi workshop", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "harumama noodles buns", "match": "ken sushi workshop", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "harumama noodles buns", "match": "himitsu", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "harumama noodles buns", "match": "blue water", "sheet": "r8", "label": "0"}
+{"sub": "FoodSanDiego", "seed": "tom hams lighthouse", "match": "ketch", "sheet": "r8", "label": "3"}
+{"sub": "FoodSanDiego", "seed": "steak 48", "match": "mister as", "sheet": "r8", "label": "2"}
+{"sub": "FoodSanDiego", "seed": "steak 48", "match": "cowboy star", "sheet": "r8", "label": "3"}
+{"sub": "FoodSanDiego", "seed": "steak 48", "match": "addison", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "steak 48", "match": "rare society", "sheet": "r8", "label": "3"}
+{"sub": "FoodSanDiego", "seed": "steak 48", "match": "ruths chris", "sheet": "r8", "label": "3"}
+{"sub": "FoodSanDiego", "seed": "steak 48", "match": "born raised", "sheet": "r8", "label": "3"}
+{"sub": "FoodSanDiego", "seed": "steak 48", "match": "steak48", "sheet": "r8", "label": "dup"}
+{"sub": "FoodSanDiego", "seed": "steak 48", "match": "lou mickeys", "sheet": "r8", "label": "3"}
+{"sub": "FoodSanDiego", "seed": "steak 48", "match": "animae", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "steak 48", "match": "callie", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "3rd corner", "match": "volare", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "3rd corner", "match": "solare", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "3rd corner", "match": "old townhouse", "sheet": "r8", "label": "0"}
+{"sub": "FoodSanDiego", "seed": "3rd corner", "match": "little lion cafe", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "3rd corner", "match": "little lion", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "3rd corner", "match": "south beach bar grill", "sheet": "r8", "label": "0"}
+{"sub": "FoodSanDiego", "seed": "3rd corner", "match": "old venice", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "3rd corner", "match": "animae", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "3rd corner", "match": "buona forchetta", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "3rd corner", "match": "mitchs seafood", "sheet": "r8", "label": "0"}
+{"sub": "FoodSanDiego", "seed": "3rd corner", "match": "bencotto", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "3rd corner", "match": "elvira", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "3rd corner", "match": "south beach", "sheet": "r8", "label": "0"}
+{"sub": "FoodSanDiego", "seed": "3rd corner", "match": "christys donuts", "sheet": "r8", "label": "0"}
+{"sub": "FoodSanDiego", "seed": "3rd corner", "match": "cesarina", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "hui lau shan", "match": "sot", "sheet": "r8", "label": "0"}
+{"sub": "FoodSanDiego", "seed": "hui lau shan", "match": "el gordo", "sheet": "r8", "label": "0"}
+{"sub": "FoodSanDiego", "seed": "hui lau shan", "match": "somi somi", "sheet": "r8", "label": "2"}
+{"sub": "FoodSanDiego", "seed": "hui lau shan", "match": "formoosa", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "hui lau shan", "match": "3cat", "sheet": "r8", "label": "2"}
+{"sub": "FoodSanDiego", "seed": "hui lau shan", "match": "convoy music bar", "sheet": "r8", "label": "0"}
+{"sub": "FoodSanDiego", "seed": "hui lau shan", "match": "mngo", "sheet": "r8", "label": "3"}
+{"sub": "FoodSanDiego", "seed": "hui lau shan", "match": "wayfarer", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "hui lau shan", "match": "yun", "sheet": "r8", "label": "2"}
+{"sub": "FoodSanDiego", "seed": "hui lau shan", "match": "chagee", "sheet": "r8", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "hui lau shan", "match": "yiko yiko", "sheet": "r8", "label": "2"}
