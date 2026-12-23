@@ -1,0 +1,27 @@
+/* Terms and Contact: two plain files beside the app and not part of it, so
+   that they open for someone who has not signed in while the site is closed
+   (app/auth.py OPEN_PATHS lets these four files through and nothing else).
+   They cannot use the app's hashed files for the same reason, so the colours
+   are written out again here from src/styles/tokens.css. */
+@font-face { font-family: "Hanken Grotesk"; src: url("/pages.woff2") format("woff2"); font-weight: 100 900; font-display: swap }
+:root { color-scheme: dark; --ground: #282624; --sheet: #1B1918; --ink: #E6E4DE; --ink-2: #C6C4BE; --muted: #A19D98; --rim: rgba(255, 240, 226, .09); --accent-text: #F0500F; --nav: rgba(255, 238, 222, .115) }
+:root[data-theme="day"] { color-scheme: light; --ground: #F2EFE9; --sheet: #FEFDFB; --ink: #15171A; --ink-2: #3F3C38; --muted: #5C564E; --rim: rgba(52, 45, 32, .12); --accent-text: #D43D0A; --nav: #FFFFFF }
+* { box-sizing: border-box }
+body { margin: 0; min-height: 100vh; min-height: 100svh; padding: 14px; background: var(--ground); color: var(--ink); font: 400 16px/1.6 "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif; display: flex; flex-direction: column }
+a { color: inherit; text-underline-offset: 3px }
+a:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; border-radius: 6px }
+header { display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 0 10px 10px }
+.name { margin-right: auto; padding: 10px 0; font-size: 22px; font-weight: 700; letter-spacing: -.02em; text-decoration: none }
+.name span { color: var(--accent-text) }
+nav { display: flex; gap: 4px }
+nav a { display: flex; align-items: center; height: 44px; padding: 0 14px; border-radius: 12px; color: var(--ink-2); font-size: 15px; font-weight: 550; text-decoration: none; transition: background-color .2s, color .2s }
+nav a:hover, nav a[aria-current] { background: var(--nav); color: var(--ink) }
+main { flex: 1; border-radius: 28px; background: var(--sheet); padding: clamp(28px, 6vw, 72px) clamp(20px, 6vw, 72px); animation: rise .28s cubic-bezier(.2, .8, .2, 1) }
+main > * { max-width: 62ch }
+h1 { margin: 0 0 8px; font-size: clamp(30px, 5vw, 40px); font-weight: 700; line-height: 1.15; letter-spacing: -.025em }
+h2 { margin: 32px 0 4px; font-size: 18px; font-weight: 650; line-height: 1.35 }
+p { margin: 0 0 10px; color: var(--ink-2) }
+.when { color: var(--muted); font-size: 14px }
+.mail { margin: 24px 0; padding: 18px 0; border-block: 1px solid var(--rim); color: var(--ink); font-size: 18px; font-weight: 600 }
+@keyframes rise { from { opacity: 0; transform: translateY(6px) } }
+@media (prefers-reduced-motion: reduce) { main { animation: none } nav a { transition: none } }

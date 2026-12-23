@@ -87,6 +87,7 @@
 
 /* ---- Settings and Account: a line to each ---- */
 .sets { max-width: 640px }
+.sets .legal { margin: 20px 0 0 -8px }
 .set-r { height: 64px; border-bottom: 1px solid var(--rim); display: flex; align-items: center; gap: 14px; font-weight: 500 }
 .set-r > svg.i { color: var(--muted) }
 .set-r > :last-child { margin-left: auto }

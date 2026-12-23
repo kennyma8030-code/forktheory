@@ -7,6 +7,7 @@ import { formatRoute, applyPatch, type Route } from "../../state/route";
 import { signInHref, type Mine } from "../../state/mine";
 import { Brand } from "../Brand";
 import { Icon } from "../Icon";
+import { Legal } from "../Legal";
 import { ThemeButton } from "../ThemeButton";
 import { Dropdown, Option } from "../ui/Dropdown";
 
@@ -126,6 +127,7 @@ export function Sidebar(props: Props) {
         {signedIn && stop(VISITED)}
         {signedIn && stop(WISHLIST)}
       </nav>
+      <Legal />
       <div className="side-foot">
         <Me route={route} go={go} mine={mine} at={stops.at} />
         <ThemeButton theme={theme} onFlip={onTheme} />

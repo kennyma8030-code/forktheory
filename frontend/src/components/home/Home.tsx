@@ -9,6 +9,7 @@ import { stepIndex, wheelGestures } from "../../lib/gesture";
 import { calm } from "../../lib/motion";
 import type { Theme } from "../../lib/theme";
 import { Icon } from "../Icon";
+import { Legal } from "../Legal";
 import { MapCredit } from "../MapCredit";
 import { Search, type Scope } from "../Search";
 import { ThemeButton } from "../ThemeButton";
@@ -327,6 +328,7 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
           Pick a city
           <Icon name="down" size={16} className="bob" />
         </button>
+        <Legal />
       </section>
 
       <section className="cities" ref={list} aria-label="Cities">

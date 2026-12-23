@@ -844,6 +844,12 @@ that its owner believes is closed.
   is rewritten to `private`, or a cache between the visitor and the app could
   hand a signed-in answer to someone who never signed in.
 
+- **The terms and the contact page are open on a closed site.** They are plain
+  files (`frontend/public/terms.html`, `contact.html`, and the stylesheet and
+  font only they use), let through by their exact paths like the sign-in
+  routes. Google asks for a terms link anyone can open, and someone who wants
+  their comment removed may not be on the list.
+
 - **`ALLOWED_EMAILS=*` is a public site with sign-in.** Anyone reads without
   signing in: the gate passes every request through, and the `public` cache
   headers stay as the routes sent them. Any verified Google address may sign

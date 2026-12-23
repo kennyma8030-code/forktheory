@@ -100,6 +100,12 @@
   transition: background-color var(--move);
 }
 .hero-cue:hover { background: var(--card-up) }
+/* The links stand in the corner, and leave with the title as the cue does. */
+.hero .legal { position: absolute; left: clamp(12px, 4.4vw, 56px); bottom: 28px; z-index: 1; padding: 3px 6px; border: 1px solid var(--rim-2); border-radius: var(--r-pill); background: var(--raise); box-shadow: var(--cast-up); opacity: calc(1 - var(--p) * 4) }
+@media (max-width: 720px) {
+  .hero .legal { left: 50%; bottom: 14px; transform: translateX(-50%) }
+  .hero-cue { bottom: 76px }
+}
 @keyframes bob { 0%, 100% { transform: translateY(-1px) } 50% { transform: translateY(3px) } }
 .bob { animation: bob 1.6s ease-in-out infinite }
 
