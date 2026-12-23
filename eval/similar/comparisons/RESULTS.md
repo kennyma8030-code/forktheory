@@ -4,7 +4,7 @@ Final version: **round 5** (`rank.r5`), saved as `comparisons/final` for all sev
 cities, with a wider list in `final/wide/`.
 
 On 30 fresh seeds drawn by hash, good@5 went from 0.100 (baseline) to **0.373**, and
-55 of the 56 answers were good (precision 0.98). It is precise and it is quiet: it has
+56 of the 57 answers were good (precision 0.98). It is precise and it is quiet: it has
 something to say for 94% of popular places, 60% of known ones and 25% of thin ones.
 
 ## The rules
