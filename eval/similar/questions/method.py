@@ -4,6 +4,7 @@ Every version is one settings dict in VERSIONS, run by the same code, so an
 earlier version can be scored again whenever the development set grows.
 
     python eval/similar/questions/method.py v1 [city ...]
+    python eval/similar/questions/method.py final [city ...]    v8, with reasons and comments
 
 The sum behind every version: a place is a row of posts with weights, two posts
 are alike by a kernel (1 for the same post, less for a similar one), and two
@@ -159,9 +160,8 @@ def kernel(sub, posts, cfg):
     k = base_kernel(sub, posts, cfg["kernel"], cfg.get("strip", 0))
     k.data = cfg.get("near", 1.0) * np.clip((k.data - cfg["floor"]) / (1 - cfg["floor"]), 0, None) ** cfg.get("power", 1)
     k.eliminate_zeros()
-    k = k.maximum(k.T).tolil()
-    k.setdiag(1)
-    return k.tocsr()
+    k = k.maximum(k.T).tocsr()
+    return (k - sp.diags_array(k.diagonal()) + sp.identity(n, np.float32, "csr")).tocsr().astype(np.float32)
 
 
 def by_top(s):
@@ -295,6 +295,7 @@ class City:
         self.asked, self.word_ids = asked(self.a, self.posts)
         if cfg.get("typical") or cfg.get("agree") or cfg.get("mean"):
             self.v = post_vectors(sub, self.posts, cfg.get("strip", 0))
+        if cfg.get("typical") or cfg.get("agree"):
             self.reweigh()
         self.k = kernel(sub, self.posts, cfg)
         if cfg.get("latent"):
@@ -308,10 +309,10 @@ class City:
         a, v, cfg = self.a.tocoo(), self.v, self.cfg
         total = self.a @ v
         fit, size = np.zeros(a.nnz, np.float32), np.asarray((self.a > 0).sum(1)).ravel()
-        for i in range(0, a.nnz, 50000):
-            r, c, w = a.row[i:i + 50000], a.col[i:i + 50000], a.data[i:i + 50000, None]
+        for i in range(0, a.nnz, 8000):
+            r, c, w = a.row[i:i + 8000], a.col[i:i + 8000], a.data[i:i + 8000, None]
             rest = total[r] - w * v[c]
-            fit[i:i + 50000] = (rest * v[c]).sum(1) / np.maximum(np.linalg.norm(rest, axis=1), 1e-6)
+            fit[i:i + 8000] = (rest * v[c]).sum(1) / np.maximum(np.linalg.norm(rest, axis=1), 1e-6)
         many = size[a.row] > 1
         fit[~many] = np.median(fit[many])
         self.fit = fit
@@ -356,12 +357,15 @@ class City:
         size_c = (own[self.cand] + lam) ** cfg.get("beta", 0.5)
         # Below 1, many posts that each say a little beat one that says a lot.
         spread = cfg.get("spread", 1)
-        left, right = a, (k @ ac[self.cand].T).tocsc()
-        if spread != 1:
-            left, right = a.power(spread), right.power(spread)
+        left = a[only] if spread == 1 else a[only].power(spread)
+        # Posts by candidates is nearly full, over a gigabyte for New York, so
+        # it is made for a few hundred candidates at a time.
+        out = np.empty((len(only), len(self.cand)), np.float32)
+        for i in range(0, len(self.cand), step):
+            right = (k @ ac[self.cand[i:i + step]].T).toarray()
+            out[:, i:i + step] = left @ (right if spread == 1 else right ** spread)
         for i in range(0, len(only), step):
-            r = only[i:i + step]
-            yield r, np.asarray((left[r] @ right).todense()) ** (1 / spread) / size_c[None]
+            yield only[i:i + step], out[i:i + step] ** (1 / spread) / size_c[None]
 
 
 def pick(name, order, cand_names, same, limit):
@@ -408,9 +412,36 @@ def save(version, sub, ans):
         for s, ms in ans.items() for i, (m, x) in enumerate(ms[:lab.TOP], 1)])
 
 
+FINAL = "v8"
+
+
+def finish(sub):
+    """The final run for one city: the first ten with the posts and comments that
+    carried them, and up to fifty with scores for the method that joins all five.
+    A score is only comparable with others of the same seed."""
+    import pandas as pd
+    from reasons import Reasons
+    city = City(sub, VERSIONS[FINAL])
+    ans, why, rows = answers(city), Reasons(city), []
+    for s, ms in ans.items():
+        said = why.explain(s, [m for m, _ in ms[:lab.TOP]])
+        rows += [{"seed": s, "rank": i, "match": m, "score": x, "reasons": said[m][0], "evidence": said[m][1]}
+                 for i, (m, x) in enumerate(ms[:lab.TOP], 1)]
+    lab.save_run("questions", "final", sub, rows)
+    wide = [(s, i, m, x) for s, ms in ans.items() for i, (m, x) in enumerate(ms, 1)]
+    path = lab.RUNS / "questions" / "final" / "wide" / f"{sub}.parquet"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(wide, columns=["seed", "rank", "match", "score"]).to_parquet(path, index=False)
+    bare = sum(not r["evidence"] for r in rows)
+    print("final", sub, len(ans), "seeds", len(rows), "rows", bare, "without evidence", flush=True)
+
+
 def main():
     version, subs = sys.argv[1], sys.argv[2:] or lab.CITIES
     for sub in subs:
+        if version == "final":
+            finish(sub)
+            continue
         ans = answers(City(sub, VERSIONS[version]))
         save(version, sub, ans)
         print(version, sub, len(ans), flush=True)
