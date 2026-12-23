@@ -1,143 +1,165 @@
 /* Two themes, night and day, chosen by data-theme on <html> (lib/theme.ts).
-   Everything that has a colour, a face or a radius takes it from here, so the
-   accent in particular can be changed in one place, and the map reads the
-   same palette (map/style.ts) so that it turns with the page.
+   Everything that has a colour, a face, a corner or a pace takes it from
+   here, so the accent in particular can be changed in one place, and the map
+   reads the same palette (map/style.ts) so that it turns with the page.
 
-   The first block in each theme is the design's own tokens, as the mockups
-   name them. The second gives the names the components were written against
-   in terms of the first, so a component never has to know which theme is on.
-   Both themes sit on <html> itself, so every var() below resolves against
-   the theme that is set there. Night is the default: with no attribute (a
-   script that has not run yet) the page is night, never half of each. */
+   One rule for the large surfaces, the same by night and by day:
+     --ground  what everything lies on      --sheet  every panel, one colour
+     --card    a thing on a panel           --pick   whatever is open or chosen
+   Both themes sit on <html> itself, so every var() below resolves against the
+   theme that is set there. Night is the default: with no attribute (a script
+   that has not run yet) the page is night, never half of each. */
 :root,
 :root[data-theme="night"] {
   color-scheme: dark;
-  --water: #151B22;
-  --land: #23262B;
-  --land2: #2A2E34;
-  --park: #26332B;
-  --road: rgba(255, 255, 255, .13);
-  --road2: rgba(255, 255, 255, .07);
-  --lbl: #9A9CA1;
-  --wlbl: #7F97AA;
-  --panel: rgba(24, 28, 34, .94);
-  --surface: #2A2E34;
-  --raise: #333840;
+  /* index.html repeats --ground and --ink for the first paint. */
+  --ground: #282624;
+  --sheet: #1B1918;
+  --card: #252322;
+  --card-up: #2A2826;
+  --pick: #373432;
+  --raise: #302E2C;          /* a menu, a pin's face: what stands over a panel */
+  --well: #141311;           /* a field or a track, let into a panel */
+  --nav: rgba(255, 238, 222, .115);
   --ink: #E6E4DE;
-  --ink2: #C6C4BE;
-  --muted: #A6A8AD;
-  --off: #737780;
-  --line: rgba(230, 228, 222, .12);
-  --line2: rgba(230, 228, 222, .24);
+  --ink-2: #C6C4BE;
+  --muted: #A19D98;
+  --off: #7D7974;
+  --rim: rgba(255, 240, 226, .09);
+  --rim-2: rgba(255, 240, 226, .17);
+  --wash: rgba(255, 240, 226, .06);
+  --track: rgba(236, 232, 222, .1);
   --accent: #D43D0A;
   /* The accent as thin text or a small icon. On a dark panel the same hex
      looks darker in a thin stroke than it does as a filled button, so it is
      a step brighter here to read as the button's orange. */
   --accent-text: #F0500F;
-  --tint: rgba(255, 122, 69, .3);
-  --shadow: 0 24px 70px rgba(0, 0, 0, .55);
-  --lift: 0 0 0 1px rgba(230, 228, 222, .07), 0 8px 20px -8px rgba(0, 0, 0, .5);
-  --wash1: rgba(21, 27, 34, .97);
-  --wash2: rgba(21, 27, 34, .84);
-  --wash0: rgba(21, 27, 34, 0);
-  --pin-edge: rgba(10, 12, 15, .8);
+  --on: #2FA36E;             /* a switch that is on */
+  --save-want: #F0A53A;
+  --save-been: #3BB583;
+  --pos: #46B884;
+  --neg: #E8705F;
+  --dot-great: #35B87C; --dot-good: #8CC45A; --dot-fine: #E0B83A; --dot-poor: #EE8A3A; --dot-bad: #E5574F;
+  --dot-off: rgba(230, 228, 222, .16);
+  /* How strong and how light a score's colour is (global.css .q). */
+  --q-s: 54%;
+  --q-l: 57%;
 
-  /* Not in the mockups, which have no page without a map behind it: the
-     landing page's first screen, a box set into a box, the empty part of a
-     bar. Each is the theme's own colour, so nothing turns up light at night. */
-  /* The wash's colour, so the hero meets the cities without a seam. The
-     script in index.html repeats both themes' grounds for the first paint. */
-  --ground: #151B22;
-  --wash: rgba(230, 228, 222, .07);
-  --track: rgba(230, 228, 222, .14);
-  --shadow-card: 0 16px 44px rgba(0, 0, 0, .5);
-  --shadow-soft: 0 12px 32px rgba(0, 0, 0, .35);
+  --lift: inset 0 1px 0 rgba(255, 240, 226, .085), inset 0 0 0 1px rgba(255, 240, 226, .03), 0 1px 0 rgba(0, 0, 0, .5), 0 2px 4px rgba(0, 0, 0, .24), 0 7px 14px -5px rgba(0, 0, 0, .38);
+  --cut: inset 0 1px 3px rgba(0, 0, 0, .42), inset 0 0 0 1px rgba(0, 0, 0, .22), 0 1px 0 rgba(255, 240, 226, .05);
+  --in: inset 0 2px 8px rgba(0, 0, 0, .34), inset 0 0 0 1px rgba(0, 0, 0, .2);
+  --lip: 0 1px 0 rgba(255, 240, 226, .06);
+  --cast: 0 1px 2px rgba(0, 0, 0, .3);
+  --cast-up: 0 2px 4px rgba(0, 0, 0, .28), 0 10px 24px rgba(0, 0, 0, .24);
+  --cast-pop: 0 4px 12px rgba(0, 0, 0, .3), 0 20px 48px rgba(0, 0, 0, .42);
+  --slot: #000;
+  --slot-k: 34%;
+  --veil: rgba(6, 8, 11, .5);
+
+  --map-water: #161513;
+  --map-land: #22201E;
+  --map-land-2: #292726;
+  --map-park: #212C23;
+  --map-road: rgba(255, 255, 255, .13);
+  --map-road-2: rgba(255, 255, 255, .07);
+  --map-label: #8E9197;
+  --map-water-ink: #6F8799;
 }
 
 :root[data-theme="day"] {
-  /* Percentages by quality (global.css .q) are darker on the light panels. */
-  --q-l: 34%;
   color-scheme: light;
-  --water: #BCD2DE;
-  --land: #EFEBE3;
-  --land2: #E5DFD4;
-  --park: #CADCBC;
-  --road: rgba(255, 255, 255, .95);
-  --road2: rgba(255, 255, 255, .7);
-  --lbl: #6B665E;
-  --wlbl: #3E5C72;
-  --panel: rgba(243, 239, 232, .94);
-  --surface: #FDFBF7;
-  --raise: #FFFFFF;
+  --ground: #F2EFE9;
+  --sheet: #FEFDFB;
+  --card: #F7F5F2;
+  --card-up: #F5F2ED;
+  --pick: #F0EAE1;
+  --raise: #FFFFFD;
+  --well: #F3F0EA;
+  --nav: #FFFFFF;
   --ink: #15171A;
-  --ink2: #3F3C38;
-  --muted: #5F5B55;
-  --off: #827E77;
-  --line: rgba(21, 23, 26, .1);
-  --line2: rgba(21, 23, 26, .2);
+  --ink-2: #3F3C38;
+  --muted: #5C564E;
+  --off: #8B877F;
+  --rim: rgba(52, 45, 32, .12);
+  --rim-2: rgba(52, 45, 32, .22);
+  --wash: rgba(40, 30, 18, .05);
+  --track: rgba(40, 30, 18, .1);
   --accent: #D43D0A;
   --accent-text: #D43D0A;
-  --tint: #FFD3C0;
-  --shadow: 0 24px 70px rgba(21, 23, 26, .22);
-  --lift: 0 0 0 1px rgba(74, 45, 25, .06), 0 10px 24px -8px rgba(74, 45, 25, .16);
-  --wash1: rgba(239, 235, 227, .97);
-  --wash2: rgba(239, 235, 227, .84);
-  --wash0: rgba(239, 235, 227, 0);
-  --pin-edge: rgba(26, 26, 27, .65);
+  --on: #1F9460;
+  --save-want: #C97708;
+  --save-been: #1F8F61;
+  --pos: #1F8F61;
+  --neg: #C8432F;
+  --dot-great: #1F9460; --dot-good: #5E9E35; --dot-fine: #B88A0E; --dot-poor: #CC6A12; --dot-bad: #C8372F;
+  --dot-off: rgba(21, 23, 26, .12);
+  --q-s: 62%;
+  --q-l: 42%;
 
-  --ground: #EFEBE3;
-  --wash: rgba(21, 23, 26, .06);
-  --track: #E3DED6;
-  --shadow-card: 0 16px 44px rgba(21, 23, 26, .2);
-  --shadow-soft: 0 12px 32px rgba(21, 23, 26, .09);
+  --lift: inset 0 1px 0 #FFF, inset 0 0 0 1px rgba(70, 54, 30, .07), 0 1px 0 rgba(70, 54, 30, .14), 0 2px 4px rgba(70, 54, 30, .05), 0 7px 14px -6px rgba(70, 54, 30, .16);
+  --cut: inset 0 1px 3px rgba(70, 54, 30, .13), inset 0 0 0 1px rgba(70, 54, 30, .09), 0 1px 0 #FFF;
+  --in: inset 0 1px 5px rgba(70, 54, 30, .1), inset 0 0 0 1px rgba(70, 54, 30, .075);
+  --lip: 0 1px 0 #FFFFFF;
+  --cast: 0 1px 2px rgba(40, 30, 18, .06);
+  --cast-up: 0 2px 4px rgba(40, 30, 18, .05), 0 10px 24px rgba(40, 30, 18, .1);
+  --cast-pop: 0 4px 12px rgba(40, 30, 18, .08), 0 20px 48px rgba(40, 30, 18, .17);
+  --slot: #4A3414;
+  --slot-k: 13%;
+  --veil: rgba(58, 44, 24, .28);
+
+  --map-water: #BCD2DE;
+  --map-land: #EEEBE5;
+  --map-land-2: #E3DFD8;
+  --map-park: #CADCBC;
+  --map-road: rgba(255, 255, 255, .95);
+  --map-road-2: rgba(255, 255, 255, .7);
+  --map-label: #6B665E;
+  --map-water-ink: #3E5C72;
 }
 
 :root {
-  /* The components' names for the tokens above. */
-  --ink-2: var(--ink2);      /* secondary text */
-  --line-2: var(--line2);
-  /* The one orange, as a background with white on it and as text, in both
-     themes. There is no paler text variant: two oranges on a page read as
-     a mistake. */
   --accent-deep: #A52E06;
   --on-accent: #FFFFFF;
+  --map-ink: var(--ink);
 
-  --shadow-panel: var(--shadow);
-  /* A pill is lifted like a box. */
-  --lift-pill: var(--lift);
-  /* What lifts the one pressed sort, filter or tab off the panel. */
-  --lift-accent: 0 10px 22px -8px rgba(212, 61, 10, .55);
+  /* Cards on a panel inside the restaurant: a breath lighter than the panel,
+     with no edge of their own. */
+  --face: color-mix(in oklab, var(--card) 58%, var(--sheet));
+  --face-on: var(--card);
 
-  /* The map's palette, which map/style.ts reads when the map is drawn and
-     again when the theme changes. */
-  --map-water: var(--water);
-  --map-land: var(--land);
-  --map-land-2: var(--land2);
-  --map-park: var(--park);
-  --map-water-ink: var(--wlbl);
-  --map-label: var(--lbl);
-  --map-ink: var(--ink);            /* city names, the strongest text on it */
-  --map-road: var(--road);          /* the major roads */
-  --map-road-2: var(--road2);       /* the rest */
+  /* One family for everything. Reading text is 400, quiet text 500, a name
+     or a heading 650; nothing is ever set in italics. */
+  --display: "Hanken Grotesk Variable", "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --body: var(--display);
+  --map-face: var(--display);
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  /* Bricolage for headings, names, numbers and the wordmark; Plus Jakarta Sans for
-     everything else, never lighter than 500, the lightest the mockups use
-     and the lightest main.tsx loads. The map draws its own labels in the same face. */
-  --display: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, sans-serif;
-  --body: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --warm: var(--body);
-  --map-face: "Plus Jakarta Sans", system-ui, sans-serif;
-
-  /* The few lines of small print that are left (the city's source line, the
-     notes under a list): the page's own text face in the secondary ink, so
-     they read plainly, not in the display face at a size it was not drawn for. */
-  --small: 600 13px/1.35 var(--body);
-  --small-ink: var(--ink-2);
-
-  --r-panel: 22px;
-  --r-card: 20px;
-  --r-item: 14px;
+  /* The frame: the outer margin, the gap between panels, and the text edge
+     inside one. A panel's outer corners are round and the ones that face
+     another panel nearly square. Widths come from lib/layout.ts. */
+  --g: 14px;
+  --bar: 7px;
+  --edge: 22px;
+  --r-outer: 28px;
+  --r-inner: 5px;
+  --r-card: 14px;
   --r-pill: 999px;
+  --r-item: 12px;
 
-  --ease: cubic-bezier(.2, .7, .2, 1);
+  --out: cubic-bezier(.2, .8, .2, 1);
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+  --move: .2s cubic-bezier(.2, .7, .2, 1);
+  --slow: .46s var(--out);
+
+  /* The landing page's names for the tokens above. */
+  --panel: var(--sheet);
+  --surface: var(--card);
+  --line: var(--rim);
+  --line-2: var(--rim-2);
+  --ease: var(--out);
+  --shadow-card: var(--cast-pop);
+  --shadow-soft: var(--cast-up);
+  --lift-accent: 0 10px 22px -8px rgba(212, 61, 10, .55);
+  --small: 500 13px/1.45 var(--body);
+  --small-ink: var(--muted);
 }

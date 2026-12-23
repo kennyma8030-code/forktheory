@@ -4,7 +4,8 @@
 // have no column for it. Pure apart from the storage it is handed, so it can
 // be tested (frontend/tests).
 import { HOME } from "../state/city.ts";
-import { DEFAULT_SORT, SORT_IDS, type Route, type SortId } from "../state/route.ts";
+import { DEFAULT_SORT, SORT_IDS, applyPatch, type Route, type SortId } from "../state/route.ts";
+import { isOwnList } from "./mine.ts";
 import type { ThemeStore } from "./theme";
 
 export interface Settings {
@@ -58,7 +59,27 @@ export function arrival(settings: Settings, signedIn: boolean): Partial<Route> {
 
 /** Whether a move enters a city: from another screen, or from another city. */
 export const enters = (from: Route, patch: Partial<Route>): boolean =>
-  patch.city != null && (from.screen !== "city" || patch.city !== from.city);
+  from.screen === "city" ? patch.city != null && patch.city !== from.city : patch.city != null || patch.screen === "city";
+
+/** A move into a city, opened as the settings say wherever the move does not
+ *  say itself. One that only leaves the reader's own list says nothing. */
+export function arriving(patch: Partial<Route>, settings: Settings, signedIn: boolean): Partial<Route> {
+  const set = arrival(settings, signedIn);
+  return { ...set, ...patch, mine: patch.mine || set.mine || "" };
+}
+
+/** Whether the ranked list is what the city shows, which is where the switch
+ *  that leaves out visited places is. */
+export const onRanking = (r: Route): boolean => r.screen === "city" && !r.q && !r.page && !isOwnList(r.mine);
+
+/** A move inside a city, with visited places left out again where it comes
+ *  back to the ranking and they were when it was left: the reader's own lists
+ *  take that choice's place in the route while they are open. */
+export function returning(from: Route, patch: Partial<Route>, hiding: boolean): Partial<Route> {
+  if (!hiding || from.screen !== "city" || onRanking(from)) return patch;
+  const next = applyPatch(from, patch);
+  return next.city === from.city && onRanking(next) ? { ...patch, mine: "hide" } : patch;
+}
 
 /** The percent a reader's own level stands for on a pin, which is coloured
  *  by a percent (styles/global.css .q): Bad to Great, spread over the scale. */

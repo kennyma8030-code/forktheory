@@ -367,6 +367,10 @@ class Mention(BaseModel):
     # endorse) and the level it carried (overall, or the category's).
     voice: Optional[str] = None
     level: Optional[int] = None
+    # Whether the comment is for or against the place (queries.SAID_SQL), on
+    # /mentions and /voices. Null when it only names the place, when an older
+    # prompt wrote the row, and where the database has no v6 columns.
+    said: Optional[Literal["positive", "negative", "neutral", "recommendation"]] = None
     # Only with ?extraction=true: this row as the v6 extractor filled it,
     # null for a row an older prompt wrote. A plain dict, like
     # ExtractionGroup's mentions: an inspection view, where a column added
@@ -403,6 +407,13 @@ class Facets(BaseModel):
     boroughs: list[FacetValue]
     statuses: list[FacetValue]
     descriptors: list[FacetValue]
+
+
+class HoodGroup(BaseModel):
+    """One part of the city and its neighborhoods, most places first. `area`
+    is "" for a city whose parts are not worth grouping by."""
+    area: str
+    hoods: list[FacetValue]
 
 
 class City(BaseModel):
@@ -486,7 +497,7 @@ class JobAccepted(BaseModel):
     detail: Optional[str] = None
 
 
-LedgerCategory = Literal["top", "gems"]
+LedgerCategory = Literal["top", "gems", "rising"]
 LedgerWindow = Literal[7, 14, 30, 90, 180, 365]
 LedgerNeed = Literal["value", "atmosphere", "service", "wait"]
 # The aspect a place does badly on. Food is included here though not in
@@ -515,7 +526,12 @@ class LedgerItem(BaseModel):
     cuisine: Optional[str] = None
     borough: Optional[str] = None
     boroughs: Optional[list[str]] = None
+    # The one ?hood= filters by, where the place has it (app/hoods.py);
+    # otherwise whatever its commenters say most.
     neighborhood: Optional[str] = None
+    # One line cut from the place's AI-written summary (app/brief.py), null
+    # for a place without one. Show it as AI-written, like the summary.
+    brief: Optional[str] = None
     current: int
     previous: int
     change_pct: Optional[int] = None
@@ -541,8 +557,14 @@ class LedgerItem(BaseModel):
 
 
 class FeedPlace(BaseModel):
+    """A restaurant a comment names, with what a card and a pin show of it.
+    `pct` is null for a place with too few voices to show a percentage."""
     key: str
     name: str
+    cuisine: Optional[str] = None
+    neighborhood: Optional[str] = None
+    pct: Optional[int] = None
+    location: Optional[Location] = None
 
 
 class FeedItem(BaseModel):
@@ -583,6 +605,8 @@ class Ledger(BaseModel):
     # The map area the rows were kept to, [west, south, east, north]; null
     # for the whole city.
     bbox: Optional[list[float]] = None
+    # The neighborhood the rows were kept to, as it was asked for.
+    hood: Optional[str] = None
     # The number of places that match, on every page, a page past the end
     # included.
     total: int
@@ -600,8 +624,11 @@ class Board(BaseModel):
     bucket_days: int
     cuisine: Optional[str] = None
     borough: Optional[str] = None
-    # As on Ledger: the map area the rows were kept to, or null.
+    needs: list[str] = Field(default_factory=list)
+    # As on Ledger: the map area and the neighborhood the rows were kept to,
+    # each null for none.
     bbox: Optional[list[float]] = None
+    hood: Optional[str] = None
     lines: RatingLines
     total: int
     limit: int
@@ -685,6 +712,8 @@ class SearchItem(BaseModel):
     comment_count: Optional[int] = None
     mention_ids: Optional[list[int]] = None
     comments: list[Mention]
+    # As LedgerItem's. Only with the board's own count (ranked_by people).
+    brief: Optional[str] = None
     # Where the map pins it, as on a ledger row; None when it has no known
     # coordinates, and the place stays in the list unpinned.
     location: Optional[Location] = None

@@ -1,7 +1,7 @@
-// The part of the map the reader has zoomed in on, which the city's list is
-// then kept to. Pure and free of runtime imports, so when it turns on and
-// off, what area it covers, where the camera goes and which camera moves
-// count can be tested without a browser (frontend/tests).
+// The part of the map the reader has asked the city's list to be kept to.
+// Pure and free of runtime imports, so what area it covers, where the camera
+// goes and which camera moves count can be tested without a browser
+// (frontend/tests).
 
 import type { Edges } from "./layout";
 
@@ -42,12 +42,6 @@ export interface Zone {
   zoom: number;
 }
 
-/** How far past the default view the reader has to zoom before the list is
- *  kept to what they see, and the line they cross to give the city back. A
- *  third of a zoom level is about a quarter less ground across: more than a
- *  nudge, less than a turn of the wheel. */
-export const ZONE_ZOOM = 0.3;
-
 /** How long the map has to be still after a reader's move before the list
  *  follows it: one ask for a pan that comes to rest, not one per frame or per
  *  pause in a flick. */
@@ -79,12 +73,10 @@ export function cleanBox(b: Box): Box | null {
   return ok ? out : null;
 }
 
-/** The zone a settled look gives `city`: the area the reader can see when
- *  they have zoomed in past `base`, the zoom of the list's default view, and
- *  null, the whole city, when they are at it or further out. */
-export function zoneFor(city: string, look: MapLook, base: number | null, min: number = ZONE_ZOOM): Zone | null {
-  if (base === null || look.box === null || look.zoom < base + min) return null;
-  const box = cleanBox(look.box);
+/** The zone `look` gives `city`: the area the reader can see. Null when the
+ *  panels leave none of it in sight. */
+export function zoneFor(city: string, look: MapLook): Zone | null {
+  const box = look.box && cleanBox(look.box);
   return box && { city, box, center: look.center, zoom: look.zoom };
 }
 
@@ -99,57 +91,12 @@ export function reframe(zone: Zone | null, look: MapLook): Zone | null {
 /** `box` as the API's ?bbox= takes it: west,south,east,north. */
 export const boxParam = (b: Box) => `${b.west},${b.south},${b.east},${b.north}`;
 
-// ---- The default view, which the zone is measured against ----
-
 /** A list's default view: its pins fitted, or a centre and zoom. */
 export interface DefaultView {
   bounds?: [[number, number], [number, number]];
   maxZoom?: number;
   center?: [number, number];
   zoom?: number;
-}
-
-const TILE = 512; // the world's width in pixels at zoom 0, as MapLibre draws it
-const mercY = (lat: number) => {
-  const s = Math.sin((Math.max(-85.0511, Math.min(85.0511, lat)) * Math.PI) / 180);
-  return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
-};
-
-/** The zoom at which `view` shows on a width x height map padded by
- *  `padding`: what MapLibre's cameraForBounds gives for a flat map with north
- *  up, worked out without touching the map, so it can be known whether or not
- *  the camera ever goes there. Null when there is no room or no extent. */
-export function viewZoom(view: DefaultView, width: number, height: number, padding: Edges): number | null {
-  if (!view.bounds) return view.zoom ?? null;
-  const [[w, s], [e, n]] = view.bounds;
-  const across = ((e - w) / 360) * TILE;
-  const down = Math.abs(mercY(s) - mercY(n)) * TILE;
-  const roomX = width - padding.left - padding.right;
-  const roomY = height - padding.top - padding.bottom;
-  if (roomX <= 0 || roomY <= 0) return null;
-  const scale = Math.min(across > 0 ? roomX / across : Infinity, down > 0 ? roomY / down : Infinity);
-  if (!Number.isFinite(scale)) return view.maxZoom ?? null;
-  return Math.min(Math.log2(scale), view.maxZoom ?? Infinity);
-}
-
-/** The default views of the lists read lately, by list: what a zone is
- *  measured against while the rows on screen are only the area's, from
- *  which the whole list's default view cannot be worked out. A few dozen,
- *  the oldest dropped first. */
-export class DefaultViews {
-  private views = new Map<string, DefaultView>();
-  private readonly max: number;
-  constructor(max = 24) {
-    this.max = max;
-  }
-  note(list: string, view: DefaultView): void {
-    this.views.delete(list);
-    this.views.set(list, view);
-    while (this.views.size > this.max) this.views.delete(this.views.keys().next().value as string);
-  }
-  get(list: string): DefaultView | undefined {
-    return this.views.get(list);
-  }
 }
 
 // ---- Where the camera goes while the list is shown ----

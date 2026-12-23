@@ -27,15 +27,6 @@ export function nextComments(it: SearchItem, shown: number[], page = COMMENTS_PA
   return (it.mention_ids ?? []).filter((id) => !have.has(id)).slice(0, page);
 }
 
-/** What the button under a result's comments says, or null when every
- *  comment the count counts is already on screen. */
-export function moreLabel(it: SearchItem, shown: number, page = COMMENTS_PAGE): string | null {
-  const total = commentTotal(it);
-  const left = total - shown;
-  if (left <= 0) return null;
-  return left <= page ? `Show all ${total.toLocaleString()} comments` : `Show ${page} more of ${total.toLocaleString()} comments`;
-}
-
 /** What has been read of one result's comments beyond the ones it came with. */
 export interface Loaded {
   extra: Mention[];

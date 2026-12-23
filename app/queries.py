@@ -408,6 +408,24 @@ def place_summary(conn, sub, entity_key, fetch_one, fetch_value):
         return None
 
 
+def summaries_for(conn, sub, keys, fetch_all, fetch_value):
+    """{entity_key: summary text} for the places of `sub` among `keys` that
+    have one: what a list row's brief is cut from (app/brief.py). Empty when
+    place_summaries does not exist, as place_summary is None."""
+    if not keys or not summary_ready(conn, fetch_value):
+        return {}
+    try:
+        rows = fetch_all(conn, """
+            select resolved_key, summary from place_summaries
+            where subreddit = %s and resolved_key = any(%s) and summary is not null
+        """, (sub, list(keys)))
+    except (UndefinedTable, UndefinedColumn):
+        conn.rollback()
+        forget_summary_ready()
+        return {}
+    return {r["resolved_key"]: r["summary"] for r in rows}
+
+
 def official_record(conn, sub, entity_key, fetch_one):
     """The city's own record of the place, from its city's list (`places`,
     scoring.sql). `boroughs` is the list's areas, under the name the board
@@ -550,13 +568,27 @@ def mention_order(sort, order="desc"):
 
 
 def _mention_select(conn, sort, extraction, fetch_value):
-    """The columns a mention list selects, with the extraction when asked
-    for. Raises NoExtraction when the request needs the v6 columns and this
+    """The columns a mention list selects: `said`, whether the comment is for
+    or against the place (SAID_SQL), and the extraction when asked for.
+    Raises NoExtraction when the request needs the v6 columns and this
     database lacks them: the statement would fail on them, and a level sort
-    quietly answered in another order would mislead whoever is debugging."""
-    if (extraction or sort in LEVEL_SORTS) and not v6_ready(conn, fetch_value):
+    quietly answered in another order would mislead whoever is debugging.
+    `said` reads them too but is only shown beside a comment, so without them
+    it is null and the list still comes."""
+    ready = v6_ready(conn, fetch_value)
+    if (extraction or sort in LEVEL_SORTS) and not ready:
         raise NoExtraction()
-    return MENTION_COLUMNS + ("," + EXTRACTION_COLUMN if extraction else "")
+    said = SAID_SQL if ready else "null::text"
+    return f"{MENTION_COLUMNS}, {said} as said" + ("," + EXTRACTION_COLUMN if extraction else "")
+
+
+def _find_filters(text):
+    """A reader's search of one place's comments, as (conditions, params):
+    every term must be in the text of the comment `c`. No index is needed:
+    the scan is one place's comments, a few thousand at the most (Katz's),
+    which Postgres reads in milliseconds."""
+    terms = find_terms(text)
+    return ["c.body ilike %s"] * len(terms), [like_pattern(t) for t in terms]
 
 
 def mentions_page(conn, sub, entity_key, q, fetch_all, fetch_value):
@@ -585,12 +617,9 @@ def mentions_page(conn, sub, entity_key, q, fetch_all, fetch_value):
         params.append(q.aspect)
     if not q.include_deleted:
         where.append("c.was_deleted_later = false")
-    # A reader's search of this place's comments: every term must be in the
-    # text. No index is needed: the scan is one place's comments, a few
-    # thousand at the most (Katz's), which Postgres reads in milliseconds.
-    for term in find_terms(q.q):
-        where.append("c.body ilike %s")
-        params.append(like_pattern(term))
+    found, terms = _find_filters(q.q)
+    where += found
+    params += terms
 
     base = f"""
         {PLACE_MENTIONS}
@@ -742,7 +771,9 @@ def facets_version(conn, fetch_value):
     return fetch_value(conn, "select max(mention_id) from mention_weights")
 
 
-def facets(conn, sub, fetch_all):
+def place_facets(conn, sub, fetch_all):
+    """The filters that are counted over the city's places, and so cost
+    milliseconds: facets() adds the two counted over its mentions."""
     cuisines = fetch_all(conn, """
         select cuisine as name, count(*) as n
         from entity_leaderboard
@@ -757,6 +788,10 @@ def facets(conn, sub, fetch_all):
         where l.subreddit = %s
         group by 1 order by 2 desc, 1 limit 40
     """, (sub,))
+    return {"cuisines": cuisines, "boroughs": boroughs}
+
+
+def facets(conn, sub, fetch_all):
     statuses = fetch_all(conn, """
         select status as name, count(*) as n
         from mention_resolution
@@ -777,7 +812,7 @@ def facets(conn, sub, fetch_all):
         group by 1 having count(*) >= 3
         order by 2 desc, 1 limit 60
     """, (sub,))
-    return {"cuisines": cuisines, "boroughs": boroughs,
+    return {**place_facets(conn, sub, fetch_all),
             "statuses": statuses, "descriptors": descriptors}
 
 
@@ -934,15 +969,17 @@ def city_averages(conn, fetch_all):
 def pin_percents(conn, sub, keys, fetch_all):
     """{entity_key: percent positive, 0 to 100} for the places of `sub`
     among `keys` with enough voices to show a percentage: what the map
-    colours a pin by. Empty while the rating's views are missing, so the
-    pins still come, uncoloured."""
-    if not keys:
+    colours a pin by. `keys` None is every such place of the city, about a
+    thousand. Empty while the rating's views are missing, so the pins still
+    come, uncoloured."""
+    if keys is not None and not keys:
         return {}
+    among = "" if keys is None else "and entity_key = any(%s)"
     try:
-        rows = fetch_all(conn, """
+        rows = fetch_all(conn, f"""
             select entity_key, pct_pos from entity_rating
-            where subreddit = %s and entity_key = any(%s) and rankable and pct_pos is not null
-        """, (sub, list(keys)))
+            where subreddit = %s {among} and rankable and pct_pos is not null
+        """, (sub,) if keys is None else (sub, list(keys)))
     except RATING_MISSING:
         conn.rollback()
         return {}
@@ -973,6 +1010,16 @@ def pin_cuisines(conn, sub, keys, fetch_all):
 # this well. The column name is interpolated, so these keys are the whitelist.
 LEDGER_NEEDS = {"value": 0.2, "atmosphere": 0.3, "service": 0.2, "wait": -0.1}
 
+
+def _need_filters(needs, params):
+    """The conditions that keep a place `l` rated well enough for each of
+    `needs`, for a ledger list and a rating board alike. The column names are
+    LEDGER_NEEDS' own; the thresholds are bound, added to `params`."""
+    for need in needs:
+        params[f"need_{need}"] = LEDGER_NEEDS[need]
+    return [f"l.{need} >= %(need_{need})s" for need in needs]
+
+
 # A flaw is the bottom slice of scored places for an aspect, measured live.
 LEDGER_FLAW_SHARE = 0.10                                     # TUNE
 
@@ -986,6 +1033,12 @@ LEDGER_CATEGORIES = {
     "gems":     ("sentiment >= 0.25 and current >= 1 and current <= median.m"
                  " and raw_mentions >= 3",                    # TUNE gem thresholds
                  "sentiment"),
+    # Talked about more than the window before, by how unusual the rise is:
+    # a count is about as uncertain as its own square root, so 200 -> 260
+    # (4.2) comes above 1 -> 6 (3.5). The floor keeps two comments against
+    # none from reading as a spike.
+    "rising":   ("current >= 5 and current > previous",       # TUNE rising floor
+                 "(current - previous) / sqrt(previous + 1.0)"),
 }
 
 
@@ -1000,6 +1053,8 @@ LEDGER_CATEGORIES_V2 = {
                  f"people * (1.0 + coalesce(sentiment, 0)) / 2.0 * {_FLAG_PENALTY}"),
     "gems":     (LEDGER_CATEGORIES["gems"][0] + " and not coalesce(flagged, false)",
                  "sentiment"),
+    # A rise is in the number of mentions, whatever they say.
+    "rising":   LEDGER_CATEGORIES["rising"],
 }
 
 def _ledger_select(algo):
@@ -1054,13 +1109,18 @@ def window_counts_sql(where, algo="v1", topic=None, group=False):
     a list, a single place and a rating board count alike: `group` for
     every place of the city at once (ledger_ranking), else one place picked by
     `where`, as a lateral (ledger_one, board_items). Needs %(sub)s and
-    %(window)s, and %(topic)s when `topic` is set."""
+    %(window)s, and %(topic)s when `topic` is set.
+
+    mention_v2 is one row per mention_weights row, plus `person`, so only v2,
+    which counts people, reads it. v1 reads mention_weights: that one has an
+    index on created_utc, and without one a whole list is a scan of every
+    city's mentions, past the statement timeout when the disk cache is cold."""
     return f"""
           select {"v.entity_key," if group else ""}
                  count(*) filter (where v.created_utc >  now() - make_interval(days => %(window)s)) as current,
                  count(*) filter (where v.created_utc <= now() - make_interval(days => %(window)s)) as previous,
                  {_people_sql(algo)}
-          from mention_v2 v
+          from {"mention_v2" if algo == "v2" else "mention_weights"} v
           {TOPIC_JOIN if topic else ""}
           where v.subreddit = %(sub)s
             and {where}
@@ -1103,7 +1163,8 @@ def ledger_page(conn, sub, category, window, cuisine, borough, needs, flaws, lim
     places the whole list holds.
 
     `within` is a set of entity keys (geo.inside: the places pinned in the
-    map's visible area), or None for the whole city. It picks rows out of
+    map's visible area, hoods.inside: the places of a neighborhood, or both
+    at once), or None for the whole city. It picks rows out of
     the whole list's ranking rather than ranking those places on their own,
     so a place keeps its order, counts and scores, and the gems median and
     flaw cut-offs stay the city's, whatever area is shown. The coordinates
@@ -1254,10 +1315,7 @@ def _ledger_statement(sub, category, window, cuisine, borough, needs, flaws, alg
     if borough:
         filters.append("%(borough)s = any(l.boroughs)")
         params["borough"] = borough
-    for need in needs:
-        # Key checked against the whitelist; the threshold is bound.
-        filters.append(f"l.{need} >= %(need_{need})s")
-        params[f"need_{need}"] = LEDGER_NEEDS[need]
+    filters += _need_filters(needs, params)
     for flaw in flaws:
         # Whitelisted twice: the route's Literal and this check. Compared
         # against the live cut-off in the `cuts` CTE below.
@@ -1290,9 +1348,8 @@ def _ledger_statement(sub, category, window, cuisine, borough, needs, flaws, alg
         columns, tail = "pool.*, count(*) over () as total", "limit %(limit)s"
         params["limit"] = limit
 
-    # mention_v2 is one row per mention_weights row, plus `person`, which the
-    # v2 "top" ranking counts. Raw counts are the same under either algorithm;
-    # people are only counted under v2.
+    # Raw counts are the same under either algorithm; people, which the v2
+    # "top" ranking counts, are only counted under v2.
     sql = f"""
         with counts as ({window_counts_sql("true", algo, topic, group=True)}
         ),
@@ -1398,7 +1455,7 @@ def ledger_series(conn, sub, keys, window, bucket, fetch_all, topic=None):
         from (
           select v.entity_key,
                  extract(epoch from (now() - v.created_utc)) / 86400.0 as age
-          from mention_v2 v
+          from mention_weights v
           {TOPIC_JOIN if topic else ""}
           where v.subreddit = %(sub)s
             and v.entity_key = any(%(keys)s)
@@ -1553,10 +1610,11 @@ BOARD_ORDER = RankCache(
     timeout_error=lambda: QueryCanceled("waited too long for another request's board"))
 
 
-def _board_source(sub, board, cuisine, borough, rated=False):
+def board_source(sub, board, cuisine, borough, rated=False, needs=()):
     """What a rating board holds and how it is ordered, as (the FROM and
-    WHERE, the ORDER BY, their params): one text for the board's pages and
-    its pins, so the two cannot list different places."""
+    WHERE, the ORDER BY, their params): one text for the board's pages, its
+    pins and the neighborhood counts, so they cannot list different places.
+    `needs` keeps places as the ledger's do (LEDGER_NEEDS)."""
     params = {"sub": sub}
     if board in OVERALL_BOARDS:
         where_sql, order_sql = RATING_BOARDS[board]
@@ -1582,23 +1640,37 @@ def _board_source(sub, board, cuisine, borough, rated=False):
     if borough:
         filters.append("%(borough)s = any(l.boroughs)")
         params["borough"] = borough
+    filters += _need_filters(needs, params)
     return f"{source} where {' and '.join(filters)}", order_sql, params
 
 
-def _board_order(conn, sub, board, cuisine, borough, rated, fetch_all, fetch_value):
+def board_areas(conn, sub, fetch_all):
+    """(entity_key, area) for every place on the city's Highest rated board,
+    the area being the first its official record names, or None: what the
+    neighborhood filter's values are counted over. Raises one of
+    RATING_MISSING as board_items does."""
+    base, _, params = board_source(sub, "top", None, None)
+    return [(r["entity_key"], r["area"]) for r in fetch_all(
+        conn, f"select l.entity_key, l.boroughs[1] as area {base}", params)]
+
+
+def _board_order(conn, sub, board, cuisine, borough, rated, needs, fetch_all, fetch_value):
     """The whole board's order, by key only, kept a minute (BOARD_ORDER): one
     read for every page and every pin of a board inside a map area, however
     often the reader pans."""
-    base, order_sql, params = _board_source(sub, board, cuisine, borough, rated)
+    base, order_sql, params = board_source(sub, board, cuisine, borough, rated, needs)
 
     def order():
         return tuple(r["entity_key"] for r in fetch_all(
             conn, f"select l.entity_key {base} order by {order_sql}, l.entity_key", params))
-    key = (facets_version(conn, fetch_value), sub, board, cuisine or None, borough or None, bool(rated))
+    # Sorted, as the ledger's are: the order of needs does not change the board.
+    key = (facets_version(conn, fetch_value), sub, board, cuisine or None, borough or None, bool(rated),
+           tuple(sorted(needs)))
     return BOARD_ORDER.get(key, order, on_timeout=order)
 
 
-def board_top(conn, sub, board, cuisine, borough, limit, fetch_all, fetch_value=None, within=None):
+def board_top(conn, sub, board, cuisine, borough, limit, fetch_all, fetch_value=None, within=None,
+              needs=()):
     """The first `limit` places of a rating board as (position, row) pairs,
     each row its entity_key and official_name, in the board's order: what
     the map needs to pin them (ledger_top is the ledger's). Raises one of
@@ -1608,7 +1680,7 @@ def board_top(conn, sub, board, cuisine, borough, limit, fetch_all, fetch_value=
     same cached order (BOARD_ORDER), and the positions are then counted
     within the area, as the area's rows are numbered."""
     if within is None:
-        base, order_sql, params = _board_source(sub, board, cuisine, borough)
+        base, order_sql, params = board_source(sub, board, cuisine, borough, needs=needs)
         params["limit"] = limit
         rows = fetch_all(conn, f"""
             select l.entity_key, l.official_name
@@ -1617,7 +1689,7 @@ def board_top(conn, sub, board, cuisine, borough, limit, fetch_all, fetch_value=
             limit %(limit)s
         """, params)
         return list(enumerate(rows, 1))
-    keys = [k for k in _board_order(conn, sub, board, cuisine, borough, False, fetch_all, fetch_value)
+    keys = [k for k in _board_order(conn, sub, board, cuisine, borough, False, needs, fetch_all, fetch_value)
             if k in within][:limit]
     if not keys:
         return []
@@ -1630,7 +1702,7 @@ def board_top(conn, sub, board, cuisine, borough, limit, fetch_all, fetch_value=
 
 
 def board_items(conn, sub, board, window, cuisine, borough, limit, offset, fetch_all, fetch_value,
-                rated=False, within=None):
+                rated=False, within=None, needs=()):
     """One page of a rating board in the row shape ledger_page returns, and
     the number of places the board holds (right even for a page past the
     end). The rating itself is added per page by ratings_for, like any
@@ -1648,20 +1720,20 @@ def board_items(conn, sub, board, window, cuisine, borough, limit, offset, fetch
     RATING_MISSING when the rating views are missing or stale; the route
     turns that into a 503.
 
-    `within` is a set of entity keys (geo.inside), or None for the whole
-    city. As on the ledger (ledger_page), it picks places out of the whole
+    `within` is a set of entity keys (geo.inside, hoods.inside), or None for
+    the whole city. As on the ledger (ledger_page), it picks places out of the whole
     board's order instead of ranking them apart: the board's keys are cut
     from BOARD_ORDER, which keeps that order a minute, the ones outside are
     dropped, and the page's rows are then read for the page's keys alone,
     so `total` counts what the area holds.
     """
-    base, order_sql, params = _board_source(sub, board, cuisine, borough, rated)
+    base, order_sql, params = board_source(sub, board, cuisine, borough, rated, needs)
     params.update(window=window, limit=limit, offset=offset)
 
     if within is None:
         total = fetch_value(conn, f"select count(*) {base}", params, default=0)
     else:
-        kept = [k for k in _board_order(conn, sub, board, cuisine, borough, rated, fetch_all, fetch_value)
+        kept = [k for k in _board_order(conn, sub, board, cuisine, borough, rated, needs, fetch_all, fetch_value)
                 if k in within]
         total = len(kept)
         keys = kept[offset:offset + limit]
@@ -1750,9 +1822,11 @@ def voice_source(voice, category=None):
 
 
 def voices_page(conn, sub, entity_key, voice, category, sort, limit, offset,
-                fetch_all, fetch_value, order="desc", extraction=False):
+                fetch_all, fetch_value, order="desc", extraction=False, q=None):
     """The comments behind a rating: exactly the one mention per person that
     the count was made from, so a list's total is the number on the card.
+    `q` keeps the ones whose text holds every term, as mentions_page does,
+    and the total is then what is left.
     Permalinks of comments deleted from Reddit come back NULL (permalink_sql).
     Raises one of RATING_MISSING when the rating views are missing or stale."""
     source, voice_sql = voice_source(voice, category)
@@ -1761,6 +1835,9 @@ def voices_page(conn, sub, entity_key, voice, category, sort, limit, offset,
     if category:
         where.append("pv.category = %s")
         params.append(category)
+    found, terms = _find_filters(q)
+    where += found
+    params += terms
     base = f"""{source}
         where {" and ".join(where)}
     """
@@ -1788,6 +1865,22 @@ def top_neighborhoods(conn, sub, keys, fetch_all):
         group by al.resolved_key, m.neighborhood_hint
         order by al.resolved_key, count(*) desc, m.neighborhood_hint
     """, (sub, list(keys)))
+
+
+def place_neighborhoods(conn, sub, fetch_all):
+    """{entity_key: neighborhood} from place_labels, for one city. Empty when
+    the table does not exist: schema.sql creates it on the poller's boot, so
+    a web app deployed first, or an old copy, is without it. app/hoods.py
+    keeps the answer, that one too, so this does not fail on every request."""
+    try:
+        rows = fetch_all(conn, """
+            select name_key, neighborhood from place_labels
+            where subreddit = %s and neighborhood is not null
+        """, (sub,))
+    except (UndefinedTable, UndefinedColumn):
+        conn.rollback()
+        return {}
+    return {r["name_key"]: r["neighborhood"] for r in rows}
 
 
 _v6_ready = {"at": None, "ready": False}

@@ -48,9 +48,3 @@ export function matchTerms(v: SearchVocabulary, raw: string, limit = 3): TermHit
   scored.sort((a, b) => b.score - a.score || a.order - b.order || b.hit.n - a.hit.n);
   return scored.slice(0, limit).map((x) => x.hit);
 }
-
-/** "412 places" for what filters, "1,090 mentions" for what is matched by meaning. */
-export function termCount(h: TermHit): string {
-  const unit = h.kind === "cuisine" || h.kind === "area" ? "place" : "mention";
-  return `${h.n.toLocaleString()} ${unit}${h.n === 1 ? "" : "s"}`;
-}

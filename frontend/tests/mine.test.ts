@@ -1,7 +1,7 @@
 // The rules for a reader's own places, without a browser. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NO_RATINGS, dayShort, dayWords, hiddenKeys, isoDay, keptAs, keptLine, levelDots, levelLabel, monthWords, pctDots, withRating, withStatus, withVisit } from "../src/lib/mine.ts";
+import { NO_RATINGS, asKept, dayShort, hiddenKeys, inOrder, isoDay, keptAs, keptDay, levelDots, levelLabel, monthWords, saysMore, withChanges, withStatus, withVisit } from "../src/lib/mine.ts";
 import { HOME_ROUTE, applyPatch, formatRoute, parseRoute, type Route } from "../src/state/route.ts";
 import type { MyPlace } from "../src/api/types.ts";
 
@@ -17,11 +17,8 @@ test("a level has a word, and no level has none", () => {
   assert.equal(levelLabel(null), null);
 });
 
-test("a day is the reader's calendar day, read back without a time zone", () => {
+test("a day is the reader's calendar day", () => {
   assert.equal(isoDay(new Date(2026, 10, 2, 23, 30)), "2026-11-02");
-  assert.equal(dayWords("2026-11-02"), "2 Nov 2026");
-  assert.equal(dayWords(null), null);
-  assert.equal(dayWords("yesterday"), null);
 });
 
 test("been for the first time is dated today; been again keeps its day and rating", () => {
@@ -33,15 +30,6 @@ test("been for the first time is dated today; been again keeps its day and ratin
 
 test("want to go has no visit and no rating", () => {
   assert.deepEqual(withStatus(place({}), "want", "2026-12-07"), { status: "want", visited_on: null, ratings: NO_RATINGS, note: null });
-});
-
-test("a rating is set by choosing a level and taken off by choosing it again", () => {
-  const p = place({});
-  assert.equal(withRating(p, "taste", 1).ratings.taste, 1);
-  assert.equal(withRating(p, "overall", 2).ratings.overall, null);
-  assert.equal(withRating(p, "overall", -1).ratings.overall, -1);
-  // The visit is not the rating's to change.
-  assert.equal(withRating(p, "taste", 1).visited_on, "2026-11-02");
 });
 
 test("a change shows at once, the changed place first, and only once", () => {
@@ -58,12 +46,6 @@ test("only where the reader has been is left out, and only when they ask", () =>
   assert.deepEqual([...hiddenKeys("hide", places)], ["cellos"]);
   assert.equal(hiddenKeys("", places).size, 0);
   assert.equal(hiddenKeys("been", places).size, 0);
-});
-
-test("a kept place says what it is kept as, and when", () => {
-  assert.equal(keptLine(place({})), "Been 2 Nov 2026");
-  assert.equal(keptLine(place({ visited_on: null })), "Been");
-  assert.equal(keptLine(place({ status: "want", visited_on: null })), "Want to go");
 });
 
 test("the reader's view of the list is in the link, and an unknown one is none", () => {
@@ -99,12 +81,10 @@ test("a rating is so many dots of five, and nothing rated is none", () => {
   assert.deepEqual([2, 1, 0, -1, -2].map((l) => levelDots(l)?.n), [5, 4, 3, 2, 1]);
   assert.deepEqual([2, 1, 0, -1, -2].map((l) => levelDots(l)?.tone), ["great", "good", "fine", "poor", "bad"]);
   assert.equal(levelDots(null), null);
-  assert.deepEqual([96, 90, 89, 75, 74, 60, 59, 45, 44, 0].map((p) => pctDots(p)?.n), [5, 5, 4, 4, 3, 3, 2, 2, 1, 1]);
-  assert.equal(pctDots(null), null);
 });
 
 test("an account dates from a month", () => {
-  assert.equal(monthWords(new Date(2026, 11, 7, 12).toISOString()), "Dec 2026");
+  assert.equal(monthWords(new Date(2026, 11, 7, 12).toISOString()), "December 2026");
   assert.equal(monthWords(null), null);
   assert.equal(monthWords("whenever"), null);
 });
@@ -146,17 +126,52 @@ test("a visit's day in a list drops the year when it is this one", () => {
   assert.equal(dayShort("2026-11-02", 2026), "Nov 2");
   assert.equal(dayShort("2025-11-02", 2026), "Nov 2, 2025");
   assert.equal(dayShort(null, 2026), null);
+  assert.equal(dayShort("yesterday", 2026), null);
 });
 
-test("a visit from the rating dialog is today's, with its note trimmed, and later changes keep the note", () => {
+test("a visit from the rating dialog has its day, with its note trimmed, and later changes keep the note", () => {
   const said = { ...NO_RATINGS, overall: 1, taste: 2 };
   assert.deepEqual(withVisit(said, "  Get the pastrami.  ", "2026-12-20"), { status: "been", visited_on: "2026-12-20", ratings: said, note: "Get the pastrami." });
   assert.equal(withVisit(said, "   ", "2026-12-20").note, null);
   assert.equal(withVisit(said, "x".repeat(600), "2026-12-20").note?.length, 500);
   // A rating or a status touched afterwards is a whole new save, so it carries the note along.
   const p = place({ note: "Get the pastrami." });
-  assert.equal(withRating(p, "value", 0).note, "Get the pastrami.");
   assert.equal(withStatus(p, "been", "2026-12-21").note, "Get the pastrami.");
   assert.equal(withStatus(p, "want", "2026-12-21").note, null);
-  assert.equal(keptAs([p], "cellos", withRating(p, "value", 0), p)[0].note, "Get the pastrami.");
+  assert.equal(keptAs([p], "cellos", asKept(p), p)[0].note, "Get the pastrami.");
+});
+
+test("a visit says more when it has a lesser rating or a note", () => {
+  assert.equal(saysMore(place({})), false);
+  assert.equal(saysMore(place({ note: "Get the pastrami." })), true);
+  assert.equal(saysMore(place({ ratings: { ...NO_RATINGS, wait: -2 } })), true);
+});
+
+test("a change that is refused is left out, and the others stand", () => {
+  const held = [place({}), place({ entity_key: "katzs", name: "Katz's" })];
+  const gone = { key: "cellos", body: null, base: null };
+  const wished = { key: "raku", body: withStatus(null, "want", "2026-12-07"), base: { name: "Raku", cuisine: "Japanese", location: null, pct: 100 } };
+  assert.deepEqual(withChanges(held, [gone, wished]).map((p) => p.entity_key), ["raku", "katzs"]);
+  assert.deepEqual(withChanges(held, [wished]).map((p) => p.entity_key), ["raku", "cellos", "katzs"]);
+  assert.equal(withChanges(held, []), held);
+});
+
+test("the profile's rows go in the order asked for, with what is not known last both ways", () => {
+  const la = { name: "Los Angeles" }, ny = { name: "New York City" };
+  const rows = [
+    { ...place({ entity_key: "a", name: "Cellos", pct: 84, visited_on: "2026-11-02" }), city: ny },
+    { ...place({ entity_key: "b", name: "Alma", pct: null, visited_on: null, created_at: "2026-11-05T00:00:00Z" }), city: la },
+    { ...place({ entity_key: "c", name: "Birria", pct: 91, visited_on: "2026-12-01" }), city: la },
+  ];
+  const order = (...a: [Parameters<typeof inOrder>[1], boolean]) => inOrder(rows, ...a).map((p) => p.entity_key).join("");
+  assert.deepEqual([order("name", false), order("name", true)], ["bca", "acb"]);
+  assert.deepEqual([order("pct", true), order("pct", false)], ["cab", "acb"]);
+  assert.deepEqual([order("day", true), order("day", false)], ["cab", "acb"]);
+  // One city's rows are the newest first, whichever way the cities go.
+  assert.deepEqual([order("city", false), order("city", true)], ["bca", "abc"]);
+});
+
+test("a wish shows the day it was made and a visit the day of it", () => {
+  assert.equal(keptDay(place({})), "2026-11-02");
+  assert.equal(keptDay(place({ status: "want", visited_on: null, created_at: new Date(2026, 10, 1, 12).toISOString() })), "2026-11-01");
 });

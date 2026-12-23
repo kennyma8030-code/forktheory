@@ -5,6 +5,7 @@ import {
   objectsTable, otherArgs, placeRequest, plural, prettyJson, readRequest, removedWhy, replySet, searchFilters, searchGrouping, searchQueries,
   setLinks, sqlResult, STATUS_WORDS, stopWords, tableOf, timeline, toldModel, tokenLine, toolSpan, usersOf, type Table,
 } from "../../lib/askFlow";
+import { calm } from "../../lib/motion";
 import { Icon } from "../Icon";
 import "./AskFlow.css";
 
@@ -15,7 +16,7 @@ import "./AskFlow.css";
  * did. Everything is drawn from elements: replies hold Reddit text, which is
  * never handed to the page as markup.
  *
- * Loaded only when the dev view is on (AskView imports it lazily, inside an
+ * Loaded only when the dev view is on (FlowPanel.tsx imports it lazily, inside an
  * error boundary), so a reader's page never fetches it. `trace` is the
  * server's JSON as it came; a shape this view cannot read is shown raw.
  */
@@ -54,8 +55,7 @@ function Flow({ trace }: { trace: AskTrace }) {
   useEffect(() => {
     if (!goTo) return;
     const el = document.getElementById(goTo.startsWith("wave-") ? `ask-flow-${goTo}` : callAnchor(goTo));
-    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el?.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" });
+    el?.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" });
     el?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
     setGoTo(null);
   }, [goTo]);

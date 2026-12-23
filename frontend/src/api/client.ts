@@ -1,5 +1,5 @@
 import type {
-  Account, AskEvent, AskRequest, AskResponse, AskStatus, BoardId, CategoryVoice, BoardResponse, City, CommentQuery, Extraction, Facets, Feed, LedgerItem, LedgerResponse, Me, Mention, MyPlace, MyPlaceIn, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
+  Account, AskEvent, AskRequest, AskResponse, AskStatus, BoardId, CategoryVoice, BoardResponse, City, CommentQuery, Extraction, Facets, HoodGroup, Feed, LedgerItem, LedgerResponse, Me, Mention, MyPlace, MyPlaceIn, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
 } from "./types";
 import type { Filters } from "../state/filters";
 import { HOME, currentCity, withCity } from "../state/city";
@@ -144,6 +144,7 @@ export function ledgerParams(f: Filters, limit = 50, offset = 0): string {
   if (f.topic) p.set("topic", f.topic);
   if (f.cuisine) p.set("cuisine", f.cuisine);
   if (f.borough) p.set("borough", f.borough);
+  if (f.hood) p.set("hood", f.hood);
   f.needs.forEach((n) => p.append("need", n));
   f.flaws.forEach((n) => p.append("flaw", n));
   return p.toString();
@@ -236,13 +237,21 @@ export function forgetPage(path: string, city: string = currentCity()): void {
 export const ledgerPath = (f: Filters, limit = 50, offset = 0, bbox = "") =>
   `/api/ledger?${ledgerParams(f, limit, offset)}${bbox ? `&bbox=${encodeURIComponent(bbox)}` : ""}`;
 
-export function boardsPath(
-  board: BoardId, window: WindowDays, cuisine: string, borough: string, limit = 50, offset = 0, bbox = "",
-): string {
+/** What a rating board can be narrowed by. */
+export type BoardFilters = Pick<Filters, "cuisine" | "borough" | "hood" | "needs">;
+export const NO_BOARD_FILTERS: BoardFilters = { cuisine: "", borough: "", hood: "", needs: [] };
+
+function narrow(p: URLSearchParams, f: BoardFilters): void {
+  if (f.cuisine) p.set("cuisine", f.cuisine);
+  if (f.borough) p.set("borough", f.borough);
+  if (f.hood) p.set("hood", f.hood);
+  f.needs.forEach((n) => p.append("need", n));
+}
+
+export function boardsPath(board: BoardId, window: WindowDays, f: BoardFilters, limit = 50, offset = 0, bbox = ""): string {
   const p = new URLSearchParams({ board, window: String(window), limit: String(limit) });
   if (offset) p.set("offset", String(offset));
-  if (cuisine) p.set("cuisine", cuisine);
-  if (borough) p.set("borough", borough);
+  narrow(p, f);
   if (bbox) p.set("bbox", bbox);
   return `/api/boards?${p}`;
 }
@@ -265,10 +274,10 @@ export const api = {
   },
   /** Restaurants ranked by the rating. The window only sets the counts beside each row. */
   boards: (
-    board: BoardId, window: WindowDays, cuisine: string, borough: string, signal?: AbortSignal, limit = 50, city?: string,
+    board: BoardId, window: WindowDays, f: BoardFilters, signal?: AbortSignal, limit = 50, city?: string,
     offset = 0, share = false, bbox = "",
   ) => {
-    const path = boardsPath(board, window, cuisine, borough, limit, offset, bbox);
+    const path = boardsPath(board, window, f, limit, offset, bbox);
     if (!share) return calmly(get<BoardResponse>(path, signal, city));
     const c = city ?? currentCity();
     return until(cached(pageId(path), () => calmly(get<BoardResponse>(path, undefined, c)), c, PAGE_TTL), signal);
@@ -285,10 +294,9 @@ export const api = {
     return calmly(get<PinRow[]>(`/api/ledger/pins?${p}`, signal));
   },
   /** The same for a rating board. */
-  boardPins: (board: BoardId, cuisine: string, borough: string, signal?: AbortSignal, bbox = "") => {
+  boardPins: (board: BoardId, f: BoardFilters, signal?: AbortSignal, bbox = "") => {
     const p = new URLSearchParams({ board });
-    if (cuisine) p.set("cuisine", cuisine);
-    if (borough) p.set("borough", borough);
+    narrow(p, f);
     if (bbox) p.set("bbox", bbox);
     return calmly(get<PinRow[]>(`/api/boards/pins?${p}`, signal));
   },
@@ -318,7 +326,7 @@ export const api = {
   /** Every searchable name of one city, as compact rows; see lib/search.ts.
    *  `v` is the row format: /api/names is browser-cached for 5 minutes, so a
    *  format change must change the URL or a stale copy is parsed as the new shape. */
-  names: (city: string) => cached("names", () => get<NameRow[]>("/api/names?v=2", undefined, city), city),
+  names: (city: string) => cached("names", () => get<NameRow[]>("/api/names?v=3", undefined, city), city),
   /** The words search knows without a model; see lib/terms.ts. */
   searchVocabulary: (city: string) =>
     cached("vocab", () => get<SearchVocabulary>("/api/search/vocabulary", undefined, city), city),
@@ -410,11 +418,13 @@ export const api = {
     if (ASK_FIXTURE) return import("../dev/askFixture").then((f) => f.fakeStatus(FIXTURE));
     return cached("ask-status", () => get<AskStatus>("/api/ask/status", undefined, HOME), HOME, 60 * 60_000);
   },
-  facets: (signal?: AbortSignal) => get<Facets>("/api/facets", signal),
+  facets: (signal?: AbortSignal) => get<Facets>("/api/facets?places=true", signal),
+  /** The neighborhoods a list can be kept to, under their boroughs. */
+  hoods: (signal?: AbortSignal) => get<HoodGroup[]>("/api/neighborhoods", signal),
   /** The cities that have a board, New York first. */
   cities: (signal?: AbortSignal) => get<City[]>("/api/cities", signal),
   restaurant: (entityKey: string) =>
-    cached(`r|${entityKey}`, () => get<RestaurantDetail>(`/api/restaurants/${key(entityKey)}`)),
+    cached(`r|${entityKey}`, () => get<RestaurantDetail>(`/api/restaurants/${key(entityKey)}?workings=false`)),
   /** Recent, firsthand, strongly negative comments, most upvoted first. */
   standoutNegatives: (entityKey: string) =>
     cached(`neg|${entityKey}`, () =>
@@ -439,10 +449,11 @@ export const api = {
   /** Deletes the account and everything kept for it, and signs out. */
   forgetMe: () => send<null>("DELETE", "/api/me", undefined, HOME),
   /** One city's posts and comments, newest first. Not memoized: it is live. */
-  feed: (o: { q?: string; placesOnly?: boolean; limit?: number }, signal?: AbortSignal, city?: string) => {
+  feed: (o: { q?: string; placesOnly?: boolean; limit?: number; before?: string }, signal?: AbortSignal, city?: string) => {
     const p = new URLSearchParams({ limit: String(o.limit ?? 30) });
     if (o.q) p.set("q", o.q);
     if (o.placesOnly) p.set("places_only", "true");
+    if (o.before) p.set("before", o.before);
     return get<Feed>(`/api/feed?${p}`, signal, city);
   },
 };

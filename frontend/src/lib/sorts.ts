@@ -1,21 +1,23 @@
-// The three rankings of the city view: what each asks the API for, how it is
-// explained, and what a row shows for it. Pure, so the wording can be tested
-// on its own (frontend/tests).
-import type { BoardId, LedgerItem, RatingLines, WindowDays } from "../api/types";
-import { windowOf } from "../state/filters.ts";
+// The rankings of the city view: what each asks the API for, what it is
+// called, and which score a row shows for it. Pure, so it can be tested on
+// its own (frontend/tests).
+import type { BoardId, LedgerItem, RatedKey, WindowDays } from "../api/types";
+import type { IconName } from "./icons";
 import type { SortId } from "../state/route";
-import { plural } from "./format.ts";
-import { boardExplainer, isRankable, pct, people } from "./rating.ts";
+import { isRankable, pct } from "./rating.ts";
 
 export interface SortDef {
   id: SortId;
   label: string;
-  /** The label where there is room for all of it: the landing page's cards. */
+  /** What it says of one place, on the landing page's cards. */
   full: string;
-  /** A rating board for loved and gems; the ledger answers talked. */
+  icon: IconName;
+  /** The rating board it reads; the ledger answers talked. */
   board: BoardId | null;
   /** The period its counts cover unless the reader picks another. */
   window: WindowDays;
+  /** The rated thing it ranks by, whose score its rows show. */
+  of: RatedKey;
 }
 
 // "Highest rated" is the rating's Top board: every place with a stated
@@ -24,43 +26,28 @@ export interface SortDef {
 // The window of a board only sets the mention counts shown in a
 // restaurant's numbers, never the ranking.
 export const SORTS: SortDef[] = [
-  { id: "loved", label: "Highest rated", full: "Highest rated", board: "top", window: 365 },
-  { id: "talked", label: "Talked about", full: "Most talked about", board: null, window: 365 },
-  { id: "gems", label: "Hidden gems", full: "Hidden gem", board: "gems", window: 365 },
+  { id: "loved", label: "Highest rated", full: "Highest rated", icon: "star", board: "top", window: 365, of: "overall" },
+  { id: "popular", label: "Most recommended", full: "Most recommended", icon: "thumb", board: "popular", window: 365, of: "overall" },
+  { id: "talked", label: "Most talked about", full: "Most talked about", icon: "ask", board: null, window: 365, of: "overall" },
+  { id: "gems", label: "Hidden gems", full: "Hidden gem", icon: "gem", board: "gems", window: 365, of: "overall" },
+  { id: "taste", label: "Best food", full: "Best food", icon: "fork", board: "taste", window: 365, of: "taste" },
+  { id: "value", label: "Best value", full: "Best value", icon: "wallet", board: "value", window: 365, of: "value" },
+  { id: "service", label: "Best service", full: "Best service", icon: "heart", board: "service", window: 365, of: "service" },
+  { id: "atmosphere", label: "Best atmosphere", full: "Best atmosphere", icon: "sunrise", board: "atmosphere", window: 365, of: "atmosphere" },
+  { id: "wait", label: "Shortest wait", full: "Shortest wait", icon: "clock", board: "wait", window: 365, of: "wait" },
 ];
+/** Where the rankings of the place as a whole end and those of one thing begin. */
+export const WHOLE_SORTS = 4;
 
 export const sortOf = (id: SortId): SortDef => SORTS.find((s) => s.id === id) ?? SORTS[0];
 
-/** One line under the sort saying what the ranking is. */
-export function sortNote(id: SortId, window: WindowDays, lines: RatingLines | null): string {
-  switch (id) {
-    case "loved":
-      return boardExplainer("top", lines);
-    case "gems":
-      return boardExplainer("gems", lines);
-    case "talked":
-      return `Most mentions over the last ${windowOf(window).long}.`;
-  }
-}
-
-/** The big number on the right of a row and its caption. The number is the
- *  place's rating on every list; the list ranked by mentions keeps what it
- *  is ranked by as the caption. A place under the minimum number of people
- *  shows its counts and no percentage, here as on its own page: "100%" of
- *  three people is not a rating. */
-export function rowMetric(id: SortId, item: LedgerItem): { big: string; small: string; pct?: number } {
-  const mentions = id === "talked" ? plural(item.current, "mention", "mentions") : null;
+/** The whole percent of `item`'s voices that are positive about the place,
+ *  or about one thing of it. Null with too few of them to say: "100%" of
+ *  three people is not a rating, here or on the restaurant's own page. */
+export function shareOf(item: Pick<LedgerItem, "rating">, of: RatedKey = "overall"): number | null {
   const r = item.rating;
-  if (!r || r.pct_pos == null) return { big: "–", small: mentions ?? "" };
-  if (!isRankable(r)) return { big: `${r.pos} of ${people(r)}`, small: mentions ?? "positive" };
-  return { big: `${pct(r.pct_pos)}%`, small: mentions ?? plural(people(r), "person", "people"), pct: pct(r.pct_pos) };
-}
-
-/** The same number as a sentence fragment, for a card on the landing page:
- *  "98% positive, 56 people", "1,516 mentions", "3 of 3 positive". */
-export function cardStat(id: SortId, item: LedgerItem): string {
-  if (id === "talked") return plural(item.current, "mention", "mentions");
-  const m = rowMetric(id, item);
-  if ( (item.rating && !isRankable(item.rating))) return m.small ? `${m.big} ${m.small}` : "";
-  return m.small ? `${m.big} positive, ${m.small}` : "";
+  if (!r) return null;
+  if (of === "overall") return isRankable(r) && r.pct_pos != null ? pct(r.pct_pos) : null;
+  const c = r.categories[of];
+  return c && c.rankable && c.pct_pos != null ? pct(c.pct_pos) : null;
 }

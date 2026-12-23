@@ -1,42 +1,30 @@
-// The list kept to the part of the map the reader has zoomed in on: when it
-// turns on and off, what it is measured against, what area it covers past
-// the panels, where the camera goes, and which camera moves count. Run with
-// `npm test`.
+// The list kept to the part of the map the reader has asked for: what area it
+// covers past the panels, where the camera goes, and which camera moves
+// count. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BOARD, MARGIN, SHEET, SHEET_PEEK, mapCover } from "../src/lib/layout.ts";
+import { mapFrame } from "../src/lib/layout.ts";
 import { sharesFirstPage } from "../src/lib/paging.ts";
 import {
-  DefaultViews, INPUT_MS, ZONE_SETTLE_MS, ZONE_ZOOM, adopt, boxParam, cleanBox, listCamera, moveWatch, reframe, viewZoom,
-  visibleRect, zoneFor, type Clock, type Holding, type ListState, type MapLook,
+  INPUT_MS, ZONE_SETTLE_MS, adopt, boxParam, cleanBox, listCamera, moveWatch, reframe, visibleRect, zoneFor,
+  type Clock, type Holding, type ListState, type MapLook,
 } from "../src/lib/zone.ts";
 
 const BOX = { west: -74.02, south: 40.7, east: -73.95, north: 40.76 };
 const look = (zoom: number, box = BOX, reader = true): MapLook => ({ zoom, center: [-73.98, 40.73], box, reader });
-const NONE = { top: 0, right: 0, bottom: 0, left: 0 };
 
-test("the list stays the whole city at the default view and out from it", () => {
-  assert.equal(zoneFor("FoodNYC", look(11.5), 11.5), null);
-  assert.equal(zoneFor("FoodNYC", look(10), 11.5), null);
-  assert.equal(zoneFor("FoodNYC", look(11.5 + ZONE_ZOOM - 0.01), 11.5), null, "roughly the default view still counts as it");
-});
-
-test("zoomed in past the default view, the list is kept to what the reader sees", () => {
-  const z = zoneFor("FoodNYC", look(12.4), 11.5);
-  assert.deepEqual(z, { city: "FoodNYC", box: BOX, center: [-73.98, 40.73], zoom: 12.4 });
-  // And it follows them while they stay in: another settled look is another box.
-  const moved = zoneFor("FoodNYC", look(13, { west: -74, south: 40.71, east: -73.97, north: 40.73 }), 11.5);
+test("an area is what the reader sees, at whatever zoom, and the camera that showed it", () => {
+  assert.deepEqual(zoneFor("FoodNYC", look(12.4)), { city: "FoodNYC", box: BOX, center: [-73.98, 40.73], zoom: 12.4 });
+  // The reader asks for it by name (App.tsx searchArea), so one as wide as the city is still one.
+  assert.ok(zoneFor("FoodNYC", look(10)));
+  // Another settled look is another box.
+  const moved = zoneFor("FoodNYC", look(13, { west: -74, south: 40.71, east: -73.97, north: 40.73 }));
   assert.deepEqual(moved?.box, { west: -74, south: 40.71, east: -73.97, north: 40.73 });
 });
 
-test("zooming back out to the default view gives the whole city back", () => {
-  assert.ok(zoneFor("FoodNYC", look(12.4), 11.5));
-  assert.equal(zoneFor("FoodNYC", look(11.6), 11.5), null);
-});
-
-test("no zone without a default view to measure against, or with nothing visible", () => {
-  assert.equal(zoneFor("FoodNYC", look(15), null), null);
-  assert.equal(zoneFor("FoodNYC", { ...look(15), box: null }, 11.5), null);
+test("no area with nothing of the map in sight, or none that can be asked for", () => {
+  assert.equal(zoneFor("FoodNYC", { ...look(15), box: null }), null);
+  assert.equal(zoneFor("FoodNYC", look(2, { west: 170, south: 40, east: -170, north: 41 })), null);
 });
 
 test("a box is rounded to about a metre and held to one copy of the world", () => {
@@ -48,17 +36,13 @@ test("a box is rounded to about a metre and held to one copy of the world", () =
   assert.equal(boxParam(BOX), "-74.02,40.7,-73.95,40.76");
 });
 
-test("the area is the map past the list: on a desk the panel's width is left out", () => {
-  const cover = mapCover(1440, 900, false);
-  assert.deepEqual(cover, { top: 0, right: 0, bottom: 0, left: MARGIN + BOARD });
-  assert.deepEqual(visibleRect(1440, 900, cover), { x0: MARGIN + BOARD, y0: 0, x1: 1440, y1: 900 });
-});
-
-test("on a phone the sheet over the bottom is left out, folded or not", () => {
-  const open = mapCover(390, 844, false);
-  assert.deepEqual(open, { top: 0, right: 0, bottom: Math.round(844 * SHEET) + 8, left: 0 });
-  assert.equal(mapCover(390, 844, true).bottom, SHEET_PEEK + 8);
-  assert.deepEqual(visibleRect(390, 844, open), { x0: 0, y0: 0, x1: 390, y1: 844 - open.bottom });
+test("the area is the part of the map its frame shows, on a desk and a phone", () => {
+  const desk = mapFrame(1440, 900, false, false);
+  assert.deepEqual(visibleRect(1440, 900, desk), { x0: desk.left, y0: desk.top, x1: 1440 - desk.right, y1: 900 - desk.bottom });
+  // Folding the sheet down shows more of it.
+  const up = visibleRect(390, 844, mapFrame(390, 844, false, false))!, folded = visibleRect(390, 844, mapFrame(390, 844, true, false))!;
+  assert.deepEqual([up.x0, up.x1, up.y0], [0, 390, folded.y0]);
+  assert.ok(folded.y1 > up.y1);
 });
 
 test("no area when the panels leave almost none of the map", () => {
@@ -67,64 +51,21 @@ test("no area when the panels leave almost none of the map", () => {
 });
 
 test("folding the sheet or resizing reshapes a zone in force, and never starts or ends one", () => {
-  const z = zoneFor("FoodNYC", look(12.4), 11.5)!;
+  const z = zoneFor("FoodNYC", look(12.4))!;
   const wider = { west: -74.05, south: 40.68, east: -73.9, north: 40.78 };
   assert.deepEqual(reframe(z, look(12.4, wider, false))?.box, wider);
   assert.equal(reframe(null, look(15, wider, false)), null);
   assert.equal(reframe(z, { ...look(12.4, wider, false), box: null }), z, "no visible area keeps the last one");
 });
 
-// ---- 1. The default view a zone is measured against ----
-
-test("a list's default view has the zoom MapLibre would fit it at, capped as the app caps it", () => {
-  // The whole world's width on a 512px map with no padding is zoom 0, and
-  // half of it is one zoom in.
-  assert.ok(Math.abs(viewZoom({ bounds: [[-180, -1], [180, 1]] }, 512, 4096, NONE)! - 0) < 1e-9);
-  assert.ok(Math.abs(viewZoom({ bounds: [[-90, -1], [90, 1]] }, 512, 4096, NONE)! - 1) < 1e-9);
-  // Padding takes room off the map: half the width left is one zoom out.
-  assert.ok(Math.abs(viewZoom({ bounds: [[-90, -1], [90, 1]] }, 1024, 4096, { ...NONE, left: 512 })! - 1) < 1e-9);
-  // A tight cluster is held at the list's cap; a centre and zoom is that zoom.
-  assert.equal(viewZoom({ bounds: [[-73.99, 40.73], [-73.98, 40.74]], maxZoom: 13.5 }, 1440, 900, NONE), 13.5);
-  assert.equal(viewZoom({ center: [-73.97, 40.74], zoom: 11.4 }, 1440, 900, NONE), 11.4);
-  assert.equal(viewZoom({ bounds: [[-74, 40], [-73, 41]] }, 600, 900, { ...NONE, left: 620 }), null, "no room");
-});
-
-test("a zone is measured against the list asked for, though the camera never went to its view", () => {
-  const views = new DefaultViews();
-  const city = { bounds: [[-74.1, 40.6], [-73.8, 40.9]] as [[number, number], [number, number]], maxZoom: 13.5 };
-  const pizza = { bounds: [[-73.99, 40.73], [-73.98, 40.735]] as [[number, number], [number, number]], maxZoom: 13.5 };
-  views.note("FoodNYC|top", city);
-  views.note("FoodNYC|top|Pizza", pizza);
-  const at = (list: string) => viewZoom(views.get(list) ?? { zoom: 11.4 }, 1440, 900, { top: 48, right: 64, bottom: 48, left: 646 });
-  // The reader zoomed to 13.9 inside the filtered list's 13.5 view...
-  assert.equal(at("FoodNYC|top|Pizza"), 13.5);
-  assert.ok(zoneFor("FoodNYC", look(13.9), at("FoodNYC|top|Pizza")));
-  // ...then cleared the filter. The camera stays, but the base is the whole
-  // list's, so zooming out to 13 is still well inside a neighbourhood.
-  const whole = at("FoodNYC|top")!;
-  assert.ok(whole < 12, `the whole list fits at ${whole}`);
-  assert.ok(zoneFor("FoodNYC", look(13), whole), "13 is still zoomed in on the whole city");
-  // A list never seen whole falls back to the city's own view.
-  assert.equal(at("FoodNYC|gems|Thai"), 11.4);
-});
-
-test("only the latest few dozen lists' views are kept, the oldest dropped first", () => {
-  const views = new DefaultViews(2);
-  views.note("a", { zoom: 1 });
-  views.note("b", { zoom: 2 });
-  views.note("a", { zoom: 3 }); // seen again: now the newest
-  views.note("c", { zoom: 4 });
-  assert.deepEqual([views.get("a"), views.get("b"), views.get("c")], [{ zoom: 3 }, undefined, { zoom: 4 }]);
-});
-
-// ---- 2, 3, 5. Where the camera goes ----
+// ---- Where the camera goes ----
 
 const state = (s: Partial<ListState> = {}): ListState => ({
   city: "FoodNYC", zone: null, areaRows: false, failed: false, frameId: "list|FoodNYC|a", held: null, ...s,
 });
 
 test("inside a zone the camera is the zone's, named once so the map never refits under the reader", () => {
-  const z = zoneFor("FoodNYC", look(12.4), 11.5)!;
+  const z = zoneFor("FoodNYC", look(12.4))!;
   assert.deepEqual(listCamera(state({ zone: z, areaRows: true })), { kind: "zone", id: "zone|FoodNYC", center: [-73.98, 40.73], zoom: 12.4 });
   const panned = listCamera(state({ zone: { ...z, center: [-73.9, 40.7] } }));
   assert.equal(panned.kind === "zone" && panned.id, "zone|FoodNYC");
@@ -181,7 +122,7 @@ test("a restaurant opened ends the hold, so closing it frames the list as before
   assert.deepEqual(after({ leaving: "FoodNYC", held: null }, { placeOpen: true }), { leaving: null, held: null });
 });
 
-// ---- 9. The shared first page ----
+// ---- The shared first page ----
 
 test("only the whole city's first page is shared, so a list kept to an area never forgets it", () => {
   assert.equal(sharesFirstPage(0, "", true), true);
@@ -190,7 +131,7 @@ test("only the whole city's first page is shared, so a list kept to an area neve
   assert.equal(sharesFirstPage(0, "", false), false);
 });
 
-// ---- 6. Whose move it was ----
+// ---- Whose move it was ----
 
 /** A clock the test runs by hand. */
 function fakeClock() {

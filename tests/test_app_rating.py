@@ -237,6 +237,77 @@ class Rating(AppCase):
         taste = self.client.get("/api/boards?board=taste").json()
         self.assertEqual([i["entity_key"] for i in taste["items"]], ["alpha"])
 
+    def test_a_need_keeps_the_places_rated_well_for_it(self):
+        """The ledger's filter and its thresholds, on a board and its pins,
+        with and without a map area, whose cached order must not be shared
+        between needs."""
+        scores = {r["entity_key"]: r["aspects"] for r in self.client.get("/api/boards").json()["items"]}
+        self.assertEqual(set(scores), {"alpha", "beta"})
+        everywhere = {subreddits.HOME: {k: [[40.7, -74.0, "", ""]] for k in scores}}
+        box = "bbox=-75,40,-73,41"
+        with mock.patch.object(geo, "_LOCATIONS", everywhere):
+            for need, floor in queries.LEDGER_NEEDS.items():
+                want = [k for k in ("beta", "alpha") if (scores[k][need] or -9) >= floor]
+                for area in ("", box):
+                    with self.subTest(need=need, area=area):
+                        got = self.client.get(f"/api/boards?need={need}&need={need}&{area}").json()
+                        self.assertEqual([i["entity_key"] for i in got["items"]], want)
+                        self.assertEqual((got["total"], got["needs"]), (len(want), [need]))
+                        pins = self.client.get(f"/api/boards/pins?need={need}&{area}").json()
+                        self.assertEqual([p[1] for p in pins], want)
+        self.assertEqual(self.client.get("/api/boards").json()["needs"], [])
+        self.assertEqual(self.client.get("/api/boards?need=food").status_code, 422)
+
+    def test_a_topic_and_a_search_narrow_one_list(self):
+        """?q= on the voices is /mentions' search of the text, met with the
+        voice and the category; the total is what is left."""
+        self.q("""update comments set body = 'Crisp crust, 50%% char' where author in ('a3', 'n1');
+                  update comments set body = 'crust fine' where author = 'a4'; select 1""")
+
+        def authors(scope, q):
+            r = self.client.get(f"/api/restaurants/alpha/voices?limit=200{scope}&q={q}").json()
+            self.assertEqual(r["total"], len(r["items"]))
+            return {m["author"] for m in r["items"]}
+        self.assertEqual(authors("", "crust"), {"a3", "a4", "n1"})
+        self.assertEqual(authors("&voice=pos", "crust"), {"a3", "a4"})
+        self.assertEqual(authors("&voice=pos&category=taste", "crust%20crisp"), {"a3"})
+        self.assertEqual(authors("&voice=opinions", "50%25"), {"a3", "n1"})
+        self.assertEqual(authors("", "nobody%20wrote%20this"), set())
+
+    def test_a_comment_says_whether_it_is_for_or_against(self):
+        """`said` needs no extraction view: the rating's own reading of each
+        mention, null where the database has no v6 columns to read it from."""
+        voices = self.client.get("/api/restaurants/alpha/voices?limit=200&voice=all").json()["items"]
+        word = {"pos": "positive", "neg": "negative", "neutral": "neutral", "endorse": "recommendation"}
+        self.assertEqual({m["voice"] for m in voices}, set(word))
+        for m in voices:
+            self.assertEqual(m["said"], word[m["voice"]], m["author"])
+            self.assertIsNone(m["extraction"])
+        said = {m["said"] for m in self.client.get("/api/restaurants/alpha/mentions?limit=200").json()["items"]}
+        self.assertLessEqual(set(word.values()), said)
+        with mock.patch.object(queries, "v6_ready", return_value=False):
+            for path in ("mentions", "voices"):
+                r = self.client.get(f"/api/restaurants/alpha/{path}")
+                self.assertEqual((r.status_code, {m["said"] for m in r.json()["items"]}), (200, {None}))
+
+    def test_the_detail_without_its_workings_never_asks_for_them(self):
+        """aspect_detail aggregates the whole city, so workings=false must
+        skip the query and not only drop its rows. All else is the same."""
+        full = self.client.get("/api/restaurants/alpha").json()
+        self.assertTrue(full["spellings"])
+        with mock.patch.object(queries, "aspect_detail", return_value=[]) as aspects, \
+                mock.patch.object(queries, "momentum_windows", return_value=[]) as momentum, \
+                mock.patch.object(queries, "spellings", return_value=[]) as spellings:
+            self.client.get("/api/restaurants/alpha")
+            for asked in (aspects, momentum, spellings):
+                asked.assert_called_once()
+                asked.reset_mock()
+            r = self.client.get("/api/restaurants/alpha?workings=false")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json(), {**full, "aspects": [], "momentum": [], "spellings": []})
+        for asked in (aspects, momentum, spellings):
+            asked.assert_not_called()
+
     def test_the_map_is_given_a_boards_places_in_the_boards_order(self):
         # alpha on the city's list with a cuisine, which its pin's icon is
         # picked by; beta on no list, so no cuisine.

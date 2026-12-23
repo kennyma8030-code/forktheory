@@ -10,7 +10,7 @@ from unittest import mock
 from fastapi.testclient import TestClient
 
 from apptest import AppCase, build_views
-from app import auth, main
+from app import auth, main, mine
 from app import db as appdb
 from app.routers import admin
 
@@ -105,6 +105,27 @@ class Keeping(MeCase):
         wish = self.client.put("/api/me/places/katzs", json={"status": "want", "note": "soon"}).json()
         self.assertIsNone(wish["note"])
         self.assertEqual(self.client.put("/api/me/places/katzs", json={**BEEN, "note": "x" * 501}).status_code, 422)
+
+    def test_without_the_note_column_only_a_note_is_refused(self):
+        """schema.sql adds the column on the poller's boot, and a web app
+        deployed before that must still list and keep places."""
+        self.sign_in()
+        self.client.put("/api/me/places/cellos", json={**BEEN, "note": "Kept before."})
+        self.q("alter table user_places rename column note to note_off")
+        mine.forget_note_ready()
+        try:
+            self.assertEqual([p["note"] for p in self.client.get("/api/me/places").json()], [None])
+            self.assertEqual([p["note"] for p in self.client.get("/api/me/export").json()["places"]], [None])
+            refused = self.client.put("/api/me/places/katzs", json={**BEEN, "note": "Get the pastrami."})
+            self.assertEqual(refused.status_code, 503)
+            self.assertIn("notes cannot be saved yet", refused.json()["detail"])
+            self.assertEqual(self.keys(), ["cellos"])
+            kept = self.client.put("/api/me/places/katzs", json=BEEN)
+            self.assertEqual((kept.status_code, kept.json()["note"]), (200, None), kept.text)
+            self.assertEqual(self.keys(), ["katzs", "cellos"])
+        finally:
+            self.q("alter table user_places rename column note_off to note")
+            mine.forget_note_ready()
 
     def test_newest_change_first_and_one_city_at_a_time(self):
         self.sign_in()

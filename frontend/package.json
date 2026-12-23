@@ -11,7 +11,8 @@
     "test": "node --test \"tests/*.test.ts\""
   },
   "dependencies": {
-    "@fontsource/plus-jakarta-sans": "^5.3.0",
+    "@fontsource-variable/hanken-grotesk": "^5.3.1",
+    "@fontsource/hanken-grotesk": "^5.3.1",
     "maplibre-gl": "^6.19.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

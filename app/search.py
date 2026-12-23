@@ -50,6 +50,7 @@ import threading
 import time
 import unicodedata
 from collections import OrderedDict, deque
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 import psycopg2
@@ -58,7 +59,7 @@ import psycopg2.errors
 import embedding
 import subreddits
 
-from . import geo
+from . import brief, geo
 from . import parse as model_parse
 from . import queries
 from .db import (POOL_TIMEOUT, STATEMENT_TIMEOUT_MS, connection, fetch_all, fetch_value,
@@ -207,6 +208,7 @@ class Vocabulary:
     boroughs: list
     built: float = field(default_factory=time.monotonic)
     checked: float = field(default_factory=time.monotonic)
+    partial: bool = False         # built without the scans of the mentions (_load)
     _prompt: tuple = None         # (system prompt, its hash), made on first use
 
     def prompt(self):
@@ -237,7 +239,10 @@ class Vocabulary:
                 "dishes": rows("dish", 1500), "tags": rows("tag", 1500)}
 
 
-def build_vocabulary(conn, sub, version):
+def build_vocabulary(conn, sub, version, scans=True):
+    """`scans` False leaves out all that is counted over the city's mentions:
+    what is left, from the board alone, is the places' names, their official
+    cuisines and the boroughs."""
     from .routers.ledger import display_name
     places = queries.vocab_places(conn, sub, fetch_all)
     known = {p["entity_key"] for p in places}
@@ -260,7 +265,7 @@ def build_vocabulary(conn, sub, version):
             cuisine_keys.setdefault(f, set()).add(p["entity_key"])
     lowered = {label.lower() for label in cuisine_label.values()}
     people = {p["entity_key"]: p["people"] for p in places}
-    for r in queries.vocab_cuisine_tags(conn, sub, lowered, CUISINE_TAG_MIN, fetch_all):
+    for r in queries.vocab_cuisine_tags(conn, sub, lowered, CUISINE_TAG_MIN, fetch_all) if scans else ():
         f = fold(r["term"])
         if (f in cuisine_keys and r["entity_key"] in known
                 and r["n"] >= CUISINE_TAG_SHARE * people[r["entity_key"]]):
@@ -279,7 +284,7 @@ def build_vocabulary(conn, sub, version):
                 area_label.setdefault(fold(b), b)
                 area_keys.setdefault(fold(b), set()).add(p["entity_key"])
     hinted, total = {}, {}
-    rows = [r for r in queries.vocab_areas(conn, sub, fetch_all)
+    rows = [r for r in (queries.vocab_areas(conn, sub, fetch_all) if scans else ())
             if r["entity_key"] in known and fold(r["term"])]
     for r in rows:
         hinted[r["entity_key"]] = hinted.get(r["entity_key"], 0) + r["n"]
@@ -295,7 +300,7 @@ def build_vocabulary(conn, sub, version):
     # Dishes and descriptors are text to search for, not filters. One that
     # is also a cuisine or an area is that instead.
     text = {"tag": {}, "dish": {}}
-    for r in queries.vocab_terms(conn, sub, TERM_MIN, fetch_all):
+    for r in queries.vocab_terms(conn, sub, TERM_MIN, fetch_all) if scans else ():
         f = fold(r["term"])
         if not f or f in cuisines or f in areas or f in FILLER:
             continue
@@ -310,7 +315,7 @@ def build_vocabulary(conn, sub, version):
 
     return Vocabulary(sub=sub, version=version,
                       terms={"cuisine": cuisines, "area": areas, **text},
-                      names=names, labels=labels, boroughs=sorted(boroughs))
+                      names=names, labels=labels, boroughs=sorted(boroughs), partial=not scans)
 
 
 # How long a request waits for another request's build of the same city's
@@ -329,20 +334,64 @@ _refreshing = set()
 _refreshing_lock = threading.Lock()      # guards the set only; never held over a query
 
 
+# How long each scan may take: inside a request, where somebody is waiting,
+# and on the thread that rebuilds a vocabulary, where nobody is. The first is
+# not left to the usual limit, which a slow database may have had raised. The
+# second has to be far past it: on a database that has not been read for a
+# while the scans take minutes, and a vocabulary held to a request's time
+# would never be built.
+VOCAB_FIRST_MS = 6_000
+VOCAB_SCAN_MS = 600_000
+
+
+@contextmanager
+def _limited(conn, ms):
+    """Runs statements on `conn` under another time limit, and gives the
+    connection back its own: the pool hands it to a request next."""
+    with conn.cursor() as cur:
+        cur.execute("set statement_timeout = %s", (ms,))
+    try:
+        yield
+    finally:
+        # One that broke meanwhile is the pool's to throw away.
+        if not conn.closed:
+            with conn.cursor() as cur:
+                cur.execute("reset statement_timeout")
+
+
 def _load(sub):
+    """The first build, inside a request. Where the scans take longer than
+    VOCAB_FIRST_MS it settles for what the board alone gives, so that search
+    works at once if with fewer words of its own (the rest of a query is still
+    matched by meaning), and vocabulary() has the whole one built behind it."""
     with connection() as conn:
         version = queries.facets_version(conn, fetch_value)
-        return build_vocabulary(conn, sub, version)
+        try:
+            with _limited(conn, VOCAB_FIRST_MS):
+                return build_vocabulary(conn, sub, version)
+        except psycopg2.errors.QueryCanceled:
+            log.warning("search vocabulary for %s: the scans timed out, starting without them", sub)
+        found = build_vocabulary(conn, sub, version, scans=False)
+        found.checked = float("-inf")       # due for a rebuild as soon as it is used
+        return found
+
+
+def _rebuild(sub):
+    with connection() as conn:
+        version = queries.facets_version(conn, fetch_value)
+        with _limited(conn, VOCAB_SCAN_MS):
+            return build_vocabulary(conn, sub, version)
 
 
 def _refresh(sub, old):
     """Runs on its own thread: rebuild when the scoring views took in new
-    mentions or the copy is old, otherwise just note that it was checked."""
+    mentions, the copy is old or it is a partial one (_load), otherwise just
+    note that it was checked."""
     try:
         with connection() as conn:
             version = queries.facets_version(conn, fetch_value)
-        if version != old.version or time.monotonic() - old.built > VOCAB_MAX_AGE:
-            _VOCAB.put(sub, _load(sub))
+        if old.partial or version != old.version or time.monotonic() - old.built > VOCAB_MAX_AGE:
+            _VOCAB.put(sub, _rebuild(sub))
         else:
             old.checked = time.monotonic()
     except Exception as e:
@@ -934,6 +983,10 @@ def _retrieve(sub, text, include, exclude, named, limit):
         info = {r["entity_key"]: r for r in queries.search_places(conn, sub, keys, fetch_all)}
         hoods = {r["entity_key"]: r["name"]
                  for r in queries.top_neighborhoods(conn, sub, keys, fetch_all)}
+        # The comments of a board's own count say nothing of why a place is here:
+        # they are its best liked, and several places share a thread's list of
+        # them all. Its line on the ranking does.
+        told = queries.summaries_for(conn, sub, keys, fetch_all, fetch_value) if ranked_by == "people" else {}
 
     by_place = {}
     for e in evidence:
@@ -955,7 +1008,8 @@ def _retrieve(sub, text, include, exclude, named, limit):
                       "total_people": i.get("total_people"),
                       "best_similarity": t["best_similarity"],
                       "comment_count": t["comment_count"],
-                      "mention_ids": t["mention_ids"], "comments": comments})
+                      "mention_ids": t["mention_ids"], "comments": comments,
+                      "brief": brief.cut(told.get(k))})
     return {"semantic": semantic, "ranked_by": ranked_by, "total": total,
             "items": items, "matched": matched, "why": why, "slow": slow}
 

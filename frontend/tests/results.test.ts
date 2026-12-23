@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Mention, SearchItem } from "../src/api/types";
 import {
-  NOTHING_LOADED, afterIds, afterPage, commentTotal, countedBy, loadedStore, moreLabel, nextComments, nextRequest,
+  NOTHING_LOADED, afterIds, afterPage, commentTotal, countedBy, loadedStore, nextComments, nextRequest,
   resultId, seenCount,
 } from "../src/lib/results.ts";
 
@@ -24,20 +24,15 @@ test("a list says what its count counts", () => {
 test("the count opens in full: the button names every comment counted", () => {
   const it = item([5, 4, 3, 2, 1, 9, 8], [5, 4, 3]);
   assert.equal(commentTotal(it), 7);
-  assert.equal(moreLabel(it, 3), "Show all 7 comments");
   assert.deepEqual(nextComments(it, [5, 4, 3]), [2, 1, 9, 8]);
-  assert.equal(moreLabel(it, 7), null);
   assert.deepEqual(nextComments(it, [5, 4, 3, 2, 1, 9, 8]), []);
 });
 
 test("a long list of comments is read a page at a time, in the result's order", () => {
   const ids = Array.from({ length: 120 }, (_, i) => 1000 - i);
   const it = item(ids, ids.slice(0, 3));
-  assert.equal(moreLabel(it, 3), "Show 50 more of 120 comments");
   const first = nextComments(it, ids.slice(0, 3));
   assert.deepEqual(first, ids.slice(3, 53));
-  assert.equal(moreLabel(it, 53), "Show 50 more of 120 comments");
-  assert.equal(moreLabel(it, 103), "Show all 120 comments");
   assert.deepEqual(nextComments(it, ids.slice(0, 103)), ids.slice(103));
 });
 
@@ -51,7 +46,6 @@ test("a comment that did not come back is not asked for forever", () => {
 test("the board's own count names no comments: the place's page opens them", () => {
   const it = item(null, [1, 2, 3]);
   assert.equal(commentTotal(it), 3);
-  assert.equal(moreLabel(it, 3), null);
   assert.deepEqual(nextComments(it, [1, 2, 3]), []);
   assert.equal(nextRequest(it, NOTHING_LOADED, true), null);
 });
@@ -62,7 +56,6 @@ test("a text match counts more comments than it names, and the rest are read by 
   // 130 comments counted, 4 named, 3 shown.
   const it = { ...item([1, 2, 3, 4], [1, 2, 3]), comment_count: 130 };
   assert.equal(commentTotal(it), 130);
-  assert.equal(moreLabel(it, 3), "Show 50 more of 130 comments");
   // The named ids first.
   assert.deepEqual(nextRequest(it, NOTHING_LOADED, true), { ids: [4] });
   let l = afterIds(NOTHING_LOADED, [4], rows([4]));
@@ -71,14 +64,11 @@ test("a text match counts more comments than it names, and the rest are read by 
   assert.deepEqual(nextRequest(it, l, true), { offset: 4, limit: 50 });
   l = afterPage(it, l, 50, rows(Array.from({ length: 50 }, (_, i) => 100 + i)));
   assert.deepEqual(nextRequest(it, l, true), { offset: 54, limit: 50 });
-  assert.equal(moreLabel(it, seenCount(it, l)), "Show 50 more of 130 comments");
   l = afterPage(it, l, 50, rows(Array.from({ length: 50 }, (_, i) => 200 + i)));
   // The last page asks only for what is left.
   assert.deepEqual(nextRequest(it, l, true), { offset: 104, limit: 26 });
-  assert.equal(moreLabel(it, seenCount(it, l)), "Show all 130 comments");
   l = afterPage(it, l, 26, rows(Array.from({ length: 26 }, (_, i) => 300 + i)));
   assert.equal(nextRequest(it, l, true), null);
-  assert.equal(moreLabel(it, seenCount(it, l)), null);
   assert.equal(l.extra.length, 127);
   // An answer that does not say what it matched cannot be paged.
   assert.equal(nextRequest(it, afterIds(NOTHING_LOADED, [4], rows([4])), false), null);
@@ -94,7 +84,6 @@ test("a page that comes back short, or repeats a comment, ends the asking", () =
   // Three came where eight were asked for: the rest are gone since the search.
   l = afterPage(it, l, 8, rows([900, 901, 902]));
   assert.equal(nextRequest(it, l, true), null);
-  assert.equal(moreLabel(it, seenCount(it, l)), null);
   // Ids that did not come back are written off the same way.
   const named = item([1, 2, 3, 4], [1, 2]);
   const after = afterIds(NOTHING_LOADED, [3, 4], rows([3]));

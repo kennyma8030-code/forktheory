@@ -35,6 +35,10 @@ Order = Annotated[SortOrder, Query(description=(
     "For the extraction sorts (overall, taste, value, service, atmosphere, "
     "wait, price): desc is the highest level first, asc the lowest. Comments "
     "that said nothing about it come last either way"))]
+FindIn = Annotated[Optional[str], Query(
+    max_length=200,
+    description="Only comments containing every word of this, case aside; "
+                "a \"quoted phrase\" is matched whole")]
 WithExtraction = Annotated[bool, Query(description=(
     "Add `extraction` to each mention: the row as the v6 extractor filled "
     "it, null for a row an older prompt wrote"))]
@@ -63,13 +67,21 @@ def _require_entity(conn, sub, entity_key, algo="v1"):
 
 @router.get("/{entity_key}", response_model=RestaurantDetail,
             summary="Everything about one restaurant")
-def detail(entity_key: EntityKey, sub: Sub, algo: Algo = "v1", conn=Depends(get_conn)):
+def detail(entity_key: EntityKey, sub: Sub, algo: Algo = "v1",
+           workings: Annotated[bool, Query(description=(
+               "Whether to give `aspects`, `momentum` and `spellings`; "
+               "empty lists without"))] = True,
+           conn=Depends(get_conn)):
     """One round trip for a detail page.
 
     Includes the workings, not just the numbers: per-aspect raw_mean against
     the city_mean it was shrunk toward, every momentum window rather than only
     the one that fired, and which typed spellings merged into this identity
     and by what method. A score that cannot be interrogated is an assertion.
+
+    The site's own panel leaves the workings out: a city_mean is taken over
+    every mention in the city, which is tens of seconds on a database that has
+    not been read for a while, and the panel shows none of them.
     """
     summary = _require_entity(conn, sub, entity_key, algo)
     official = queries.official_record(conn, sub, entity_key, fetch_one) or {}
@@ -82,11 +94,11 @@ def detail(entity_key: EntityKey, sub: Sub, algo: Algo = "v1", conn=Depends(get_
         summary=LeaderboardRow(**summary),
         rating=build_rating(ratings.get(entity_key)),
         aspects=[AspectDetail(**a) for a in
-                 queries.aspect_detail(conn, sub, entity_key, fetch_all, algo)],
+                 queries.aspect_detail(conn, sub, entity_key, fetch_all, algo)] if workings else [],
         momentum=[MomentumWindow(**m) for m in
-                  queries.momentum_windows(conn, sub, entity_key, fetch_all)],
+                  queries.momentum_windows(conn, sub, entity_key, fetch_all)] if workings else [],
         spellings=[Spelling(**s) for s in
-                   queries.spellings(conn, sub, entity_key, fetch_all)],
+                   queries.spellings(conn, sub, entity_key, fetch_all)] if workings else [],
         addresses=official.get("addresses"),
         locations=geo.locations(sub, entity_key),
         top_dishes=queries.top_dishes(conn, sub, entity_key, fetch_all),
@@ -109,10 +121,7 @@ def mentions(
     include_deleted: Annotated[bool, Query(
         description="Include comments since deleted from Reddit "
                     "(their permalink is always null)")] = True,
-    q: Annotated[Optional[str], Query(
-        max_length=200,
-        description="Only comments containing every word of this, case aside; "
-                    "a \"quoted phrase\" is matched whole")] = None,
+    q: FindIn = None,
     sort: MentionSort = "recent",
     order: Order = "desc",
     extraction: WithExtraction = False,
@@ -155,6 +164,7 @@ def voices(
     category: Annotated[Optional[RatingCategory], Query(description=(
         "A category's voices instead of the overall ones; voice must then be "
         "pos, neg, neutral, opinions or all"))] = None,
+    q: FindIn = None,
     sort: MentionSort = "recent",
     order: Order = "desc",
     extraction: WithExtraction = False,
@@ -166,7 +176,8 @@ def voices(
     the number on the card: voice=pos is the card's pos, voice=opinions its
     pos + neg. Each carries `voice` and `level`. `permalink` is null wherever
     the comment has been deleted from Reddit. 503 until scoring.sql has built
-    the rating.
+    the rating. With `q`, the ones among them that say it, and `total` is how
+    many do.
     """
     if category is not None and voice not in CATEGORY_VOICE_FILTERS:
         raise HTTPException(status_code=422,
@@ -174,7 +185,7 @@ def voices(
     _require_entity(conn, sub, entity_key)
     rows, total = _extraction_or_503(lambda: rating_only(conn, lambda: queries.voices_page(
         conn, sub, entity_key, voice, category, sort, limit, offset, fetch_all, fetch_value,
-        order=order, extraction=extraction)))
+        order=order, extraction=extraction, q=q)))
     return Page(items=rows, total=total, limit=limit, offset=offset)
 
 

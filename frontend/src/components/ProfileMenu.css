@@ -1,0 +1,8 @@
+/* The landing page's way to the reader's own page (ProfileMenu.tsx), beside
+   the switch between night and day and as tall as it. */
+.me-b { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; display: flex; align-items: center; justify-content: center }
+.me-b .me-face { transition: transform .3s var(--spring) }
+.me-b:hover .me-face { transform: scale(1.08) }
+.me-menu.dd-menu { min-width: 168px }
+.me-in { height: 36px; padding: 0 12px 0 8px; border-radius: var(--r-pill); color: var(--ink-2); font-size: 13.5px; font-weight: 600; line-height: 36px; text-decoration: none; transition: color var(--move) }
+.me-in:hover { color: var(--ink) }

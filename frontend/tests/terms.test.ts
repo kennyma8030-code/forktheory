@@ -1,7 +1,7 @@
 // What the search box suggests from the vocabulary. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fold, matchTerms, termCount } from "../src/lib/terms.ts";
+import { fold, matchTerms } from "../src/lib/terms.ts";
 
 const vocab = {
   cuisines: [["Italian", 412], ["Indian", 180], ["Pizza", 300]] as [string, number][],
@@ -38,9 +38,4 @@ test("a later word matches, and a dish that is also a tag is listed once", () =>
 
 test("the limit keeps the best", () => {
   assert.deepEqual(labels("ital", 1), ["cuisine:Italian"]);
-});
-
-test("counts say what they count", () => {
-  assert.equal(termCount({ kind: "cuisine", label: "Italian", n: 1 }), "1 place");
-  assert.equal(termCount({ kind: "dish", label: "pizza", n: 5000 }), `${(5000).toLocaleString()} mentions`);
 });

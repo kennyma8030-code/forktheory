@@ -32,7 +32,7 @@ export function useRoute() {
     // to what was on screen before it, and forward again to the question.
     // So is a page of the profile.
     const moved = next.screen !== from.screen || next.city !== from.city || next.place !== from.place || next.ask !== from.ask
-      || next.profile !== from.profile;
+      || next.profile !== from.profile || next.page !== from.page;
     if (moved) window.history.pushState(null, "", url);
     else window.history.replaceState(null, "", url);
     setRoute(next);

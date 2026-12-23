@@ -20,7 +20,7 @@ import db as pipeline_db
 import refresh
 import subreddits
 from app import db as appdb
-from app import main, queries
+from app import hoods, main, queries
 
 NOW = datetime.now(timezone.utc)
 
@@ -106,6 +106,7 @@ class AppCase(unittest.TestCase):
         # than in setUp, which subclasses override without calling super().
         queries.LEDGER_CACHE.clear()
         queries.BOARD_ORDER.clear()
+        hoods.forget()
         return super().run(result)
 
     def tearDown(self):

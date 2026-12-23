@@ -67,10 +67,11 @@ up with a working API and the 503 above at every page path.
 
 ## The map
 
-One MapLibre map sits fixed behind the whole app. Its style is written by
+One MapLibre map stays in the page behind the landing page and in a city's
+window, so that going between them never loads it again. Its style is written by
 hand in `src/map/style.ts` over OpenFreeMap's public vector tiles, which need
-no key; labels are drawn in Inter from the font files `@fontsource/inter`
-ships. Its colours are the `--map-*` tokens in `src/styles/tokens.css`, which
+no key; labels are drawn in Hanken Grotesk, the site's own face, from the font files
+`@fontsource/hanken-grotesk` ships. Its colours are the `--map-*` tokens in `src/styles/tokens.css`, which
 follow the page's night or day theme; flipping the theme re-reads them and
 restyles the map in place, keeping the camera and the pins.
 
@@ -83,12 +84,18 @@ Austin and Chicago have one. Every other city opens centred on the table in
 
 ## URLs
 
-A bare URL is the landing page. A city is `?subreddit=FoodNYC`, plus `sort`
-(`loved`, `talked`, `gems`; `loved` is the list shown as
-"Highest rated", and keeps the id it had as "Most loved" so old links still
-open it), `window`, `topic`, `cuisine`,
-`borough`, `need`, `flaw` and `r` for an open restaurant
-(`src/state/route.ts`). `dev=1` adds the per-comment "Extraction" link.
+A bare URL is the landing page. `src/state/route.ts` reads and writes the
+rest; an address it no longer writes is still read, so old links open.
+
+- `?subreddit=FoodNYC` is a city, on its list. `sort` is the ranking (`loved`
+  is the one shown as "Highest rated", and keeps the id it had as "Most
+  loved"), and `window`, `topic`, `cuisine`, `borough`, `hood`, `need` and
+  `flaw` narrow it. `need` may be given more than once.
+- `mine=been` or `mine=want` is the reader's own list there, `page=trending`
+  is Trending, `q=` a search and `ask=` a question.
+- `r` is the restaurant open beside any of them.
+- `?profile=1` is the reader's account, and names the profile's other pages.
+- `dev=1` adds the per-comment "Extraction" link and its level sort.
 
 ## Layout
 
@@ -96,14 +103,19 @@ open it), `window`, `topic`, `cuisine`,
 src/
   brand.ts      the product name, in one place
   api/          fetch wrappers and response types
-  hooks/        data hooks (ranking, wall, facets, restaurant, paging, route, hover preview)
-  state/        the route in the URL, the current city, the ledger's filters
-  lib/          sorts, wall, search, rating wording, city centres, formatting,
-                the panels' widths (layout) and hover timing (hover)
+  hooks/        data hooks (ranking, trending, search, facets, restaurant, paging, route)
+  state/        the route in the URL, the current city, the filters, the reader's own places
+  lib/          the pure parts, which the tests cover: sorts, scores, wording, pins, layout
   map/          the MapLibre view, its pins and its style
-  styles/       tokens (one light theme) and global rules
+  styles/       tokens (a night and a day palette), global rules and shared controls (ui.css)
   components/
     home/       landing page: hero over the wall, then the cities
-    city/       a city's panel: search, sort, filters, the numbered list
-    place/      one restaurant: its hover preview, the open panel, its comments
+    shell/      the side bar and the window the map is seen through
+    city/       a city's list, the reader's own list, the card both are made of
+    trending/   what is on the rise, and what was just said
+    search/     the search dialog and a search's results
+    ask/        a question and its answer
+    place/      one restaurant: about it, its comments, the reader's own visit
+    profile/    the reader's places, settings and account, and the rating dialog
+    ui/         menus, switches, scores, food pictures and other shared controls
 ```

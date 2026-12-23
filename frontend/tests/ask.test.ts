@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AskMessage, AskResponse, SearchResponse } from "../src/api/types.ts";
 import {
-  arrival, asEvent, askNudge, citationMention, draftText, failureOf, isReply, loadTurns, MAX_MESSAGES, messagesFor, NO_PROGRESS, placeLabel, progressWith, saveTurns, SEARCH_DOWN, sseSplit, storeKey, trimHistory, trimmedNote, turnFor, type Turn,
+  arrival, asEvent, askNudge, citationMention, draftText, failureOf, isReply, loadTurns, MAX_MESSAGES, messagesFor, NO_PROGRESS, pastQuestions, placeLabel, progressWith, saveTurns, SEARCH_DOWN, sseSplit, storeKey, trimHistory, trimmedNote, turnFor, type Turn,
 } from "../src/lib/ask.ts";
 import { citationOrder, glue, inline, parseAnswer, resolve } from "../src/lib/askMarkup.ts";
 import { applyPatch, formatRoute, HOME_ROUTE, parseRoute, type Route } from "../src/state/route.ts";
@@ -122,15 +122,15 @@ test("citations are numbered in reading order, once each, known ones only", () =
 const nyc: Route = { ...HOME_ROUTE, screen: "city" };
 
 test("a question survives the URL, beside the rest of the route", () => {
-  const r: Route = { ...nyc, city: "FoodLosAngeles", ask: "has Katz's gone downhill?", place: "katzs", dev: true };
+  const r: Route = { ...nyc, city: "FoodLosAngeles", page: "ask", ask: "has Katz's gone downhill?", place: "katzs", dev: true };
   assert.equal(formatRoute(r), "?subreddit=FoodLosAngeles&ask=has+Katz%27s+gone+downhill%3F&r=katzs&dev=1");
   assert.deepEqual(parseRoute(formatRoute(r)), r);
   // A link with only a question opens New York on it.
-  assert.deepEqual(parseRoute("?ask=budget%20omakase"), { ...nyc, ask: "budget omakase" });
+  assert.deepEqual(parseRoute("?ask=budget%20omakase"), { ...nyc, page: "ask", ask: "budget omakase" });
 });
 
 test("a question and a search never stand together", () => {
-  assert.deepEqual(parseRoute("?q=pizza&ask=best%20slice%3F"), { ...nyc, ask: "best slice?" });
+  assert.deepEqual(parseRoute("?q=pizza&ask=best%20slice%3F"), { ...nyc, page: "ask", ask: "best slice?" });
   const searched = { ...nyc, q: "pizza" };
   assert.deepEqual([applyPatch(searched, { ask: "best slice?" }).q, applyPatch(searched, { ask: "best slice?" }).ask], ["", "best slice?"]);
   const asked = { ...nyc, ask: "best slice?" };
@@ -193,7 +193,7 @@ test("failures are sentences, the limit in the server's own words", () => {
   assert.equal(failureOf(429, "Ask has used today's budget.").message, "Ask has used today's budget.");
   assert.match(failureOf(429, "429 Too Many Requests").message, /limit/);
   assert.equal(failureOf(503, "Ask is not configured.").message, "Ask is not switched on yet.");
-  assert.match(failureOf(502, null).message, /Try again/);
+  assert.deepEqual([failureOf(502, null).message, failureOf(502, null).retry], ["The answer could not be written just now.", true]);
   assert.match(failureOf(0, "Failed to fetch").message, /could not be reached/);
   assert.equal(failureOf(422, "bad body").retry, false);
   assert.equal(failureOf(500, "boom").retry, true);
@@ -306,6 +306,17 @@ test("a kept turn leaves the dev view's trace behind: it is large, and the store
   assert.ok(kept && kept.state === "done");
   assert.equal(kept.reply.answer, "A");
   assert.equal("trace" in kept.reply, false);
+});
+
+test("past questions are this city's answered ones, the last first", () => {
+  const s = new Memory();
+  const ask = (city: string, q: string) => saveTurns(s, storeKey(city, q), [{ question: q, state: "done", reply: reply("x") }]);
+  ask("FoodNYC", "date night");
+  ask("FoodLosAngeles", "best tacos?");
+  ask("FoodNYC", "late: not pizza?");
+  assert.deepEqual(pastQuestions(s, "FoodNYC"), ["late: not pizza?", "date night"]);
+  assert.deepEqual(pastQuestions(s, "chicagofood"), []);
+  assert.deepEqual(pastQuestions(null, "FoodNYC"), []);
 });
 
 // ---- Search unavailable ----

@@ -1,63 +1,46 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import type { MouseEvent } from "react";
+import type { IconName } from "../lib/icons";
 import { SIGN_OUT_HREF, signInHref, useMine } from "../state/mine";
+import { HOME_ROUTE, formatRoute, type ProfilePage } from "../state/route";
+import { Icon } from "./Icon";
+import { Dropdown } from "./ui/Dropdown";
+import "./ProfileMenu.css";
 
-/** The profile's addresses the menu goes to. Real links, so each can be
- *  opened in a new tab. */
-export const PROFILE_HREF = "?profile=1";
-export const SETTINGS_HREF = "?profile=settings";
-
-/** Goes to a page of the profile without loading the site again. The menu
- *  sits in bars all over the app, some of them several components deep, so
- *  it moves the address itself and tells the route hook the way the Back
- *  button would, rather than have every screen pass a callback down to it. */
-function toProfile(e: ReactMouseEvent, href: string): void {
-  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+/** Goes to a page of the profile without loading the site again. The landing
+ *  page draws this menu twice, some components deep, so it moves the address
+ *  itself and tells the route hook the way the Back button would, rather than
+ *  have a callback passed down to it. */
+function toProfile(e: MouseEvent, href: string): void {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
   e.preventDefault();
   window.history.pushState(null, "", href);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
-/** The profile icon in the top right of every screen, and the menu under it.
- *  A link to sign in for a reader who has not, and nothing at all where the
- *  site has no sign-in, since there is then no profile to have. */
+const PAGES: { page: ProfilePage; icon: IconName; label: string }[] = [
+  { page: "visited", icon: "user", label: "Profile" },
+  { page: "settings", icon: "settings", label: "Settings" },
+];
+
+/** The reader's face in the top right of the landing page, and the menu under
+ *  it: real links, so that each can be opened in a new tab. A way to sign in
+ *  for a reader who has not, and nothing at all where the site has no
+ *  sign-in, since there is then no profile to have. */
 export function ProfileMenu() {
-  const mine = useMine();
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  if (!mine.me?.sign_in) return null;
-  if (!mine.me.email) return <a className="account-in" href={signInHref()}>Sign in</a>;
+  const { me } = useMine();
+  if (!me?.sign_in) return null;
+  if (!me.email) return <a className="me-in" href={signInHref()}>Sign in</a>;
   return (
-    <div className="profile-menu" ref={root}>
-      <button type="button" className="ghost" aria-label="Profile" title="Profile" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="8" r="4" />
-          <path d="M4 21a8 8 0 0 1 16 0" />
-        </svg>
-      </button>
-      {open && (
-        <div className="profile-pop">
-          <a className="profile-item" href={PROFILE_HREF} onClick={(e) => { toProfile(e, PROFILE_HREF); setOpen(false); }}>My profile</a>
-          <a className="profile-item" href={SETTINGS_HREF} onClick={(e) => { toProfile(e, SETTINGS_HREF); setOpen(false); }}>Settings</a>
-          <a className="profile-item" href={SIGN_OUT_HREF}>Sign out</a>
-        </div>
+    <Dropdown label="Profile" className="me-b" menuClass="me-menu" align="right" button={<span className="me-face" aria-hidden="true">{me.email[0].toUpperCase()}</span>}>
+      {() => (
+        <>
+          {PAGES.map(({ page, icon, label }) => {
+            const href = formatRoute({ ...HOME_ROUTE, screen: "profile", profile: page });
+            return <a key={page} className="dd-opt" role="menuitem" href={href} onClick={(e) => toProfile(e, href)}><Icon name={icon} size={17} /><span>{label}</span></a>;
+          })}
+          <a className="dd-opt" role="menuitem" href={SIGN_OUT_HREF}><Icon name="out" size={17} /><span>Sign out</span></a>
+        </>
       )}
-    </div>
+    </Dropdown>
   );
 }

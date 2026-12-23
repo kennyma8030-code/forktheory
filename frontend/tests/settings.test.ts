@@ -2,7 +2,7 @@
 // opening a city. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_SETTINGS, SETTINGS_KEY, arrival, enters, levelPercent, loadSettings, saveSettings } from "../src/lib/settings.ts";
+import { DEFAULT_SETTINGS, SETTINGS_KEY, arrival, arriving, enters, levelPercent, loadSettings, returning, saveSettings } from "../src/lib/settings.ts";
 import { HOME_ROUTE, applyPatch, type Route } from "../src/state/route.ts";
 import type { ThemeStore } from "../src/lib/theme.ts";
 
@@ -51,6 +51,36 @@ test("only a move into a city is an arrival", () => {
   assert.equal(enters(nyc, { city: nyc.city }), false);
   assert.equal(enters(nyc, { sort: "gems" }), false);
   assert.equal(enters(nyc, { place: "cellos" }), false);
+});
+
+test("the side bar's stops arrive from the profile, on the page they name", () => {
+  const set = { ...DEFAULT_SETTINGS, sort: "gems" as const, hideVisited: true };
+  const profile: Route = { ...HOME_ROUTE, screen: "profile", city: "austinfood" };
+  const to = (patch: Partial<Route>) => {
+    assert.equal(enters(profile, { screen: "city", ...patch }), true);
+    const r = applyPatch(profile, arriving({ screen: "city", ...patch }, set, true));
+    return [r.screen, r.city, r.sort, r.mine, r.page, r.q];
+  };
+  assert.deepEqual(to({ page: "", q: "", ask: "", mine: "" }), ["city", "austinfood", "gems", "hide", "", ""]);
+  assert.deepEqual(to({ page: "trending" }), ["city", "austinfood", "gems", "hide", "trending", ""]);
+  assert.deepEqual(to({ mine: "want" }), ["city", "austinfood", "gems", "want", "", ""]);
+  assert.deepEqual(to({ q: "ramen" }), ["city", "austinfood", "gems", "hide", "", "ramen"]);
+  assert.equal(enters(profile, { screen: "profile", profile: "settings" }), false);
+});
+
+test("visited places stay left out after a look at the reader's own list", () => {
+  const nyc: Route = { ...HOME_ROUTE, screen: "city" };
+  const wishlist: Route = { ...nyc, mine: "want" };
+  const explore = { screen: "city" as const, page: "" as const, q: "", ask: "", mine: "" as const, place: null };
+  assert.equal(applyPatch(wishlist, returning(wishlist, explore, true)).mine, "hide");
+  assert.equal(applyPatch(wishlist, returning(wishlist, explore, false)).mine, "");
+  // By way of a search made from the list, too.
+  const searched = applyPatch(wishlist, returning(wishlist, { q: "ramen" }, true));
+  assert.equal(searched.mine, "");
+  assert.equal(applyPatch(searched, returning(searched, { q: "" }, true)).mine, "hide");
+  // Turning it off on the ranking itself is not undone.
+  const hiding: Route = { ...nyc, mine: "hide" };
+  assert.equal(applyPatch(hiding, returning(hiding, { mine: "" }, true)).mine, "");
 });
 
 test("a level is a percent a pin can be coloured by, better levels higher", () => {

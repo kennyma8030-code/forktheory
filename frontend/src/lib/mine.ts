@@ -16,12 +16,15 @@ export const LEVELS: { level: number; label: string }[] = [
  *  five things the subreddit's rating is split into (lib/rating.ts). */
 export const RATED: { key: RatedKey; label: string }[] = [
   { key: "overall", label: "Overall" },
-  { key: "taste", label: "Taste" },
+  { key: "taste", label: "Food" },
   { key: "value", label: "Value" },
   { key: "service", label: "Service" },
   { key: "atmosphere", label: "Atmosphere" },
   { key: "wait", label: "Wait" },
 ];
+
+/** The lesser five, which a visit can be rated on besides. */
+export const PARTS = RATED.slice(1);
 
 /** The longest note the API keeps (app/mine.py MAX_NOTE). */
 export const NOTE_MAX = 500;
@@ -45,34 +48,27 @@ export function isoDay(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** "2 Nov 2026" from "2026-11-02", read as the calendar day it names and
- *  never through a time zone. Null for anything else. */
-export function dayWords(iso: string | null | undefined): string | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? "");
-  if (!m) return null;
-  const month = MONTHS[Number(m[2]) - 1];
-  return month ? `${Number(m[3])} ${month} ${m[1]}` : null;
-}
+const MONTHS = [
+  "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+];
 
 /** "Nov 2" from "2026-11-02", with the year only when it is not `thisYear`:
  *  a visit's date in a list, where the year is nearly always this one. */
 export function dayShort(iso: string | null | undefined, thisYear: number): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? "");
-  const month = m && MONTHS[Number(m[2]) - 1];
+  const month = m && MONTHS[Number(m[2]) - 1]?.slice(0, 3);
   if (!m || !month) return null;
   return Number(m[1]) === thisYear ? `${month} ${Number(m[3])}` : `${month} ${Number(m[3])}, ${m[1]}`;
 }
 
-/** "Dec 2026" from a moment the API names, in the reader's own calendar:
+/** "December 2026" from a moment the API names, in the reader's own calendar:
  *  the month an account dates from. Null for anything that is not a moment. */
 export function monthWords(moment: string | null | undefined): string | null {
   const d = moment ? new Date(moment) : null;
   return d && !Number.isNaN(d.getTime()) ? `${MONTHS[d.getMonth()]} ${d.getFullYear()}` : null;
 }
 
-/** A rating as the profile's lists draw it: so many of five dots filled, in
+/** A rating as dots: so many of five dots filled, in
  *  a colour that says how good, from red for bad to green for great. */
 export interface Dots {
   n: number;
@@ -87,13 +83,6 @@ const DOTS: Dots[] = [
 export const levelDots = (level: number | null | undefined): Dots | null =>
   (level != null && DOTS[level + 2]) || null;
 
-/** The subreddit's percent positive as dots: five from 90, four from 75,
- *  three from 60, two from 45, one below. */
-export function pctDots(percent: number | null | undefined): Dots | null {
-  if (percent == null) return null;
-  return DOTS[percent >= 90 ? 4 : percent >= 75 ? 3 : percent >= 60 ? 2 : percent >= 45 ? 1 : 0];
-}
-
 /** What to send to keep a place as `status`, starting from how it is kept
  *  now. Marking a place as been to for the first time dates the visit today;
  *  moving it to "want to go" drops the visit, the rating and the note, as the
@@ -104,22 +93,22 @@ export function withStatus(kept: MyPlace | null, status: MyStatus, today: string
   return { status, visited_on: today, ratings: NO_RATINGS, note: null };
 }
 
-/** A visit as the rating dialog hands it over: been today, with what the
- *  reader made of it. A note of nothing but spaces is no note. */
-export function withVisit(ratings: MyRatings, note: string, today: string): MyPlaceIn {
-  return { status: "been", visited_on: today, ratings, note: note.trim().slice(0, NOTE_MAX) || null };
+/** A place as it is kept now, as it would be sent: what puts it back after
+ *  a change, or carries the rest of it along with one. */
+export const asKept = (p: MyPlace): MyPlaceIn => ({ status: p.status, visited_on: p.visited_on, ratings: p.ratings, note: p.note });
+
+/** A visit as the rating dialog hands it over: the day, and what the reader
+ *  made of it. A note of nothing but spaces is no note. */
+export function withVisit(ratings: MyRatings, note: string, day: string | null): MyPlaceIn {
+  return { status: "been", visited_on: day, ratings, note: note.trim().slice(0, NOTE_MAX) || null };
 }
 
-/** A rating changed on a place the reader has been to. Choosing the level a
- *  thing already has takes it off: there is no other way to un-rate. */
-export function withRating(kept: MyPlace, key: RatedKey, level: number): MyPlaceIn {
-  const ratings = { ...kept.ratings, [key]: kept.ratings[key] === level ? null : level };
-  return { status: "been", visited_on: kept.visited_on, ratings, note: kept.note };
-}
+/** Whether a visit says more than how the place was as a whole. */
+export const saysMore = (p: Pick<MyPlaceIn, "ratings" | "note">): boolean => !!p.note || PARTS.some(({ key }) => p.ratings[key] != null);
 
 /** The list after a place is kept as `body`, before the API has answered:
  *  the changed place first, as the API orders them. */
-export function keptAs(places: MyPlace[], key: string, body: MyPlaceIn, base: Pick<MyPlace, "name" | "cuisine" | "location" | "pct">): MyPlace[] {
+export function keptAs(places: MyPlace[], key: string, body: MyPlaceIn, base: PlaceBase): MyPlace[] {
   const was = places.find((p) => p.entity_key === key);
   const now: MyPlace = {
     ...base, ...was, entity_key: key, on_board: true,
@@ -135,9 +124,41 @@ export function hiddenKeys(view: MineView, places: MyPlace[]): Set<string> {
   return new Set(view === "hide" ? places.filter((p) => p.status === "been").map((p) => p.entity_key) : []);
 }
 
-/** The small line under a kept place's name in the reader's own lists. */
-export function keptLine(p: MyPlace): string {
-  if (p.status === "want") return "Want to go";
-  const day = dayWords(p.visited_on);
-  return day ? `Been ${day}` : "Been";
+/** What is known of a place before the API has answered with its own row. */
+export type PlaceBase = Pick<MyPlace, "name" | "cuisine" | "location" | "pct">;
+
+/** A change on its way to the API: the place kept as `body`, or let go of
+ *  where that is null. */
+export interface Change {
+  key: string;
+  body: MyPlaceIn | null;
+  base: PlaceBase | null;
+}
+
+/** The reader's places with what they have just changed laid over what the
+ *  API last said. Drawn from both each time, so that a change the API
+ *  refuses is undone by leaving it out, and the others stand. */
+export const withChanges = (held: MyPlace[], changes: Iterable<Change>): MyPlace[] =>
+  [...changes].reduce(
+    (places, { key, body, base }) => (body && base ? keptAs(places, key, body, base) : places.filter((p) => p.entity_key !== key)),
+    held,
+  );
+
+/** What the profile's lists can be put in order of. */
+export type KeptOrder = "name" | "city" | "cuisine" | "pct" | "level" | "day";
+
+/** The day a list shows for a place: the visit's, or when it was wished for. */
+export const keptDay = (p: MyPlace): string | null => (p.status === "been" ? p.visited_on : isoDay(new Date(p.created_at)));
+
+/** The profile's rows in the order asked for. One with nothing to go by is
+ *  last whichever way round the list is, and a tie is the newest first. */
+export function inOrder<T extends MyPlace & { city: { name: string } }>(rows: readonly T[], by: KeptOrder, down: boolean): T[] {
+  const of = (p: T): string | number | null =>
+    by === "name" ? p.name : by === "city" ? p.city.name : by === "cuisine" ? p.cuisine : by === "pct" ? p.pct : by === "level" ? p.ratings.overall : keptDay(p);
+  return [...rows].sort((a, b) => {
+    const x = of(a), y = of(b);
+    if (x === null || y === null) return x === y ? b.created_at.localeCompare(a.created_at) : x === null ? 1 : -1;
+    const way = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+    return (down ? -way : way) || b.created_at.localeCompare(a.created_at);
+  });
 }

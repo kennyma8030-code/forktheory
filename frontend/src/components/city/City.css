@@ -1,302 +1,86 @@
-/* A city: the map is the page, and translucent panels float on its left,
-   side by side: the list, then the restaurant, then its comments. The layer
-   itself lets clicks through to the map; only the panels take them.
-   Their widths arrive as --board, --place and --comments, and where the
-   restaurant starts as --place-x (lib/layout.ts, set in App.tsx), the same
-   numbers the map is padded by. */
-.city { position: fixed; inset: 0; z-index: 2; pointer-events: none; --edge: 24px; --gap: 12px; --grow: .45s var(--ease) }
+/* What the city's column holds: a head that stays and a list under it. */
+.pane { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; animation: pane-in .4s var(--out) backwards }
+@keyframes pane-in { from { opacity: 0; transform: translateX(-16px) } }
+.head { position: relative; z-index: 6; flex-shrink: 0; padding: 0 var(--edge) 14px }
+.head::after { content: ""; position: absolute; inset: auto var(--edge) 0; height: 1px; background: var(--rim); opacity: 0; transition: opacity var(--move) }
+.head.lift::after { opacity: 1 }
+.head-top { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px }
+.title { padding: 0; border: 0; background: none; color: var(--ink); display: inline-flex; align-items: center; gap: 6px; font-size: 24px; line-height: 32px; white-space: nowrap }
+.title h1 { font-size: inherit; line-height: inherit }
+.title.ranks { margin-left: -10px; padding: 4px 8px 4px 10px; border-radius: 12px; transition: background-color var(--move) }
+.title.ranks:hover, .title.ranks[aria-expanded="true"] { background: var(--wash) }
+.title.ranks svg.i { margin-top: 2px; color: var(--muted) }
+.sorts.sorts { min-width: 236px; left: -10px }
+.sorts .dd-opt { height: 40px }
 
-@keyframes panel-in { from { opacity: 0; transform: translateX(-16px) } to { opacity: 1; transform: none } }
-.panel {
-  position: absolute; left: var(--edge); top: var(--edge); bottom: var(--edge); width: var(--board); pointer-events: auto;
-  display: flex; flex-direction: column; overflow: hidden;
-  /* The theme's panel, nearly solid, so the boxes inside lift off it. */
-  background: var(--panel); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
-  border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-panel);
-  font-family: var(--warm);
-  animation: panel-in .6s var(--ease);
-}
-/* The list after a city is picked on the landing page: it comes with the
-   city, growing and clearing as the map zooms in on it (--arrive, 0 to 1,
-   map/MapView.tsx), as if it stood over the city and were being approached. */
-@media (min-width: 721px) {
-  .city.from-pick .board-panel {
-    animation: none; transform-origin: 30% 50%;
-    opacity: calc((var(--arrive, 1) - .15) / .85);
-    transform: scale(calc(.55 + .45 * var(--arrive, 1)));
-    pointer-events: auto;
-  }
-}
-.panel-scroll { flex-grow: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain }
-.panel-grab { display: none }
-
-/* The list slides off the left edge for an open restaurant, which moves
-   into its place, and slides back when the restaurant closes. Hidden once
-   it has gone, so nothing in it can be tabbed to. */
-.board-panel { z-index: 3; transition: transform var(--grow), opacity var(--grow), visibility 0s }
-.board-panel.away {
-  transform: translateX(calc(-100% - var(--edge))); opacity: 0; visibility: hidden; pointer-events: none;
-  transition: transform var(--grow), opacity var(--grow), visibility 0s .45s;
-}
-
-/* The restaurant's panel is one element from preview to open: level with
-   the hovered row and as tall as its content, then, once clicked, the full
-   height and wider. top and min-height are both lengths in both states, so
-   the change between them can be animated. */
-@keyframes place-in { from { opacity: 0; transform: translateX(-10px) } to { opacity: 1; transform: none } }
-.place-panel {
-  z-index: 2; left: var(--place-x); width: var(--place);
-  bottom: auto; max-height: calc(100% - 2 * var(--edge));
-  transition: width var(--grow), left var(--grow), top var(--grow), min-height var(--grow), max-height var(--grow);
-  /* One animation name for both states: a change of name on opening would
-     play the entrance again over the growing panel. */
-  animation: place-in .22s var(--ease);
-}
-/* The preview's cap is only there to be grown from: its content is shorter. */
-.place-panel.preview { top: var(--y); min-height: 0; max-height: 420px; box-shadow: var(--shadow-card) }
-/* An open restaurant takes the list's height, its top comment filling what the other boxes leave. */
-.place-panel.open { height: calc(100% - 2 * var(--edge)) }
-
-/* The comments come out from behind the restaurant, to its right. */
-@keyframes comments-in { from { opacity: 0; transform: translateX(-48px) } to { opacity: 1; transform: none } }
-.comments-panel {
-  z-index: 1; left: calc(var(--place-x) + var(--place) + var(--gap)); width: var(--comments);
-  animation: comments-in .5s var(--ease) .12s backwards; transition: width var(--grow), left var(--grow);
-}
-
-.city .map-credit { position: fixed; right: 14px; bottom: 8px; pointer-events: auto }
-
-/* ---- The list ---- */
-
-/* Two columns: a rail of controls (back, sorts, filters, the wordmark) with
-   a hairline on its right, then the title, search and rows. Beside an open
-   restaurant there is no rail, only the body. */
-.board { display: flex; min-height: 0; flex-grow: 1 }
-.board-body { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column }
-.board-head {
-  position: relative; z-index: 2; padding: 24px 20px 12px; display: flex; flex-direction: column; gap: 14px;
-}
-/* The search field is one more pill floating on the panel. */
-.board-head .search.in-panel input { height: 48px; padding-left: 44px; border: 0; box-shadow: var(--lift); font-size: 15px; font-weight: 500 }
-.board-head .search.in-panel .search-glass { top: 16px }
-
+/* ---- The cuisines, in a row that slides and fades at whichever end goes on ---- */
+.rail-wrap { position: relative; height: 78px; margin: 0 calc(var(--edge) * -1) 14px }
+.rail-wrap::after { content: ""; position: absolute; inset: auto var(--edge) 0; height: 1px; background: var(--rim) }
+.rail-in { position: relative; height: 100% }
 .rail {
-  position: relative; z-index: 3; width: 176px; flex-shrink: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 14px 18px;
-  display: flex; flex-direction: column; gap: 22px; border-right: 1px solid var(--line);
+  position: relative; height: 100%; padding: 0 calc(var(--edge) - 11px); display: flex; overflow: auto hidden; scrollbar-width: none;
+  -webkit-mask: linear-gradient(90deg, transparent calc(var(--fade-l) * .5), #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent calc(100% - var(--fade-r) * .5));
+  mask: linear-gradient(90deg, transparent calc(var(--fade-l) * .5), #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent calc(100% - var(--fade-r) * .5));
+  transition: --fade-l .24s, --fade-r .24s;
 }
-.rail .back { align-self: flex-start; padding: 0 6px; margin-left: 0 }
-/* The wordmark and the switch between night and day, at the rail's foot. */
-.rail-foot { flex-shrink: 0; margin-top: auto; display: flex; align-items: center; justify-content: space-between; padding-left: 6px }
-.rail .wordmark { font-size: 16px }
-.rail-group { flex-shrink: 0; display: flex; flex-direction: column; gap: 6px }
-.rail-label { margin: 0 0 4px 6px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
-.board-city { font-family: var(--display); font-weight: 800; font-size: 38px; line-height: 1.05; letter-spacing: -.03em }
-.board-src { position: relative; margin-top: 6px; font: var(--small); color: var(--small-ink) }
+.rail::-webkit-scrollbar { display: none }
+.rail-in.l .rail { --fade-l: 98px }
+.rail-in.r .rail { --fade-r: 98px }
+.rail-b { position: absolute; top: 18px; z-index: 2; width: 32px; height: 32px; padding: 0; border: 1px solid var(--rim-2); border-radius: 50%; background: var(--raise); color: var(--ink); box-shadow: var(--cast); display: flex; align-items: center; justify-content: center; visibility: hidden; opacity: 0; transform: scale(.8); transition: opacity .24s, transform .24s var(--out), visibility 0s .24s }
+.rail-b.left { left: var(--edge) }
+.rail-b.right { right: var(--edge) }
+.rail-in.l .rail-b.left, .rail-in.r .rail-b.right { visibility: visible; opacity: 1; transform: none; transition: opacity .24s, transform .24s var(--out) }
+.rail-in .rail-b:hover { transform: scale(1.08) }
+.kind { flex-shrink: 0; min-width: 54px; padding: 6px 11px 0; border: 0; background: none; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 500; line-height: 16px; white-space: nowrap; transition: color var(--move) }
+.kind-i { display: block; opacity: .82; transition: transform .36s var(--spring), opacity var(--move) }
+.kind:hover, .kind[aria-pressed="true"] { color: var(--ink) }
+.kind:hover .kind-i { transform: translateY(-3px) rotate(-5deg) scale(1.07); opacity: 1 }
+.kind:active .kind-i { transform: scale(.92) }
+.kind[aria-pressed="true"] .kind-i { opacity: 1 }
+.kind[aria-pressed="true"] { font-weight: 600 }
+.kind:focus-visible { outline-offset: -3px; border-radius: 10px }
+.kind-on { position: absolute; left: 0; bottom: 0; z-index: 1; height: 3px; border-radius: 3px 3px 0 0; background: var(--ink); transition: transform .4s var(--out), width .4s var(--out) }
+.kind-skel .skel { width: 34px; height: 34px; border-radius: 50% }
 
-/* The period is part of the sentence it changes, not a control of its own. */
-.period {
-  display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 2px; border: 0; background: none;
-  color: inherit; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px;
-}
-.period:hover { color: var(--ink) }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.tools .chip { max-width: 190px }
+.dd-group { display: flex; flex-direction: column; gap: 2px }
+.told-chip { padding-right: 12px; animation: rise .28s var(--out) }
+.eye { width: 36px; padding: 0; justify-content: center }
+.reset { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; opacity: 0; transform: scale(.6); pointer-events: none; transition: opacity var(--move), transform .3s var(--spring), background-color var(--move), color var(--move) }
+.reset.on { opacity: 1; transform: none; pointer-events: auto }
+.reset:hover { background: var(--wash); color: var(--ink) }
 
-/* Sorts are bare words and filters are pills lifted off the panel; the one
-   in force is filled with the accent. */
-.sort {
-  min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--r-pill); background: none;
-  text-align: left; font-size: 14px; font-weight: 600; white-space: nowrap;
-}
-.sort:hover { color: var(--accent) }
-.sort[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: var(--lift-accent) }
+/* ---- A restaurant on a card (PlaceCard.tsx) ---- */
+.cards { transition: opacity .24s }
+.cards.busy { opacity: .45 }
+.card-go { position: absolute; inset: 0; padding: 0; border: 0; border-radius: inherit; background: none }
+.card-go:focus-visible { outline-offset: -2px }
+.card .saves, .card .textlink { position: relative; z-index: 1 }
+.card.gone { cursor: default }
+.card.gone .tile { opacity: .5 }
+.card-head { min-height: 50px; display: flex; align-items: center }
+.rank { flex: 0 0 34px; color: var(--muted); font-size: 13.5px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums }
+.rank:where(:not(:empty)) { letter-spacing: -.02em }
+.name-l { height: 24px; display: flex; align-items: center; gap: 4px }
+/* The line under the head, set in line with the name. */
+.why { margin: 4px 0 0 90px; color: var(--ink-2); font-size: 13.5px; line-height: 19px; text-wrap: pretty }
+.card.bare { padding-left: 14px }
+.card.bare .why { margin-left: 56px }
+.own-said { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; font-weight: 500 }
+.own-note { flex-basis: 100%; color: var(--muted); font-weight: 400; overflow-wrap: anywhere }
+.ghost-card { height: 100px; box-shadow: none; cursor: default }
+.ghost-card .skel { position: absolute; left: 41px; top: 20px; width: 42px; height: 42px; border-radius: 50% }
+.ghost-card .skel + .skel { left: 97px; top: 24px; width: 42%; height: 14px; border-radius: 7px }
+.ghost-card .skel + .skel + .skel { top: 50px; width: 62%; height: 10px }
+.list-end { height: 40px; display: flex; align-items: center; justify-content: center }
+.list-end .skel { width: 80px; height: 6px }
 
-.chips { position: relative; gap: 8px }
-.chip {
-  display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 44px; max-width: 100%; padding: 0 14px 0 16px;
-  border: 0; border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--lift);
-  font-size: 14px; font-weight: 600; text-align: left; white-space: nowrap;
-}
-.chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis }
-.chip-go { flex-shrink: 0; color: var(--muted) }
-.chip.on .chip-go { color: inherit }
-.chip-go { transition: transform .2s var(--ease) }
-.chip[aria-expanded="true"] .chip-go { transform: rotate(90deg) }
-
-/* A filter's options open under its chip, inside the rail, and push the rest down. */
-.acc { display: flex; flex-direction: column; padding: 2px 0 6px }
-.acc .menu-note { padding: 4px 8px 6px; font-size: 12px }
-.acc .choice { min-height: 44px; height: auto; padding: 6px 8px; gap: 8px; font-size: 14px }
-.acc .choice-label { min-width: 0; overflow-wrap: anywhere }
-.acc .choice-tick { width: 14px }
-.acc .choice-n { flex-shrink: 0; font-size: 12px }
-.chip:hover { color: var(--accent) }
-.chip.on { background: var(--accent); color: var(--on-accent); box-shadow: var(--lift-accent) }
-.chip.clear {
-  justify-content: center; padding: 0 10px; background: none; box-shadow: none; color: var(--ink-2);
-  text-decoration: underline; text-underline-offset: 3px;
-}
-
-/* From the rail a menu opens over the list, level with the filters; the
-   period's opens under the sentence it belongs to. */
-.menu {
-  position: absolute; left: calc(100% + 15px); width: 264px; top: 0; z-index: 20; padding: 8px; max-height: min(46vh, 340px);
-  overflow-y: auto; border-radius: var(--r-card); background: var(--raise); border: 1px solid var(--line);
-  box-shadow: var(--shadow-card);
-}
-.board-src .menu { left: 0; top: calc(100% + 6px); font: 500 15px/1.45 var(--body); color: var(--ink) }
-.menu-note { padding: 6px 12px 8px; font: var(--small); color: var(--small-ink) }
-.choice {
-  width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-item); background: none;
-  display: flex; align-items: center; gap: 10px; text-align: left; font-size: 15px;
-}
-.choice:hover { background: var(--wash) }
-.choice-tick { width: 16px; flex-shrink: 0; display: flex; color: var(--accent) }
-.choice-label { flex-grow: 1 }
-.choice[aria-checked="true"] .choice-label { font-weight: 600 }
-.choice-n { font-size: 13px; color: var(--muted) }
-
-/* Each place is a box of its own, like the boxes of an open restaurant:
-   its rank, its name over its cuisine and area, and its one number. The one
-   that is open is outlined in the accent, as the restaurant's top comment is. */
-.rows {
-  flex-grow: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 14px 14px;
-  display: flex; flex-direction: column; gap: 10px; transition: opacity .2s ease;
-}
-.rows > li { flex-shrink: 0 }
-.rows.busy { opacity: .5 }
-.row {
-  width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px;
-  border: 2px solid var(--surface); border-radius: 16px; background: var(--surface); box-shadow: var(--lift);
-  text-align: left; transition: border-color .15s ease, box-shadow .15s ease;
-}
-.row:hover, .row.on { border-color: var(--tint) }
-.row[aria-current="true"] { border-color: var(--accent); box-shadow: var(--lift-accent) }
-.row-rank {
-  width: 22px; flex-shrink: 0; text-align: center; font-family: var(--display); font-weight: 800; font-size: 15px;
-  color: var(--muted); font-variant-numeric: tabular-nums;
-}
-.row-main { flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px }
-.row-name { font-family: var(--display); font-weight: 800; font-size: 20px; line-height: 1.15; letter-spacing: -.02em }
-/* The cuisine in quiet small capitals, as over an open restaurant. */
-.row-meta { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap }
-.row-cuisine { flex-shrink: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2) }
-.row-num { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px }
-.row-num b { font-family: var(--display); font-weight: 800; font-size: 24px; line-height: 1; letter-spacing: -.02em; color: var(--ink) }
-.row-num small { font-size: 12px; font-weight: 600; color: var(--muted) }
-.row-skel { flex-shrink: 0; height: 70px; border-radius: 16px }
-.rows-foot { position: relative; padding: 6px 6px 0; font: var(--small); color: var(--small-ink) }
-/* What the list watches to load its next page: it reaches a few screens up
-   from the foot, so the page is asked for before the reader gets there. */
-.rows-mark { position: absolute; left: 0; bottom: 0; width: 1px; height: 1400px; max-height: 60vh; pointer-events: none }
-
-/* Beside an open restaurant: what was ranked, then rank and name only. */
-.board.compact .board-head { padding: 18px 16px 14px; gap: 4px }
-.board.compact .board-city { font-size: 22px; letter-spacing: -.02em }
-.board.compact .rows { padding: 6px 10px 12px; gap: 8px }
-.board.compact .row { gap: 8px; padding: 6px 8px 6px 6px; border-radius: 14px }
-.board.compact .row-rank { width: 20px; font-size: 13px }
-.board.compact .row-name { font-size: 15px; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.board.compact .row-meta, .board.compact .row-num { display: none }
-.board.compact .row-skel { height: 46px; border-radius: 14px }
-
-.board-msg { padding: 28px 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; font-size: 16px }
-.board-msg-sub { font: var(--small); color: var(--small-ink) }
-
-/* The list kept to the map's area: one more pill on the panel, over the
-   rows it describes, with the way back to the whole city filled in the
-   accent, as a filter in force is. */
-.zone-note {
-  flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  margin: 0 14px 6px; padding: 5px 5px 5px 16px; border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--lift);
-  font-size: 13px; font-weight: 600;
-}
-.zone-note-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2) }
-.zone-clear {
-  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px 0 12px;
-  border: 0; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); box-shadow: var(--lift-accent);
-  font-size: 13px; font-weight: 600; white-space: nowrap;
-}
-.zone-clear:hover { background: var(--accent-deep) }
-
-@media (max-width: 720px) {
-  /* The panel becomes a sheet over the bottom of the map. Its handle folds
-     it down to a strip, for a look at the map, and back. */
-  .city .panel {
-    left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; height: 62vh; min-height: 0; max-height: none;
-    transition: height .35s var(--ease);
-  }
-  .city .panel.peek { height: 132px }
-  .panel-grab {
-    display: block; flex-shrink: 0; width: 100%; height: 28px; margin-bottom: -10px; padding: 0; border: 0; background: none;
-    position: relative; z-index: 3;
-  }
-  .panel-grab::before {
-    content: ""; position: absolute; left: 50%; top: 10px; width: 44px; height: 5px; margin-left: -22px;
-    border-radius: 3px; background: var(--line-2);
-  }
-  /* On a phone the head scrolls away with the rows: a fixed one would leave no room for them. */
-  .board { flex-direction: column; overflow-y: auto; overscroll-behavior: contain }
-  .board-body, .board-head, .rows { flex-shrink: 0 }
-  .board-head { padding: 6px 16px 12px }
-  .rows { padding-left: 10px; padding-right: 10px }
-  .zone-note { margin: 0 10px 6px }
-
-  /* The rail folds into a bar over the list: sorts in a row that scrolls
-     sideways, filters as pills that wrap. The wordmark sits at the top right. */
-  /* Nothing here scrolls down on a phone, and the profile menu has to hang below the bar. */
-  .rail { width: auto; padding: 8px 16px 4px; gap: 4px; border-right: 0; overflow: visible }
-  /* The wordmark and the theme switch sit at the top right. */
-  .rail-foot { position: absolute; top: 8px; right: 8px; margin: 0; padding: 0; gap: 2px }
-  .rail-label { display: none }
-  .rail-sorts {
-    flex-direction: row; overflow-x: auto; margin: 0 -16px; padding: 4px 16px 8px; scrollbar-width: none;
-  }
-  .rail-sorts::-webkit-scrollbar { display: none }
-  .sort { flex: 0 0 auto; background: var(--surface); box-shadow: var(--lift) }
-  .sort[aria-pressed="true"] { background: var(--accent); box-shadow: var(--lift-accent) }
-  .chips { flex-direction: row; flex-wrap: wrap; padding-bottom: 8px }
-  .chip { max-width: 100%; justify-content: flex-start; font-size: 13px }
-  /* An opened filter's options sit below the whole chip row. */
-  .acc { order: 1; flex: 0 0 100%; padding: 4px 0 0 }
-  .board-src .menu { left: 0; right: 0; width: auto; top: calc(100% + 6px) }
-  .rows { overflow: visible }
-  .board-city { font-size: 32px }
-  /* The sheet covers the bottom of the map, so the credit moves to the top. */
-  .city .map-credit { top: 8px; bottom: auto; right: 8px }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .city .panel { animation: none; transition: none }
-}
-
-/* ---- The reader's own places (MyPlaces.tsx, Account.tsx) ---- */
-
-/* A row the reader keeps says so beside its cuisine, in the accent. */
-.row-mine { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text) }
-.board.compact .row-mine { display: none }
-
-/* One of their two lists, in the ranking's place. */
-.mine-panel { flex-grow: 1; min-height: 0; display: flex; flex-direction: column }
-.mine-head { padding: 4px 20px 12px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px }
-.mine-head h2 { font-family: var(--display); font-weight: 800; font-size: 22px; line-height: 1.15; letter-spacing: -.02em }
-.mine-head .textlink { flex-shrink: 0; font: var(--small); color: var(--small-ink) }
-/* A kept place the board no longer holds: listed, and nothing to open. */
-.row.gone { opacity: .6 }
-.row.gone:hover { border-color: var(--surface) }
-
-.rail-foot-tools { display: flex; align-items: center; gap: 2px }
-
-/* The way to the reader's profile. On a desk it is the corner over the map,
-   on a button of the panel's colour so it reads on any map; a phone has no
-   corner to spare, and shows the one in the panel's top row instead. */
-.city-profile { position: fixed; top: 14px; right: 14px; z-index: 30; pointer-events: auto }
-.city-profile .ghost { background: var(--panel); color: var(--ink); box-shadow: var(--lift) }
-.city-profile .ghost:hover { background: var(--raise) }
-.city-profile .account-in { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: var(--r-pill); background: var(--panel); box-shadow: var(--lift) }
-@media (min-width: 721px) {
-  .rail .profile-menu, .rail .account-in, .place-top .profile-menu, .place-top .account-in { display: none }
-}
-
-@media (max-width: 720px) {
-  .mine-head { padding: 4px 14px 10px }
-  .city-profile { display: none }
+@media (max-width: 1380px) {
+  .title { font-size: 22px }
+  .rank { flex-basis: 30px }
+  .card { padding-right: 15px }
+  .card .who { margin: 0 8px 0 12px }
+  .why { margin-left: 84px }
+  .card.bare .why { margin-left: 54px }
 }

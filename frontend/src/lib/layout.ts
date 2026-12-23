@@ -1,34 +1,23 @@
-// How wide the city view's panels are at a given window width. The styles
-// take these numbers as custom properties (City.css) and the map takes them
-// as its padding, so the two cannot disagree. Pure, so the arithmetic can be
-// tested on its own (frontend/tests).
+// How wide the city view's panels are at a given window width, and so where
+// the map shows between them. The styles take these numbers as custom
+// properties (shell/Shell.css) and the map takes them as its padding, so the
+// two cannot disagree. Pure, so the arithmetic can be tested on its own
+// (frontend/tests).
 
-/** At or below this the panel is a sheet over the bottom of the map. */
+/** At or below this there is one panel at a time, the list is a sheet over
+ *  the bottom of the map, and the side bar is a row along the foot. */
 export const PHONE = 720;
-/** From this width the comments, once asked for, get a column of their own;
- *  under it they take the restaurant's panel. */
-export const COLUMNS_MIN = 1300;
+/** Under this the side bar is only its icons. */
+export const ICONS_ONLY = 1240;
 
-/** The panels' distance from the window's edge, and from each other. */
-export const MARGIN = 24;
-export const GAP = 12;
+/** The margin around the frame, and the gap between two panels in it. */
+export const MARGIN = 14;
+export const GAP = 7;
 
-/** The list: a 176px rail of sorts and filters beside the title, search and
- *  rows. It keeps this width while it slides away for an open restaurant.
- *  588 inside its 1px border, as the design draws it. */
-export const BOARD = 590;
-const PREVIEW = 300;      // a hovered row's preview
-const PLACE = 480;        // an open restaurant, beside its comments
-const PLACE_TABBED = 520; // an open restaurant showing its comments in its own panel
-const PLACE_WIDE = 660;   // an open restaurant on its own: narrow enough that its text fills it
-const COMMENTS = 380;
-const COMMENTS_MAX = 460;
-const MAP_ROOM = 360;     // what a wide window keeps for the map before the comments widen
-const MAP_MIN = 200;      // what the wide restaurant leaves the map before it narrows
-const AIR = 32;           // between the last panel and anything the map centres
+const AIR = 40;       // between a panel and anything the map centres
+const MAP_LEAST = 150; // less map than this beside a restaurant is no use: it lies over the list instead
 
-/** Pixels in from each edge of the map: its padding (map/MapView.tsx), or
- *  what the panels cover of it (mapCover). */
+/** Pixels in from each edge of the map. */
 export interface Edges {
   top: number;
   right: number;
@@ -36,71 +25,55 @@ export interface Edges {
   left: number;
 }
 
-/** list: only the list. preview: a hovered row's preview beside it.
- *  open: a restaurant is open, on its own. comments: its comments are open too. */
-export type CityState = "list" | "preview" | "open" | "comments";
-
 export interface CityLayout {
   phone: boolean;
-  /** The comments have their own column. */
-  columns: boolean;
-  /** 0 while a restaurant is open: the list has slid away. */
-  board: number;
-  /** 0 when there is no such panel. */
+  /** The side bar shows its icons and no words. */
+  icons: boolean;
+  side: number;
+  list: number;
   place: number;
-  /** The x where the restaurant's panel starts. */
-  placeLeft: number;
-  comments: number;
-  /** The x where the last panel ends. */
-  covered: number;
+  /** The text's distance from a panel's edge. */
+  edge: number;
+  /** The open restaurant lies over the list, there being no room beside it. */
+  over: boolean;
+  /** The x where the map's window starts, with nothing open and with a restaurant. */
+  mapLeft: number;
+  mapLeftOpen: number;
 }
 
-export function cityLayout(width: number, state: CityState): CityLayout {
-  const phone = width <= PHONE;
-  const columns = state === "comments" && width >= COLUMNS_MIN;
-  const board = state === "open" || state === "comments" ? 0 : BOARD;
-  // What is left beside the list, between the margins.
-  const room = Math.max(0, width - 2 * MARGIN - (board ? board + GAP : 0));
-  // On its own the restaurant takes the width the comments would have had,
-  // so that all of it fits without scrolling.
-  const wide = Math.max(PLACE_TABBED, Math.min(PLACE_WIDE, room - MAP_MIN));
-  const want = { list: 0, preview: PREVIEW, open: wide, comments: columns ? PLACE : PLACE_TABBED }[state];
-  const place = Math.min(room, want);
-  const spare = width - MARGIN - PLACE - GAP - MARGIN - MAP_ROOM;
-  const comments = columns ? Math.max(COMMENTS, Math.min(COMMENTS_MAX, spare)) : 0;
-  const shown = [board, place, comments].filter((w) => w > 0);
-  const covered = MARGIN + shown.reduce((a, w) => a + w, 0) + GAP * Math.max(0, shown.length - 1);
-  const placeLeft = MARGIN + (board ? board + GAP : 0);
-  return { phone, columns, board, place, placeLeft, comments, covered };
-}
-
-/** The map's left and right padding on a wide screen: nothing is centred
- *  under a panel, and the right margin gives way before the map is squeezed
- *  to nothing. */
-export function mapSides(width: number, layout: CityLayout): { left: number; right: number } {
-  const left = layout.covered + AIR;
-  return { left, right: width - left - 64 >= 160 ? 64 : 24 };
+export function cityLayout(width: number): CityLayout {
+  if (width <= PHONE) {
+    return { phone: true, icons: false, side: 0, list: width, place: width, edge: 18, over: true, mapLeft: 0, mapLeftOpen: 0 };
+  }
+  const icons = width < ICONS_ONLY;
+  const [side, list, place, edge] = width >= 1700 ? [248, 500, 440, 24] : width > 1380 ? [232, 452, 400, 22] : [icons ? 68 : 232, 412, 368, 18];
+  const mapLeft = side + list + GAP;
+  const over = width - MARGIN - (mapLeft + place + GAP) < MAP_LEAST;
+  return { phone: false, icons, side, list, place, edge, over, mapLeft, mapLeftOpen: over ? mapLeft : mapLeft + place + GAP };
 }
 
 /** On a phone the list is a sheet over the bottom of the map: this share of
- *  the height, or this many pixels folded down to see the map, 8px clear of
- *  the bottom edge (City.css). */
-export const SHEET = 0.62;
-export const SHEET_PEEK = 132;
-const SHEET_EDGE = 8;
+ *  the height, or this many pixels folded down to see the map. Both stand on
+ *  the row of pages along the foot. */
+export const SHEET = 0.56;
+export const SHEET_PEEK = 124;
+export const FOOT = 58;
+/** The bar with the city and the search along the top of a phone. */
+export const TOPBAR = 56;
 
-/** What the list's panel covers of the map, from each edge: the part a
- *  reader cannot see, which the list's map area leaves out (lib/zone.ts).
- *  On a wide screen the list as it stands with nothing open beside it, as
- *  the map's own padding is (mapSides); a preview comes and goes. */
-export function mapCover(width: number, height: number, peek: boolean): Edges {
-  if (width <= PHONE) return { top: 0, right: 0, bottom: (peek ? SHEET_PEEK : Math.round(height * SHEET)) + SHEET_EDGE, left: 0 };
-  return { top: 0, right: 0, bottom: 0, left: cityLayout(width, "list").covered };
+/** What of the whole window the map does not show, from each edge: the
+ *  frame it is seen through. */
+export function mapFrame(width: number, height: number, peek: boolean, open: boolean): Edges {
+  const l = cityLayout(width);
+  if (l.phone) return { top: TOPBAR, right: 0, bottom: sheetHeight(height, peek) + FOOT, left: 0 };
+  return { top: MARGIN, right: MARGIN, bottom: MARGIN, left: open ? l.mapLeftOpen : l.mapLeft };
 }
 
-/** Where a preview's top goes: level with the row it belongs to, so the
- *  pointer reaches it by moving straight across, but never off the window. */
-export function previewTop(rowTop: number, panelHeight: number, viewportHeight: number): number {
-  const lowest = Math.max(MARGIN, viewportHeight - MARGIN - panelHeight);
-  return Math.round(Math.max(MARGIN, Math.min(lowest, rowTop - 8)));
+export const sheetHeight = (height: number, peek: boolean) => (peek ? SHEET_PEEK : Math.round(height * SHEET));
+
+/** The map's padding: its frame, and air inside it so that no pin the map
+ *  frames is cut by an edge. The air gives way before a narrow map does. */
+export function mapPadding(width: number, frame: Edges): Edges {
+  const air = Math.min(AIR, Math.max(16, Math.round((width - frame.left - frame.right) * 0.12)));
+  return { top: frame.top + air + 8, right: frame.right + air, bottom: frame.bottom + air, left: frame.left + air };
 }

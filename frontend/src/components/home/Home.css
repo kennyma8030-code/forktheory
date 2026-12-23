@@ -18,7 +18,7 @@
 }
 
 /* The wall covers the whole screen; the title keeps its own solid backdrop
-   (.hero-front::before), so it stays readable over it. */
+   (.hero-block::before), so it stays readable over it. */
 .wall {
   position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 1.2s ease;
 }
@@ -47,74 +47,66 @@
 @keyframes wall-up { to { transform: translateY(-50%) } }
 .wall-track { height: max-content; animation: wall-up linear infinite }
 
-/* Each card is a box like a row of the list: the theme's surface, its
-   hairline and lift, the name in the display face and the label in the
-   accent's small capitals. */
+/* Each card is a card of the list (city/City.css): its surface and lift, the
+   name as a name is set there, and the ranking it leads over it. */
 .wall-card {
   width: calc(270px * var(--s)); padding: calc(18px * var(--s)); margin-bottom: calc(14px * var(--s));
-  border-radius: calc(16px * var(--s)); background: var(--surface); border: 1px solid var(--line);
-  box-shadow: var(--lift);
+  border-radius: calc(var(--r-card) * var(--s)); background: var(--card); box-shadow: var(--lift);
 }
 .wall-layer.near .wall-card { margin-bottom: calc(36px * var(--s)); box-shadow: var(--lift), var(--shadow-soft) }
 .wall-quote { font-size: calc(17px * var(--s)); font-weight: 500; line-height: 1.4 }
-.wall-sub { margin-top: calc(8px * var(--s)); font-size: calc(12px * var(--s)); font-weight: 600; color: var(--muted) }
-.wall-label {
-  font-size: calc(12px * var(--s)); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent);
-}
+.wall-sub { margin-top: calc(8px * var(--s)); font-size: calc(12px * var(--s)); font-weight: 500; color: var(--muted) }
+.wall-label { font-size: calc(13px * var(--s)); font-weight: 600; color: var(--accent-text) }
 .wall-name {
-  margin-top: calc(4px * var(--s)); font-family: var(--display); font-weight: 800; font-size: calc(24px * var(--s)); line-height: 1.15;
-  letter-spacing: -.02em;
+  margin-top: calc(4px * var(--s)); font-weight: 650; font-size: calc(23px * var(--s)); line-height: 1.2; letter-spacing: -.015em;
 }
 
-/* The switch between night and day, where the cities screen has it. */
+/* The switch between night and day, and the profile, in the same corner of
+   both screens. They lie over the wall on the first and the map on the
+   second, so they stand on a ground of their own. */
 .hero-bar { position: absolute; top: 20px; right: 24px; z-index: 3; pointer-events: auto }
+.home .bar-tools { padding: 0 4px; border: 1px solid var(--rim); border-radius: var(--r-pill); background: var(--raise); box-shadow: var(--cast-up) }
 
 .hero-front {
   position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 20px; padding: 0 20px 72px; text-align: center; pointer-events: none; will-change: transform, filter;
+  padding: 0 20px 72px; text-align: center; pointer-events: none; will-change: transform, filter;
   transform: translateY(calc(var(--p) * -800px)); opacity: calc(1 - var(--p) * 1.3); filter: blur(calc(var(--p) * 18px));
 }
-/* Solid straight behind the wordmark, tagline and search, easing to nothing
-   beyond them, so the name never fights map labels and the map still shows
-   at the edges. --t is the wordmark's size; the block is about 6 of it wide
-   and 1.85 tall, and the ellipse is 1.7x and 2x that, centred on the block
-   (the front's 72px bottom padding puts the block's centre 36px above the
-   middle). The front is a stacking context (its transform), so z-index -1
-   puts this above the wall and the map and below the text. */
-.hero-front { --t: clamp(64px, 12vw, 168px) }
-.hero-front::before {
-  content: ""; position: absolute; z-index: -1; left: 50%; top: calc(50% - 36px);
-  width: min(max(calc(var(--t) * 6.4), 140%), 1100px); height: max(calc(var(--t) * 3.7), 420px);
-  transform: translate(-50%, -50%); pointer-events: none;
-  background: radial-gradient(
-    ellipse closest-side at 50% 50%,
-    var(--ground) 0, var(--ground) 56%,
-    color-mix(in srgb, var(--ground) 88%, transparent) 70%,
-    color-mix(in srgb, var(--ground) 45%, transparent) 82%,
-    color-mix(in srgb, var(--ground) 12%, transparent) 93%,
-    transparent 100%
-  );
+/* --t is the wordmark's size. */
+.hero-block {
+  --t: clamp(64px, 12vw, 168px);
+  position: relative; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 20px;
+}
+/* The ground itself behind the wordmark, tagline and search, going soft
+   beyond them, so that no card runs into a letter and the wall still fills
+   the rest. It is the block's own box, so it holds however wide the name is
+   set; the blur eats 64px of it, which is why it starts further out. The
+   front is a stacking context (its transform), so z-index -1 puts this above
+   the wall and below the text. */
+.hero-block::before {
+  content: ""; position: absolute; z-index: -1; inset: -76px -96px; border-radius: 120px; background: var(--ground); filter: blur(32px); pointer-events: none;
 }
 .hero-title {
-  font-family: var(--display); font-weight: 800; font-size: var(--t); line-height: .9; letter-spacing: -.04em;
+  font-weight: 800; font-size: var(--t); line-height: .9; letter-spacing: -.04em;
 }
 .hero-title span { color: var(--accent) }
 .hero-tag { max-width: 480px; font-size: 20px; font-weight: 500; line-height: 1.35; color: var(--ink-2) }
 .hero-search { width: min(620px, 100%); min-height: 68px; margin-top: 10px; pointer-events: auto }
 
 .hero-cue {
-  position: absolute; left: 50%; bottom: 20px; z-index: 1; transform: translateX(-50%);
-  display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 120px; min-height: 56px; padding: 0;
-  border: 0; background: none; color: var(--ink); font-size: 13px; font-weight: 600; opacity: calc(1 - var(--p) * 4);
+  position: absolute; left: 50%; bottom: 24px; z-index: 1; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 20px; border: 1px solid var(--rim-2); border-radius: var(--r-pill);
+  background: var(--raise); box-shadow: var(--cast-up); color: var(--ink); font-size: 14px; font-weight: 600; opacity: calc(1 - var(--p) * 4);
+  transition: background-color var(--move);
 }
-.hero-cue:hover { color: var(--accent) }
-@keyframes bob { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(10px) } }
+.hero-cue:hover { background: var(--card-up) }
+@keyframes bob { 0%, 100% { transform: translateY(-1px) } 50% { transform: translateY(3px) } }
 .bob { animation: bob 1.6s ease-in-out infinite }
 
 /* ---- Second screen: the cities over the map ---- */
 
 .cities {
-  --halo: 0 0 .5em var(--ground), 0 0 .12em color-mix(in srgb, var(--ground) 70%, transparent);
+  --halo: 0 0 .06em var(--ground), 0 0 .14em var(--ground), 0 0 .24em var(--ground), 0 0 .5em var(--ground);
   position: relative; min-height: 100vh; min-height: 100svh; overflow: hidden;
   padding: clamp(88px, 9.2vw, 132px) clamp(20px, 5vw, 64px) 56px; display: flex; align-items: flex-start;
 }
@@ -129,16 +121,18 @@
   display: flex; align-items: center; justify-content: space-between;
 }
 .cities-bar .wordmark { font-size: 22px; text-shadow: var(--halo) }
-/* --city is the names' size: big enough to be the page's hero list, and still
-   inside a 360px screen for the longest name. --halo is a soft glow of the
-   ground colour, flat, that only keeps text readable over the bare map. */
+/* --city is the names' size: big enough to be the page's hero list, still
+   inside a 360px screen for the longest name, and no more than lets all of
+   them stand in the window, where a scroll steps through them (Home.tsx).
+   --halo is a soft glow of the ground colour, close and dense enough to put
+   out the map's own town names under these, and otherwise leaves it bare. */
 .cities-list {
-  --city: clamp(40px, 7.2vw, 104px);
+  --city: clamp(40px, min(7.2vw, 8.4svh), 104px);
   position: relative; z-index: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start;
   gap: clamp(2px, .35vw, 8px);
 }
 .cities-kicker {
-  margin-bottom: 14px; font-size: 13px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--ink-2);
+  margin-bottom: 14px; font-size: 15px; font-weight: 600; color: var(--ink-2);
   text-shadow: var(--halo);
 }
 /* The names are flat on the map. The highlighted one (under the cursor, or
@@ -146,26 +140,27 @@
    toward the reader: it grows from its left edge while the rest shrink back. */
 .city-name {
   display: flex; align-items: center; gap: .3em; min-height: 44px; padding: .03em 0; border: 0; background: none; text-align: left;
-  font-family: var(--display); font-weight: 800; font-size: var(--city); line-height: 1.1; letter-spacing: -.035em;
+  font-weight: 700; font-size: var(--city); line-height: 1.1; letter-spacing: -.035em;
   color: var(--off); text-shadow: var(--halo); transform-origin: left center; scale: .82;
   transition: color .25s ease, scale .35s var(--ease), opacity .35s var(--ease);
 }
 .city-name[aria-pressed="true"] {
   position: relative; z-index: 1; color: var(--ink); scale: 1.42;
 }
-.city-name svg { flex-shrink: 0; width: .62em; height: .62em; color: inherit }
+/* The arrow promises a board, and slides out from behind the name it is for. */
+.city-name svg { flex-shrink: 0; width: .62em; height: .62em; opacity: 0; transform: translateX(-.3em); transition: opacity .25s ease, transform .35s var(--ease) }
+.city-name[aria-pressed="true"] svg { opacity: 1; transform: none }
 /* Once a city is chosen the others dim while the page fades. */
 .cities-list.picked .city-row { transition: opacity .35s var(--ease) }
 .cities-list.picked .city-row:not(.picked) { opacity: .4 }
 /* A name and, for a city without a board, its note beside it. */
 .city-row { position: relative; display: flex; align-items: center; gap: 16px; min-width: 0 }
-/* A city without a board yet, once chosen: a quiet pill beside its name in
-   the accent's small capitals, on the panel's colour so it reads over the map. */
+/* A city without a board yet, once chosen: a quiet pill beside its name, on
+   a ground of its own so it reads over the map. */
 .city-soon {
   flex-shrink: 0; padding: 6px 12px; border-radius: var(--r-pill);
-  background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift);
-  font-family: var(--body); font-size: 12px; font-weight: 700; line-height: 1.3; letter-spacing: .08em; text-transform: uppercase;
-  color: var(--accent); white-space: nowrap;
+  background: var(--raise); border: 1px solid var(--rim-2); box-shadow: var(--cast-up);
+  font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--ink-2); white-space: nowrap;
 }
 .city-name.skel { width: min(420px, 70vw); margin: 6px 0 }
 .cities-err { max-width: 420px; font-size: 15px; color: var(--ink-2) }
@@ -175,6 +170,9 @@
 
 @media (max-width: 720px) {
   .wall-layer.near { display: none }
+  /* The wall leaves the map bare around the title here, so the ground is let through less of it. */
+  .home { --veil: color-mix(in srgb, var(--ground) 95%, transparent) }
+  .hero { background: linear-gradient(to bottom, var(--veil) 0, var(--veil) 84%, transparent 100%) }
   /* Too narrow for cards beside the title, so they keep to bands above and below it. */
   .wall {
     -webkit-mask-image: linear-gradient(180deg, #000 0, transparent 24%, transparent 70%, #000 100%);
@@ -188,6 +186,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .wall-track, .bob { animation: none }
-  .city-name, .cities-list.picked .city-row { transition: none }
+  .city-name, .city-name svg, .cities-list.picked .city-row { transition: none }
   .home, .home.gone, .wall { transition: none }
 }

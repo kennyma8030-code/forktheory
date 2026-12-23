@@ -42,7 +42,7 @@ function Value({ field, m }: { field: Field; m: Partial<ExtractionFields> }) {
         <>
           {notes.map((n, i) => (
             <span key={i} className="ex-line">
-              <i>{n.about}</i> {n.text}
+              <b>{n.about}</b> {n.text}
             </span>
           ))}
         </>

@@ -150,6 +150,9 @@ def keep(entity_key: EntityKey, body: MyPlaceIn, email: Keeper, sub: Sub, respon
     with writing():
         try:
             mine.save(conn, email, sub, entity_key, name, body.status, visited, ratings, note)
+        except mine.NoNotes:
+            raise HTTPException(status_code=503,
+                                detail="notes cannot be saved yet; the place can be kept without one")
         except mine.TooMany:
             raise HTTPException(status_code=409,
                                 detail=f"an account keeps at most {mine.MAX_PLACES:,} places")

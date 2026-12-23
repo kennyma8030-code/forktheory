@@ -75,7 +75,7 @@ const keyOf = (i: LedgerItem) => i.entity_key;
 // (hooks/usePrefetch.ts); anything the reader has narrowed, and every page
 // after the first, is asked for as it always was.
 const isDefault = (r: Route) =>
-  r.sort === DEFAULT_SORT && r.window === null && !r.topic && !r.cuisine && !r.borough && !r.needs.length && !r.flaws.length;
+  r.sort === DEFAULT_SORT && r.window === null && !r.topic && !r.cuisine && !r.borough && !r.hood && !r.needs.length && !r.flaws.length;
 
 // One Ranked per answer, so the list a memo hit draws and the one the load
 // returns for the same answer are the same objects and nothing downstream
@@ -92,7 +92,7 @@ function pathOf(route: Route, offset: number, bbox = ""): string {
   const sort = sortOf(route.sort);
   const window = route.window ?? sort.window;
   return sort.board
-    ? boardsPath(sort.board, window, route.cuisine, route.borough, RANKING_PAGE, offset, bbox)
+    ? boardsPath(sort.board, window, route, RANKING_PAGE, offset, bbox)
     : ledgerPath(ledgerFilters(route, window), RANKING_PAGE, offset, bbox);
 }
 
@@ -104,7 +104,7 @@ export async function readRanking(route: Route, offset: number, signal?: AbortSi
   const window = route.window ?? sort.window;
   const share = sharesFirstPage(offset, bbox, isDefault(route));
   if (sort.board) {
-    return shaped(await api.boards(sort.board, window, route.cuisine, route.borough, signal, RANKING_PAGE, route.city, offset, share, bbox));
+    return shaped(await api.boards(sort.board, window, route, signal, RANKING_PAGE, route.city, offset, share, bbox));
   }
   return shaped(await api.ledger(ledgerFilters(route, window), signal, RANKING_PAGE, route.city, offset, share, bbox));
 }
@@ -133,7 +133,7 @@ export function useRanking(route: Route, enabled: boolean, bbox = ""): Ranking {
   // Everything the answer depends on. The city is in it so one city's rows
   // never stand in for another's while the next loads.
   const query = sort.board
-    ? `${sort.board}|${window}|${route.cuisine}|${route.borough}`
+    ? boardsPath(sort.board, window, route)
     : ledgerParams(filters);
   const list = `${route.city}|${query}`;
   const key = enabled ? `${list}|${bbox}|${attempt}` : null;
@@ -154,7 +154,7 @@ export function useRanking(route: Route, enabled: boolean, bbox = ""): Ranking {
   const [pinTry, setPinTry] = useState<{ key: string | null; n: number }>({ key: null, n: 0 });
   const tries = pinTry.key === key ? pinTry.n : 0;
   const placed = useFetch<PinRow[]>(key && `${key}#${tries}`, (signal) =>
-    (sort.board ? api.boardPins(sort.board, route.cuisine, route.borough, signal, bbox) : api.ledgerPins(filters, signal, bbox)));
+    (sort.board ? api.boardPins(sort.board, route, signal, bbox) : api.ledgerPins(filters, signal, bbox)));
   useEffect(() => {
     if (!placed.error || !key || tries >= PIN_RETRIES) return;
     const t = setTimeout(() => setPinTry({ key, n: tries + 1 }), PIN_RETRY_MS);

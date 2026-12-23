@@ -1,0 +1,46 @@
+/* The search, laid over the page (Palette.tsx). */
+.pal-veil {
+  position: fixed; inset: 0; z-index: 60; background: var(--veil); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  display: flex; justify-content: center; align-items: flex-start; visibility: hidden; opacity: 0; transition: opacity .24s, visibility 0s .24s;
+}
+.pal-veil.on { visibility: visible; opacity: 1; transition: opacity .24s }
+.pal {
+  --edge: 18px; position: relative; width: min(620px, calc(100vw - 32px)); margin-top: 12vh; border: 1px solid var(--rim-2); border-radius: 22px;
+  background: var(--sheet); box-shadow: var(--cast-pop); overflow: hidden; transform: translateY(-12px) scale(.98); transition: transform .36s var(--out);
+}
+.pal-veil.on .pal { transform: none }
+.pal-in { height: 64px; padding: 0 14px 0 22px; border-bottom: 1px solid var(--rim); display: flex; align-items: center; gap: 16px }
+.pal-in > svg.i { color: var(--muted) }
+.pal-in input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: none; font-size: 17px }
+.pal-x { flex-shrink: 0; height: 32px; padding: 0 8px; border: 0; border-radius: 9px; background: none; color: var(--muted); display: flex; align-items: center; transition: background-color var(--move), color var(--move) }
+.pal-x:hover { background: var(--wash); color: var(--ink) }
+.pal-x kbd { font: 500 13px/20px var(--body) }
+.pal-x svg.i { display: none }
+.pal-b { max-height: min(480px, 60vh); padding: 4px 10px 12px; overflow: hidden auto; overscroll-behavior: contain }
+.pal-b h3 { padding: 14px 12px 6px; color: var(--muted); font: 600 12.5px/18px var(--body); letter-spacing: 0 }
+.pal-r {
+  width: 100%; height: 54px; padding: 0 12px; border: 0; border-radius: 14px; background: none; display: flex; align-items: center; gap: 14px; text-align: left;
+  scroll-margin: 40px 0 12px; transition: background-color .12s, box-shadow .12s; animation: rise .28s var(--out) backwards;
+}
+.pal-r[aria-selected="true"] { background: var(--card-up); box-shadow: inset 0 0 0 1px var(--rim) }
+.pal-i { flex-shrink: 0; width: 36px; height: 36px; color: var(--muted); display: flex; align-items: center; justify-content: center }
+.pal-i.ask { color: var(--accent-text) }
+.pal-n { flex-shrink: 0; max-width: 60%; font-size: 15.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.pal-n:has(+ .pal-m:empty) { max-width: none; flex: 0 1 auto }
+.pal-m { flex: 1; min-width: 0; color: var(--muted); font-size: 14px; font-weight: 500; letter-spacing: .002em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.pal-m:empty { flex: 0 }
+.pal-r .score { font-size: 15px }
+.pal-note { padding: 14px 12px 6px; color: var(--muted); font-size: 14px; font-weight: 500 }
+.pal-wait { padding: 12px; display: flex; flex-direction: column; gap: 12px }
+.pal-wait .skel { height: 30px; border-radius: 10px }
+
+@media (max-width: 720px) {
+  /* As tall as the keyboard leaves, with a cross in place of a key a phone has not got. */
+  .pal { width: calc(100vw - 20px); margin-top: 10px }
+  .pal-in { padding: 0 10px 0 18px; gap: 12px }
+  .pal-x { width: 40px; height: 40px; padding: 0; justify-content: center }
+  .pal-x kbd { display: none }
+  .pal-x svg.i { display: block }
+  .pal-b { max-height: calc(100dvh - 100px); padding: 4px 6px 10px }
+  .pal-r { gap: 12px }
+}

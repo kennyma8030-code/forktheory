@@ -19,7 +19,7 @@
           if (kept === "system" && matchMedia("(prefers-color-scheme: light)").matches) theme = "day";
         } catch (e) {}
         document.documentElement.setAttribute("data-theme", theme);
-        document.querySelector('meta[name="theme-color"]').setAttribute("content", theme === "day" ? "#EFEBE3" : "#151B22");
+        document.querySelector('meta[name="theme-color"]').setAttribute("content", theme === "day" ? "#F2EFE9" : "#282624");
       })();
     </script>
     <style>
@@ -28,18 +28,18 @@
          written out for the same reason as the script above, and chosen by
          the data-theme that script has already set. Night is the default. */
       #loading {
-        --bg: #151B22;
+        --bg: #282624;
         --fg: #E6E4DE;
         position: fixed; inset: 0; z-index: 1000;
         display: flex; align-items: center; justify-content: center;
         background: var(--bg); color: var(--fg);
         /* Not the webfont, which has not arrived and must not be waited for:
-           a bold grotesque close to Bricolage Grotesque. Named alone, so
+           a bold grotesque close to the page's own. Named alone, so
            the word does not change shape if the font lands while it is up. */
         font: 800 14px/1 "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
         letter-spacing: .34em; text-indent: .34em;
       }
-      :root[data-theme="day"] #loading { --bg: #EFEBE3; --fg: #15171A; }
+      :root[data-theme="day"] #loading { --bg: #F2EFE9; --fg: #15171A; }
       /* The same element when the app never started (script below). */
       #loading.failed {
         flex-direction: column; gap: 12px; text-align: center; padding: 0 16px;
@@ -52,20 +52,7 @@
     </style>
     <!-- The name is set from src/brand.ts when the app starts. -->
     <title>forktheory</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- Not render-blocking (media swaps to "all" once it has loaded): the
-         loading screen is the first paint, whatever the font host is doing. -->
-    <link
-      rel="stylesheet" media="print" onload="this.media='all'"
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&display=swap"
-    />
-    <noscript>
-      <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&display=swap"
-      />
-    </noscript>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body>
     <!-- Up from the first paint; the app lifts it (hooks/useLoadingScreen.ts).

@@ -605,12 +605,8 @@ class Tools(AppCase):
         items = self.comments("alpha", voice="opinions", limit=50)["items"]
         self.assertEqual({i["voice"] for i in items}, {"positive", "negative"})
 
-    def test_labels_are_the_sites_words(self):
-        """The badge wording is the frontend's BADGE_LABEL, and no label a
-        reply carries is an identifier."""
-        with open(f"{apptest.ROOT}/frontend/src/lib/rating.ts", encoding="utf-8") as f:
-            block = re.search(r"BADGE_LABEL[^{]*\{([^}]*)\}", f.read()).group(1)
-        self.assertEqual(dict(re.findall(r'(\w+):\s*"([^"]*)"', block)), common.BADGE_WORDING)
+    def test_labels_are_words(self):
+        """No label a reply carries is an identifier."""
         for words in (*common.PRICE_NAMES.values(), *common.VOICE_WORDING.values(),
                       *common.BADGE_WORDING.values()):
             self.assertNotIn("_", words)

@@ -1,12 +1,13 @@
 export type AspectKey = "food" | "value" | "service" | "atmosphere" | "wait";
-export type Category = "top" | "gems";
+/** rising is not a sort of the list: the Trending page reads it. */
+export type Category = "top" | "gems" | "rising";
 export type WindowDays = 7 | 14 | 30 | 90 | 180 | 365;
 export type Need = "value" | "atmosphere" | "service" | "wait";
 /** An aspect a place does badly on: the bottom tenth of scored places. */
 export type Flaw = AspectKey;
-/** A row of /api/names: [key, name|null, cuisine, borough, mentions, aliases|null, flags].
+/** A row of /api/names: [key, name|null, cuisine, borough, mentions, aliases|null, flags, percent|null, neighborhood|null].
  *  name is null when it is just the key in title case; flags: 1 chain, 2 closed. */
-export type NameRow = [string, string | null, string | null, string | null, number, string[] | null, number];
+export type NameRow = [string, string | null, string | null, string | null, number, string[] | null, number, number | null, string | null];
 /** A row of /api/ledger/pins and /api/boards/pins: [position, key, name, lat, lng, percent, cuisine].
  *  percent is the place's percent positive, or null with too few voices; cuisine is its
  *  cuisine label or null (both absent from an older API).
@@ -62,6 +63,8 @@ export interface LedgerItem {
   // and then the place is listed without a pin.
   location?: Location | null;
   location_count?: number;
+  /** One short line on the place, cut from its summary; null without one. */
+  brief?: string | null;
 }
 
 /** One location of a place. `address` is as the city's licence writes it, in capitals. */
@@ -107,6 +110,14 @@ export interface FacetValue {
   n: number;
 }
 
+/** The neighborhoods a city's lists can be kept to, under the borough (or
+ *  other area) they are in; a city with none worth grouping by has one group
+ *  named "" (/api/neighborhoods). Most places first. */
+export interface HoodGroup {
+  area: string;
+  hoods: FacetValue[];
+}
+
 export interface Facets {
   cuisines: FacetValue[];
   boroughs: FacetValue[];
@@ -134,6 +145,10 @@ export interface RestaurantSummary {
   service: number | null;
   atmosphere: number | null;
   wait: number | null;
+  // From the city's own record of the place; null when the name matched none.
+  is_chain: boolean | null;
+  closed: boolean | null;
+  location_count: number | null;
 }
 
 export interface PlaceSummary {
@@ -170,6 +185,9 @@ export interface Mention {
   is_negated: boolean;
   is_firsthand: boolean | null;
   aspects: Partial<Aspects> | null;
+  /** What it says of the place overall, by the rating's own tests: null when
+   *  it states no opinion. Absent from a search's evidence. */
+  said?: "positive" | "negative" | "neutral" | "recommendation" | null;
   // Only from /voices: what this mention counted as, and the level it carried.
   voice?: string | null;
   level?: number | null;
@@ -187,10 +205,15 @@ export interface Page<T> {
   offset: number;
 }
 
-/** A restaurant a stream comment mentions. */
+/** A restaurant a stream comment mentions: what it is, where, and its percent
+ *  positive, as the map's pins carry them. Absent from an older API. */
 export interface FeedPlace {
   key: string;
   name: string;
+  cuisine?: string | null;
+  neighborhood?: string | null;
+  pct?: number | null;
+  location?: Location | null;
 }
 
 /** One post or comment in the live stream, newest first. `cursor` is opaque:
@@ -380,6 +403,9 @@ export interface SearchItem {
    *  read by position (api.searchMatched). Null with the board's own count. */
   mention_ids: number[] | null;
   comments: Mention[];
+  /** One line on the place, given with the board's own count, whose
+   *  comments are not about what was searched for. */
+  brief?: string | null;
   /** Where the map pins it; null when its coordinates are not known. */
   location: Location | null;
 }

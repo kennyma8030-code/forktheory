@@ -6,6 +6,7 @@ import { Brand } from "../Brand";
 import { cityLineup, type LineupCity } from "../../lib/cities";
 import { countWord } from "../../lib/format";
 import { stepIndex, wheelGestures } from "../../lib/gesture";
+import { calm } from "../../lib/motion";
 import type { Theme } from "../../lib/theme";
 import { Icon } from "../Icon";
 import { MapCredit } from "../MapCredit";
@@ -105,7 +106,7 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
   useEffect(() => {
     if (hidden) return;
     const el = root.current;
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still = calm();
     const wheel = wheelGestures();
     let raf = 0;
     let settle = 0;
@@ -129,7 +130,7 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
     // reader has scrolled at all.
     const rest = () => {
       auto = false;
-      if (!calm && !pressed && userAt > -Infinity && between(progress())) carry(heading);
+      if (!still && !pressed && userAt > -Infinity && between(progress())) carry(heading);
     };
     const carry = (to: 1 | -1) => {
       auto = true;
@@ -137,14 +138,14 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
       // and would otherwise never be seen to end.
       window.clearTimeout(settle);
       settle = window.setTimeout(rest, 400);
-      (to > 0 ? list.current : hero.current)?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+      (to > 0 ? list.current : hero.current)?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
     };
 
     const update = () => {
       raf = 0;
       if (!el || !hero.current || !list.current) return;
       lastY.current = window.scrollY;
-      if (calm) return;
+      if (still) return;
       const q = progress();
       if (lastQ !== undefined && q !== lastQ) heading = q > lastQ ? 1 : -1;
       if (!auto && byUser() && lastQ !== undefined && q !== lastQ && between(q)) carry(heading);
@@ -280,7 +281,7 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
       if (wasHidden.current && hero.current) {
         window.scrollTo(0, hero.current.offsetHeight);
         // With reduced motion nothing follows the scroll, so the hero is left as it is.
-        if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) el.style.setProperty("--p", "1");
+        if (!calm()) el.style.setProperty("--p", "1");
       } else if (!loaded.current) {
         window.history.scrollRestoration = "manual";
         window.scrollTo(0, 0);
@@ -304,25 +305,27 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
           <ProfileMenu />
         </div>
         <div className="hero-front">
-          <h1 className="hero-title">
-            <Brand />
-          </h1>
-          <p className="hero-tag">{TAGLINE}</p>
-          <div className="hero-search">
-            {scopes.length > 0 && (
-              <Search
-                scopes={scopes} variant="hero" label="Search a restaurant, dish or neighborhood" hints={HINTS}
-                onPlace={onPlace} onSearch={onSearch} onAsk={onAsk}
-              />
-            )}
+          <div className="hero-block">
+            <h1 className="hero-title">
+              <Brand />
+            </h1>
+            <p className="hero-tag">{TAGLINE}</p>
+            <div className="hero-search">
+              {scopes.length > 0 && (
+                <Search
+                  scopes={scopes} label="Search a restaurant, dish or neighborhood" hints={HINTS}
+                  onPlace={onPlace} onSearch={onSearch} onAsk={onAsk}
+                />
+              )}
+            </div>
           </div>
         </div>
         <button
           type="button" className="hero-cue"
-          onClick={() => list.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          onClick={() => list.current?.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "start" })}
         >
           Pick a city
-          <Icon name="down" size={28} className="bob" />
+          <Icon name="down" size={16} className="bob" />
         </button>
       </section>
 
@@ -349,8 +352,8 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
                   onClick={() => choose(c)}
                 >
                   {c.name}
-                  {/* The arrow promises a board; a city without one gets its note instead, once chosen. */}
-                  {on && c.board && <Icon name="arrow" size={36} stroke={2.6} />}
+                  {/* A city without a board has no arrow; it gets its note instead, once chosen. */}
+                  {c.board && <Icon name="arrow" size={36} stroke={2.4} />}
                 </button>
                 {/* A city without a board always says so to a screen reader,
                     as the button's description; the eye sees the same note

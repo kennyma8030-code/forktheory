@@ -1,0 +1,42 @@
+/* The Trending page: the list's cards (city/City.css) with a rise, or a
+   comment, where the score would be. */
+
+/* Its tabs draw the line under the head themselves. */
+.p-trend .head { padding-bottom: 0 }
+.p-trend .head::after { content: none }
+.p-trend .cards { padding-top: 14px }
+
+/* ---- On the rise ---- */
+.card.trend { padding-top: 12px; padding-bottom: 12px }
+.card.trend .who { margin-right: 12px }
+.rise { position: relative; z-index: 1; flex-shrink: 0; display: flex; align-items: center }
+.spark { width: 70px; height: 30px; margin-right: 6px; display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; align-items: end }
+.spark i { height: var(--h); border-radius: 2px; background: var(--track); transform-origin: 50% 100%; animation: spark-in .7s calc(150ms + var(--i, 0) * 45ms + var(--n) * 20ms) var(--out) backwards }
+.spark i.new { background: var(--ink-2) }
+@keyframes spark-in { from { transform: scaleY(0) } }
+.up-n { min-width: 62px; color: var(--ink); display: flex; align-items: center; justify-content: flex-end; gap: 5px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums }
+.up-n svg.i { color: var(--accent-text) }
+
+/* ---- Just said ---- */
+.card.said { padding-top: 14px; padding-bottom: 14px }
+.said-h { min-height: 36px; display: flex; align-items: center }
+.card .said-h .who { margin-right: 0 }
+.said .cmt { padding: 10px 0 0 2px }
+.said .cmt-b { white-space: pre-line; overflow: hidden }
+.said :is(.cmt-more, .src) { position: relative; z-index: 1 }
+.said-also { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; line-height: 20px }
+
+/* ---- Not yet ---- */
+.card.soon { pointer-events: none }
+.card .soon-t { flex-shrink: 0; width: 42px; height: 42px; border-radius: 50% }
+.card.soon .who .skel { width: 58%; height: 14px }
+.card.soon .who .skel + .skel { width: 40%; height: 10px; margin-top: 9px }
+.soon-n { width: 138px; height: 26px }
+.said .soon-t { width: 36px; height: 36px }
+.soon-b { padding: 16px 0 10px 2px; display: grid; gap: 11px }
+.soon-b .skel { height: 11px }
+.soon-b .skel:last-child { width: 64% }
+
+@media (max-width: 1380px) {
+  .spark { width: 56px; margin-right: 0 }
+}

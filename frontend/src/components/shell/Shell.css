@@ -1,0 +1,131 @@
+/* The frame every page of a city stands in: the side bar on the ground, and
+   the list, the restaurant and the map as panels let into it. The widths are
+   lib/layout.ts's, handed over as custom properties by App.tsx, because the
+   map is padded by the same numbers. */
+.shell { position: fixed; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; animation: settle .5s var(--out) backwards }
+.shell > * { pointer-events: auto }
+@keyframes settle { from { opacity: 0 } }
+
+/* The page's one map shows through a window in the frame. It is clipped, not
+   resized: moving the frame's edge must not make the map draw itself again. */
+.map-stage { clip-path: inset(0 0 0 0 round 0px); transition: clip-path var(--slow) }
+.map-stage.framed { clip-path: inset(var(--g) var(--g) var(--g) var(--map-x) round var(--r-inner) var(--r-outer) var(--r-outer) var(--r-inner)) }
+
+/* Every panel is let into the ground: a shadow inside its top edge, light on its lip. */
+.col, .place, .mapwin, .full { position: absolute; top: var(--g); bottom: var(--g); box-shadow: var(--lip) }
+.col::after, .place::after, .mapwin::after, .full::after { content: ""; position: absolute; inset: 0; z-index: 8; border-radius: inherit; box-shadow: var(--in); pointer-events: none }
+.col { z-index: 3; left: var(--side-w); width: var(--list-w); border-radius: var(--r-outer) var(--r-inner) var(--r-inner) var(--r-outer); background: var(--sheet); overflow: hidden }
+.place {
+  z-index: 2; left: calc(var(--side-w) + var(--list-w) + var(--bar)); width: var(--place-w); border-radius: var(--r-inner); background: var(--sheet); overflow: hidden;
+  visibility: hidden; opacity: 0; transform: translateX(-20px); transition: transform var(--slow), opacity .24s, visibility 0s .46s;
+}
+.place.on { visibility: visible; opacity: 1; transform: none; transition: transform var(--slow), opacity .3s .08s }
+/* No room beside the list: the restaurant lies over it. */
+.over .place { z-index: 4; left: var(--side-w); width: var(--list-w); border-radius: var(--r-outer) var(--r-inner) var(--r-inner) var(--r-outer) }
+.mapwin { z-index: 1; left: var(--map-x); right: var(--g); border-radius: var(--r-inner) var(--r-outer) var(--r-outer) var(--r-inner); transition: left var(--slow) }
+.shell > .mapwin { pointer-events: none }
+.mapwin > * { pointer-events: auto }
+.full { z-index: 7; left: var(--side-w); right: var(--g); border-radius: var(--r-outer); background: var(--sheet); overflow: hidden; animation: settle .24s ease backwards }
+
+/* ---- The side bar: one grid for every row, an icon's column then the word ---- */
+.side { position: absolute; inset: 0 auto 0 0; z-index: 5; width: var(--side-w); padding: 0 12px 14px; display: flex; flex-direction: column }
+.side-top { flex-shrink: 0; height: 78px; padding: 14px 0 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 4px }
+.logo { color: var(--ink); font-size: 20px; line-height: 1; text-decoration: none }
+.logo:hover { color: var(--ink) }
+.logo-k { display: none; color: var(--accent-text) }
+.city-b { max-width: 100%; height: 32px; padding: 0 7px; border: 0; border-radius: 10px; background: none; color: var(--ink-2); display: inline-flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 600; white-space: nowrap; transition: background-color var(--move), color var(--move) }
+.city-b > span { overflow: hidden; text-overflow: ellipsis }
+.city-b:hover, .city-b[aria-expanded="true"] { background: var(--wash); color: var(--ink) }
+.city-b svg.i { color: var(--muted) }
+.city-s { display: none }
+.find { flex-shrink: 0; height: 40px; margin-bottom: 16px; padding: 0 12px; border: 1px solid var(--rim); border-radius: 12px; background: var(--card); color: var(--muted); display: flex; align-items: center; gap: 12px; font-size: 14px; transition: border-color var(--move), color var(--move), background-color var(--move) }
+.find svg.i { width: 20px }
+.find:hover { border-color: var(--rim-2); color: var(--ink) }
+.navs { position: relative; min-height: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; overflow: hidden auto; scrollbar-width: none }
+.navs::-webkit-scrollbar { display: none }
+.nav { position: relative; flex-shrink: 0; height: 40px; padding: 0 12px; border-radius: 12px; color: var(--ink-2); display: flex; align-items: center; gap: 12px; font-size: 14.5px; font-weight: 500; text-decoration: none; transition: color var(--move), background-color var(--move) }
+.nav:focus-visible { outline-offset: -2px }
+.nav-i { width: 20px; color: var(--muted); display: flex; justify-content: center; transition: color var(--move), transform .3s var(--spring) }
+.nav:hover { color: var(--ink) }
+.nav:hover:not([aria-current]) { background: var(--wash) }
+.nav:hover .nav-i { transform: scale(1.1) }
+.nav[aria-current] { color: var(--ink); font-weight: 600 }
+.nav[aria-current] .nav-i { color: var(--accent-text) }
+/* Lighter than the ground it lies on, by night and by day. */
+.nav-on { position: absolute; inset: 0 0 auto; height: 40px; border-radius: 12px; background: var(--nav); box-shadow: var(--lip); opacity: 0; transition: transform .36s var(--out), opacity .2s }
+.nav-on.on { opacity: 1 }
+.nav-w { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.nav-head { flex-shrink: 0; height: 36px; margin-top: 16px; padding: 0 12px; color: var(--muted); display: flex; align-items: center; font-size: 12.5px; font-weight: 600 }
+.side-foot { flex-shrink: 0; padding-top: 10px; display: flex; align-items: center; gap: 4px }
+.side-foot .me { flex: 1; min-width: 0; padding: 0 8px }
+.side-foot .me[aria-current] { background: var(--nav) }
+.me-none { flex: 1 }
+.me-face { flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in oklab, var(--accent) 22%, var(--sheet)); color: var(--accent-text); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700 }
+.theme-flip svg.i { transition: transform .4s var(--spring) }
+.theme-flip:hover svg.i { transform: rotate(24deg) }
+
+/* Only the icons, where the words would take the map's room. */
+.icons .side { padding: 0 10px 14px }
+.icons .side-top { height: auto; padding: 22px 0 12px; flex-direction: column; gap: 12px }
+.icons .logo-w { display: none }
+.icons .logo-k { display: block }
+.icons .side-top .dd { max-width: 48px }
+.icons .city-b { height: 28px; padding: 0 4px; font-size: 11.5px; gap: 1px }
+.icons .city-w { display: none }
+.icons .city-s { display: block }
+.icons .city-b svg.i { display: none }
+.icons .side-top .dd-menu { left: 0 }
+.icons :is(.find > span, .nav-w, .nav-head) { display: none }
+.icons .find, .icons .nav { padding: 0; justify-content: center }
+.icons .navs { gap: 4px }
+.icons .side-foot { flex-direction: column-reverse; gap: 8px }
+.icons .side-foot .me { flex: none; width: 40px }
+.icons .me-none { display: none }
+
+/* ---- On the map ---- */
+.map-zoom { position: absolute; right: 14px; bottom: 14px; z-index: 5; display: flex; flex-direction: column; border: 1px solid var(--rim); border-radius: 13px; background: var(--raise); box-shadow: var(--cast-up); overflow: hidden }
+.map-zoom button { width: 38px; height: 38px; padding: 0; border: 0; background: none; color: var(--ink); display: flex; align-items: center; justify-content: center; transition: background-color var(--move) }
+.map-zoom button + button { border-top: 1px solid var(--rim) }
+.map-zoom button:hover { background: var(--wash) }
+.map-zoom button:focus-visible { outline-offset: -3px }
+.map-zoom button svg.i { transition: transform .24s var(--spring) }
+.map-zoom button:active svg.i { transform: scale(.8) }
+.map-area {
+  position: absolute; top: 16px; left: 50%; z-index: 5; height: 38px; padding: 0 16px 0 13px; border: 1px solid var(--rim-2); border-radius: 19px; background: var(--raise); color: var(--ink); box-shadow: var(--cast-up);
+  display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; white-space: nowrap;
+  visibility: hidden; opacity: 0; transform: translate(-50%, -14px); transition: opacity .24s, transform .36s var(--out), visibility 0s .24s, background-color var(--move), color var(--move);
+}
+.map-area.on { visibility: visible; opacity: 1; transform: translate(-50%, 0); transition: opacity .24s, transform .36s var(--out), background-color var(--move), color var(--move) }
+.map-area.set { background: var(--ink); color: var(--sheet) }
+.shell .map-credit { position: absolute; right: 66px; bottom: 14px; z-index: 5; max-width: calc(100% - 84px); padding: 2px 6px; border-radius: 8px; background: color-mix(in oklab, var(--map-land) 82%, transparent); color: var(--map-label); font-size: 10px; font-weight: 500; line-height: 16px; text-align: right }
+.shell .map-credit a { text-decoration: none }
+.shell .map-credit a:hover { text-decoration: underline }
+.toast { --toast-x: 0px }
+
+/* ---- A phone: one panel at a time, the list a sheet over the map ---- */
+.phone.shell { --edge: 18px }
+.top-bar { position: absolute; inset: 0 0 auto; z-index: 9; height: 56px; padding: 0 10px 0 18px; background: var(--ground); display: flex; align-items: center; gap: 6px }
+.top-end { margin-left: auto; display: flex; align-items: center }
+.top-end .me { height: 36px; padding: 0 4px }
+.top-end .nav-w { display: none }
+.foot-bar { position: absolute; inset: auto 0 0; z-index: 9; height: 58px; padding: 0 6px; background: var(--ground); display: flex }
+.foot-bar a { flex: 1; min-width: 0; color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; font-weight: 600; text-decoration: none; transition: color var(--move) }
+.foot-bar a[aria-current] { color: var(--ink) }
+.foot-bar a[aria-current] svg.i { color: var(--accent-text) }
+.phone .col, .phone .place, .phone .full { left: 0; right: 0; width: auto; border-radius: 22px 22px 0 0 }
+.phone .col { top: auto; bottom: 58px; height: var(--sheet-h); transition: height var(--slow) }
+.phone .place { top: 64px; bottom: 58px; z-index: 6; transform: translateY(40px) }
+.phone .place.on { transform: none }
+.phone .full { top: 56px; bottom: 58px; box-shadow: 0 0 0 22px var(--ground) }
+.phone .mapwin { inset: 56px 0 calc(var(--sheet-h) + 58px); border-radius: 0 }
+.phone .mapwin::after, .phone .map-zoom { display: none }
+.phone .map-area { top: 10px }
+.phone .map-credit { right: 6px; bottom: 6px; max-width: calc(100% - 12px) }
+.grab { display: none }
+.phone .grab { position: absolute; inset: 0 0 auto; z-index: 9; height: 18px; padding: 0; border: 0; background: none; display: block }
+.phone .grab::before { content: ""; position: absolute; left: 50%; top: 7px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--rim-2) }
+.phone .col .head { padding-top: 8px }
+.phone .col.tall { height: calc(100% - 58px - 64px) }
+@media (max-width: 720px) {
+  .toast { bottom: 76px }
+}

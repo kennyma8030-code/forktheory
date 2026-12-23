@@ -72,6 +72,14 @@ class Summary(AppCase):
     def test_a_place_without_a_row(self):
         self.assertIsNone(self.detail("katzs")["place_summary"])
 
+    def test_a_list_row_carries_a_line_cut_from_it(self):
+        self.put("cellos", "Regulars love the slice. Some find it salty.")
+        self.put("cellos", "An LA place of the same name.", sub=LA)
+        rows = {i["entity_key"]: i for i in self.client.get("/api/ledger?window=7").json()["items"]}
+        self.assertEqual(rows["cellos"]["brief"], "Regulars love the slice.")
+        self.assertIsNone(rows["abc"]["brief"])
+        self.assertEqual(self.client.get("/api/ledger/entity?key=cellos").json()["brief"], "Regulars love the slice.")
+
     def test_another_citys_summary_of_the_same_name_is_not_shown(self):
         # A summary is keyed by subreddit and name: Los Angeles's place of
         # the same name is a different place, so New York's card neither
@@ -104,6 +112,11 @@ class Summary(AppCase):
             self.assertIsNone(self.detail()["place_summary"])
             # The connection was left usable: the rest of the card still loads.
             self.assertTrue(self.detail()["aspects"] is not None)
+            # And a list comes without its lines, checked and unchecked.
+            for ready in (False, True):
+                queries._summary_ready.update(at=queries.time.monotonic(), ready=ready)
+                rows = self.client.get("/api/ledger?window=7").json()["items"]
+                self.assertEqual({i["brief"] for i in rows}, {None})
         finally:
             self.q("alter table place_summaries_off rename to place_summaries")
 

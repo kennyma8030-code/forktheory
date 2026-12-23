@@ -17,6 +17,9 @@ export interface NameHit {
   cuisine: string | null;
   borough: string | null;
   mentions: number;
+  /** The share who are positive, as a whole percent; null with too few to say. */
+  pct: number | null;
+  hood: string | null;
   chain: boolean;
   closed: boolean;
   /** The alias that matched, when the match was on a spelling people typed
@@ -58,11 +61,11 @@ export function loadNames(city: string): Promise<Entry[]> {
   const had = indexes.get(city);
   if (had) return had;
   const index = api.names(city).then((rows: NameRow[]) =>
-      rows.map(([key, name, cuisine, borough, mentions, aliases, flags]) => {
+      rows.map(([key, name, cuisine, borough, mentions, aliases, flags, pct, hood]) => {
         const display = name ?? capwords(key);
         const own = [...new Set([key, normalize(display)])];
         return {
-          key, name: display, cuisine, borough, mentions,
+          key, name: display, cuisine, borough, mentions, pct: pct ?? null, hood: hood ?? null,
           chain: (flags & 1) !== 0, closed: (flags & 2) !== 0,
           own,
           aliases: (aliases ?? []).map(normalize).filter((a) => a && !own.includes(a)),

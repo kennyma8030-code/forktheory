@@ -4,7 +4,7 @@ import type { AskEvent, AskStatus } from "../api/types";
 import { arrival, failureOf, messagesFor, NO_PROGRESS, progressWith, saveTurns, storeKey, trimHistory, turnFor, type Turn } from "../lib/ask";
 import { useFetch } from "./useFetch";
 
-const sessionStore = (): Storage | null => {
+export const sessionStore = (): Storage | null => {
   try {
     return window.sessionStorage;
   } catch {

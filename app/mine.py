@@ -14,6 +14,9 @@ come to name one place read as the newer one, and the next save folds them
 together.
 """
 
+import time
+
+from . import queries
 from .db import fetch_all, fetch_one, fetch_value, transaction
 
 RATED = ("overall", "taste", "value", "service", "atmosphere", "wait")
@@ -35,6 +38,40 @@ class TooMany(Exception):
     """The account already keeps MAX_PLACES places."""
 
 
+class NoNotes(Exception):
+    """A note was to be kept in a database that has nowhere to put it."""
+
+
+_note_ready = {"at": None, "ready": False}
+
+
+def forget_note_ready():
+    _note_ready.update(at=None)
+
+
+def note_ready(conn):
+    """Whether user_places has its note column, cached with the rating views'
+    TTLs. The column came after the table and schema.sql adds it on the
+    poller's boot, which the web app does not wait for: until then a kept
+    place reads as having no note, rather than every page of a signed-in
+    reader failing."""
+    now = time.monotonic()
+    at, ready = _note_ready["at"], _note_ready["ready"]
+    if at is not None and now - at < queries.RATING_READY_TTL[ready]:
+        return ready
+    ready = bool(fetch_value(conn, """
+        select exists (select 1 from pg_attribute
+                       where attrelid = to_regclass('user_places')
+                         and attname = 'note' and not attisdropped)
+    """, default=False))
+    _note_ready.update(at=now, ready=ready)
+    return ready
+
+
+def _note_column(conn):
+    return "p.note" if note_ready(conn) else "null::text as note"
+
+
 def user_id(conn, email):
     return fetch_value(conn, "select id from users where email = %s", (email,))
 
@@ -45,8 +82,8 @@ def places(conn, email, sub):
     rows = fetch_all(conn, f"""
         select distinct on (r.key)
                r.key as entity_key, p.name as kept_name, p.status, p.visited_on,
-               p.overall, p.taste, p.value, p.service, p.atmosphere, p.wait, p.note,
-               p.created_at, p.updated_at,
+               p.overall, p.taste, p.value, p.service, p.atmosphere, p.wait,
+               {_note_column(conn)}, p.created_at, p.updated_at,
                l.entity_key is not null as on_board, l.official_name, l.cuisine
         from user_places p
         join users u on u.id = p.user_id
@@ -65,8 +102,14 @@ def save(conn, email, sub, entity_key, name, status, visited_on, ratings, note=N
     sign in: someone who only reads leaves nothing behind. Rows kept under a
     spelling that has since been merged into this place are dropped in the
     same transaction, so the place has one row again.
+
+    A database without the note column (note_ready) keeps everything else,
+    and refuses a note (NoNotes) rather than drop what someone wrote.
     """
     levels = [ratings.get(k) for k in RATED]
+    notes = note_ready(conn)
+    if note is not None and not notes:
+        raise NoNotes()
     with transaction(conn):
         uid = fetch_value(conn, """
             insert into users (email) values (%s)
@@ -85,17 +128,19 @@ def save(conn, email, sub, entity_key, name, status, visited_on, ratings, note=N
                 where p.user_id = %s and p.subreddit = %s and p.entity_key <> %s
                   and {_RESOLVED} = %s
             """, (uid, sub, entity_key, entity_key))
-            cur.execute("""
+            cur.execute(f"""
                 insert into user_places (user_id, subreddit, entity_key, name, status, visited_on,
-                                         overall, taste, value, service, atmosphere, wait, note)
-                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                         overall, taste, value, service, atmosphere, wait
+                                         {", note" if notes else ""})
+                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s {", %s" if notes else ""})
                 on conflict (user_id, subreddit, entity_key) do update
                   set name = excluded.name, status = excluded.status,
                       visited_on = excluded.visited_on, overall = excluded.overall,
                       taste = excluded.taste, value = excluded.value,
                       service = excluded.service, atmosphere = excluded.atmosphere,
-                      wait = excluded.wait, note = excluded.note, updated_at = now()
-            """, (uid, sub, entity_key, name, status, visited_on, *levels, note))
+                      wait = excluded.wait, {"note = excluded.note," if notes else ""}
+                      updated_at = now()
+            """, (uid, sub, entity_key, name, status, visited_on, *levels, *([note] if notes else [])))
 
 
 def remove(conn, email, sub, entity_key):
@@ -134,9 +179,9 @@ def since(conn, email):
 def export(conn, email):
     """Everything kept for this person, as stored, every city together."""
     since = fetch_one(conn, "select created_at from users where email = %s", (email,))
-    rows = fetch_all(conn, """
+    rows = fetch_all(conn, f"""
         select p.subreddit, p.entity_key, p.name, p.status, p.visited_on,
-               p.overall, p.taste, p.value, p.service, p.atmosphere, p.wait, p.note,
+               p.overall, p.taste, p.value, p.service, p.atmosphere, p.wait, {_note_column(conn)},
                p.created_at, p.updated_at
         from user_places p join users u on u.id = p.user_id
         where u.email = %s

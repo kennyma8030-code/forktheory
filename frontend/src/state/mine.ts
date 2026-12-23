@@ -1,19 +1,20 @@
 /**
- * Who is signed in and the places they keep in the city on screen.
+ * Who is signed in and the places they keep, city by city.
  *
  * One store for the whole page, outside React, because the same few facts
  * are read in places that share no parent worth threading them through: a
- * row's mark, the restaurant's own box, the rail's lists, the map's pins.
+ * card's marks, the restaurant's own page, the reader's lists, the map's pins.
  *
- * A change is shown at once and sent after. If the API refuses it the list
- * goes back to what the API last said and the refusal is kept as `error`,
- * for the box that made the change to show. The rules for what a change is
- * live in lib/mine.ts, which is tested; this file only moves them.
+ * A change is shown at once and sent after. What is shown is always what the
+ * API last said with the changes still on their way laid over it, so one the
+ * API refuses is undone by itself, whatever else was changed meanwhile. The
+ * rules for what a change is live in lib/mine.ts, which is tested; this file
+ * only moves them.
  */
-import { useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { api } from "../api/client";
 import type { Me, MyPlace, MyPlaceIn } from "../api/types";
-import { keptAs } from "../lib/mine";
+import { withChanges, type Change, type PlaceBase } from "../lib/mine";
 
 export interface Mine {
   /** Null until the API has said who this is. */
@@ -23,19 +24,29 @@ export interface Mine {
   places: MyPlace[];
   /** The places by key, for a row or a pin asking about one. */
   byKey: Map<string, MyPlace>;
-  /** Whether the city's places have come (or there is nobody to have any). */
+  /** Whether the city's places have come. Until they have, nothing says how
+   *  a place is kept, and a change would write over what is not shown. */
   loaded: boolean;
-  /** Why the last change did not hold, until the next one. */
-  error: string | null;
+  /** Whether they could not be read. They are asked for again by themselves. */
+  failed: boolean;
+  /** Every city read so far, for the profile, which lists them together. */
+  kept: Readonly<Record<string, MyPlace[]>>;
+  /** The cities whose places could not be read. */
+  missed: readonly string[];
 }
 
 const NOBODY: MyPlace[] = [];
-let state: Mine = { me: null, city: null, places: NOBODY, byKey: new Map(), loaded: false, error: null };
+let state: Mine = { me: null, city: null, places: NOBODY, byKey: new Map(), loaded: false, failed: false, kept: {}, missed: [] };
 const listeners = new Set<() => void>();
 
-function set(patch: Partial<Mine>): void {
-  const places = patch.places ?? state.places;
-  state = { ...state, ...patch, byKey: patch.places ? new Map(places.map((p) => [p.entity_key, p])) : state.byKey };
+function set(patch: Partial<Pick<Mine, "me" | "city" | "kept" | "missed">>): void {
+  const next = { ...state, ...patch };
+  const read = next.city === null ? undefined : next.kept[next.city];
+  const places = read ?? NOBODY;
+  state = {
+    ...next, places, loaded: read !== undefined, failed: read === undefined && next.city !== null && next.missed.includes(next.city),
+    byKey: places === state.places ? state.byKey : new Map(places.map((p) => [p.entity_key, p])),
+  };
   listeners.forEach((l) => l());
 }
 
@@ -44,6 +55,8 @@ const subscribe = (l: () => void) => {
   return () => void listeners.delete(l);
 };
 const snapshot = () => state;
+/** The store as it stands, for a handler that is not drawing anything. */
+export const mineNow = snapshot;
 
 let asked = false;
 /** Asks who is signed in, once per page. A failure reads as nobody: the
@@ -54,61 +67,99 @@ function loadMe(): void {
   api.me().then((me) => set({ me }), () => set({ me: { sign_in: false, email: null } }));
 }
 
-// Counts the reads of places, so an answer that comes back after the city
-// changed, or after a newer change was made, is dropped.
-let turn = 0;
-
-function loadPlaces(city: string): void {
-  const mine = ++turn;
-  set({ city, places: NOBODY, loaded: false, error: null });
-  api.myPlaces(city).then(
-    (places) => void (mine === turn && set({ places, loaded: true })),
-    () => void (mine === turn && set({ loaded: true })),
-  );
+/** One city's places behind what is shown of them. */
+interface Shelf {
+  /** What the API last said is kept. */
+  held: MyPlace[];
+  /** The latest change to each place that it has not answered yet. */
+  changes: Map<string, Change>;
+  /** The last request about each place. The next waits for it, so that the
+   *  API cannot take two changes to one place in the wrong order. */
+  sent: Map<string, Promise<unknown>>;
 }
+const shelves = new Map<string, Shelf>();
+const draw = (city: string, { held, changes }: Shelf) =>
+  set({ kept: { ...state.kept, [city]: withChanges(held, changes.values()) }, missed: state.missed.filter((c) => c !== city) });
 
-function refuse(city: string, e: unknown): void {
-  const error = e instanceof Error ? e.message : String(e);
-  // Back to what the API holds, which is the only thing known to be true.
-  const mine = ++turn;
+// Counts the changes sent and answered. A list read while one was made may
+// or may not have it, so it is read again.
+let moves = 0;
+const reading = new Set<string>();
+// How many times in a row the city on screen could not be read, which spaces
+// out the next tries.
+let failures = 0;
+
+function read(city: string): void {
+  if (reading.has(city)) return;
+  reading.add(city);
+  const before = moves;
   api.myPlaces(city).then(
-    (places) => void (mine === turn && set({ places, error })),
-    () => void (mine === turn && set({ error })),
-  );
-}
-
-/** Keeps a place as `body`. `base` is what the list shows of it until the
- *  API answers with its own row. */
-export function keep(entityKey: string, body: MyPlaceIn, base: Pick<MyPlace, "name" | "cuisine" | "location" | "pct">): void {
-  const city = state.city;
-  if (!city || !state.me?.email) return;
-  const mine = ++turn;
-  set({ places: keptAs(state.places, entityKey, body, base), error: null });
-  api.keepPlace(city, entityKey, body).then(
-    (saved) => {
-      if (mine !== turn) return; // a newer change is already on screen
-      set({ places: [saved, ...state.places.filter((p) => p.entity_key !== entityKey)] });
+    (held) => {
+      reading.delete(city);
+      failures = 0;
+      const shelf = shelves.get(city) ?? { held, changes: new Map(), sent: new Map() };
+      if (moves !== before && shelves.has(city)) return read(city);
+      shelf.held = held;
+      shelves.set(city, shelf);
+      draw(city, shelf);
     },
-    (e: unknown) => void (mine === turn && refuse(city, e)),
+    () => {
+      reading.delete(city);
+      // What was read before still stands.
+      if (shelves.has(city)) return;
+      set({ missed: [...state.missed.filter((c) => c !== city), city] });
+      // The marks beside every name stay shut until it has been read.
+      if (state.city === city) window.setTimeout(() => state.city === city && !shelves.has(city) && read(city), Math.min(60_000, 3_000 * 2 ** failures++));
+    },
   );
 }
 
-export function unkeep(entityKey: string): void {
-  const city = state.city;
-  if (!city || !state.me?.email) return;
-  const mine = ++turn;
-  set({ places: state.places.filter((p) => p.entity_key !== entityKey), error: null });
-  api.unkeepPlace(city, entityKey).catch((e: unknown) => void (mine === turn && refuse(city, e)));
+/** Makes a change and sends it. Resolves to why the API refused it, or to
+ *  null where it did not, or where a later change to the place replaced it. */
+function change(city: string | null, key: string, body: MyPlaceIn | null, base: PlaceBase | null): Promise<string | null> {
+  if (!city || !state.me?.email) return Promise.resolve(null);
+  const shelf = shelves.get(city);
+  // Not read yet, so what is kept there is not known, and could be lost.
+  if (!shelf) return Promise.resolve("The places kept in this city have not been read");
+  const made: Change = { key, body, base };
+  // Out and in again: the last one made is drawn first in the list.
+  shelf.changes.delete(key);
+  shelf.changes.set(key, made);
+  moves++;
+  draw(city, shelf);
+  const sent: Promise<MyPlace | null> = (shelf.sent.get(key) ?? Promise.resolve()).then(() => (body ? api.keepPlace(city, key, body) : api.unkeepPlace(city, key)));
+  shelf.sent.set(key, sent.catch(() => undefined));
+  const answered = (): boolean => {
+    moves++;
+    const last = shelf.changes.get(key) === made;
+    if (last) {
+      shelf.changes.delete(key);
+      shelf.sent.delete(key);
+    }
+    return last;
+  };
+  return sent.then(
+    (saved) => {
+      const rest = shelf.held.filter((p) => p.entity_key !== key);
+      shelf.held = saved ? [saved, ...rest] : rest;
+      answered();
+      draw(city, shelf);
+      return null;
+    },
+    (e: unknown) => {
+      if (!answered()) return null;
+      draw(city, shelf);
+      return e instanceof Error ? e.message : String(e);
+    },
+  );
 }
 
-/** A place in `city` was changed from the profile page, which lists every
- *  city and so goes to the API itself. If that is the city held here, what
- *  is held is out of date: it is let go, and read again on the next visit. */
-export function changedElsewhere(city: string): void {
-  if (state.city !== city) return;
-  ++turn;
-  set({ city: null, places: NOBODY, loaded: false, error: null });
-}
+/** Keeps a place as `body`, in the city on screen unless another is named.
+ *  `base` is what the list shows of it until the API answers with its own row. */
+export const keep = (entityKey: string, body: MyPlaceIn, base: PlaceBase, city = state.city) => change(city, entityKey, body, base);
+
+/** Lets go of a place. */
+export const unkeep = (entityKey: string, city = state.city) => change(city, entityKey, null, null);
 
 /** Deletes the account and everything kept for it. The page is loaded again
  *  afterwards: the session is gone with it, and every view should say so. */
@@ -124,10 +175,28 @@ export function useMine(city: string | null = null): Mine {
   useEffect(loadMe, []);
   const email = now.me?.email ?? null;
   useEffect(() => {
-    if (city && email && state.city !== city) loadPlaces(city);
+    if (!city || !email || state.city === city) return;
+    set({ city });
+    read(city);
   }, [city, email]);
   return now;
 }
+
+/** Has every one of `cities` read, for the profile. Hands back how to ask
+ *  again for the ones that could not be. */
+export function useEveryCity(cities: readonly string[] | null): () => void {
+  const email = useMine().me?.email ?? null;
+  const names = cities?.join("|") ?? "";
+  useEffect(() => {
+    if (email && names) names.split("|").forEach(read);
+  }, [email, names]);
+  return useCallback(() => state.missed.forEach(read), []);
+}
+
+/** Asks again for the city on screen, where it could not be read. */
+export const readAgain = (): void => {
+  if (state.city) read(state.city);
+};
 
 /** Where signing in goes, coming back to the view the reader is on. */
 export const signInHref = (): string => `/auth/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;

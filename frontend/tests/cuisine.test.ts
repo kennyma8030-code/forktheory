@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CUISINE_ICON, cuisineKind } from "../src/lib/cuisine.ts";
+import { cuisineKind } from "../src/lib/cuisine.ts";
+import { FOOD_ART } from "../src/lib/food.ts";
 
 test("neighbouring cuisines share one kind, and so one icon", () => {
   for (const c of ["Greek", "Turkish", "Lebanese", "Mediterranean"]) assert.equal(cuisineKind(c), "mediterranean");
@@ -13,5 +14,5 @@ test("a label folded into nothing, or no label, is the plain fork and knife", ()
 });
 
 test("every kind has an icon", () => {
-  for (const c of ["American", "Japanese", "Bar", "Ethiopian", null]) assert.ok(CUISINE_ICON[cuisineKind(c)].startsWith("<"));
+  for (const c of ["American", "Japanese", "Bar", "Ethiopian", null]) assert.ok(FOOD_ART[cuisineKind(c)].startsWith("<"));
 });

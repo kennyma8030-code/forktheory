@@ -183,6 +183,13 @@ class Cities(AppCase):
         self.assertEqual({p["key"] for i in feed for p in i["places"]}, {"alpha", "gamma"})
         named = {p["name"] for i in feed for p in i["places"] if p["key"] == "alpha"}
         self.assertEqual(named, {"Alpha LA"})                             # not ALPHA NYC
+        # What a card shows of each is this city's too, and there without asking again.
+        cards = [p for i in feed for p in i["places"]]
+        self.assertTrue(cards)
+        for p in cards:
+            self.assertEqual(set(p), {"key", "name", "cuisine", "neighborhood", "pct", "location"})
+        board = {i["entity_key"]: i["cuisine"] for i in self.get("/api/ledger", LA, window=365)["items"]}
+        self.assertEqual({p["key"]: p["cuisine"] for p in cards}, {k: board[k] for k in {p["key"] for p in cards}})
 
     def test_a_picture_is_cached_for_one_citys_place(self):
         found = {"status": "found", "source": "wikimedia", "source_ref": "Q1", "url": "https://x/y.jpg",

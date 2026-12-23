@@ -1,0 +1,102 @@
+/* Saying how a visit was: the small box by the button pressed (RatePop.tsx),
+   the dialog with everything else (profile/RateDialog.tsx), and the faces and
+   dots both are answered with (profile/Levels.tsx). An answer's colour, --f,
+   comes with its tone (styles/ui.css). */
+
+/* ---- The box, which grows from the button it stands by, at --at ---- */
+.rate {
+  position: fixed; left: 0; top: 0; z-index: 70; width: 288px; padding: 14px 14px 8px; border: 1px solid var(--rim-2); border-radius: 18px; background: var(--raise); box-shadow: var(--cast-pop); outline: none;
+  visibility: hidden; opacity: 0; transform: scale(.9); transform-origin: var(--at); transition: opacity .18s, transform .3s var(--out), visibility 0s .18s;
+}
+.rate.on { visibility: visible; opacity: 1; transform: none; transition: opacity .18s, transform .34s var(--spring) }
+.rate > p { font-size: 15px; font-weight: 600; line-height: 22px; text-align: center }
+.rate .faces { margin-top: 8px }
+.rate-more {
+  width: 100%; height: 36px; margin-top: 6px; padding: 0; border: 0; border-radius: 11px; background: none; color: var(--muted);
+  display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 13px; font-weight: 600; transition: background-color var(--move), color var(--move);
+}
+.rate-more:hover { background: var(--wash); color: var(--ink) }
+
+/* ---- Five faces ---- */
+.faces { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) }
+.faces button {
+  height: 64px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  font-size: 12.5px; font-weight: 500; line-height: 18px; transition: background-color var(--move), color var(--move), box-shadow var(--move);
+}
+.faces .smile { transition: transform .3s var(--spring) }
+.faces button:hover { background: var(--wash); color: var(--ink) }
+.faces button:hover .smile { transform: scale(1.16) }
+.faces button:active .smile { transform: scale(.92) }
+.faces button[aria-checked="true"] { background: color-mix(in oklab, var(--f) 16%, transparent); color: var(--ink) }
+
+/* ---- Five dots, to press and to look at. Each one to press sits in a wider
+   target, so the row is drawn out by the target's spare half and its last dot
+   ends where the row does. ---- */
+.dot-pick { margin-right: -7px; display: flex }
+.dot-pick button { width: 28px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: none; display: flex; align-items: center; justify-content: center }
+.dot-pick button:focus-visible { outline-offset: -3px }
+.dot-pick button span { width: 14px; height: 14px; border-radius: 50%; background: var(--dot-off); transition: background-color var(--move), transform .3s var(--spring) }
+.dot-pick button:hover span { transform: scale(1.25) }
+.dot-pick .on span { background: var(--f) }
+.dots { flex-shrink: 0; display: block }
+.dots circle { fill: var(--dot-off) }
+.dots .on { fill: var(--f) }
+
+/* ---- The dialog. The one question that has to be answered is large; the
+   rest is plainly lesser, and can all be left alone. ---- */
+.visit {
+  width: min(480px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; overflow: hidden; border: 1px solid var(--rim); border-radius: 24px;
+  background: var(--sheet); color: var(--ink); box-shadow: var(--cast-pop); --edge: 28px; animation: visit-in .3s var(--out) backwards;
+}
+.visit[open] { display: flex; flex-direction: column }
+.visit::backdrop { background: var(--veil); animation: settle .26s ease backwards }
+.visit[data-closing="true"] { animation: visit-out .18s ease forwards }
+.visit[data-closing="true"]::backdrop { animation: veil-out .18s ease forwards }
+@keyframes visit-in { from { opacity: 0; transform: translateY(12px) scale(.97) } }
+@keyframes visit-out { to { opacity: 0; transform: translateY(8px) scale(.98) } }
+@keyframes veil-out { to { opacity: 0 } }
+.visit-s { min-height: 0; overflow: hidden auto; overscroll-behavior: contain }
+.visit-in { padding: 24px var(--edge) }
+.visit h2 { margin-bottom: 20px; font-size: 24px; line-height: 32px; text-align: center }
+.visit .faces { gap: 8px }
+.visit .faces button { height: 72px; box-shadow: inset 0 0 0 1px var(--rim-2); font-size: 13.5px; font-weight: 600 }
+.visit .faces button[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--f) }
+.visit-opt { margin: 20px 0 4px; color: var(--muted); font-size: 13px; font-weight: 600; line-height: 20px }
+.visit-r { width: 100%; height: 36px; padding: 0; border: 0; background: none; color: var(--ink-2); display: flex; align-items: center; font-size: 14.5px; font-weight: 500; text-align: left }
+.visit-k { flex: 1 }
+.visit-w { margin-right: 10px; color: var(--muted); font-size: 13.5px; font-weight: 500 }
+.visit-day button.visit-r { border-radius: 10px }
+.visit-day button.visit-r svg.i { color: var(--muted); transition: color var(--move) }
+.visit-day button.visit-r:is(:hover, [aria-expanded="true"]) :is(.visit-w, svg.i) { color: var(--ink) }
+.visit-w { transition: color var(--move) }
+.visit-note {
+  width: 100%; min-height: 84px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--rim-2); border-radius: var(--r-item); background: var(--well); outline: none;
+  display: block; font-size: 14.5px; line-height: 21px; resize: none; transition: border-color var(--move);
+}
+.visit-note:focus { border-color: var(--muted) }
+/* How much of the note is left, said only near the end of it. */
+.visit-left { height: 18px; margin-top: 6px; color: var(--muted); font-size: 12.5px; font-weight: 500; line-height: 18px; text-align: right; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity var(--move) }
+.visit-left[data-shown="true"] { opacity: 1 }
+.visit-no { padding-bottom: 12px; color: var(--neg); font-size: 13.5px; font-weight: 500; line-height: 19px; text-wrap: pretty }
+.visit-acts { display: flex; gap: 10px }
+.visit-acts .btn { flex: 1; height: 44px }
+
+/* ---- A month of days (profile/DayPicker.tsx) ---- */
+.cal { margin-top: 4px; padding: 6px 12px 8px; border-radius: 14px; background: var(--card) }
+.cal-h { height: 36px; display: flex; align-items: center; justify-content: space-between; font-size: 14.5px; font-weight: 600 }
+.cal-h .icon-btn:disabled { opacity: .3; pointer-events: none }
+.cal-g { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) }
+.cal-w { height: 24px; color: var(--muted); font-size: 12px; font-weight: 500; line-height: 24px; text-align: center }
+/* Six weeks' room in every month, so that turning the page moves nothing under it. */
+.cal-d { height: 192px; grid-auto-rows: 32px; justify-items: center; animation: rise .28s var(--out) }
+.cal-d button { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); font-size: 13.5px; font-weight: 500; font-variant-numeric: tabular-nums; transition: background-color var(--move), color var(--move) }
+.cal-d button:hover:not(:disabled) { background: var(--wash) }
+.cal-d button:disabled { color: var(--off); opacity: .6 }
+.cal-d button[aria-current] { color: var(--accent-text); font-weight: 700 }
+.cal-d button[aria-pressed="true"], .cal-d button[aria-pressed="true"]:hover { background: var(--ink); color: var(--sheet); font-weight: 650 }
+
+@media (max-width: 720px) {
+  .visit { --edge: 18px }
+  .visit-in { padding-top: 20px; padding-bottom: 20px }
+  .visit .faces { gap: 6px }
+}

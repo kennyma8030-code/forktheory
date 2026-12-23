@@ -1,7 +1,7 @@
 // Which fields of an extracted mention the dev view lists. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FIELDS, isLevelSort, isSet, levelText, shownFields } from "../src/lib/extraction.ts";
+import { FIELDS, isSet, levelText, shownFields } from "../src/lib/extraction.ts";
 import type { ExtractionFields } from "../src/api/types.ts";
 
 const empty: ExtractionFields = {
@@ -40,9 +40,4 @@ test("a level reads as its number and the extractor's word", () => {
   assert.equal(levelText(0), "0 mixed");
   assert.equal(levelText(-2, "price"), "−2 very_cheap");
   assert.equal(levelText(7), "+7");
-});
-
-test("only the extraction's levels are level sorts", () => {
-  assert.equal(isLevelSort("taste"), true);
-  assert.equal(isLevelSort("score"), false);
 });

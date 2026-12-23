@@ -1,0 +1,245 @@
+/* The parts every pane shares, each drawn once (components/ui). A pane's own
+   stylesheet places them and does not restyle them, so a button, a menu or a
+   score looks the same wherever it is met. */
+
+@property --fade-l { syntax: "<length>"; inherits: false; initial-value: 0px }
+@property --fade-r { syntax: "<length>"; inherits: false; initial-value: 0px }
+
+h1, h2, h3 { font-family: var(--display); font-weight: 650; letter-spacing: -.015em }
+svg.i, svg.food { display: block; flex-shrink: 0 }
+
+/* ---- Quiet text: whatever sits under or beside something, in one tone. A
+   number and its word are never a bold figure and a thin label. ---- */
+.meta, .count, .people { color: var(--muted); font-size: 13px; font-weight: 500; letter-spacing: .002em }
+.meta { line-height: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.count, .people { display: inline-flex; align-items: center; gap: 6px; line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums }
+.count svg.i, .people svg.i { opacity: .85 }
+.name { min-width: 0; font-family: var(--display); font-size: 17px; font-weight: 650; line-height: 24px; letter-spacing: -.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.who { flex: 1; min-width: 0; margin: 0 14px }
+
+/* ---- Buttons ---- */
+.btn {
+  height: 40px; padding: 0 16px; border: 1px solid var(--rim-2); border-radius: var(--r-item); background: none; color: var(--ink);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 13.5px; font-weight: 600; white-space: nowrap; text-decoration: none;
+  transition: background-color var(--move), color var(--move), border-color var(--move), transform var(--move);
+}
+.btn:hover:not(:disabled) { background: var(--wash); color: var(--ink) }
+.btn:active:not(:disabled) { transform: scale(.98) }
+.btn:disabled { opacity: .5 }
+.btn.solid { border-color: transparent; background: var(--ink); color: var(--sheet) }
+.btn.solid:hover:not(:disabled) { background: var(--ink-2); color: var(--sheet) }
+.btn.accent { border-color: transparent; background: var(--accent); color: var(--on-accent) }
+.btn.accent:hover:not(:disabled) { background: var(--accent-deep); color: var(--on-accent) }
+.btn.wide { width: 100%; height: 42px }
+
+/* A button that is only an icon. */
+.icon-btn {
+  flex-shrink: 0; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-pill); background: none; color: var(--muted);
+  display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
+  transition: background-color var(--move), color var(--move), transform var(--move);
+}
+.icon-btn:hover { background: var(--wash); color: var(--ink) }
+.icon-btn:active { transform: scale(.94) }
+.icon-btn.sm { width: 32px; height: 32px }
+
+/* A word that opens a menu, without a chip's outline. */
+.pick {
+  height: 36px; padding: 0 8px 0 12px; border: 0; border-radius: 10px; background: none; color: var(--ink-2);
+  display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; white-space: nowrap;
+  transition: background-color var(--move), color var(--move);
+}
+.pick:hover, .pick[aria-expanded="true"] { background: var(--wash); color: var(--ink) }
+.pick svg.i { color: var(--muted) }
+
+/* ---- A filter: its name, or the value chosen ---- */
+.chip {
+  height: 36px; padding: 0 10px 0 14px; border: 1px solid var(--rim-2); border-radius: var(--r-pill); background: none; color: var(--ink-2);
+  display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 500; white-space: nowrap;
+  transition: background-color var(--move), color var(--move), border-color var(--move);
+}
+.chip > span { overflow: hidden; text-overflow: ellipsis }
+.chip:hover { background: var(--wash); color: var(--ink) }
+.chip svg.i { color: var(--muted) }
+.chip.on, .chip[aria-pressed="true"] { border-color: transparent; background: var(--ink); color: var(--sheet) }
+.chip.on svg.i, .chip[aria-pressed="true"] svg.i { color: inherit }
+
+/* ---- A menu of the page's own, never the browser's (ui/Dropdown.tsx). It
+   stays in the page while shut, so that it eases both ways. ---- */
+.dd { position: relative; display: inline-flex; min-width: 0 }
+.dd > button > svg.i:last-child { transition: transform .24s var(--out) }
+.dd > button[aria-expanded="true"] > svg.i:last-child { transform: rotate(180deg) }
+.dd-menu {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; min-width: 200px; border: 1px solid var(--rim); border-radius: 16px;
+  background: var(--raise); box-shadow: var(--cast-pop); overflow: hidden; transform-origin: top left;
+  visibility: hidden; opacity: 0; transform: translateY(-6px) scale(.98);
+  transition: opacity var(--move), transform var(--move), visibility 0s .2s;
+}
+.dd-menu.right { left: auto; right: 0; transform-origin: top right }
+.dd-menu.up { top: auto; bottom: calc(100% + 6px); transform-origin: bottom left }
+.dd-menu.up.right { transform-origin: bottom right }
+.dd[data-open="true"] > .dd-menu { visibility: visible; opacity: 1; transform: none; transition: opacity var(--move), transform var(--move) }
+.dd-menu { --sheet-rod: var(--raise) }
+.dd-list { position: relative; max-height: 320px; padding: 6px; overflow: hidden auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px }
+.dd-menu.tall .dd-list { max-height: min(480px, calc(100vh - 160px)) }
+.dd-opt {
+  flex-shrink: 0; height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--ink-2);
+  display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; text-align: left; white-space: nowrap; text-decoration: none;
+  transition: background-color var(--move), color var(--move);
+}
+.dd-opt > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.dd-opt:hover, .dd-opt:focus-visible { background: var(--wash); color: var(--ink) }
+.dd-opt:focus-visible { outline-offset: -2px }
+.dd-opt[aria-checked="true"] { background: var(--wash); color: var(--ink); font-weight: 600 }
+.dd-opt svg.i { color: var(--muted) }
+.dd-opt[aria-checked="true"] svg.i { color: var(--accent-text) }
+.dd-opt.head { margin-top: 4px; font-weight: 650; color: var(--ink) }
+.dd-opt:disabled { color: var(--off); background: none }
+.dd-sep { flex-shrink: 0; height: 1px; margin: 4px 0; background: var(--rim) }
+.dd-none { padding: 10px; color: var(--muted); font-size: 13.5px }
+.dd-find { position: relative; padding: 12px 12px 6px; display: flex; align-items: center }
+.dd-find svg.i { position: absolute; left: 22px; color: var(--muted); pointer-events: none }
+.dd-find input {
+  width: 100%; min-width: 0; height: 34px; padding: 0 10px 0 32px; border: 1px solid var(--rim); border-radius: 10px; background: var(--well);
+  font-size: 14px; outline: none; transition: border-color var(--move);
+}
+.dd-find input:focus { border-color: var(--rim-2) }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1 }
+
+/* ---- Two or three words, one of them chosen ---- */
+.seg { position: relative; display: inline-flex; padding: 3px; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--rim); isolation: isolate }
+.seg button { height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: color var(--move) }
+.seg button:hover, .seg button[aria-pressed="true"] { color: var(--ink) }
+.seg-on { position: absolute; left: 0; top: 3px; z-index: -1; height: 30px; border-radius: 9px; background: var(--raise); box-shadow: 0 0 0 1px var(--rim); transition: transform .36s var(--out), width .36s var(--out) }
+
+/* ---- A switch: the track turns green, the knob stays white and slides ---- */
+.switch { flex-shrink: 0; width: 40px; height: 24px; padding: 3px; border: 0; border-radius: var(--r-pill); background: var(--rim-2); display: flex; transition: background-color .24s var(--out) }
+.switch span { width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0, 0, 0, .28); transition: transform .24s var(--out) }
+.switch[aria-checked="true"] { background: var(--on) }
+.switch[aria-checked="true"] span { transform: translateX(16px) }
+
+/* ---- Tabs, and the line that slides under the chosen one ---- */
+.tabs { position: relative; border-bottom: 1px solid var(--rim); display: flex; gap: 30px }
+.tabs button { height: 48px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 14.5px; font-weight: 600; white-space: nowrap; transition: color var(--move) }
+.tabs button:hover, .tabs button[aria-selected="true"] { color: var(--ink) }
+.tab-on { position: absolute; left: 0; bottom: -1px; height: 2.5px; border-radius: 2px; background: var(--ink); transition: transform .36s var(--out), width .36s var(--out) }
+
+/* ---- A panel that scrolls, and its bar: a rod in a slot, in the panel's own
+   margin (ui/Scroller.tsx). It takes no room from what it scrolls. ---- */
+.scroll { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; -webkit-mask: linear-gradient(#000 calc(100% - 36px), transparent); mask: linear-gradient(#000 calc(100% - 36px), transparent) }
+.slides { scrollbar-width: none }
+.slides::-webkit-scrollbar { display: none }
+.sb { --base: var(--sheet-rod, var(--sheet)); position: absolute; right: calc((var(--edge) - 16px) / 2); z-index: 4; width: 16px; touch-action: none; transition: opacity .24s }
+.sb.off { opacity: 0; pointer-events: none }
+.sb::before { content: ""; position: absolute; inset: -2px 4px; border-radius: 4px; background: color-mix(in oklab, var(--slot) var(--slot-k), var(--base)); box-shadow: inset 0 1px 2px color-mix(in srgb, var(--slot) 34%, transparent); opacity: 0; transform: scaleX(.4); transition: opacity .2s, transform .28s var(--out) }
+.sb i { position: absolute; inset: 0 0 auto }
+.sb i::before { content: ""; position: absolute; inset: 0 6px; border-radius: 3px; background: color-mix(in oklab, var(--ink) var(--rod, 20%), var(--base)); transition: inset .22s var(--out), background-color .22s }
+.sb.run i::before { --rod: 32% }
+.sb:hover::before, .sb.held::before { opacity: 1; transform: none }
+.sb:hover i::before, .sb.held i::before { --rod: 40%; inset: 0 5px }
+.sb.held i::before { --rod: 58% }
+.sb.soft i { transition: transform .32s var(--out), height .32s var(--out) }
+.dd-menu .sb { right: 0 }
+@media (pointer: coarse) { .sb { display: none } }
+
+/* ---- A food's picture, a score's ring, a face ---- */
+.tile { flex-shrink: 0; width: var(--size); height: var(--size); display: flex; align-items: center; justify-content: center }
+.tile svg.food { transition: transform .4s var(--spring) }
+:is(.card, .hit, .pal-r):hover .tile svg.food { transform: scale(1.08) rotate(-4deg) }
+/* Coloured as every score is, by --q against the city's average (global.css .q). */
+.ring { position: relative; flex-shrink: 0; width: var(--size); height: var(--size); display: flex; align-items: center; justify-content: center }
+.ring svg { position: absolute; inset: 0; transform: rotate(-90deg) }
+.ring circle { fill: none }
+.ring-t { stroke: var(--track) }
+.ring-v { stroke: var(--q-color); stroke-linecap: round; stroke-dasharray: var(--full); stroke-dashoffset: var(--off-at); animation: ring-in 1s .1s var(--out) backwards; transition: stroke-dashoffset .8s var(--out), stroke var(--move) }
+@keyframes ring-in { from { stroke-dashoffset: var(--full) } }
+.ring b { color: var(--ink); font-size: calc(var(--size) * .31); font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums }
+.ring.none b { color: var(--off) }
+.score { font-weight: 650; letter-spacing: -.01em; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums lining-nums }
+.score.none { color: var(--off) }
+:root[data-theme="day"] .score { filter: brightness(.86) }
+.smile { flex-shrink: 0; display: block; fill: none; stroke: var(--f); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.smile circle { fill: color-mix(in oklab, var(--f) 16%, transparent) }
+.great { --f: var(--dot-great) } .good { --f: var(--dot-good) } .fine { --f: var(--dot-fine) } .poor { --f: var(--dot-poor) } .bad { --f: var(--dot-bad) }
+
+/* ---- Keeping a place: a bookmark and a check beside its name, quiet until used ---- */
+.saves { flex-shrink: 0; display: flex }
+.save { position: relative; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; opacity: .62; transition: color var(--move), background-color var(--move), opacity var(--move) }
+.card:hover .save, .save:focus-visible { opacity: 1 }
+.save:hover { background: var(--wash); color: var(--ink); opacity: 1 }
+.save-i { position: relative; display: flex; transition: transform .3s var(--spring) }
+.save svg.i path { transition: fill var(--move) }
+.save.want { --s: var(--save-want) } .save.been { --s: var(--save-been) }
+.save[aria-pressed="true"] { color: var(--s); opacity: 1 }
+.save.want[aria-pressed="true"] svg.i path { fill: var(--s) }
+.save.been[aria-pressed="true"] .save-i::before { content: ""; position: absolute; inset: -1px; border-radius: 50%; background: var(--s) }
+.save.been[aria-pressed="true"] svg.i { position: relative; width: 12px; height: 12px; margin: 2px; color: var(--card); stroke-width: 3.4 }
+.save.pop { animation: none }
+.save.pop .save-i { animation: save-pop .42s var(--spring) }
+.save.pop::after { content: ""; position: absolute; inset: 2px; border-radius: inherit; box-shadow: 0 0 0 2px var(--s); animation: burst .5s var(--out) forwards }
+@keyframes save-pop { 0% { transform: scale(.5) } 60% { transform: scale(1.22) } }
+@keyframes burst { from { opacity: .7; transform: scale(.6) } to { opacity: 0; transform: scale(1.35) } }
+
+/* ---- A card on a panel: a restaurant, wherever one is listed ---- */
+.cards { padding: 2px var(--edge) 4px; display: flex; flex-direction: column; gap: 10px }
+.card {
+  position: relative; padding: 15px 17px 15px 7px; border-radius: var(--r-card); background: var(--card); box-shadow: var(--lift); cursor: pointer;
+  transition: background-color .2s; animation: card-in .5s calc(var(--i, 0) * 45ms) var(--out) backwards;
+}
+@keyframes card-in { from { opacity: 0; transform: translateY(14px) } }
+.card:hover, .card.hot { background: var(--card-up) }
+.card.open { --muted: var(--ink-2); background: var(--pick) }
+
+/* ---- What somebody said (ui/Comment.tsx) ---- */
+.cmt { --tone: var(--muted) }
+.cmt.pos { --tone: var(--pos) }
+.cmt.neg { --tone: var(--neg) }
+.cmt-b { color: var(--ink-2); font-size: 14.5px; line-height: 22px; overflow-wrap: anywhere; text-wrap: pretty }
+.cmt-b.cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden }
+.cmt-f { margin-top: 18px; color: var(--muted); display: flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 500; line-height: 20px }
+.cmt-f > svg.i { color: var(--tone) }
+.up { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums }
+.cmt-more { margin-left: auto; padding: 0; border: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 600; transition: color var(--move) }
+.cmt-more:hover { color: var(--ink) }
+.src { margin: -4px -6px -4px auto; width: 28px; height: 28px; border-radius: 9px; color: inherit; display: flex; align-items: center; justify-content: center; transition: color var(--move), background-color var(--move) }
+.cmt-more + .src { margin-left: -6px }
+.src:hover { background: var(--wash); color: var(--accent-text) }
+/* The place's own name in what is said of it, and the words looked for. */
+mark { padding: 0; border-radius: 3px; background: none; color: var(--ink); font-weight: 650 }
+.hit-w { padding: 0 2px; margin: 0 -2px; background: color-mix(in oklab, var(--accent-text) 30%, transparent); font-weight: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone }
+
+/* ---- Nothing to show, or not yet ---- */
+.empty { padding: 96px 24px; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; animation: rise .4s var(--out) }
+.empty h2 { font-size: 18px; line-height: 24px }
+.empty p { max-width: 280px; margin-top: -8px; color: var(--muted); font-size: 14px; line-height: 20px }
+p.none, li.none { padding: 40px 24px; color: var(--muted); font-weight: 500; text-align: center; text-wrap: balance }
+@keyframes shimmer { from { opacity: .55 } 50% { opacity: 1 } to { opacity: .55 } }
+.skel { display: block; border-radius: 8px; background: var(--wash); animation: shimmer 1.4s ease-in-out infinite }
+@keyframes rise { from { opacity: 0; transform: translateY(6px) } }
+
+/* Something that opens to its own height and shuts again. */
+.fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .36s var(--out) }
+.fold > div { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility 0s .36s }
+.fold.on { grid-template-rows: 1fr }
+.fold.on > div { visibility: visible; transition: none }
+
+/* ---- Over the page: a tip, a toast (ui/Tip.tsx, ui/Toast.tsx) ---- */
+.tip {
+  position: fixed; left: 0; top: 0; z-index: 90; padding: 6px 10px; border-radius: 9px; background: var(--ink); color: var(--sheet);
+  font-size: 12.5px; font-weight: 600; line-height: 16px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .14s;
+}
+.tip.on { opacity: 1; transition-delay: .18s }
+.toast {
+  position: fixed; left: calc(50% + var(--toast-x, 0px)); bottom: 32px; z-index: 80; height: 46px; max-width: calc(100vw - 32px); padding: 0 20px 0 16px; border-radius: 23px;
+  background: var(--ink); color: var(--sheet); box-shadow: var(--cast-pop); display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; white-space: nowrap;
+  visibility: hidden; opacity: 0; transform: translate(-50%, 20px) scale(.96); transition: opacity .2s, transform .36s var(--out), visibility 0s .2s;
+}
+.toast > span { overflow: hidden; text-overflow: ellipsis }
+.toast.on { visibility: visible; opacity: 1; transform: translate(-50%, 0); transition: opacity .2s, transform .42s var(--spring) }
+.toast button { margin-left: 6px; padding: 0; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px }
+
+/* A theme spreads from the button that called it (hooks/useTheme.ts). */
+.turning::view-transition-old(root), .turning::view-transition-new(root) { animation: none; mix-blend-mode: normal }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important }
+}

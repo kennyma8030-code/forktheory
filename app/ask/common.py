@@ -336,8 +336,7 @@ def arg_date(args, name, end=False):
 PRICE_NAMES = {-2: "very cheap", -1: "cheap", 0: "moderate", 1: "expensive", 2: "very expensive"}
 LEVELS = ("overall", "taste", "value", "service", "atmosphere", "wait")
 
-# The rating's badge as the site prints it (frontend/src/lib/rating.ts
-# BADGE_LABEL; tests/test_ask_place_read.py holds the two together).
+# The rating's badge in words. The site prints none; an answer can say it.
 BADGE_WORDING = {"consensus": "Consensus pick", "hidden_gem": "Hidden gem",
                  "overhyped_mixed": "Overhyped / mixed"}
 # A voice list's verdict per person (place_voices.voice, place_recommenders).

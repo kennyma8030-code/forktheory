@@ -4,17 +4,16 @@
    calls in the ink, so the two read apart without a second colour; the
    accent marks only what went wrong and what was forced. */
 .flow {
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   container: flow / inline-size;
-  display: flex; flex-direction: column; gap: 26px; padding-top: 6px;
+  display: flex; flex-direction: column; gap: 26px; padding: 14px 0 6px;
   font-size: 14px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere;
 }
 .flow b { font-weight: 700; color: var(--ink) }
 .flow-quiet { font-size: 12.5px; font-weight: 500; color: var(--muted) }
 .flow-num { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink-2); white-space: nowrap }
 .flow-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px }
-.flow-h { font-size: 15px; font-weight: 700; color: var(--ink) }
-.flow-label { font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted) }
+.flow-h { margin: 0; font-size: 15px; font-weight: 700; color: var(--ink) }
+.flow-label { font-size: 12.5px; font-weight: 600; color: var(--muted) }
 .flow-bad-word { color: var(--accent-text); font-weight: 700 }
 .flow-null { font-family: var(--mono); font-size: 12px; color: var(--muted) }
 .flow-text { white-space: pre-wrap }
@@ -23,7 +22,7 @@
 .flow-sum { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--r-item); background: var(--wash) }
 .flow-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 16px 20px; margin: 0 }
 .flow-fact { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
-.flow-fact dt { font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted) }
+.flow-fact dt { font-size: 12.5px; font-weight: 600; color: var(--muted) }
 .flow-fact dd { margin: 0 }
 .flow-fact-v { font-size: 18px; font-weight: 700; line-height: 1.25; color: var(--ink); font-variant-numeric: tabular-nums }
 .flow-fact-s { font-size: 12.5px; font-weight: 500; color: var(--muted) }
@@ -55,7 +54,7 @@
 .flow-tick:first-child { transform: none }
 
 .flow-tl-wave { display: flex; flex-direction: column }
-.flow-tl-label { margin: 10px 0 2px; font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted) }
+.flow-tl-label { margin: 10px 0 2px; font-size: 12.5px; font-weight: 600; color: var(--muted) }
 .flow-tl-row {
   width: 100%; min-height: 30px; padding: 3px 6px; margin: 0 -6px; box-sizing: content-box;
   border: 0; border-radius: 8px; background: none; text-align: left; color: inherit;
@@ -77,10 +76,10 @@
 /* ---- A wave ---- */
 .flow-wave { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: 8px }
 .flow-chip {
-  flex-shrink: 0; padding: 2px 8px; border-radius: var(--r-pill); box-shadow: inset 0 0 0 1.5px var(--line-2);
-  font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap;
+  flex-shrink: 0; padding: 2px 9px; border-radius: var(--r-pill); box-shadow: inset 0 0 0 1px var(--line-2);
+  font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap;
 }
-.flow-chip.model { box-shadow: none; background: var(--off); color: var(--on-accent) }
+.flow-chip.model { box-shadow: none; background: var(--track) }
 
 .flow-turn { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--r-item); background: var(--wash) }
 .flow-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px }
@@ -122,7 +121,7 @@
 .flow-table-wrap { overflow-x: auto; border-radius: 10px; background: var(--surface) }
 .flow-table { border-collapse: collapse; min-width: 100%; font-size: 12.5px; line-height: 1.4 }
 .flow-table th {
-  padding: 7px 10px; text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--muted);
+  padding: 7px 10px; text-align: left; font-size: 12px; font-weight: 600; color: var(--muted);
   white-space: nowrap;
 }
 /* Words break only where they must, so a narrow panel scrolls the table
@@ -130,7 +129,8 @@
 .flow-table td {
   padding: 6px 10px; vertical-align: top; min-width: 48px; max-width: 320px; color: var(--ink);
   overflow-wrap: break-word;
-}.flow-table tbody tr:nth-child(odd) { background: var(--wash) }
+}
+.flow-table tbody tr:nth-child(odd) { background: var(--wash) }
 .flow-table .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
 
 /* A field a line: its name, then its value beside it while there is room

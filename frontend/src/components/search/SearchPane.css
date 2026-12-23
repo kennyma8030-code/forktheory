@@ -1,0 +1,14 @@
+/* A search's answer in the city's column: its head, and why each card is
+   there. The cards are the ranking's own (city/City.css). */
+.head-top.sought { height: auto; min-height: 64px; padding: 12px 0 }
+.sought .title { min-width: 0; white-space: normal; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2 }
+.sought-end { flex-shrink: 0; margin-right: -9px; display: flex; align-items: center; gap: 8px }
+.sought-tools { flex-wrap: nowrap; animation: rise .28s var(--out) }
+.sought-tools .chip { flex-shrink: 0; padding: 0 14px 0 12px }
+.sought-note { padding: 0 var(--edge) 12px; color: var(--muted); font-size: 13px; font-weight: 500; line-height: 19px; text-wrap: pretty; animation: rise .28s var(--out) }
+/* How many people, under the picture and in line with the words beside it. */
+.found { position: absolute; left: 41px; z-index: 1; width: 42px; height: 19px; justify-content: center; gap: 4px }
+
+@media (max-width: 1380px) {
+  .found { left: 37px }
+}

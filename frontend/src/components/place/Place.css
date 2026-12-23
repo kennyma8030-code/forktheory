@@ -1,366 +1,157 @@
-/* One restaurant, in the panel beside the list (City.css places it). */
+/* The open restaurant, docked beside the list (PlacePanel.tsx). The frame
+   around it, and how it slides in, are shell/Shell.css's. */
+.place-in { position: absolute; inset: 0; display: flex; flex-direction: column }
 
-/* ---- The preview of a hovered row ---- */
+/* ---- The bar that stays: the next one, the reader's marks, the way out ---- */
+.place-bar { position: relative; flex-shrink: 0; height: 64px; padding: 0 calc(var(--edge) - 8px); display: flex; align-items: center }
+.place-nav { display: flex; gap: 2px }
+.place-nav.ends { margin-left: auto }
+.place-nav .saves { gap: 2px }
+.place-nav .save { width: 32px; height: 32px; opacity: 1 }
+.place-back { display: none }
+/* Its name and score, once the head they are written in has scrolled away. */
+.bar-name { position: absolute; left: 50%; max-width: calc(100% - var(--edge) * 2 - 204px); display: flex; gap: 8px; font-size: 14.5px; font-weight: 600; line-height: 20px; opacity: 0; transform: translate(-50%, 8px); transition: opacity .2s, transform .3s var(--out); pointer-events: none }
+.bar-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.bar-name .score { line-height: inherit }
+.past .bar-name { opacity: 1; transform: translate(-50%, 0) }
 
-.preview-card {
-  width: 100%; padding: 20px; border: 0; background: none; text-align: left;
-  display: flex; flex-direction: column; gap: 14px;
+/* Over the list, closing it is going back: the way out is on the left and
+   says so, and the name takes the word's place when it is needed there. */
+.over .place-back {
+  height: 36px; margin-left: -3px; padding: 0 10px 0 4px; border: 0; border-radius: 10px; background: none; color: var(--ink-2);
+  display: inline-flex; align-items: center; gap: 4px; font-size: 14.5px; font-weight: 600; transition: background-color var(--move), color var(--move);
 }
-.preview-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px }
-.preview-id { min-width: 0; display: flex; flex-direction: column; gap: 4px }
-.preview-name { font-family: var(--display); font-weight: 800; font-size: 22px; line-height: 1.12; letter-spacing: -.02em; overflow-wrap: anywhere }
-.preview-where { font-size: 13px; font-weight: 600; color: var(--muted) }
-.preview-score { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px }
-.preview-score b { font-family: var(--display); font-weight: 800; font-size: 28px; line-height: 1; letter-spacing: -.02em; color: var(--ink) }
-.preview-score small { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap }
-.preview-summary {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
-  font-size: 14px; font-weight: 500; line-height: 1.45; color: var(--ink-2);
-}
-.preview-loading { display: flex; flex-direction: column; gap: 8px }
-.preview-loading .skel { display: block; height: 12px }
-.preview-loading .skel + .skel { width: 70% }
-.preview-dishes { display: flex; flex-direction: column; gap: 4px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; font-weight: 600 }
-.preview-dishes .eyebrow { margin-bottom: 4px; color: var(--accent) }
+.over .place-back:hover { background: var(--wash); color: var(--ink) }
+.over .place-back span { transition: opacity .2s }
+.over .past .place-back span { opacity: 0 }
+.over .place-close { display: none }
+.over .stepper { order: 1; margin-left: auto }
+.over .ends { order: 2 }
+.over .stepper + .bar-name + .ends { margin-left: 2px }
+.over .bar-name { left: calc(var(--edge) + 17px); max-width: calc(100% - var(--edge) * 2 - 160px); transform: translateY(8px) }
+.over .past .bar-name { transform: none }
 
-/* ---- The open restaurant ---- */
+/* ---- What it is, and the tabs, which stay as the rest scrolls under them ---- */
+.place-scroll { animation: place-in .28s var(--out) }
+@keyframes place-in { from { opacity: 0; transform: translateY(8px) } }
+.place-main { padding: 4px var(--edge) 0 }
+.place-head { min-height: 56px; display: flex; align-items: center }
+.place-head h1.name { font-size: 24px; line-height: 30px; white-space: normal; text-wrap: balance; overflow-wrap: anywhere; outline: none }
+.place-head .meta { margin-top: 2px; font-size: 14px; line-height: 20px }
+.place-shut { color: var(--neg); font-size: 14px; font-weight: 600; line-height: 20px; animation: rise .28s var(--out) }
+.place-score { flex-shrink: 0; padding: 0; border: 0; border-radius: 50%; background: none; transition: transform .24s var(--spring) }
+.place-score:hover { transform: scale(1.06) }
+.place .tabs { position: sticky; top: 0; z-index: 3; margin-top: 12px; padding: 0 var(--edge); border: 0; background: var(--sheet); justify-content: center }
+.place .tabs::after { content: ""; position: absolute; inset: auto var(--edge) 0; height: 1px; background: var(--rim) }
+.place .tabs .tab-on { bottom: 0; z-index: 1 }
+.tab-body { min-height: 260px; padding: 20px var(--edge) 44px; outline: none }
 
-.place { min-height: 100%; padding: 8px 0 18px; display: flex; flex-direction: column; container-type: inline-size }
-.place > .back { align-self: flex-start; margin-left: 20px; min-height: 36px }
-/* The way back to the list, and the theme switch opposite it. */
-.place-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px 0 20px }
-.place-top .back { min-height: 36px; margin-left: 0 }
-.place-top .ghost { margin: -4px 0 }
-.place > .place-overview { margin-top: -14px }
-.place-loading { display: flex; flex-direction: column; gap: 14px; padding: 12px 28px }
-.place-loading .skel, .place-body > .skel { display: block }
-.place-body > .skel { border-radius: 16px; align-self: start }
+.place-wait { padding: 4px var(--edge) 0 }
+.place-wait .place-head { margin-bottom: 92px }
+.place-wait .place-head > .skel { flex-shrink: 0; width: 46px; height: 46px; border-radius: 50% }
+.place-wait .who .skel { width: 62%; height: 18px }
+.place-wait .who .skel + .skel { width: 40%; height: 12px; margin-top: 10px }
+.place-wait > .skel { height: 10px; margin-bottom: 24px }
 
-/* What and where in small capitals, then the name beside the one score,
-   which carries the people behind it in small type. */
-.place-head { padding: 4px 28px 24px; display: flex; flex-direction: column; gap: 10px }
-.place-kicker {
-  display: flex; justify-content: space-between; gap: 16px;
-  font-size: 14px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink);
-}
-.place-cuisine { color: var(--ink-2) }
-.place-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px }
-.place-title-id { min-width: 0; display: flex; align-items: flex-start; gap: 8px }
-.place-name {
-  font-family: var(--display); font-weight: 800; font-size: 46px; line-height: 1; letter-spacing: -.02em;
-  overflow-wrap: anywhere; text-wrap: balance;
-}
-.place-name:focus { outline: none }
-.place-pin {
-  flex-shrink: 0; width: 44px; height: 44px; margin-top: 1px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
-}
-.place-pin svg { fill: var(--tint); stroke: var(--accent); transition: transform .2s var(--ease) }
-.place-pin:hover svg { transform: translateY(-2px) }
-.place-score {
-  flex-shrink: 0; padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
-  font-family: var(--display); font-weight: 800; font-size: 46px; line-height: 1; letter-spacing: -.02em; color: var(--ink);
-}
-.place-score small { font-family: var(--warm); font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--muted); white-space: nowrap }
-/* It opens the comments, so it takes the accent on hover. */
-.place-score:hover small { color: var(--accent) }
-.place-score:hover { filter: brightness(1.2) }
-.place-quiet { font: var(--small); color: var(--small-ink) }
+/* ---- What the reader made of it ---- */
+.yours { margin-bottom: 14px; padding: 10px 10px 12px 14px; border-radius: 14px; background: var(--face) }
+.yours-h { display: flex; align-items: center; gap: 10px }
+.yours-h > svg.i { color: var(--save-been) }
+.yours h2 { font-size: 15px; line-height: 20px }
+.yours .icon-btn { margin-left: auto }
+.yours-rest, .yours-note { margin-right: 4px; font-size: 13.5px; line-height: 20px; overflow-wrap: anywhere }
+.yours-rest { margin-top: 4px; color: var(--muted); font-weight: 500 }
+.yours-note { margin-top: 4px; color: var(--ink-2); white-space: pre-line }
 
-/* A share drawn as a bar, one for each thing rated. */
-.meter { display: block; height: 8px; border-radius: 4px; background: var(--track); overflow: hidden }
-.meter i { display: block; height: 100%; border-radius: inherit; background: var(--accent) }
+/* ---- About: what makes the score, what is said, and where it is ---- */
+.bar { width: 100%; height: 34px; padding: 0; border: 0; background: none; display: grid; grid-template-columns: 84px minmax(0, 1fr) 28px; align-items: center; column-gap: 12px; font-size: 14.5px; text-align: left }
+.bar-l { color: var(--ink-2); font-weight: 500; transition: color var(--move) }
+.bar:not(:disabled):hover .bar-l { color: var(--ink) }
+.bar-t { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; transition: transform .24s var(--out) }
+.bar:not(:disabled):hover .bar-t { transform: scaleY(1.5) }
+.bar-t i { display: block; height: 100%; border-radius: 3px; transform-origin: 0 50%; animation: bar-in .9s .12s var(--out) backwards }
+@keyframes bar-in { from { transform: scaleX(0) } }
+.bar .score { text-align: right }
+.bar.nil .bar-l { color: var(--muted) }
+.told { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--rim); color: var(--ink-2); font-size: 14.5px; line-height: 23px; text-wrap: pretty; animation: rise .36s var(--out) }
+.told-skel { display: grid; gap: 13px }
+.told-skel .skel { height: 10px }
 
-/* The boxes: the theme's surface, lifted off the panel, each with its label sitting on
-   its top edge. The gap between them leaves room for that label. */
-.place-body { flex: 1 0 auto; padding: 0 16px; display: flex; flex-direction: column; gap: 30px }
-/* The panel is the full height of the window, and the top comment takes
-   whatever the other boxes leave, so there is no empty band at the bottom.
-   Taller than the window, the panel scrolls and the card is its own size. */
-.place-about { flex: 1 0 auto; display: flex; flex-direction: column }
-.place-about[hidden] { display: none }
-/* Opened from a search: the way to the comments the search counted here. */
-.place-match {
-  flex-shrink: 0; margin: 0 16px 32px; min-height: 44px; padding: 8px 18px; border: 0; border-radius: var(--r-pill);
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  background: var(--wash); font-size: 15px; font-weight: 600; text-align: left;
-}
-.place-match span { min-width: 0; overflow-wrap: anywhere }
-.place-match b { flex-shrink: 0; font-weight: 700; color: var(--accent) }
-.place-match:hover span { color: var(--accent) }
-.place-head { flex-shrink: 0 }
-.box {
-  position: relative; padding: 24px 12px 16px; display: flex; flex-direction: column; gap: 10px;
-  background: var(--surface); border: 2px solid var(--surface); border-radius: 16px; box-shadow: var(--lift);
-}
-.box-label {
-  position: absolute; top: -14px; left: 6px; padding: 2px 10px;
-  background: var(--surface); border: 2px solid var(--surface); border-radius: var(--r-pill); box-shadow: var(--lift-pill);
-  font-size: 14px; font-weight: 700; line-height: 1.45; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2);
-}
-.place-summary { font-size: 18px; font-weight: 500; line-height: 1.4 }
-/* The way to the complaints sits on the box's top edge, opposite its label. */
-.box-link {
-  position: absolute; top: -14px; right: 6px; padding: 2px 12px; border: 0; border-radius: var(--r-pill);
-  background: var(--surface); box-shadow: var(--lift-pill); font-size: 13px; font-weight: 600; line-height: 1.6; color: var(--ink-2);
-}
-.box-link:hover { color: var(--accent) }
+.info { margin-top: 18px; animation: rise .36s var(--out) }
+.info > li { min-height: 44px; padding: 11px 0 10px; border-top: 1px solid var(--rim); display: flex; gap: 12px; font-size: 14.5px; line-height: 22px }
+.info > li > svg.i, .info-more button > svg.i { margin-top: 2px; color: var(--muted) }
+.info > li > span { flex: 1; min-width: 0 }
+.info-at { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.info a { font-size: 13.5px; font-weight: 600; text-underline-offset: 4px; text-decoration-color: var(--rim-2); transition: text-decoration-color var(--move) }
+.info a:hover { text-decoration-color: currentColor }
+.dish { padding: 0; border: 0; background: none; text-align: left; text-decoration: underline transparent; text-underline-offset: 4px; transition: text-decoration-color var(--move) }
+.dish:hover { text-decoration-color: var(--rim-2) }
+.info > .info-more { padding: 0; flex-direction: column; gap: 0 }
+.info-more button { width: 100%; min-height: 43px; padding: 11px 0 10px; border: 0; background: none; display: flex; gap: 12px; text-align: left }
+.info-more button > span { flex: 1; min-width: 0 }
+.info-more button > svg.i:last-child { margin-top: 4px; transition: transform .24s var(--out), color var(--move) }
+.info-more button:hover > svg.i:last-child { color: var(--ink) }
+.info-more button[aria-expanded="true"] > svg.i:last-child { transform: rotate(180deg) }
+.info-more ul { padding: 0 0 10px 29px }
+.info-more ul li { height: 32px; color: var(--ink-2); display: flex; align-items: center; gap: 12px; font-size: 14px }
 
-/* A row is a button where there is a number: it opens the comments that
-   made it. One nobody has said enough about is there all the same, empty. */
-.rated { display: flex; flex-direction: column }
-.rated-row {
-  width: 100%; padding: 6px 0; border: 0; background: none; text-align: left;
-  display: grid; grid-template-columns: 104px minmax(0, 1fr) 48px; column-gap: 14px; align-items: center;
-  font-size: 17px; font-weight: 700;
+/* ---- Comments: look for one, put them in order ---- */
+.cf { margin-bottom: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px }
+.cs { height: 40px; padding: 0 6px 0 13px; border-radius: 12px; background: var(--well); box-shadow: var(--cut); display: flex; align-items: center; gap: 9px; cursor: text; transition: box-shadow var(--move) }
+.cs:focus-within { box-shadow: var(--cut), 0 0 0 1.5px var(--rim-2) }
+.cs > svg.i { color: var(--muted) }
+.cs input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: none; font-size: 14px }
+/* What the list is kept to: filled while it is, an outline to go back to it by. */
+.tok {
+  flex-shrink: 0; max-width: 52%; height: 26px; padding: 0 10px; border: 1px solid var(--rim-2); border-radius: 8px; background: none; color: var(--ink-2);
+  display: flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; white-space: nowrap; animation: rise .28s var(--out); transition: background-color var(--move), color var(--move), border-color var(--move);
 }
-.rated-num { text-align: right; font-variant-numeric: tabular-nums }
-button.rated-row:hover > :first-child { color: var(--accent) }
-.rated-row.off { color: var(--muted) }
+.tok > span { overflow: hidden; text-overflow: ellipsis }
+.tok:hover { background: var(--wash); color: var(--ink) }
+.tok.on { padding-right: 7px; border-color: transparent; background: var(--ink); color: var(--sheet) }
+.cs-x { flex-shrink: 0; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; opacity: 0; transform: scale(.6); pointer-events: none; transition: opacity var(--move), transform .3s var(--spring), background-color var(--move) }
+.cs.has .cs-x { opacity: 1; transform: none; pointer-events: auto }
+.cs-x:hover { background: var(--wash); color: var(--ink) }
+.bys { display: flex; gap: 6px }
+.by { flex: 1 1 auto; height: 34px; padding: 0 4px; border: 1px solid var(--rim-2); border-radius: 17px; background: none; color: var(--ink-2); font-size: 13px; font-weight: 500; white-space: nowrap; transition: background-color var(--move), color var(--move), border-color var(--move) }
+.by:hover { background: var(--wash); color: var(--ink) }
+.by[aria-pressed="true"] { border-color: transparent; background: var(--ink); color: var(--sheet) }
 
-/* The one box drawn in the accent: a top comment, turning to the next. */
-@keyframes quote-flash { from { background: var(--surface) } 12% { background: var(--tint) } to { background: var(--surface) } }
-.quote {
-  position: relative; flex: 1 0 auto; padding: 30px 20px 16px; display: flex; flex-direction: column; gap: 18px;
-  background: var(--surface); border: 2px solid var(--accent); border-radius: 16px; box-shadow: var(--lift-accent);
-}
-.quote.flash { animation: quote-flash 2.8s ease-out }
-.quote-src {
-  position: absolute; top: -13px; left: 6px; padding: 3px 10px; border-radius: var(--r-pill);
-  background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 700; line-height: 1.3; letter-spacing: .06em;
-}
-/* A top comment can run to paragraphs; the card shows its opening. */
-.quote-text {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 12; line-clamp: 12; overflow: hidden;
-  font-family: var(--display); font-weight: 600; font-size: 22px; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere;
-}
-.quote-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px }
-.quote-by { min-width: 0; display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700 }
-.quote-by a { color: inherit; text-decoration: none; overflow-wrap: anywhere }
-.quote-by a:hover { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px }
-.quote-votes { display: inline-flex; align-items: center; gap: 4px }
-.quote-votes svg { color: var(--accent-text) }
+.cmts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; transition: opacity .24s }
+.cmts.busy { opacity: .45 }
+.cmts .cmt { padding: 14px 16px 12px; border-radius: 14px; background: var(--face); transition: background-color .24s; animation: rise .34s calc(var(--i, 0) * 25ms) var(--out) backwards }
+.cmts .cmt:hover { background: var(--face-on) }
+.cmts .cmt-b { white-space: pre-line }
+.cmt-s { color: var(--tone); display: flex }
+/* Who said it gives way before anything else in its line does. */
+.cmts .cmt-f > :not(.cmt-who) { flex-shrink: 0 }
+.cmt-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.cmt-gone { margin-left: auto; color: var(--off) }
+.cmt-more + .cmt-gone { margin-left: 0 }
+.cmt-skel { display: grid; gap: 12px }
+.cmts .cmt-skel { padding: 20px 16px }
+.cmt-skel .skel { height: 10px }
+.cmt-skel .skel:last-child { width: 46% }
 
-.redpill {
-  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin-left: auto; padding: 0 18px;
-  border: 0; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent);
-  font-size: 16px; font-weight: 700; white-space: nowrap;
-}
-.redpill:hover { background: var(--accent-deep) }
-.redpill:disabled { opacity: .6 }
-
-/* What to order, most mentioned first, and that one in the accent. */
-.dishes { display: flex; flex-wrap: wrap; gap: 6px }
-.box-dishes { padding: 20px 12px 10px; gap: 6px }
-.dishes li {
-  display: inline-flex; align-items: center; min-height: 30px; padding: 0 12px; border-radius: var(--r-pill);
-  background: var(--ground); font-size: 13px; font-weight: 700;
-}
-.dishes li:first-child { background: var(--accent); color: var(--on-accent) }
-
-/* On its own the panel is wider and the same boxes, in the same order, are
-   set tighter, with the top comment's foot beside its words, so that the
-   whole restaurant shows without scrolling. */
-@container (min-width: 640px) {
-  .place-head { padding-bottom: 22px }
-  .place-body { gap: 22px }
-  .box { padding: 20px 14px 12px }
-  .quote { padding: 28px 20px 16px }
-  .place-summary { font-size: 15px; line-height: 1.4 }
-  .rated-row { padding: 2px 0; font-size: 15px }
-  .rated-row .meter { height: 7px }
-  .box-dishes { padding: 18px 12px 10px }
-}
-/* A short window gives up a little more of each. */
-@media (max-height: 800px) {
-  .place { padding: 4px 0 10px }
-  @container (min-width: 640px) {
-    .place-name, .place-score { font-size: 40px }
-    .place-head { padding-bottom: 20px }
-    .place-body { gap: 18px }
-    .box { padding-top: 18px }
-  }
-}
-@media (max-height: 745px) {
-  @container (min-width: 640px) {
-    .place-summary { font-size: 14px }
-  }
-}
-
-/* Where the comments have no panel of their own they take the overview's
-   place here, under a way back to it. */
-.place > .cpane { padding-top: 6px }
-
-/* ---- Comments: a panel of their own, or in the restaurant's ---- */
-
-.comments-close {
-  position: absolute; top: 10px; right: 10px; z-index: 2; width: 36px; height: 36px; border: 0; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center; background: var(--surface); box-shadow: var(--lift);
-}
-.comments-close:hover { color: var(--accent) }
-.comments-panel .cpane { padding-top: 54px }
-
-.cpane { padding: 22px 16px 24px; display: flex; flex-direction: column; gap: 16px }
-.cpane-back { align-self: flex-start; margin: -10px 0 -8px 4px }
-.cpane-head { padding: 0 8px; display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px }
-.cpane-title { font-family: var(--display); font-weight: 800; font-size: 28px; line-height: 1.05; letter-spacing: -.02em }
-.cpane-title:focus { outline: none }
-.cpane-title + .place-quiet { margin-top: 4px }
-
-/* The search of a place's comments: a field under the heading, the width of
-   the pane, with its icon and its clear button inside it. */
-.cfind { position: relative; margin: 12px 8px 0; display: flex; align-items: center }
-.cfind > svg { position: absolute; left: 14px; color: var(--muted); pointer-events: none }
-.cfind input {
-  width: 100%; height: 40px; padding: 0 40px 0 38px; border: 0; border-radius: var(--r-pill); appearance: none;
-  background: var(--wash); color: var(--ink); font: inherit; font-size: 15px;
-}
-.cfind input::placeholder { color: var(--muted) }
-.cfind input::-webkit-search-cancel-button { display: none }
-.cfind input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
-.cfind-clear {
-  position: absolute; right: 6px; width: 28px; height: 28px; display: grid; place-items: center;
-  border: 0; border-radius: 50%; background: none; color: var(--muted);
-}
-.cfind-clear:hover { color: var(--ink) }
-/* A searched word where a comment has it. */
-.cmt-hit { background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; border-radius: 3px; padding: 0 1px }
-
-.minitabs { display: inline-flex; gap: 6px }
-.minitabs button {
-  min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--lift-pill);
-  font-size: 14px; font-weight: 700;
-}
-.minitabs button:hover { color: var(--accent) }
-.minitabs button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: var(--lift-accent) }
-
-/* Each comment is a box of its own, like the restaurant's: who and when,
-   the words, its votes and the way to Reddit, then the thread it was in. */
-.cmts { display: flex; flex-direction: column; gap: 14px }
-.cmt {
-  padding: 16px 14px 12px; display: flex; flex-direction: column; gap: 10px;
-  background: var(--surface); border: 2px solid var(--surface); border-radius: 16px; box-shadow: var(--lift);
-}
-.cmt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; font-weight: 500; color: var(--muted) }
-.cmt-head b { font-size: 16px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere }
-.cmt-avoid {
-  margin-left: auto; padding: 1px 10px; border: 2px solid var(--ink); border-radius: var(--r-pill);
-  font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink);
-}
-.cmt-body { font-size: 16px; font-weight: 500; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere }
-.cmt-act { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 15px; font-weight: 700 }
-.cmt-act > span:not(.cmt-score) { font-weight: 500; color: var(--muted) }
-.cmt-act a { color: var(--accent-text); text-decoration: none }
-.cmt-act a:hover { text-decoration: underline; text-underline-offset: 3px }
-/* The count is plain text; only the arrow beside it is in the accent. */
-.cmt-score { display: inline-flex; align-items: center; gap: 4px; color: var(--ink) }
-.cmt-score svg { color: var(--accent-text) }
-.cmt-dev { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 6px }
-.cmt-ex {
-  min-height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--ground);
-  font-size: 13px; font-weight: 700;
-}
-.cmt-ex[aria-pressed="true"] { background: var(--ink); color: var(--surface) }
-.cmt-thread { padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 500; color: var(--muted) }
-.cmt-skel { height: 132px; border-radius: 16px }
-.cmts-more { align-self: center; margin: 4px auto 0 }
-
-/* ---- What the extractor read, behind ?dev=1 ---- */
-
-.ex { font-size: 14px; line-height: 1.45 }
-.ex-note { color: var(--muted) }
-.ex-label { margin: 8px 0 4px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted) }
-.ex section:first-child .ex-label { margin-top: 0 }
-.ex-m { padding: 6px 0; border-top: 1px solid var(--line) }
-.ex-raw { color: var(--muted); font-size: 12px }
-.ex-chips { display: flex; flex-wrap: wrap; gap: 4px }
-.ex-chip { font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: var(--r-pill); background: var(--wash); color: var(--ink-2) }
-.ex-chip.ex-up { background: var(--ink); color: var(--surface) }
-.ex-chip.ex-down { background: var(--accent); color: var(--on-accent) }
-.ex-own { padding-top: 10px; border-top: 1px solid var(--line) }
-.ex-own .ex-label { margin-top: 0 }
-.ex-own .ex-raw { text-transform: none; letter-spacing: 0; font-weight: 500 }
-/* A field a line: the schema's name for it, then what was stored. */
-.ex-fields { display: flex; flex-direction: column; gap: 4px; margin-top: 4px }
-.ex-fields > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); column-gap: 10px; align-items: baseline }
-.ex-fields dt { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted) }
-.ex-fields dd { margin: 0; min-width: 0; overflow-wrap: anywhere }
-.ex-null { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px }
+/* ---- ?dev=1: what was extracted from a comment ---- */
+.devbar { display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 500 }
+.devbar > span { margin-left: auto }
+.ex { display: grid; gap: 12px; font-size: 13px; line-height: 19px }
+.ex-own { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rim); display: grid; justify-items: start; gap: 8px; font-size: 13px; line-height: 19px }
+.ex-label, .ex-note, .ex-raw { color: var(--muted); font-weight: 500 }
+.ex-m { margin-top: 8px }
+.ex-fields { width: 100%; margin: 0 }
+.ex-fields > div { padding: 3px 0; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px }
+.ex-fields dt { color: var(--muted) }
+.ex-fields dd { margin: 0; overflow-wrap: anywhere }
 .ex-line { display: block }
-.ex-line i { color: var(--muted) }
+.ex-chips { display: flex; flex-wrap: wrap; gap: 4px }
+.ex-chip { padding: 0 6px; border-radius: 6px; background: var(--wash) }
+.ex-up { color: var(--pos) }
+.ex-down { color: var(--neg) }
+.ex-null { color: var(--off) }
 
-/* The dev view's controls over a list of comments. */
-.devbar {
-  margin: 0 8px; padding: 8px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
-  border: 1px dashed var(--line); border-radius: 12px; font-size: 13px; font-weight: 500; color: var(--muted);
-}
-.devbar b { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink) }
-.devbar label { display: inline-flex; align-items: center; gap: 6px }
-.devbar select, .devbar button {
-  min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-pill); background: var(--ground);
-  font: inherit; font-weight: 700; color: var(--ink);
-}
-.devbar button:disabled { opacity: .5 }
-.devbar-check { margin-left: auto }
-
-@media (max-width: 720px) {
-  .place-head { padding: 6px 20px 22px }
-  .place > .back { margin-left: 12px }
-  .place-top { padding: 0 8px 0 12px }
-  .place-name, .place-score { font-size: 36px }
-  .place-body { padding: 0 10px }
-  .cpane { padding: 18px 10px 20px }
-  .rated-row { grid-template-columns: 96px minmax(0, 1fr) 44px; column-gap: 10px }
-  .quote-text { font-size: 20px }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .quote.flash { animation: none }
-  .place-pin svg { transition: none }
-}
-
-/* ---- The reader's own word on the place (Yours.tsx) ---- */
-
-.yours { gap: 14px }
-.yours-status { display: flex; gap: 8px }
-/* The two lists a place can be on, as the list's own filters are drawn:
-   lifted pills, the one in force filled with the accent. */
-.yours-pick {
-  flex: 1 1 0; min-height: 44px; padding: 0 14px; border: 0; border-radius: var(--r-pill);
-  background: var(--ground); font-size: 15px; font-weight: 700; white-space: nowrap;
-}
-.yours-pick:hover { color: var(--accent-text) }
-.yours-pick[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: var(--lift-accent) }
-.yours-pick:disabled { opacity: .5 }
-.yours-when { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 700 }
-.yours-when input {
-  min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--ground);
-  color: var(--ink); font: 600 14px/1 var(--body); color-scheme: inherit;
-}
-.yours-rows { display: flex; flex-direction: column; gap: 8px }
-/* The same label column as the subreddit's rows above, so the two line up. */
-.yours-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 14px; align-items: center }
-.yours-what { display: flex; flex-direction: column; gap: 1px; min-width: 0 }
-.yours-what b { font-size: 16px; font-weight: 700 }
-.yours-what small { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap }
-/* Five words in one pill, worst to best; the chosen one is filled. Choosing
-   it again takes the rating off. */
-.scale { display: flex; padding: 3px; border-radius: var(--r-pill); background: var(--ground) }
-.scale button {
-  flex: 1 1 0; min-width: 0; min-height: 34px; padding: 0 2px; border: 0; border-radius: var(--r-pill); background: none;
-  color: var(--ink-2); font-size: 13px; font-weight: 600;
-}
-.scale button:hover { color: var(--accent-text) }
-.scale button[aria-checked="true"] { background: var(--accent); color: var(--on-accent) }
-.yours-note { font: var(--small); color: var(--small-ink) }
-
-@container (min-width: 640px) {
-  .yours { gap: 10px }
-  .yours-rows { gap: 6px }
-  .scale button { min-height: 30px }
-}
-@media (max-width: 720px) {
-  .yours-row { grid-template-columns: 84px minmax(0, 1fr); column-gap: 10px }
-  .yours-what b { font-size: 15px }
-  .scale button { font-size: 12px }
+@media (max-width: 1380px) {
+  .place .tabs { gap: 26px }
+  .by { font-size: 12.5px }
 }

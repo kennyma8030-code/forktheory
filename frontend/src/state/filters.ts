@@ -9,11 +9,12 @@ export interface Filters {
   window: WindowDays;
   cuisine: string;
   borough: string;
+  hood: string;
   needs: Need[];
   flaws: Flaw[];
 }
 
-const CATEGORIES: Category[] = ["top", "gems"];
+const CATEGORIES: Category[] = ["top", "gems", "rising"];
 
 /** `long` completes "the last ...": the last 7 days, the last month. */
 export const WINDOWS: { d: WindowDays; short: string; long: string }[] = [
@@ -43,7 +44,7 @@ export const FLAWS: { k: Flaw; label: string }[] = [
 ];
 
 export const DEFAULT_FILTERS: Filters = {
-  algo: "v1", topic: "", category: "top", window: 7, cuisine: "", borough: "", needs: [], flaws: [],
+  algo: "v1", topic: "", category: "top", window: 7, cuisine: "", borough: "", hood: "", needs: [], flaws: [],
 };
 
 export const windowOf = (d: WindowDays) => WINDOWS.find((w) => w.d === d) ?? WINDOWS[0];
@@ -66,6 +67,7 @@ export function filtersFromQuery(search: string, stored: Algo | null): Filters {
     window: isWindow(win) ? win : DEFAULT_FILTERS.window,
     cuisine: p.get("cuisine") ?? "",
     borough: p.get("borough") ?? "",
+    hood: p.get("hood") ?? "",
     needs: uniq(p.getAll("need").filter((n): n is Need => NEEDS.some((x) => x.k === n))),
     flaws: uniq(p.getAll("flaw").filter((n): n is Flaw => FLAWS.some((x) => x.k === n))),
   };

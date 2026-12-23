@@ -1,23 +1,13 @@
 .search { position: relative }
-.search input {
-  width: 100%; border: 1px solid var(--line-2); border-radius: var(--r-pill);
-  background: var(--surface); color: var(--ink); appearance: none;
-}
 .search input::-webkit-search-cancel-button { appearance: none }
 .search input::placeholder { color: var(--muted); opacity: 1 }
-.search-glass { position: absolute; pointer-events: none; color: var(--muted) }
 
-/* In a city: a quiet field at the top of the panel. */
-.search.in-panel input { height: 46px; padding: 0 16px 0 42px }
-.search.in-panel .search-glass { left: 16px; top: 15px }
-
-/* On the landing page: the panel's search pill, larger, lifted further off
-   the wall than any card on it. */
-.search.in-hero input {
-  height: 68px; padding: 0 76px 0 60px; border: 1px solid var(--line); font-size: 19px; font-weight: 500;
-  box-shadow: var(--lift), var(--shadow);
+/* Lifted further off the wall than any card on it. */
+.search input {
+  width: 100%; height: 68px; padding: 0 76px 0 60px; border: 1px solid var(--line); border-radius: var(--r-pill); appearance: none;
+  background: var(--surface); color: var(--ink); font-size: 19px; font-weight: 500; box-shadow: var(--lift), var(--shadow-soft);
 }
-.search.in-hero .search-glass { left: 24px; top: 23px; color: var(--ink) }
+.search-glass { position: absolute; left: 24px; top: 23px; color: var(--ink); pointer-events: none }
 .search-go {
   position: absolute; right: 10px; top: 10px; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%;
   background: var(--accent); color: var(--on-accent); display: flex; align-items: center; justify-content: center;
@@ -59,7 +49,6 @@
 .search-opt.topic { border-top: 1px solid var(--line); border-radius: 0 0 var(--r-item) var(--r-item); margin-top: 4px }
 .search-opt.topic:first-child { border-top: 0; margin-top: 0; border-radius: var(--r-item) }
 .search-opt.topic .search-name { font-family: var(--body); font-weight: 600; font-size: 15px }
-.search-opt.term.first:not(:first-child) { border-top: 1px solid var(--line); border-radius: 0; margin-top: 4px }
 .search-note { padding: 8px 12px 6px; font: var(--small); color: var(--small-ink) }
 .search-topics { margin-top: 4px; padding-bottom: 6px; border-top: 1px solid var(--line) }
 .search-topics:first-child { border-top: 0; margin-top: 0 }
@@ -71,33 +60,27 @@
 .search-city[aria-selected="true"] { background: var(--accent); color: var(--on-accent); box-shadow: var(--lift-accent) }
 
 /* The switch between searching and asking: two words, the one in force
-   filled with the accent as the sort in force is. In a city it sits inside
-   the field's right end; on the landing page, as a pill of its own under
-   the bar, which has no room beside its arrow on a phone. */
-.search-mode { display: flex; gap: 2px }
+   filled with the accent, as a pill of its own under the bar, which has no
+   room beside its arrow on a phone. */
+.search-mode {
+  display: flex; gap: 2px; width: fit-content; margin-top: 12px; padding: 4px; border-radius: var(--r-pill);
+  background: var(--surface); box-shadow: var(--lift);
+}
 .search-mode button {
-  min-height: 36px; padding: 0 13px; border: 0; border-radius: var(--r-pill); background: none;
-  font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap;
+  min-height: 38px; padding: 0 18px; border: 0; border-radius: var(--r-pill); background: none;
+  font-size: 14px; font-weight: 600; color: var(--ink-2); white-space: nowrap;
 }
 .search-mode button:hover { color: var(--accent) }
 .search-mode button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: var(--lift-accent) }
-.search.in-panel .search-mode { position: absolute; right: 6px; top: 6px }
-.search.in-panel.has-mode input { padding-right: 132px }
-.search.in-panel.has-mode input::placeholder { text-overflow: ellipsis }
-.search.in-hero .search-mode {
-  width: fit-content; margin-top: 12px; padding: 4px; border-radius: var(--r-pill);
-  background: var(--surface); box-shadow: var(--lift);
-}
-.search.in-hero .search-mode button { min-height: 38px; padding: 0 18px; font-size: 14px }
 /* The list still opens from the bar, over the switch under it. */
-.search.in-hero.has-mode .search-list { top: 76px }
+.search.has-mode .search-list { top: 76px }
 
 @media (max-width: 720px) {
-  .search.in-hero input { height: 60px; padding: 0 68px 0 52px; font-size: 17px }
-  .search.in-hero .search-glass { left: 20px; top: 19px }
+  .search input { height: 60px; padding: 0 68px 0 52px; font-size: 17px }
+  .search-glass { left: 20px; top: 19px }
   .search-go { top: 8px; right: 8px; width: 44px; height: 44px }
   .search-hints { left: 52px; right: 68px; top: 16px; font-size: 17px }
-  .search.in-hero.has-mode .search-list { top: 68px }
+  .search.has-mode .search-list { top: 68px }
 }
 
 @media (prefers-reduced-motion: reduce) {

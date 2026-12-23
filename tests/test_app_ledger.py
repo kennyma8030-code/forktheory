@@ -3,9 +3,10 @@ stale list from a current one (frontend/src/lib/fresh.ts)."""
 
 import threading
 import unittest
+from datetime import timedelta
 from unittest import mock
 
-from apptest import AppCase
+from apptest import NOW, AppCase, build_views
 
 import subreddits
 from app import geo, queries
@@ -114,6 +115,51 @@ class LedgerEcho(AppCase):
             self.client.get(f"/api/ledger?{url}&limit=1&offset=1")
             self.client.get(f"/api/ledger/pins?{url}")
             self.assertEqual(rank.call_count, 1)
+
+
+class Rising(AppCase):
+    """category=rising: talked about more than the window before, by how
+    unusual the rise is."""
+
+    # place -> (mentions in the last 30 days, in the 30 before)
+    COUNTS = {"steady": (6, 6), "few": (4, 0), "fresh": (5, 1), "loud": (12, 6), "falling": (5, 9)}
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        n = 100
+        with cls.conn.cursor() as cur:
+            for key, counts in cls.COUNTS.items():
+                for days, count in zip((10, 40), counts):
+                    for _ in range(count):
+                        n += 1
+                        cur.execute("""insert into comments (id, thread_id, parent_id, author, body, permalink,
+                                                             created_utc, score, score_settled)
+                                       values (%s, 't3_a', 't3_a', %s, 'x', '/r/x/', %s, 1, true)""",
+                                    (f"t1_r{n}", f"r{n}", NOW - timedelta(days=days, minutes=n)))
+                        cur.execute("""insert into mentions (comment_id, restaurant_raw, entity_key,
+                                                             model_version, prompt_hash)
+                                       values (%s, %s, %s, 'm', 'p')""", (f"t1_r{n}", key, key))
+        cls.conn.commit()
+        build_views(cls.conn)
+
+    def test_the_most_unusual_rise_is_first(self):
+        # fresh: 4 / sqrt(2) = 2.8. loud: 6 / sqrt(7) = 2.3, though it rose by more.
+        for algo in ("v1", "v2"):
+            got = self.client.get(f"/api/ledger?category=rising&window=30&algo={algo}").json()
+            self.assertEqual([(i["entity_key"], i["current"], i["previous"]) for i in got["items"]],
+                             [("fresh", 5, 1), ("loud", 12, 6)])
+            self.assertEqual((got["category"], got["total"]), ("rising", 2))
+
+    def test_its_pages_and_its_pins_are_the_same_list(self):
+        url = "category=rising&window=30"
+        second = self.client.get(f"/api/ledger?{url}&limit=1&offset=1").json()
+        self.assertEqual([i["entity_key"] for i in second["items"]], ["loud"])
+        everywhere = {subreddits.HOME: {k: [[40.7, -74.0, "", ""]] for k in self.COUNTS}}
+        with mock.patch.object(geo, "_LOCATIONS", everywhere):
+            pins = self.client.get(f"/api/ledger/pins?{url}").json()
+        self.assertEqual([p[:2] for p in pins], [[1, "fresh"], [2, "loud"]])
+
 
 INSIDE = (-74.1, 40.6, -73.9, 40.8)
 BBOX = "bbox=" + ",".join(map(str, INSIDE))
@@ -288,7 +334,8 @@ class BoardAreaStatement(unittest.TestCase):
         queries.BOARD_ORDER.clear()
         self.addCleanup(queries.BOARD_ORDER.clear)
 
-    def run_board(self, within, limit=50, offset=0, version=1, board="top", window=30, cuisine=None):
+    def run_board(self, within, limit=50, offset=0, version=1, board="top", window=30, cuisine=None,
+                  needs=()):
         calls = []
 
         def fetch_all(conn, sql, params):
@@ -301,7 +348,7 @@ class BoardAreaStatement(unittest.TestCase):
             self.assertIn("mention_weights", sql, "only the version is read, never a count")
             return version
         rows, total = queries.board_items(None, subreddits.HOME, board, window, cuisine, None, limit, offset,
-                                          fetch_all, fetch_value, within=within)
+                                          fetch_all, fetch_value, within=within, needs=needs)
         return [r["entity_key"] for r in rows], total, calls
 
     @staticmethod
@@ -349,7 +396,7 @@ class BoardAreaStatement(unittest.TestCase):
 
     def test_what_changes_the_order_reads_it_afresh(self):
         self.run_board(frozenset("ab"))
-        for change in ({"board": "gems"}, {"cuisine": "Pizza"}, {"version": 2}):
+        for change in ({"board": "gems"}, {"cuisine": "Pizza"}, {"version": 2}, {"needs": ["value"]}):
             with self.subTest(**change):
                 _, _, calls = self.run_board(frozenset("ab"), **change)
                 self.assertEqual(self.order_reads(calls), 1)

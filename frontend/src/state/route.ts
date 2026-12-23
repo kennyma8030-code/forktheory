@@ -6,10 +6,14 @@ import { HOME } from "./city.ts";
 import { FLAWS, NEEDS, filtersFromQuery, isWindow, type Filters } from "./filters.ts";
 import { isMineView, isOwnList, type MineView } from "../lib/mine.ts";
 
-/** The three rankings. Each is one axis; there is no combined score.
- *  loved and gems are rating boards (/api/boards), talked is a count over a
- *  period (/api/ledger). */
-export type SortId = "loved" | "talked" | "gems";
+/** The rankings. Each is one axis; there is no combined score. talked is a
+ *  count over a period (/api/ledger) and the rest are rating boards
+ *  (/api/boards), the last five of them one rated thing each. */
+export type SortId = "loved" | "popular" | "talked" | "gems" | "taste" | "value" | "service" | "atmosphere" | "wait";
+
+/** What the city's panel holds besides a ranking: a page of its own that no
+ *  sort or filter belongs to. */
+export type PageId = "" | "trending" | "ask";
 
 /** The profile's four pages, in the order its side bar lists them. */
 export const PROFILE_PAGES = ["account", "visited", "wishlist", "settings"] as const;
@@ -21,8 +25,11 @@ export interface Route {
   screen: "home" | "city" | "profile";
   /** Which of the profile's pages. It means nothing on another screen. */
   profile: ProfilePage;
-  /** The city's subreddit. On the home screen it is New York, which nothing shows. */
+  /** The city's subreddit. On the home screen it is New York, which nothing
+   *  shows; on the profile it is the city the reader came from, which the
+   *  side bar still names and goes back to. */
   city: string;
+  page: PageId;
   sort: SortId;
   /** The period the counts cover; null is the sort's own (SORTS[].window). */
   window: WindowDays | null;
@@ -38,6 +45,8 @@ export interface Route {
   ask: string;
   cuisine: string;
   borough: string;
+  /** A neighborhood. It and the borough are one choice: either ends the other. */
+  hood: string;
   needs: Need[];
   flaws: Flaw[];
   /** What a signed-in reader's own places do to the list (lib/mine.ts):
@@ -50,16 +59,16 @@ export interface Route {
   dev: boolean;
 }
 
-export const SORT_IDS: SortId[] = ["loved", "talked", "gems"];
+export const SORT_IDS: SortId[] = ["loved", "popular", "talked", "gems", "taste", "value", "service", "atmosphere", "wait"];
 export const DEFAULT_SORT: SortId = "loved";
 
-/** Whether the ledger answers this sort, and so whether a topic, a "good
- *  for" or a complaint can filter it. The rating boards take only a cuisine
- *  and an area. */
+/** Whether the ledger answers this sort, and so whether a topic or a
+ *  complaint can filter it. The rating boards take a cuisine, an area and
+ *  what a place is good for. */
 export const isLedgerSort = (s: SortId) => s === "talked";
 
 export const HOME_ROUTE: Route = {
-  screen: "home", profile: "account", city: HOME, sort: DEFAULT_SORT, window: null, topic: "", q: "", ask: "", cuisine: "", borough: "",
+  screen: "home", profile: "account", city: HOME, page: "", sort: DEFAULT_SORT, window: null, topic: "", q: "", ask: "", cuisine: "", borough: "", hood: "",
   needs: [], flaws: [], mine: "", place: null, dev: false,
 };
 
@@ -76,7 +85,7 @@ function legacySort(p: URLSearchParams): SortId | null {
 }
 
 // Any of these in a link means a city is open. A bare URL is the landing page.
-const CITY_PARAMS = ["subreddit", "r", "sort", "topic", "q", "ask", "cuisine", "borough", "need", "flaw", "window", "category", "view", "mine"];
+const CITY_PARAMS = ["subreddit", "r", "page", "sort", "topic", "q", "ask", "cuisine", "borough", "hood", "need", "flaw", "window", "category", "view", "mine"];
 
 // A link's ?mine=. One of the reader's own lists, a search and a question
 // all take the ranking's place, so a link naming a list and either of the
@@ -92,7 +101,7 @@ export function parseRoute(search: string): Route {
   if (p.has("profile")) {
     // ?profile=1 is the page's first address, from when it had one page.
     const named = p.get("profile") as ProfilePage;
-    return { ...HOME_ROUTE, screen: "profile", profile: PROFILE_PAGES.includes(named) ? named : "account", dev };
+    return { ...HOME_ROUTE, screen: "profile", profile: PROFILE_PAGES.includes(named) ? named : "account", city: p.get("subreddit")?.trim() || HOME, dev };
   }
   if (!CITY_PARAMS.some((k) => p.has(k))) return { ...HOME_ROUTE, dev };
   const f = filtersFromQuery(search, null);
@@ -101,21 +110,26 @@ export function parseRoute(search: string): Route {
   const asked = SORT_IDS.includes(named as SortId) ? (named as SortId) : legacySort(p);
   const win = Number(p.get("window"));
   const ask = (p.get("ask") ?? "").trim();
+  const q = ask ? "" : (p.get("q") ?? "").trim();
+  const page: PageId = ask ? "ask" : q ? "" : p.get("page") === "trending" ? "trending" : p.get("page") === "ask" ? "ask" : "";
+  const hood = (p.get("hood") ?? "").trim();
   return settle({
     screen: "city",
     profile: "account",
     city: p.get("subreddit")?.trim() || HOME,
+    page,
     sort: asked ?? DEFAULT_SORT,
     window: isWindow(win) && !namesTrending(p) ? win : null,
     topic: f.topic.trim(),
     // A link naming both is the question's: the two never stand together.
-    q: ask ? "" : (p.get("q") ?? "").trim(),
+    q,
     ask,
     cuisine: f.cuisine,
-    borough: f.borough,
+    borough: hood ? "" : f.borough,
+    hood,
     needs: f.needs,
     flaws: f.flaws,
-    mine: own(p.get("mine"), (p.get("q") ?? "").trim() || (p.get("ask") ?? "").trim()),
+    mine: own(p.get("mine"), q || page),
     place: p.get("r") || null,
     dev,
   }, asked);
@@ -126,9 +140,14 @@ export function parseRoute(search: string): Route {
  *  link from the landing page. */
 export function formatRoute(r: Route): string {
   const p = new URLSearchParams();
-  if (r.screen === "profile") p.set("profile", r.profile === "account" ? "1" : r.profile);
+  if (r.screen === "profile") {
+    p.set("profile", r.profile === "account" ? "1" : r.profile);
+    if (r.city !== HOME) p.set("subreddit", r.city);
+  }
   if (r.screen === "city") {
     p.set("subreddit", r.city);
+    // A question says which page it is on by itself.
+    if (r.page && !r.ask) p.set("page", r.page);
     if (r.sort !== DEFAULT_SORT) p.set("sort", r.sort);
     if (r.window != null) p.set("window", String(r.window));
     if (r.topic) p.set("topic", r.topic);
@@ -136,6 +155,7 @@ export function formatRoute(r: Route): string {
     if (r.ask) p.set("ask", r.ask);
     if (r.cuisine) p.set("cuisine", r.cuisine);
     if (r.borough) p.set("borough", r.borough);
+    if (r.hood) p.set("hood", r.hood);
     r.needs.forEach((n) => p.append("need", n));
     r.flaws.forEach((n) => p.append("flaw", n));
     if (r.mine) p.set("mine", r.mine);
@@ -146,19 +166,19 @@ export function formatRoute(r: Route): string {
   return qs ? `?${qs}` : "";
 }
 
-const LEDGER_ONLY = (r: Route) => r.topic !== "" || r.needs.length > 0 || r.flaws.length > 0;
+const LEDGER_ONLY = (r: Route) => r.topic !== "" || r.flaws.length > 0;
 
 // A sort and its filters have to agree, because the rating boards cannot
-// filter by topic, "good for" or complaint. `keep` is the side the person
+// filter by topic or complaint. `keep` is the side the person
 // just chose: picking a board drops the filters it cannot apply, and
 // anything else moves a board to the list that can.
 function settle(r: Route, keep: SortId | null): Route {
   if (isLedgerSort(r.sort) || !LEDGER_ONLY(r)) return r;
-  if (keep != null && !isLedgerSort(keep)) return { ...r, topic: "", needs: [], flaws: [] };
+  if (keep != null && !isLedgerSort(keep)) return { ...r, topic: "", flaws: [] };
   return { ...r, sort: "talked" };
 }
 
-const RANKING_KEYS = ["sort", "window", "topic", "cuisine", "borough", "needs", "flaws"] as const;
+const RANKING_KEYS = ["sort", "window", "topic", "cuisine", "borough", "hood", "needs", "flaws"] as const;
 
 /** The route after a change. Changing city starts that city clean: a
  *  cuisine, an area or a key from one city names nothing in another. An
@@ -166,30 +186,39 @@ const RANKING_KEYS = ["sort", "window", "topic", "cuisine", "borough", "needs", 
  *  pair), so the one just ticked wins. */
 export function applyPatch(r: Route, patch: Partial<Route>): Route {
   if (patch.screen === "home") return { ...HOME_ROUTE, dev: r.dev };
-  if (patch.screen === "profile") return { ...HOME_ROUTE, dev: r.dev, screen: "profile", profile: patch.profile ?? "account" };
-  if (patch.city != null && (patch.city !== r.city || r.screen === "home")) {
-    return settle({ ...HOME_ROUTE, dev: r.dev, ...patch, screen: "city", profile: "account" }, patch.sort ?? null);
+  if (patch.screen === "profile") return { ...HOME_ROUTE, dev: r.dev, screen: "profile", profile: patch.profile ?? "account", city: r.city };
+  const arrives = r.screen !== "city" && (patch.screen === "city" || r.screen === "home");
+  if ((patch.city != null && patch.city !== r.city) || arrives) {
+    return settle({ ...HOME_ROUTE, dev: r.dev, city: r.city, ...patch, page: patch.ask ? "ask" : patch.page ?? "", screen: "city", profile: "account" }, patch.sort ?? null);
   }
   let next: Route = { ...r, ...patch, screen: "city", profile: "account" };
   if (patch.needs) next = { ...next, flaws: next.flaws.filter((x) => !(patch.needs as string[]).includes(x)) };
   else if (patch.flaws) next = { ...next, needs: next.needs.filter((x) => !(patch.flaws as string[]).includes(x)) };
+  if (patch.hood) next = { ...next, borough: "" };
+  else if (patch.borough) next = { ...next, hood: "" };
   next = { ...next, topic: next.topic.trim(), q: next.q.trim(), ask: next.ask.trim() };
   // A sort or a filter is asked of the ranking, so choosing one leaves the
   // search and the question. Opening and closing a restaurant does not.
   if (patch.q === undefined && patch.ask === undefined && RANKING_KEYS.some((k) => patch[k] !== undefined)) {
-    next = { ...next, q: "", ask: "" };
+    next = { ...next, q: "", ask: "", page: "" };
   }
+  // Trending and Ask take the list's place as well. Opening one leaves the
+  // search, and a search, a question's end or a list of the reader's own
+  // leaves the page.
+  if (patch.page !== undefined && next.page) next = { ...next, q: "", ask: next.page === "ask" ? next.ask : "" };
+  else if (patch.page === "" && patch.ask === undefined) next = { ...next, ask: "" };
+  if (patch.q) next = { ...next, page: "" };
   // A search and a question take the same place in the panel: the one just
   // made replaces the other.
-  if (next.ask && patch.ask) next = { ...next, q: "" };
+  if (next.ask && patch.ask) next = { ...next, q: "", page: "ask" };
   else if (next.q && patch.q) next = { ...next, ask: "" };
   // The reader's own list stands where the ranking, a search or a question
   // would, so each ends the others: opening the list leaves a search and a
   // question, and a search, a question, a sort or a filter leaves the list.
   // Leaving out where they have been is a filter on the ranking, and
   // outlasts all of them.
-  if (patch.mine !== undefined && isOwnList(next.mine)) next = { ...next, q: "", ask: "" };
-  else if (isOwnList(next.mine) && (next.q !== "" || next.ask !== "" || RANKING_KEYS.some((k) => patch[k] !== undefined))) next = { ...next, mine: "" };
+  if (patch.mine !== undefined && isOwnList(next.mine)) next = { ...next, q: "", ask: "", page: "" };
+  else if (isOwnList(next.mine) && (next.q !== "" || next.page !== "" || RANKING_KEYS.some((k) => patch[k] !== undefined))) next = { ...next, mine: "" };
   // A new sort has its own usual period, not the one chosen for the last.
   if (patch.sort != null && patch.sort !== r.sort && patch.window === undefined) next = { ...next, window: null };
   return settle(next, patch.sort ?? null);
@@ -198,13 +227,13 @@ export function applyPatch(r: Route, patch: Partial<Route>): Route {
 export const toggle = <T,>(xs: T[], x: T): T[] => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]);
 
 export const filterCount = (r: Route) =>
-  (r.topic ? 1 : 0) + (r.cuisine ? 1 : 0) + (r.borough ? 1 : 0) + r.needs.length + r.flaws.length;
+  (r.topic ? 1 : 0) + (r.cuisine ? 1 : 0) + (r.borough || r.hood ? 1 : 0) + r.needs.length + r.flaws.length;
 
 /** The ledger's own filter object for a ledger sort over `window`. */
 export function ledgerFilters(r: Route, window: WindowDays): Filters {
   return {
     algo: "v1", topic: r.topic, category: "top", window,
-    cuisine: r.cuisine, borough: r.borough, needs: r.needs, flaws: r.flaws,
+    cuisine: r.cuisine, borough: r.borough, hood: r.hood, needs: r.needs, flaws: r.flaws,
   };
 }
 

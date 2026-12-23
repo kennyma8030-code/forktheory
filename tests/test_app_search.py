@@ -344,7 +344,8 @@ class Building(unittest.TestCase):
             threads[0].join(5)
 
     def test_a_stale_copy_is_served_while_one_thread_replaces_it(self):
-        with mock.patch.object(search, "_load", side_effect=self.load) as load, \
+        with mock.patch.object(search, "_load", side_effect=self.load), \
+                mock.patch.object(search, "_rebuild", side_effect=self.load) as rebuild, \
                 mock.patch.object(search, "connection"), \
                 mock.patch.object(queries, "facets_version", return_value=2):
             old = search.vocabulary("quick")
@@ -354,7 +355,7 @@ class Building(unittest.TestCase):
             while search._VOCAB.peek("quick") is old and time.monotonic() < deadline:
                 time.sleep(0.01)
             self.assertIsNot(search._VOCAB.peek("quick"), old)
-            self.assertEqual(load.call_count, 2)
+            rebuild.assert_called_once_with("quick")
 
 
 class TextWords(unittest.TestCase):
@@ -413,6 +414,7 @@ class Degrading(unittest.TestCase):
         self.q.search_evidence.return_value = []
         self.q.search_places.return_value = []
         self.q.top_neighborhoods.return_value = []
+        self.q.summaries_for.return_value = {"katzs": "Regulars love the pastrami."}
         self.q.text_matches.return_value = [hit("cellos", 2, 70, [5, 6], 1, 2)]
         for name, value in (("queries", self.q), ("connection", FakeConn),
                             ("transaction", lambda conn: FakeConn()),
@@ -547,7 +549,10 @@ class Degrading(unittest.TestCase):
              "similarity": 0.9} for m in (1, 2, 3)]
         out = self.find()
         self.assertEqual((out["semantic"], out["items"][0]["comment_count"]), ("ok", 3))
+        # The comments say why it is here; with the board's own count its line does.
+        self.assertIsNone(out["items"][0]["brief"])
         out = self.find("")
+        self.assertEqual(out["items"][0]["brief"], "Regulars love the pastrami.")
         self.assertEqual((out["semantic"], out["items"][0]["comment_count"],
                           out["items"][0]["mention_ids"]), ("none", None, None))
 
@@ -724,6 +729,46 @@ class SearchCase(AppCase):
 
 
 class Endpoint(SearchCase):
+    def test_a_scan_past_its_time_still_leaves_a_search(self):
+        """On a database that has not been read for a while the scans of the
+        mentions time out: names and official cuisines work at once, and the
+        whole vocabulary comes from the thread behind it."""
+        search.forget()
+        self.addCleanup(search.forget)
+        real, late = queries.vocab_areas, threading.Event()
+
+        def areas(*args):
+            if not late.is_set():
+                raise psycopg2.errors.QueryCanceled("statement timeout")
+            return real(*args)
+        held = threading.Event()
+
+        def rebuild(sub, of=search._rebuild):
+            held.wait(5)
+            late.set()
+            return of(sub)
+        with mock.patch.object(queries, "vocab_areas", side_effect=areas), \
+                mock.patch.object(search, "_rebuild", side_effect=rebuild):
+            first = search.vocabulary("FoodNYC")
+            self.assertTrue(first.partial)
+            self.assertTrue(first.names)
+            self.assertEqual({t.label: t.n for t in first.terms["cuisine"].values()}, {"Pizza": 1, "Italian": 1})
+            self.assertEqual((first.terms["dish"], first.terms["tag"]), ({}, {}))
+            held.set()
+            deadline = time.monotonic() + 5
+            while search._VOCAB.peek("FoodNYC") is first and time.monotonic() < deadline:
+                time.sleep(0.01)
+        whole = search.vocabulary("FoodNYC")
+        self.assertFalse(whole.partial)
+        self.assertEqual(whole.terms["cuisine"]["pizza"].n, 2)
+
+    def test_the_longer_limit_does_not_stay_on_the_connection(self):
+        with search.connection() as conn:
+            before = search.fetch_value(conn, "show statement_timeout")
+        search._rebuild("FoodNYC")
+        with search.connection() as conn:
+            self.assertEqual(search.fetch_value(conn, "show statement_timeout"), before)
+
     def test_vocabulary(self):
         r = self.client.get("/api/search/vocabulary")
         self.assertEqual(r.status_code, 200, r.text)

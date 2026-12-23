@@ -1,3 +1,4 @@
+import { useCallback, useState } from "react";
 import { api } from "../api/client";
 import type { SearchResponse } from "../api/types";
 import { useFetch } from "./useFetch";
@@ -15,7 +16,9 @@ import { useFetch } from "./useFetch";
  * and the pins on the map.
  */
 export function useSearch(city: string, query: string | null) {
-  const fast = useFetch<SearchResponse>(query ? `${city}|fast|${query}` : null, (signal) => api.search(query as string, "fast", signal));
+  const [tries, setTries] = useState(0);
+  const retry = useCallback(() => setTries((n) => n + 1), []);
+  const fast = useFetch<SearchResponse>(query ? `${city}|fast|${query}|${tries}` : null, (signal) => api.search(query as string, "fast", signal));
   // useFetch keeps the last answer while the next loads; only the answer to
   // this query may be shown under it.
   const quick = fast.current ? fast.data : null;
@@ -27,6 +30,8 @@ export function useSearch(city: string, query: string | null) {
     /** The fast answer is showing and the full one is on its way. */
     reading: wantFull && full.loading,
     error: fast.error,
+    /** Asks the same thing again, after it failed. */
+    retry,
   };
 }
 

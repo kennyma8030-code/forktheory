@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../api/client";
+import { NO_BOARD_FILTERS, api } from "../api/client";
 import type { LedgerItem } from "../api/types";
 import { sortOf } from "../lib/sorts";
 import { wallPlaces, wallPool, wallQuotes, type WallCard } from "../lib/wall";
@@ -34,7 +34,7 @@ export function useWall(enabled: boolean): { pool: WallCard[]; settled: boolean 
     );
     Promise.all([
       quiet(api.feed({ placesOnly: true, limit: FEED }, ctl.signal, HOME).then((d) => d.items), []),
-      quiet(api.boards("top", 30, "", "", ctl.signal, 12, HOME).then((d) => d.items), []),
+      quiet(api.boards("top", 30, NO_BOARD_FILTERS, ctl.signal, 12, HOME).then((d) => d.items), []),
       talkedAbout,
     ]).then(([feed, loved, talked]) => {
       if (ctl.signal.aborted) return;

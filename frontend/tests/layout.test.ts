@@ -1,79 +1,85 @@
-// The city view's panel widths at the window sizes that matter, and the
-// small wording helpers the panels share. Run with `npm test`.
+// The city view's panel widths at the window sizes that matter, what of the
+// map shows between them, and the small wording helpers the panels share.
+// Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { monthYear, whereLine } from "../src/lib/format.ts";
-import { COLUMNS_MIN, MARGIN, cityLayout, mapSides, previewTop, type CityState } from "../src/lib/layout.ts";
+import { FOOT, GAP, ICONS_ONLY, MARGIN, PHONE, SHEET, SHEET_PEEK, TOPBAR, cityLayout, mapFrame, mapPadding, sheetHeight } from "../src/lib/layout.ts";
 
-const STATES: CityState[] = ["list", "preview", "open", "comments"];
+const WIDTHS = [721, 800, 1024, 1239, 1240, 1280, 1380, 1381, 1440, 1699, 1700, 1920, 2560];
 
-test("nothing reaches past the window's margin at any width above a phone", () => {
-  for (const width of [721, 800, 1024, 1280, 1299, 1300, 1440, 1920, 2560]) {
-    for (const state of STATES) {
-      const l = cityLayout(width, state);
-      assert.ok(l.covered <= width - MARGIN, `${state} at ${width}: ends at ${l.covered}`);
-      assert.equal(l.phone, false);
+test("the map's window starts a gap past the list, and past the restaurant when it stands beside it", () => {
+  for (const width of WIDTHS) {
+    const l = cityLayout(width);
+    assert.equal(l.phone, false, `at ${width}`);
+    assert.equal(l.mapLeft, l.side + l.list + GAP, `at ${width}`);
+    assert.equal(l.mapLeftOpen, l.over ? l.mapLeft : l.mapLeft + l.place + GAP, `at ${width}`);
+  }
+});
+
+test("some map is always left to see, a restaurant open or not", () => {
+  for (const width of WIDTHS) {
+    const l = cityLayout(width);
+    assert.ok(width - MARGIN - l.mapLeft >= 150, `the list at ${width} leaves ${width - MARGIN - l.mapLeft}`);
+    assert.ok(width - MARGIN - l.mapLeftOpen >= 150, `a restaurant at ${width} leaves ${width - MARGIN - l.mapLeftOpen}`);
+  }
+});
+
+test("a restaurant stands beside the list where there is room, and over it where there is not", () => {
+  assert.deepEqual([1026, 1240, 1280, 1440, 1920].map((w) => cityLayout(w).over), [false, false, false, false, false]);
+  assert.deepEqual([721, 800, 1025].map((w) => cityLayout(w).over), [true, true, true]);
+});
+
+test("the side bar keeps its words until the window is narrow", () => {
+  assert.deepEqual([cityLayout(ICONS_ONLY).icons, cityLayout(ICONS_ONLY).side], [false, 232]);
+  assert.deepEqual([cityLayout(ICONS_ONLY - 1).icons, cityLayout(ICONS_ONLY - 1).side], [true, 68]);
+});
+
+test("the panels and the text's edge widen with the window, and never the other way", () => {
+  assert.deepEqual([1280, 1440, 1920].map((w) => cityLayout(w).list), [412, 452, 500]);
+  assert.deepEqual([1280, 1440, 1920].map((w) => cityLayout(w).place), [368, 400, 440]);
+  assert.deepEqual([1280, 1440, 1920].map((w) => cityLayout(w).edge), [18, 22, 24]);
+  for (let i = 1; i < WIDTHS.length; i++) {
+    const a = cityLayout(WIDTHS[i - 1]), b = cityLayout(WIDTHS[i]);
+    assert.ok(b.list >= a.list && b.place >= a.place && b.edge >= a.edge, `${WIDTHS[i - 1]} to ${WIDTHS[i]}`);
+  }
+});
+
+test("a phone is told apart at 720, and gives each panel the whole width", () => {
+  const phone = cityLayout(PHONE);
+  assert.deepEqual([phone.phone, phone.side, phone.list, phone.place, phone.over], [true, 0, PHONE, PHONE, true]);
+  assert.equal(cityLayout(PHONE + 1).phone, false);
+});
+
+test("the map is seen through a frame: the margin all round, and the panels on its left", () => {
+  const l = cityLayout(1440);
+  assert.deepEqual(mapFrame(1440, 900, false, false), { top: MARGIN, right: MARGIN, bottom: MARGIN, left: l.mapLeft });
+  assert.equal(mapFrame(1440, 900, false, true).left, l.mapLeftOpen);
+  // Folding the sheet is a phone's: it changes nothing here.
+  assert.deepEqual(mapFrame(1440, 900, true, false), mapFrame(1440, 900, false, false));
+});
+
+test("on a phone it shows between the bar above and the sheet, which folds down to a strip", () => {
+  assert.equal(sheetHeight(844, false), Math.round(844 * SHEET));
+  assert.equal(sheetHeight(844, true), SHEET_PEEK);
+  assert.deepEqual(mapFrame(390, 844, false, false), { top: TOPBAR, right: 0, bottom: Math.round(844 * SHEET) + FOOT, left: 0 });
+  assert.equal(mapFrame(390, 844, true, false).bottom, SHEET_PEEK + FOOT);
+});
+
+test("the map's padding is its frame and air inside it, more above for a pin's height", () => {
+  const frame = mapFrame(1440, 900, false, false), pad = mapPadding(1440, frame);
+  assert.deepEqual(pad, { top: frame.top + 48, right: frame.right + 40, bottom: frame.bottom + 40, left: frame.left + 40 });
+});
+
+test("the air gives way before a narrow map does, but some is always kept", () => {
+  for (const width of WIDTHS) {
+    for (const open of [false, true]) {
+      const frame = mapFrame(width, 900, false, open), pad = mapPadding(width, frame);
+      const air = pad.left - frame.left, room = width - frame.left - frame.right;
+      assert.ok(air >= 16 && air <= 40, `${air} of air at ${width}`);
+      assert.ok(room - 2 * air >= room * 0.7, `${room - 2 * air} of ${room} left at ${width}`);
     }
   }
-});
-
-test("comments get their own column from 1300 and share the restaurant's panel below it", () => {
-  assert.equal(cityLayout(COLUMNS_MIN, "comments").columns, true);
-  assert.ok(cityLayout(1440, "comments").comments > 0);
-  const narrow = cityLayout(1280, "comments");
-  assert.equal(narrow.columns, false);
-  assert.equal(narrow.comments, 0);
-  // The restaurant's panel is wider when it has to hold the comments too.
-  assert.ok(narrow.place > cityLayout(1440, "comments").place);
-});
-
-test("a restaurant has no comments panel until they are asked for, and is wider for it", () => {
-  for (const width of [1024, 1280, 1440, 1920]) {
-    const alone = cityLayout(width, "open");
-    assert.equal(alone.columns, false, `at ${width}`);
-    assert.equal(alone.comments, 0, `at ${width}`);
-    assert.ok(alone.place > cityLayout(width, "comments").place, `at ${width}`);
-  }
-});
-
-test("the list takes no room while a restaurant is open, which starts at the margin", () => {
-  const list = cityLayout(1440, "list");
-  assert.equal(cityLayout(1440, "preview").board, list.board);
-  assert.ok(cityLayout(1440, "preview").placeLeft > list.board);
-  for (const state of ["open", "comments"] as CityState[]) {
-    assert.equal(cityLayout(1440, state).board, 0);
-    assert.equal(cityLayout(1440, state).placeLeft, MARGIN);
-  }
-  assert.equal(list.place, 0);
-  assert.equal(list.comments, 0);
-});
-
-test("an open restaurant is wider than its preview", () => {
-  for (const width of [1024, 1280, 1440]) {
-    assert.ok(cityLayout(width, "open").place > cityLayout(width, "preview").place, `at ${width}`);
-  }
-});
-
-test("a phone is told apart at 720", () => {
-  assert.equal(cityLayout(720, "list").phone, true);
-  assert.equal(cityLayout(721, "list").phone, false);
-});
-
-test("the map always keeps some room to the right of the panels", () => {
-  for (const width of [1280, 1300, 1440, 1920]) {
-    for (const state of ["open", "comments"] as CityState[]) {
-      const s = mapSides(width, cityLayout(width, state));
-      assert.ok(width - s.left - s.right >= 100, `${state} at ${width}: ${width - s.left - s.right}`);
-    }
-  }
-});
-
-test("a preview sits level with its row but stays inside the window", () => {
-  assert.equal(previewTop(300, 280, 900), 292);
-  assert.equal(previewTop(10, 280, 900), MARGIN);
-  assert.equal(previewTop(850, 280, 900), 900 - MARGIN - 280);
-  // Taller than the window: pinned to the top margin.
-  assert.equal(previewTop(400, 2000, 900), MARGIN);
 });
 
 test("a place is described without separators", () => {

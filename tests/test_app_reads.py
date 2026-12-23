@@ -33,6 +33,7 @@ class Reads(AppCase):
 class FacetsCache(AppCase):
     def setUp(self):
         public._facets_cache.clear()
+        public._PLACE_FACETS_CACHE.clear()
 
     def descriptors(self):
         return {d["name"]: d["n"] for d in self.client.get("/api/facets").json()["descriptors"]}
@@ -48,6 +49,32 @@ class FacetsCache(AppCase):
         t.join(10)
         self.assertEqual(result["r"].status_code, 200)
         self.assertEqual(in_use(), 0)
+
+    def test_places_only_never_scans_the_mentions_nor_waits_for_a_scan(self):
+        self.q("""insert into restaurants (name, name_key, cuisine, boroughs)
+                  values ('Cellos', 'cellos', 'Pizza', '{Manhattan}');
+                  refresh materialized view entity_leaderboard; select 1""")
+        self.addCleanup(self.q, "delete from restaurants where name_key = 'cellos'; "
+                                "refresh materialized view entity_leaderboard; select 1")
+        full = self.client.get("/api/facets").json()
+        self.assertTrue(full["cuisines"] and full["boroughs"] and full["statuses"] and full["descriptors"])
+        public._facets_cache.clear()
+        asked = []
+
+        def fetch_all(conn, sql, *args):
+            asked.append(sql)
+            return real(conn, sql, *args)
+        real = public.fetch_all
+        with public._facets_lock, mock.patch.object(public, "fetch_all", fetch_all):
+            # Were it to queue on the held lock, this would never return.
+            got = [self.client.get("/api/facets?places=true").json() for _ in range(2)]
+        self.assertEqual(got, [{**full, "statuses": [], "descriptors": []}] * 2)
+        self.assertEqual(len(asked), 2)          # cuisines and boroughs, once: the second answer was kept
+        for sql in asked:
+            self.assertIn("entity_leaderboard", sql)
+            self.assertNotIn("mention", sql)
+        # The short answer is not then given to a page that wants all of it.
+        self.assertEqual(self.client.get("/api/facets").json(), full)
 
     def test_descriptors_are_kept_until_a_refresh_brings_new_mentions(self):
         self.assertEqual(self.descriptors(), {"cash only": 3})

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { calm } from "../lib/motion";
 import {
   DEVICE_LIGHT, applyTheme, browserStore, loadTheme, otherTheme, saveTheme, themeOf, type Theme, type ThemeChoice,
 } from "../lib/theme";
@@ -11,6 +13,29 @@ export interface ThemeState {
   /** The switch in a bar: the other palette from the one on screen. */
   flip: () => void;
   choose: (choice: ThemeChoice) => void;
+}
+
+/**
+ * Changes the theme so that the new one is seen to spread from `from`, the
+ * control that asked for it. Where the browser cannot (or the reader wants
+ * less movement) it simply changes.
+ */
+export function spread(from: Element | null, change: () => void): void {
+  if (!from || calm() || typeof document.startViewTransition !== "function") return change();
+  const b = from.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+  const far = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+  const root = document.documentElement;
+  root.classList.add("turning");
+  // The browser pictures the page before and after this call, so React has to have drawn by its end.
+  const turn = document.startViewTransition(() => flushSync(change));
+  turn.ready.then(
+    () => root.animate(
+      { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] },
+      { duration: 520, easing: "cubic-bezier(.4,0,.2,1)", pseudoElement: "::view-transition-new(root)" },
+    ),
+    () => {},
+  );
+  turn.finished.finally(() => root.classList.remove("turning"));
 }
 
 const deviceLight = () => typeof window !== "undefined" && window.matchMedia(DEVICE_LIGHT).matches;

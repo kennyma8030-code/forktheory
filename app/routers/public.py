@@ -9,11 +9,13 @@ from fastapi import APIRouter, Depends, Query
 
 import subreddits
 
-from .. import queries
+from .. import hoods, queries
 from ..city import Sub
 from ..db import connection, fetch_all, fetch_one, fetch_value, get_conn
-from ..models import (Algo, City, Facets, Health, LeaderboardQuery, LeaderboardRow,
+from ..models import (Algo, City, Facets, Health, HoodGroup, LeaderboardQuery, LeaderboardRow,
                       Page, SearchHit, SortKey, Stats)
+from ..rankcache import RankCache
+from .ledger import rating_only
 
 router = APIRouter()
 
@@ -105,6 +107,11 @@ _facets_lock = threading.Lock()
 FACETS_MAX_AGE = 1800
 
 
+# The places=true answer, apart from the full one and its lock: it takes
+# milliseconds, and must not wait for a scan it has no use for.
+_PLACE_FACETS_CACHE = RankCache(FACETS_MAX_AGE, 16, queries.LEDGER_CACHE_WAIT)
+
+
 def _cached_facets(sub, version):
     c = _facets_cache.get(sub)
     if (c is not None and c["version"] == version
@@ -114,7 +121,8 @@ def _cached_facets(sub, version):
 
 
 @router.get("/api/facets", response_model=Facets, summary="Filter values")
-def facets(sub: Sub):
+def facets(sub: Sub, places: Annotated[bool, Query(
+        description="Only cuisines and boroughs; statuses and descriptors come back empty")] = False):
     """Values for one city's filter controls, drawn from what is actually present.
 
     `descriptors` is the commenters' own open vocabulary -- the prompt asks
@@ -129,7 +137,19 @@ def facets(sub: Sub):
     Connections are taken here rather than through get_conn, so a request
     queued on the lock holds none: a burst waiting on one scan must not
     drain the pool for every other page.
+
+    `places` is for a page that shows only the cuisines and the boroughs.
+    Those are counted over the city's places in milliseconds, while the scans
+    behind the other two take longer than the statement timeout when the
+    database's disk cache is cold, which would leave the page with no filters
+    at all. So it never runs them, and never queues behind a request that is.
     """
+    if places:
+        with connection() as conn:
+            def compute():
+                return Facets(**queries.place_facets(conn, sub, fetch_all), statuses=[], descriptors=[])
+            key = (queries.facets_version(conn, fetch_value), sub)
+            return _PLACE_FACETS_CACHE.get(key, compute, on_timeout=compute)
     with connection() as conn:
         hit = _cached_facets(sub, queries.facets_version(conn, fetch_value))
     if hit is not None:
@@ -144,6 +164,31 @@ def facets(sub: Sub):
                 hit = Facets(**queries.facets(conn, sub, fetch_all))
                 _facets_cache[sub] = {"version": version, "at": time.monotonic(), "value": hit}
         return hit
+
+
+# Each city's neighborhood filter, by facets_version and subreddit, kept as
+# long as its facets are: the same evidence moves both.
+_HOODS_CACHE = RankCache(FACETS_MAX_AGE, 16, queries.LEDGER_CACHE_WAIT)
+
+
+@router.get("/api/neighborhoods", response_model=list[HoodGroup],
+            summary="Neighborhoods to filter by")
+def neighborhoods(sub: Sub, conn=Depends(get_conn)):
+    """The values `hood` takes on the lists, grouped by the part of the city
+    each is in: a borough in New York. Areas and their neighborhoods come
+    with the most places first. `n` counts the places of the Highest rated
+    board, so it is the `total` of that board filtered to the neighborhood.
+
+    One with fewer than three places is left out. A city whose parts mostly
+    hold a single neighborhood comes as one group with `area` "", and a city
+    nobody has worked the neighborhoods out for is an empty list. 503 until
+    scoring.sql has built the rating, as the board is.
+    """
+    def compute():
+        return hoods.grouped(sub, queries.board_areas(conn, sub, fetch_all),
+                             hoods.lookup(conn, sub, fetch_all))
+    key = (queries.facets_version(conn, fetch_value), sub)
+    return rating_only(conn, lambda: _HOODS_CACHE.get(key, compute, on_timeout=compute))
 
 
 @router.get("/api/stats", response_model=Stats, summary="Corpus counters")

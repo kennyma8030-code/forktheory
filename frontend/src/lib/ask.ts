@@ -153,7 +153,7 @@ export const trimmedNote = (dropped: number) =>
  *  answer that came but could not be read (api/client.ts UNREADABLE). */
 export function failureOf(status: number, detail: string | null, unreadable = false): AskFailure {
   if (unreadable) {
-    return { status, message: "The server's answer could not be read. Try again.", detail: null, retry: true };
+    return { status, message: "The server's answer could not be read.", detail: null, retry: true };
   }
   const said = detail && !/^\d{3}\b/.test(detail) ? detail : null;
   switch (status) {
@@ -163,13 +163,13 @@ export function failureOf(status: number, detail: string | null, unreadable = fa
     case 503:
       return { status, message: "Ask is not switched on yet.", detail: null, retry: true };
     case 502:
-      return { status, message: "The answer could not be written just now. Try again.", detail: null, retry: true };
+      return { status, message: "The answer could not be written just now.", detail: null, retry: true };
     case 0:
       return { status, message: "The site could not be reached. Check the connection and try again.", detail: null, retry: true };
     case 422:
       return { status, message: "This question could not be sent.", detail: said, retry: false };
     default:
-      return { status, message: "Something went wrong while answering. Try again.", detail: said, retry: true };
+      return { status, message: "Something went wrong while answering.", detail: said, retry: true };
   }
 }
 
@@ -305,6 +305,14 @@ export function loadTurns(store: Storage | null, key: string): Turn[] | null {
  *  idle. Never a request: that waits for the reader (hooks/useAsk.ts). */
 export function arrival(store: Storage | null, city: string, question: string): Turn[] {
   return loadTurns(store, storeKey(city, question)) ?? [{ question, state: "idle" }];
+}
+
+/** The questions answered in `city` in this tab, the last first: the ones
+ *  that can be gone back to without being asked, and paid for, again. */
+export function pastQuestions(store: Storage | null, city: string): string[] {
+  if (!store) return [];
+  const mine = storeKey(city, "");
+  return readOrder(store).filter((k) => k.startsWith(mine) && loadTurns(store, k)).map((k) => k.slice(mine.length)).reverse();
 }
 
 function readOrder(store: Storage): string[] {

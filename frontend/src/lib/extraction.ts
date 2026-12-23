@@ -79,5 +79,3 @@ export const LEVEL_SORTS: { value: LevelSort; label: string }[] = [
   { value: "wait", label: "Wait" },
   { value: "price", label: "Price" },
 ];
-
-export const isLevelSort = (s: string): s is LevelSort => LEVEL_SORTS.some((l) => l.value === s);

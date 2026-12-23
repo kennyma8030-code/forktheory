@@ -13,7 +13,7 @@ from typing import Annotated, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 
-from .. import geo, queries
+from .. import brief, geo, hoods, queries
 from ..city import Sub
 from ..db import fetch_all, fetch_one, fetch_value, get_conn
 from ..models import (ASPECTS, Algo, Board, CategoryRating, Ledger, LedgerCategory, LedgerFlaw,
@@ -91,6 +91,29 @@ def checked_box(sub, bbox):
     return geo.inside(sub, box), list(box)
 
 
+# A neighborhood, for a list and its pins alike.
+Hood = Annotated[Optional[str], Query(max_length=80, description=(
+    "Keep only places in this neighborhood, a name /api/neighborhoods gives, "
+    "case aside. As with bbox they keep the order and numbers they have in "
+    "the whole city's list, and `total` counts them alone; with both, a place "
+    "must be in both"))]
+
+
+def checked_within(conn, sub, bbox, hood):
+    """(within, box, hood) for a list: the keys it is kept to by the map's
+    area and by neighborhood, or None for neither; the box as floats; and the
+    neighborhood without the spaces around it, None when that leaves none."""
+    within, box = checked_box(sub, bbox)
+    hood = (hood or "").strip() or None
+    if hood:
+        there = hoods.inside(conn, sub, hood, fetch_all)
+        within = there if within is None else within & there
+    return within, box, hood
+
+
+NEED_DOC = "Keep only places rated well for this; repeatable"
+
+
 @router.get("/api/ledger", response_model=Ledger, summary="Ranked over a window")
 def ledger(
     sub: Sub,
@@ -98,8 +121,7 @@ def ledger(
     window: Annotated[int, Query(description="Days: 7, 14, 30, 90, 180 or 365")] = 7,
     cuisine: Annotated[Optional[str], Query(max_length=100)] = None,
     borough: Annotated[Optional[str], Query(max_length=40)] = None,
-    need: Annotated[list[LedgerNeed], Query(
-        description="Keep only places rated well for this; repeatable")] = [],
+    need: Annotated[list[LedgerNeed], Query(description=NEED_DOC)] = [],
     flaw: Annotated[list[LedgerFlaw], Query(
         description="Keep only places among the worst tenth for this; repeatable")] = [],
     topic: Annotated[Optional[str], Query(max_length=80, description=(
@@ -111,6 +133,7 @@ def ledger(
         "negatives count double, flagged places rank at half, gems excludes "
         "flagged places"))] = "v1",
     bbox: Annotated[Optional[str], Query(max_length=120, description=BBOX_DOC)] = None,
+    hood: Hood = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
     conn=Depends(get_conn),
@@ -119,6 +142,9 @@ def ledger(
 
     * **top** -- most mentions in the window.
     * **gems** -- well liked, but mentioned no more than the median place.
+    * **rising** -- at least 5 mentions in the window and more than in the
+      window before, by how unusual the rise is:
+      (current - previous) / sqrt(previous + 1).
 
     `need` and `flaw` are opposite filters. A need is a fixed bar ("value at
     least 0.2"); a flaw is relative -- the bottom 10% of scored places for
@@ -136,7 +162,7 @@ def ledger(
         raise HTTPException(status_code=422,
                             detail="an aspect cannot be both a need and a flaw")
 
-    within, box = checked_box(sub, bbox)
+    within, box, hood = checked_within(conn, sub, bbox, hood)
     topic = (topic or "").strip() or None
     # A list read past its first page is ranked once and cached for a minute
     # (queries.LEDGER_CACHE), so the pages after it cost only their own rows.
@@ -144,7 +170,7 @@ def ledger(
                                       needs, flaws, limit, fetch_all, fetch_value,
                                       algo=algo, topic=topic, offset=offset, within=within)
     return Ledger(category=category, window_days=window, bucket_days=bucket, algo=algo, topic=topic,
-                  cuisine=cuisine, borough=borough, needs=needs, flaws=flaws, bbox=box,
+                  cuisine=cuisine, borough=borough, needs=needs, flaws=flaws, bbox=box, hood=hood,
                   total=total, limit=limit, offset=offset,
                   items=_build_items(conn, sub, rows, window, bucket, topic))
 
@@ -196,6 +222,7 @@ def ledger_pins(
     topic: Annotated[Optional[str], Query(max_length=80)] = None,
     algo: Annotated[Algo, Query()] = "v1",
     bbox: Annotated[Optional[str], Query(max_length=120, description=BBOX_DOC)] = None,
+    hood: Hood = None,
     conn=Depends(get_conn),
 ):
     """The first 3,000 places of the list /api/ledger gives for the same
@@ -208,7 +235,7 @@ def ledger_pins(
     pinned or not. The list is read a page at a time, but the map shows
     whichever of its places are in view, so it asks for them all at once.
 
-    With `bbox` the list is the one /api/ledger gives for that map area: its
+    With `bbox` or `hood` the list is the one /api/ledger gives for them: its
     places only, numbered within it as its rows are, so the 3,000 are the
     area's and not the city's first that happen to fall in it.
     """
@@ -217,7 +244,7 @@ def ledger_pins(
     if set(needs) & set(flaws):
         raise HTTPException(status_code=422,
                             detail="an aspect cannot be both a need and a flaw")
-    within, _ = checked_box(sub, bbox)
+    within, _, _ = checked_within(conn, sub, bbox, hood)
     topic = (topic or "").strip() or None
     return _pins(conn, sub, queries.ledger_top(conn, sub, category, window, cuisine, borough,
                                          needs, flaws, PIN_POOL, fetch_all, fetch_value,
@@ -264,12 +291,15 @@ def names(
     beats a round trip per letter, and the client ranks without waiting on the
     network. Rows are compact arrays, because the client holds all of them:
 
-        [key, name, cuisine, borough, mentions, aliases, flags]
+        [key, name, cuisine, borough, mentions, aliases, flags, percent, neighborhood]
 
     * `name` is null when it is just the key in title case (most of them).
     * `aliases` are the other spellings people typed that resolve here, so
       "katz" finds Katz's Delicatessen; null when there are none.
     * `flags` is a bitmask: 1 chain, 2 closed.
+    * `percent` is the percent positive, 0 to 100, null for a place with too
+      few voices to show one.
+    * `neighborhood` is the one `hood` filters by, null where none is known.
 
     The default floor of 2 drops ~13k names typed exactly once -- mostly
     one-off spellings -- and halves the payload. The list only changes when
@@ -278,13 +308,16 @@ def names(
     and bump that, or a cached copy of the old shape gets parsed as the new.
     """
     rows = []
+    percents = queries.pin_percents(conn, sub, None, fetch_all)
+    known = hoods.lookup(conn, sub, fetch_all)
     for r in queries.all_names(conn, sub, min_mentions, fetch_all):
         name = display_name(r["official_name"], r["entity_key"])
         rows.append([r["entity_key"],
                      None if name == string.capwords(r["entity_key"]) else name,
                      r["cuisine"], r["borough"], r["raw_mentions"] or 0,
                      r["aliases"] or None,
-                     (1 if r["is_chain"] else 0) | (2 if r["closed"] else 0)])
+                     (1 if r["is_chain"] else 0) | (2 if r["closed"] else 0),
+                     percents.get(r["entity_key"]), known.get(r["entity_key"])])
     return JSONResponse(rows, headers={"Cache-Control": "public, max-age=300"})
 
 
@@ -303,7 +336,9 @@ def boards(
     rated: Annotated[bool, Query(description=(
         "Only places with enough opinions to show a percentage (rating.rankable). "
         "`total` then counts those alone"))] = False,
+    need: Annotated[list[LedgerNeed], Query(description=NEED_DOC)] = [],
     bbox: Annotated[Optional[str], Query(max_length=120, description=BBOX_DOC)] = None,
+    hood: Hood = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
     conn=Depends(get_conn),
@@ -320,20 +355,22 @@ def boards(
     the rating.
     """
     bucket = checked_bucket(window)
-    within, box = checked_box(sub, bbox)
+    needs = list(dict.fromkeys(need))
+    within, box, hood = checked_within(conn, sub, bbox, hood)
 
     def run():
         # Every rating read inside the guard, the page's ratings included, so
         # a view that vanishes mid-request is a 503, never a board of nulls.
         rows, total = queries.board_items(conn, sub, board, window, cuisine, borough,
                                           limit, offset, fetch_all, fetch_value, rated=rated,
-                                          within=within)
+                                          within=within, needs=needs)
         ratings = queries.ratings_for(conn, sub, [r["entity_key"] for r in rows],
                                       fetch_all, fetch_value, strict=True)
         return rows, total, queries.rating_lines(conn, sub, fetch_one), ratings
     rows, total, lines, ratings = rating_only(conn, run)
     return Board(board=board, window_days=window, bucket_days=bucket,
-                 cuisine=cuisine, borough=borough, bbox=box, lines=RatingLines(**lines),
+                 cuisine=cuisine, borough=borough, needs=needs, bbox=box, hood=hood,
+                 lines=RatingLines(**lines),
                  total=total, limit=limit, offset=offset,
                  items=_build_items(conn, sub, rows, window, bucket, ratings=ratings))
 
@@ -344,7 +381,9 @@ def board_pins(
     board: Annotated[RatingBoard, Query()] = "top",
     cuisine: Annotated[Optional[str], Query(max_length=100)] = None,
     borough: Annotated[Optional[str], Query(max_length=40)] = None,
+    need: Annotated[list[LedgerNeed], Query()] = [],
     bbox: Annotated[Optional[str], Query(max_length=120, description=BBOX_DOC)] = None,
+    hood: Hood = None,
     conn=Depends(get_conn),
 ):
     """The first 3,000 places of the board /api/boards gives for the same
@@ -352,13 +391,14 @@ def board_pins(
 
         [position, key, name, lat, lng, percent, cuisine]
 
-    With `bbox`, the area's places, numbered within it, as /api/ledger/pins.
+    With `bbox` or `hood`, their places, numbered within them, as /api/ledger/pins.
     503 until scoring.sql has built the rating, as the board is.
     """
-    within, _ = checked_box(sub, bbox)
+    needs = list(dict.fromkeys(need))
+    within, _, _ = checked_within(conn, sub, bbox, hood)
     placed = rating_only(conn, lambda: queries.board_top(conn, sub, board, cuisine, borough,
                                                          PIN_POOL, fetch_all, fetch_value,
-                                                         within=within))
+                                                         within=within, needs=needs))
     return _pins(conn, sub, placed)
 
 
@@ -390,7 +430,7 @@ def build_rating(entry):
 
 
 def _build_items(conn, sub, rows, window, bucket, topic=None, ratings=None):
-    """Ledger rows -> LedgerItems: windowed series, top neighborhood and the
+    """Ledger rows -> LedgerItems: windowed series, neighborhood, brief and the
     rating added (null when the rating views are not built). `ratings` is a
     ratings_for result the caller already read under its own guard."""
     keys = [r["entity_key"] for r in rows]
@@ -405,8 +445,8 @@ def _build_items(conn, sub, rows, window, bucket, topic=None, ratings=None):
         cur, prev = series[s["entity_key"]]
         # Buckets count back from now; the series runs oldest first.
         (cur if s["is_current"] else prev)[n - 1 - idx] += s["n"]
-    hoods = {h["entity_key"]: h["name"]
-             for h in queries.top_neighborhoods(conn, sub, keys, fetch_all)}
+    near = hoods.names(conn, sub, keys, fetch_all)
+    summaries = queries.summaries_for(conn, sub, keys, fetch_all, fetch_value)
     if ratings is None:
         ratings = queries.ratings_for(conn, sub, keys, fetch_all, fetch_value)
 
@@ -420,7 +460,8 @@ def _build_items(conn, sub, rows, window, bucket, topic=None, ratings=None):
             cuisine=r["cuisine"],
             borough=(r["boroughs"] or [None])[0],
             boroughs=r["boroughs"],
-            neighborhood=hoods.get(r["entity_key"]),
+            neighborhood=near.get(r["entity_key"]),
+            brief=brief.cut(summaries.get(r["entity_key"])),
             current=cur,
             previous=prev,
             change_pct=round((cur - prev) / prev * 100) if prev else None,

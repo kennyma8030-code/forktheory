@@ -9,7 +9,7 @@ from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from .. import queries
+from .. import geo, hoods, queries
 from ..city import Sub
 from ..db import fetch_all, get_conn
 from ..models import Feed, FeedItem, FeedPlace
@@ -54,6 +54,16 @@ def feed(
                               parse_cursor(before) if before else None,
                               parse_cursor(after) if after else None,
                               limit, fetch_all)
+    keys = list({p["key"] for r in rows for p in r["places"]})
+    cuisines = queries.pin_cuisines(conn, sub, keys, fetch_all)
+    percents = queries.pin_percents(conn, sub, keys, fetch_all)
+    near = hoods.lookup(conn, sub, fetch_all) if keys else {}
+
+    def place(p):
+        key = p["key"]
+        return FeedPlace(key=key, name=display_name(p["official_name"], key), cuisine=cuisines.get(key),
+                         neighborhood=near.get(key), pct=percents.get(key),
+                         location=next(iter(geo.locations(sub, key)), None))
     return Feed(items=[
         FeedItem(
             kind=r["kind"],
@@ -67,8 +77,7 @@ def feed(
             was_deleted_later=r["was_deleted_later"],
             title=r["title"],
             num_comments=r["num_comments"],
-            places=[FeedPlace(key=p["key"], name=display_name(p["official_name"], p["key"]))
-                    for p in r["places"]],
+            places=[place(p) for p in r["places"]],
         )
         for r in rows
     ])
