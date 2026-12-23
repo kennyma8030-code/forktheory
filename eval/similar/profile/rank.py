@@ -1,7 +1,9 @@
 """Answers seeds with a recipe: text, vectors, cosine, top ten.
 
     python rank.py r1            answers the development seeds, all cities
-    python rank.py r1 --all      answers every seed (buys the vectors it lacks)
+    python rank.py r1 --fresh    answers the fresh check instead, saved as "fresh r1"
+
+final.py answers every seed.
 """
 
 import argparse
@@ -122,6 +124,10 @@ def soft_scores(sub, recipe, seeds, cands, note, made=None):
         ix, w = bag[k]
         return np.sqrt(w @ kernel(ix, t[ix]) @ w)
     sizes = np.array([size(cands[i]) for i in full])
+    if recipe.get("doubt"):
+        # A place known by one word matches anything with that word perfectly. This
+        # adds the same unknown to every candidate's length, which only the short feel.
+        sizes = np.sqrt(sizes ** 2 + (recipe["doubt"] * np.median(sizes)) ** 2)
     uniq, back = np.unique(flat, return_inverse=True)
     words = t[uniq]     # copied out once; doing it for every seed was most of the time
     out = np.zeros((len(seeds), len(cands)), np.float32)
@@ -192,7 +198,7 @@ def top(row, cands, seed, n, floor=1e-6, once=False):
     return out
 
 
-def run(name, seedset):
+def run(name, seedset, saved_as=None):
     recipe = RECIPES[name]
     for sub, seeds in seedset.items():
         cands = list(lab.candidates(sub).key)
@@ -201,13 +207,14 @@ def run(name, seedset):
                 for i, seed in enumerate(seeds)
                 for r, (m, v) in enumerate(top(s[i], cands, seed, lab.TOP, recipe.get("floor_score", 1e-6),
                                                recipe.get("once", False)), 1)]
-        lab.save_run("profile", name, sub, rows)
+        lab.save_run("profile", saved_as or name, sub, rows)
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("names", nargs="+")
+    ap.add_argument("--fresh", action="store_true")
     a = ap.parse_args()
     for n in a.names:
-        run(n, devset.seedset())
+        run(n, devset.seedset(["fresh"] if a.fresh else None), f"fresh {n}" if a.fresh else None)
         print("answered", n, flush=True)

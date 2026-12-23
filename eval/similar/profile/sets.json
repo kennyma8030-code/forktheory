@@ -236,5 +236,35 @@
    "lions share",
    "northgate"
   ]
+ },
+ "round 8": {
+  "FoodNYC": [
+   "guac time",
+   "donohues steak house"
+  ],
+  "FoodLosAngeles": [
+   "hinano cafe",
+   "house of meatballs"
+  ],
+  "chicagofood": [
+   "casa yari",
+   "la esperanza"
+  ],
+  "FoodToronto": [
+   "que ling",
+   "kababia"
+  ],
+  "denverfood": [
+   "devils drink",
+   "dions"
+  ],
+  "austinfood": [
+   "discada",
+   "la feria"
+  ],
+  "FoodSanDiego": [
+   "alexanders",
+   "el armandos"
+  ]
  }
 }

@@ -35,6 +35,9 @@ RECIPES["r6 text"] = {**RECIPES["r6"], "text": ("text prefix drop3", 0.2)}
 # "french" in a French cafe; and the log is back, so that a word hundreds said of
 # a famous place leaves room for its others.
 RECIPES["r7"] = {**RECIPES["r6 text"], "formats": 0.3, "tf": "log"}
+# A place known by one word matches that word perfectly, so short ones crowd in;
+# a small unknown added to every length holds them back a little.
+RECIPES["r8"] = {**RECIPES["r7"], "doubt": 0.2}
 ASK = ("Instruct: Given a restaurant's profile, retrieve profiles of restaurants a person who likes it could go to "
        "instead: the same kind of place, for the same dishes or occasion\nQuery:")
 SAME = "Instruct: Identify the kind of restaurant and what people go there for\nQuery:"
@@ -141,5 +144,14 @@ PROBES = {
     "r6 kind.3 log": {**R6T, "formats": 0.3, "tf": "log"},
     "r6 kind.3 drop3": {**R6T, "formats": 0.3, "drop": 3},
     "r6 kind.3 n80": {**R6T, "formats": 0.3, "n": 80},
+    "r6t doubt.2": {**R6T, "doubt": 0.2},
+    "r6t doubt.4": {**R6T, "doubt": 0.4},
+    "r6t doubt.7": {**R6T, "doubt": 0.7},
+    "r6t doubt1": {**R6T, "doubt": 1.0},
+    "r7 doubt.2": {**RECIPES["r7"], "doubt": 0.2},
+    "r7 doubt.4": {**RECIPES["r7"], "doubt": 0.4},
+    "r7 doubt.7": {**RECIPES["r7"], "doubt": 0.7},
+    "r7 sqrt": {**RECIPES["r7"], "tf": "sqrt"},
+    "r7 log1": {**RECIPES["r7"], "formats": True},
     "soft 40 p5": {"kind": "soft", "n": 40, "power": 5},
 }
