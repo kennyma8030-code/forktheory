@@ -1,5 +1,5 @@
 import type {
-  Account, AskEvent, AskRequest, AskResponse, AskStatus, BoardId, CategoryVoice, BoardResponse, City, CommentQuery, Extraction, Facets, HoodGroup, Feed, LedgerItem, LedgerResponse, Me, Mention, MyPlace, MyPlaceIn, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
+  Account, AskEvent, AskRequest, AskResponse, AskStatus, BoardId, CategoryVoice, BoardResponse, City, CommentQuery, Extraction, Facets, HoodGroup, Feed, LedgerItem, LedgerResponse, Me, Mention, MyPlace, MyPlaceIn, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, SimilarPlace, SimilarSaid, Voice, WindowDays,
 } from "./types";
 import type { Filters } from "../state/filters";
 import { HOME, currentCity, withCity } from "../state/city";
@@ -425,6 +425,12 @@ export const api = {
   cities: (signal?: AbortSignal) => get<City[]>("/api/cities", signal),
   restaurant: (entityKey: string) =>
     cached(`r|${entityKey}`, () => get<RestaurantDetail>(`/api/restaurants/${key(entityKey)}?workings=false`)),
+  /** The places people describe the same way, best first; none for many. */
+  similar: (entityKey: string) =>
+    cached(`sim|${entityKey}`, () => get<SimilarPlace[]>(`/api/restaurants/${key(entityKey)}/similar`)),
+  /** The comments that put one of them beside it. */
+  similarSaid: (entityKey: string, match: string) =>
+    cached(`sim|${entityKey}|${match}`, () => get<SimilarSaid>(`/api/restaurants/${key(entityKey)}/similar/${key(match)}`)),
   /** Recent, firsthand, strongly negative comments, most upvoted first. */
   standoutNegatives: (entityKey: string) =>
     cached(`neg|${entityKey}`, () =>

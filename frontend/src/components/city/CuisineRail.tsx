@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FacetValue } from "../../api/types";
 import { cuisineKind, cuisineLabel } from "../../lib/cuisine";
+import { useEdges } from "../../hooks/useEdges";
 import { calm } from "../../lib/motion";
 import { Icon } from "../Icon";
 import { Food } from "../ui/Food";
@@ -19,7 +20,6 @@ const SHOWN = 32;
  *  and a tap on the chosen one gives them all back. */
 export function CuisineRail({ cuisines, value, onPick }: Props) {
   const rail = useRef<HTMLDivElement>(null);
-  const [edge, setEdge] = useState({ l: false, r: false });
   const [on, setOn] = useState({ x: 0, w: 0 });
   const kinds = useMemo(() => {
     // "Other" is what the licences call a place they could not place.
@@ -32,10 +32,6 @@ export function CuisineRail({ cuisines, value, onPick }: Props) {
     const el = rail.current;
     if (!el) return;
     const look = () => {
-      setEdge((was) => {
-        const l = el.scrollLeft > 4, r = el.scrollLeft < el.scrollWidth - el.clientWidth - 4;
-        return was.l === l && was.r === r ? was : { l, r };
-      });
       const b = el.querySelector<HTMLElement>('[aria-pressed="true"]'), w = b?.querySelector<HTMLElement>(".kind-w");
       if (b && w) {
         const wide = Math.max(w.offsetWidth, 30), x = b.offsetLeft + (b.offsetWidth - wide) / 2;
@@ -46,12 +42,9 @@ export function CuisineRail({ cuisines, value, onPick }: Props) {
     const size = new ResizeObserver(look);
     size.observe(el);
     for (const c of el.children) size.observe(c);
-    el.addEventListener("scroll", look, { passive: true });
-    return () => {
-      size.disconnect();
-      el.removeEventListener("scroll", look);
-    };
+    return () => size.disconnect();
   }, [kinds, value]);
+  const { edge, slide } = useEdges(rail, kinds);
 
   // The chosen one is brought into sight, however it came to be chosen.
   useEffect(() => {
@@ -72,7 +65,6 @@ export function CuisineRail({ cuisines, value, onPick }: Props) {
     return () => el.removeEventListener("wheel", wheel);
   }, []);
 
-  const slide = (way: number) => rail.current?.scrollBy({ left: way * rail.current.clientWidth * 0.7, behavior: calm() ? "auto" : "smooth" });
   return (
     <div className="rail-wrap">
       <div className={`rail-in${edge.l ? " l" : ""}${edge.r ? " r" : ""}`}>
