@@ -1,0 +1,103 @@
+# Runs every test before a change goes live. Railway waits for this workflow on
+# a push to main ("Wait for CI" on the site and the poller), so a red run here
+# is what stops a deploy.
+#
+# Never give this workflow DATABASE_URL or a real API key. The tests need
+# neither, the repository is public, and DATABASE_URL is production.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, worktree-CI-branch] # TEMPORARY: the branch, to try this out
+
+permissions:
+  contents: read
+
+# A newer push to a pull request makes the older run pointless. Runs on main
+# are left to finish, because a deploy may be waiting on each of them.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # the version railpack.web.json builds the site with
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build # typechecks first
+
+  python:
+    name: python (${{ matrix.shard }} of 3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    # The tests drop and recreate the schema, so every shard needs a server of
+    # its own. Postgres 18 is what production runs.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_DB: nyceatstest
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nyceatstest"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/nyceatstest
+      REQUIRE_DB_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12" # runtime.txt
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      # Every third file, so a new test file lands in a shard by itself and
+      # cannot be left off a list.
+      - name: Run this shard's test files
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          files=$(ls tests/test_*.py | awk -v s="$SHARD" 'NR % 3 == s % 3')
+          echo "$files"
+          python -m pytest $files -ra --durations=10
+
+  # One check that stands for all of them. It has to run even when a job above
+  # failed, because GitHub counts a skipped check as a pass.
+  ci:
+    if: always()
+    needs: [frontend, python]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          FRONTEND: ${{ needs.frontend.result }}
+          PYTHON: ${{ needs.python.result }}
+        run: |
+          echo "frontend: $FRONTEND, python: $PYTHON"
+          [ "$FRONTEND" = success ] && [ "$PYTHON" = success ]
