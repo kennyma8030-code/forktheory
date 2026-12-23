@@ -176,5 +176,35 @@
    "formoosa",
    "starlite"
   ]
+ },
+ "round 6": {
+  "FoodNYC": [
+   "joe jr",
+   "after eden"
+  ],
+  "FoodLosAngeles": [
+   "just what i kneaded",
+   "sun ha jang la"
+  ],
+  "chicagofood": [
+   "soul vibez",
+   "flash taco"
+  ],
+  "FoodToronto": [
+   "los gyros",
+   "cote de beouf"
+  ],
+  "denverfood": [
+   "long shots",
+   "la bouche"
+  ],
+  "austinfood": [
+   "mum foods smokehouse delicatessen",
+   "shortwave"
+  ],
+  "FoodSanDiego": [
+   "tom hams",
+   "cafe chloe"
+  ]
  }
 }

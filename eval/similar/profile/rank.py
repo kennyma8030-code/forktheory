@@ -74,20 +74,20 @@ def weighed(sub, recipe):
 
 
 def bags(sub, recipe, keys, note):
-    """({key: (indexes into the vectors, weights)}, the vectors) for the n
-    strongest terms of each place."""
+    """({key: (indexes into the vectors, weights)}, the vectors, the terms they
+    belong to) for the n strongest terms of each place."""
     c = weighed(sub, recipe)
     c = c[c.key.isin(set(keys)) & ~c.term.isin(cards.STATUS) & (c.w > 0)].groupby("key", sort=False).head(recipe["n"])
     terms = sorted(c.term.unique())
     at = {x: i for i, x in enumerate(terms)}
     return ({k: (np.array([at[x] for x in g.term]), g.w.to_numpy(np.float32)) for k, g in c.groupby("key", sort=False)},
-            term_vectors(sub, terms, note, recipe.get("drop", 0)))
+            term_vectors(sub, terms, note, recipe.get("drop", 0)), terms)
 
 
 def average_scores(sub, recipe, seeds, cands, note):
     """Each place as the weighted mean of its terms' own vectors, instead of one
     vector for a text that lists them: the weights then count."""
-    bag, t = bags(sub, recipe, [*seeds, *cands], note)
+    bag, t, _ = bags(sub, recipe, [*seeds, *cands], note)
 
     def mean(keys):
         out = np.zeros((len(keys), t.shape[1]), np.float32)
@@ -103,17 +103,16 @@ def average_scores(sub, recipe, seeds, cands, note):
     return s @ c.T
 
 
-def soft_scores(sub, recipe, seeds, cands, note):
+def soft_scores(sub, recipe, seeds, cands, note, made=None):
     """Term overlap in which two words may match without being equal: every seed
     term against every candidate term, both weights, times (their cosine) ^ power.
     A high power lets only near-synonyms count and in the limit is plain
     overlap; a power of one is the average above."""
-    bag, t = bags(sub, recipe, [*seeds, *cands], note)
-    p, floor = recipe["power"], recipe.get("floor", 0)
+    bag, t = made or bags(sub, recipe, [*seeds, *cands], note)[:2]
+    p = recipe["power"]
 
-    def kernel(a, b):
-        s = np.clip(t[a] @ t[b].T, 0, 1)
-        return np.where(s < floor, 0, s ** p)
+    def kernel(a, other):
+        return np.clip(t[a] @ other.T, 0, 1) ** p
     full = [i for i, k in enumerate(cands) if k in bag]
     flat = np.concatenate([bag[cands[i]][0] for i in full])
     weight = np.concatenate([bag[cands[i]][1] for i in full])
@@ -121,19 +120,33 @@ def soft_scores(sub, recipe, seeds, cands, note):
 
     def size(k):
         ix, w = bag[k]
-        return np.sqrt(w @ kernel(ix, ix) @ w)
+        return np.sqrt(w @ kernel(ix, t[ix]) @ w)
     sizes = np.array([size(cands[i]) for i in full])
     uniq, back = np.unique(flat, return_inverse=True)
+    words = t[uniq]     # copied out once; doing it for every seed was most of the time
     out = np.zeros((len(seeds), len(cands)), np.float32)
+    cover, total = recipe.get("cover", 0), np.add.reduceat(weight, start)
     for r, k in enumerate(seeds):
         if k in bag:
             ix, w = bag[k]
-            out[r, full] = np.add.reduceat((w @ kernel(ix, uniq))[back] * weight, start) / (sizes * size(k))
+            near = kernel(ix, words)
+            got = np.add.reduceat((w @ near)[back] * weight, start) / (sizes * size(k))
+            if cover:
+                # How much of each place finds its nearest word in the other. A lot
+                # of "bakery" cannot stand in for the missing "georgian" here.
+                there = w @ np.maximum.reduceat(near[:, back], start, axis=1) / w.sum()
+                here = np.add.reduceat(near.max(0)[back] * weight, start) / total
+                got = (1 - cover) * got + cover * np.sqrt(there * here)
+            out[r, full] = got
     return out
 
 
 def scores(sub, name, seeds, cands):
     recipe = RECIPES[name]
+    if recipe.get("text"):      # so much of a written profile's cosine on top
+        other, share = recipe["text"]
+        own = soft_scores(sub, recipe, seeds, cands, f"{name} {sub}")
+        return np.where(own > 0, own + share * scores(sub, other, seeds, cands), 0)
     if recipe.get("kind") == "tfidf":
         return tfidf_scores(sub, recipe, seeds, cands)
     if recipe.get("kind") in ("average", "soft"):

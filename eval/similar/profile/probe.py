@@ -35,7 +35,7 @@ def main(names):
         for name in names:
             # Only a recipe that moves every vector by the city's mean needs the whole
             # city; the others need the labelled places, a hundredth of the price.
-            whole = {"center", "drop", "n"} & set(recipes.RECIPES[name])
+            whole = {"center", "drop", "n", "text"} & set(recipes.RECIPES[name])
             cands = every if whole else sorted({m for v in seeds.values() for m, _ in v})
             at = {k: i for i, k in enumerate(cands)}
             s = rank.scores(sub, name, keys, cands)

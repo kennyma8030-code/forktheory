@@ -25,10 +25,18 @@ RECIPES = {
     # the two is whether close words may match.
     "tfidf r5": {"kind": "tfidf", "once": True, "tf": "sqrt", "idf": 0.5, "dish": 0.5},
 }
+R5 = RECIPES["r5"]
+# Words a little further apart may match (cosine squared), and what kind of
+# business people took it for ("bakery", "food truck") counts as one more word.
+RECIPES["r6"] = {**R5, "power": 2, "formats": True}
+# r6 and a fifth of the cosine of a written profile, which reads a combination whole.
+RECIPES["r6 text"] = {**RECIPES["r6"], "text": ("text prefix drop3", 0.2)}
 ASK = ("Instruct: Given a restaurant's profile, retrieve profiles of restaurants a person who likes it could go to "
        "instead: the same kind of place, for the same dishes or occasion\nQuery:")
 SAME = "Instruct: Identify the kind of restaurant and what people go there for\nQuery:"
 R1, R3 = RECIPES["r1"], RECIPES["r3"]
+# Not a version of its own: the written profile that "r6 text" leans on.
+RECIPES["text prefix drop3"] = {"terms": 20, "prefix": SAME, "center": True, "drop": 3}
 S3 = {"kind": "soft", "n": 40, "power": 3}
 # Tried without labels of their own first (see probe.py), to choose what to judge.
 PROBES = {
@@ -97,6 +105,27 @@ PROBES = {
     "s3 sqrt idf.5 dish.3": {**S3, "tf": "sqrt", "idf": 0.5, "dish": 0.3},
     "s4 sqrt idf.5 dish.5": {**S3, "power": 4, "tf": "sqrt", "idf": 0.5, "dish": 0.5},
     "s2 sqrt idf.5 dish.5": {**S3, "power": 2, "tf": "sqrt", "idf": 0.5, "dish": 0.5},
-    "text prefix drop3": {"terms": 20, "prefix": SAME, "center": True, "drop": 3},
+    "r5 p2": {**R5, "power": 2},
+    "r5 p1.5": {**R5, "power": 1.5},
+    "r5 idf.75": {**R5, "idf": 0.75},
+    "r5 idf1": {**R5, "idf": 1.0},
+    "r5 log": {**R5, "tf": "log"},
+    "r5 cover.3": {**R5, "cover": 0.3},
+    "r5 cover.5": {**R5, "cover": 0.5},
+    "r5 cover.7": {**R5, "cover": 0.7},
+    "r5 cover1": {**R5, "cover": 1.0},
+    "r5 p2 cover.5": {**R5, "power": 2, "cover": 0.5},
+    "r5 idf.75 cover.5": {**R5, "idf": 0.75, "cover": 0.5},
+    "r5 log cover.5": {**R5, "tf": "log", "cover": 0.5},
+    "r5 n20 cover.5": {**R5, "n": 20, "cover": 0.5},
+    "p2 log": {**R5, "power": 2, "tf": "log"},
+    "p2 idf.75": {**R5, "power": 2, "idf": 0.75},
+    "p2 idf.25": {**R5, "power": 2, "idf": 0.25},
+    "p2 dish.3": {**R5, "power": 2, "dish": 0.3},
+    "p2 drop3": {**R5, "power": 2, "drop": 3},
+    "p2 formats": {**R5, "power": 2, "formats": True},
+    "p2 text.2": {**R5, "power": 2, "text": ("text prefix drop3", 0.2)},
+    "p2 text.5": {**R5, "power": 2, "text": ("text prefix drop3", 0.5)},
+    "p2 text1": {**R5, "power": 2, "text": ("text prefix drop3", 1.0)},
     "soft 40 p5": {"kind": "soft", "n": 40, "power": 5},
 }

@@ -28,6 +28,18 @@ def name_words():
     return c
 
 
+@functools.lru_cache(maxsize=None)
+def rare_together(pair):
+    """Two everyday words can still name one place: "easy" and "street" are each
+    in many names, together in a couple."""
+    return sum(pair <= n for n in _name_sets()) <= 4
+
+
+@functools.lru_cache(maxsize=1)
+def _name_sets():
+    return [frozenset(k.split()) for sub in facts.lab.CITIES for k in facts.lab.seeds(sub).key]
+
+
 def _near(w, v):
     return w == v or (w[0] == v[0] and min(len(w), len(v)) >= 5 and fuzz.ratio(w, v) >= 85)
 
@@ -49,4 +61,7 @@ def same_place(a, b, seen=None):
     rest = [v for v in q if not any(_near(w, v) for w in p)]
     if any(seen.get(w, 0) < COMMON for w in p):
         return all(seen.get(v, 0) >= COMMON for v in rest)
-    return len(p) >= 2 and all(v in PLAIN for v in rest)    # "tasty noodle", "tasty noodle house"
+    if len(p) < 2:
+        return False
+    return (all(v in PLAIN for v in rest)       # "tasty noodle", "tasty noodle house"
+            or all(seen.get(v, 0) >= COMMON for v in rest) and rare_together(frozenset(p)))
