@@ -52,7 +52,7 @@ QUERIES = {
         from mention_weights w join mentions m on m.id = w.mention_id
         where w.subreddit = '{{sub}}'""",
     "comments": """
-        select c.id as comment_id, c.thread_id, c.body, c.created_utc, c.was_deleted_later is not null as gone
+        select c.id as comment_id, c.thread_id, c.body, c.created_utc, c.was_deleted_later as gone
         from comments c
         where c.subreddit = '{sub}'
           and exists (select 1 from mention_weights w where w.comment_id = c.id)""",
