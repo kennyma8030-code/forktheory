@@ -193,6 +193,18 @@ class Answers(unittest.TestCase):
             say(city, "marugami udon", f"late{p}", day=30, status="closed")
         self.assertEqual([m for m, _, _ in self.ask(city)["kichi"]], ["marugame udon"])
 
+    def test_a_closed_place_does_not_come_back_under_a_misspelling(self):
+        city = town(kichi=["udon", "casual"], marugame_udon=["udon", "casual"], marugami_udon=["udon", "casual"], sanuki=["udon"], roma=["pizza"])
+        city.people["marugame udon"] = 300
+        for p in range(6):
+            say(city, "marugame udon", f"late{p}", day=30, status="closed")
+        self.assertEqual([m for m, _, _ in self.ask(city)["kichi"]], ["sanuki"])
+
+    def test_a_closed_place_of_a_like_name_takes_nobody_with_it(self):
+        same = similar.SamePlace(["frontier", "frontera grill", "bennys", "dennys", "yaffa cafe", "yafa cafe"], [])
+        people = {"frontier": 300, "frontera grill": 120, "bennys": 90, "dennys": 50, "yaffa cafe": 80, "yafa cafe": 20}
+        self.assertEqual(similar.echoes(list(people), {"frontier", "bennys", "yaffa cafe"}, people, same), {"yafa cafe"})
+
     def test_the_name_most_use_replaces_every_twin_it_has(self):
         people = {"levin deli": 12, "leven": 183, "leven deli": 286, "ikes": 20}
         # "levin deli" and "leven" are not taken for one, but each is for "leven deli".

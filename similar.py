@@ -516,6 +516,16 @@ def add(kept, m, score, people, same, n):
     return True
 
 
+def echoes(cands, shut, people, same):
+    """The places that are a closed one under a name fewer people use. Nobody
+    reports a misspelling closed, so without this it would be suggested once
+    the name it stands for is gone. The name more people use decides, so a
+    closed misspelling still says nothing of the place. Only a respelling
+    counts: the looser tests took open places off for sounding like closed ones."""
+    gone = [c for c in shut if c in people]
+    return {m for m in cands if m not in shut and any(people[c] > people[m] and same.respelled(c, m) for c in gone)}
+
+
 def nearest(row, cands, seed, same, people, shut):
     """The first WIDE by score. What has closed goes before names are
     compared, or a closed twin would stand in for the place and then take it
@@ -578,6 +588,7 @@ def answers(city, everywhere, vectors):
     same = SamePlace(seeds, everywhere, [h for h, n in city.hints.items() if n >= HINT_MENTIONS])
     scores, bag, rows, t = likeness(city, vectors, seeds, cands)
     one, shut, out = city.one_thing(), city.closed(), {}
+    shut |= echoes(cands, shut, city.people, same)
     for i, k in enumerate(seeds):
         found = []
         for m, s in nearest(scores[i], cands, k, same, city.people, shut):
