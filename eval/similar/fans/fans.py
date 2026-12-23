@@ -32,6 +32,8 @@ BASE = {
     "min_shared": 2,      # fewer shared people than this is no evidence
     "occasion": 0,        # what praise of both in one thread adds, per person
     "history": 1,         # what praise of both at any time adds, per person
+    "neighbours": 0,      # weight of support from the seed's other matches
+    "reach": 0,           # share of that support given to places nobody listed with the seed
 }
 VERSIONS = {
     "v1": {},
@@ -39,6 +41,11 @@ VERSIONS = {
     # Somebody answering one post names places for one reason. A single such
     # person is enough evidence, where two strangers' whole histories were not.
     "v3": {"breadth": "sqrt", "occasion": 1, "history": 0.3, "shrink": 1},
+    # One list names a pizza place, a ramen place and four pho places. The pho
+    # places are also listed with each other, so they back each other up. v4
+    # only reorders the places listed with the seed, v5 may go one step past them.
+    "v4": {"breadth": "sqrt", "occasion": 1, "history": 0.3, "shrink": 1, "neighbours": 1},
+    "v5": {"breadth": "sqrt", "occasion": 1, "history": 0.3, "shrink": 1, "neighbours": 1, "reach": 0.5},
 }
 
 
@@ -117,6 +124,20 @@ def occasion_matrix(m, places):
     return sp.csr_matrix((np.r_[w, w], (np.r_[a, b], np.r_[b, a])), shape=(places, places))
 
 
+def strength(c, row, col, shrink):
+    """Shared praise over the geometric mean of what each place has to share,
+    pulled toward zero when there is little of it."""
+    c = c.tocoo()
+    v = c.data / np.sqrt(row[c.row] * col[c.col]) * c.data / (c.data + shrink)
+    return sp.csr_matrix((v, (c.row, c.col)), shape=c.shape)
+
+
+def scale(x):
+    """Each seed's best match becomes 1, so two kinds of evidence can be added."""
+    top = x.max(1).toarray().ravel()
+    return (sp.diags(1 / np.where(top > 0, top, 1)) @ x).tocsr(), top
+
+
 def scores(sub, cfg):
     """(seed x candidate scores, shared people, seed keys, candidate keys)"""
     m, keys = load(sub, cfg["who"])
@@ -131,12 +152,25 @@ def scores(sub, cfg):
     shared = (A @ B).tocsr()
     size = np.asarray(X.T @ w).ravel()          # how much praise a place has to share
     if cfg["occasion"]:
-        same = occasion_matrix(m, len(keys))[si][:, ci].tocsr()
+        every = occasion_matrix(m, len(keys))
+        same = every[si][:, ci].tocsr()
         c = (cfg["occasion"] * same + cfg["history"] * (A @ (sp.diags(w) @ B))).tocoo()
         s = np.asarray(shared[c.row, c.col]).ravel()
         once = np.asarray(same[c.row, c.col]).ravel() > 0
         v = c.data / np.sqrt(size[si][c.row] * size[ci][c.col]) * c.data / (c.data + cfg["shrink"])
         keep = (s >= cfg["min_shared"]) | once
+        if cfg["neighbours"]:
+            direct = sp.csr_matrix((v[keep], (c.row[keep], c.col[keep])), shape=c.shape)
+            # only through places that may be suggested: a name three people
+            # used links whatever those three happened to list
+            step = strength(every[ci][:, ci].tocsr(), size[ci], size[ci], cfg["shrink"])
+            direct, top = scale(direct)
+            near, _ = scale((strength(same, size[si], size[ci], cfg["shrink"]) @ step).tocsr())
+            listed = near.multiply(same > 0)
+            total = direct + cfg["neighbours"] * ((1 - cfg["reach"]) * listed + cfg["reach"] * near)
+            c = (sp.diags(top) @ total).tocoo()
+            s = np.asarray(shared[c.row, c.col]).ravel()
+            v, keep = c.data, c.data > 0
     else:
         c = (A @ (sp.diags(w) @ B)).tocoo()
         s = np.asarray(shared[c.row, c.col]).ravel()
