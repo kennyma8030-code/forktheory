@@ -693,6 +693,14 @@ class TorontoPoints(unittest.TestCase):
         # Two streets of the name, in two of the old municipalities.
         self.assertIsNone(locations.right_point("1 BYNG AVE", (43.72, -79.35), self.POINTS))
 
+    def test_a_street_of_the_name_elsewhere_does_not_take_the_pin(self):
+        # The register has 79 Portland St in Etobicoke only, and downtown's 75 and 85.
+        downtown, etobicoke = (43.64376, -79.39974), (43.61976, -79.49589)
+        points = {"79 PORTLAND ST": [etobicoke], "75 PORTLAND ST": [(43.6436, -79.3996)], "85 PORTLAND ST": [(43.644, -79.4)]}
+        self.assertEqual(locations.right_point("79 PORTLAND ST", downtown, points), downtown)
+        # Far from every near number, the point is somewhere else after all.
+        self.assertEqual(locations.right_point("79 PORTLAND ST", (43.70, -79.30), points), etobicoke)
+
     def test_an_address_the_register_does_not_have_keeps_the_lists_point(self):
         self.assertEqual(locations.right_point("9 NEW ST", self.EAST, self.POINTS), self.EAST)
 

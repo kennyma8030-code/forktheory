@@ -542,6 +542,12 @@ OFF_METRES = 500
 # Within this of the same number on the other side of Yonge, and not of its
 # own address, a point is that other address's.
 OTHER_SIDE_METRES = 150
+# The register lacks some addresses, and may have only the one in another of
+# the old municipalities: 79 Portland St downtown is missing and Etobicoke's
+# is there. A point with numbers this close to the address's on a street of
+# its name, this near, is on the right street and stays.
+NEIGHBOUR_NUMBERS = 40
+NEIGHBOUR_METRES = 300
 
 
 def _metres(a, b):
@@ -572,11 +578,34 @@ def _other_side(address):
     return address[:-1] + ("W" if address[-1] == "E" else "E") if address[-2:] in (" E", " W") else None
 
 
-def right_point(address, at, points):
+def _number(address):
+    """ "79A PORTLAND ST" -> (79, "PORTLAND ST"), or None without a number."""
+    m = re.match(r"(\d+)\S*\s+(\S.*)", address)
+    return (int(m[1]), m[2]) if m else None
+
+
+def by_street(points):
+    """The register as {street: [(number, point), ...]}, for the neighbours of an address."""
+    out = collections.defaultdict(list)
+    for address, known in points.items():
+        n = _number(address)
+        if n:
+            out[n[1]].extend((n[0], p) for p in known)
+    return out
+
+
+def _among_neighbours(address, at, streets):
+    n = _number(address)
+    return bool(n) and any(abs(m - n[0]) <= NEIGHBOUR_NUMBERS and _metres(at, p) <= NEIGHBOUR_METRES
+                           for m, p in streets.get(n[1], ()))
+
+
+def right_point(address, at, points, streets=None):
     """Where to pin `address`, which the restaurant list puts at `at`: there
     if the register agrees or cannot say, the register's own point if the
     list's is somewhere else, and None if it is wrong and the register does
-    not settle where the address is. Never a point neither of them gives."""
+    not settle where the address is. Never a point neither of them gives.
+    `streets` is by_street(points), which a caller with many rows makes once."""
     known = points.get(address, ())
     off = min((_metres(at, p) for p in known), default=None)
     if off is not None and off <= OTHER_SIDE_METRES:
@@ -584,6 +613,8 @@ def right_point(address, at, points):
     other = _other_side(address)
     crossed = any(_metres(at, p) <= OTHER_SIDE_METRES for p in points.get(other, ()))
     if not crossed and (off is None or off <= OFF_METRES):
+        return at
+    if not crossed and _among_neighbours(address, at, by_street(points) if streets is None else streets):
         return at
     # One address in two of the old municipalities: the register cannot say which this is.
     if not known or any(_metres(known[0], p) > OFF_METRES for p in known):
@@ -594,7 +625,7 @@ def right_point(address, at, points):
 def check_points(rows, points, base):
     """Toronto's rows with the points that are somewhere else corrected, or
     taken off where they cannot be. `base` gives a street without its unit."""
-    out, moved, dropped = [], 0, 0
+    out, moved, dropped, streets = [], 0, 0, by_street(points)
     for r in rows:
         try:
             at = float(r["lat"]), float(r["lng"])
@@ -603,7 +634,7 @@ def check_points(rows, points, base):
             continue
         street = r.get("pin_street") or r.get("street")
         address = base(street)[0] if street else None
-        to = right_point(address, at, points) if address else at
+        to = right_point(address, at, points, streets) if address else at
         if to is None:
             dropped += 1
             r = dict(r, lat=None, lng=None)
