@@ -36,10 +36,13 @@ answers until then.
 
 import argparse
 import concurrent.futures
+import contextlib
+import errno
 import json
 import os
 import re
 import threading
+import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -51,6 +54,11 @@ import db
 import embedding as E
 import subreddits
 from similar_names import SamePlace
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 PLACE_PEOPLE = 3        # a place this many people named gets suggestions
 MATCH_PEOPLE = 10       # only a place this many named is ever suggested
@@ -77,6 +85,7 @@ KINDS = {"bakery": "bakery", "bar": "bar", "cafe": "cafe", "deli": "deli", "food
 PREFIX = "Instruct: Identify the kind of restaurant and what people go there for\nQuery:"
 
 CLOSED_SHARE = 0.25     # of those naming it as current since the first report, how many must say closed
+CLOSED_ALONE = 50       # one person's word that a place closed is taken only below this many people
 
 
 # --- reading a city ----------------------------------------------------------
@@ -174,12 +183,18 @@ def is_closed(mentions):
     """Whether people say this place has closed. Nothing else knows: the board's
     own `closed` is never set.
 
-    One report settles nothing: it may be about Mondays, one branch of six, a
-    rumour, or a closing since undone. A place counts as closed when those who
-    say so, with those who since speak of it only in the past, outnumber the
-    people who came after the last report and spoke of it as open; when they
-    are not a small part of the talk, as they are when one branch of a chain
-    shuts; and when two people or more have not since said it is back.
+    A report may be about Mondays, one branch of six, a rumour, or a closing
+    since undone. A place counts as closed when those who say so, with those
+    who since speak of it only in the past, outnumber the people who came
+    after the last report and spoke of it as open; when they are not a small
+    part of the talk, as they are when one branch of a chain shuts; and when
+    two people or more have not since said it is back.
+
+    Of a place many know, it also takes two people. One person's word with
+    nobody after it was right 10 times in 46 there: mostly it was one branch,
+    or a slip of the model that read it. Of a place few know it was right 20
+    times in 33, and often nobody else will ever say it, so there it stands
+    until somebody speaks of the place as open.
 
     Right on 82% of the hard cases it was checked on (eval/similar/combined),
     which is enough to stop recommending a place and not enough to tell a
@@ -198,6 +213,8 @@ def is_closed(mentions):
     live = {x[1] for x in now} - set(first)
     past = {x[1] for x in since if x[3] == "past"} - set(first) - live
     here = {x[1] for x in now if x[0] > last}
+    if len(first) + len(past) < 2 and len({x[1] for x in m}) >= CLOSED_ALONE:
+        return False
     # Back only counts after half of the closing reports were in, so that a
     # farewell week's confusion is not taken for a return.
     half = list(first.values())[len(first) // 2]
@@ -273,12 +290,51 @@ def profiles(city):
 
 # --- vectors -----------------------------------------------------------------
 
+ROW = E.DIMS * 2        # bytes of one vector in vectors.f16
+
+
+@contextlib.contextmanager
+def alone(path):
+    """Hold a file so that no other run does, waiting for one that has it. The
+    system keeps the hold and drops it when the process ends, however it ends,
+    so a run that was killed leaves nothing to clear away; the file itself
+    stays and means nothing."""
+    with open(path, "a+b") as f:
+        told = False
+        while True:
+            try:
+                if os.name == "nt":
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError as e:
+                if e.errno not in (errno.EACCES, errno.EAGAIN):
+                    raise
+            if not told:
+                print("another run is buying vectors; waiting for it", flush=True)
+                told = True
+            time.sleep(0.2)
+        try:
+            yield
+        finally:
+            if os.name == "nt":
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(f, fcntl.LOCK_UN)
+
+
 class Vectors:
     """Embeddings kept on this machine by the hash of their text, so a rebuild
     buys only what is new. Not in the database: they are half a gigabyte that
     only this script reads, and a few cents replaces them.
 
-    vectors.keys names the rows of vectors.f16. One process at a time.
+    Line n of vectors.keys names row n of vectors.f16, so a line lost or cut
+    short would give every later text its neighbor's vector. Both files only
+    grow, by one run at a time (alone), and a run that needs nothing new
+    writes to neither.
     """
 
     BATCH, THREADS = E.DOC_BATCH, 6
@@ -289,20 +345,37 @@ class Vectors:
         self.folder.mkdir(parents=True, exist_ok=True)
         self.budget, self.lock = budget, threading.Lock()
         self.vec, self.keys = self.folder / "vectors.f16", self.folder / "vectors.keys"
-        self.at = {k: i for i, k in enumerate(self.keys.read_text().split())} if self.keys.exists() else {}
+        self._load()
+
+    def _load(self):
+        """Take as many rows as both files hold whole. A run killed while it
+        wrote leaves a vector or a name cut short, or vectors without names;
+        what is past the last good row is cut off by the next write."""
+        names = self.keys.read_bytes() if self.keys.exists() else b""
+        held = self.vec.stat().st_size // ROW if self.vec.exists() else 0
+        self.at, self.rows, self.end = {}, 0, 0         # {hash: row}, how many rows, and the bytes of names they take
+        # \r: the files written on Windows before this have it.
+        for line in re.compile(rb"([0-9a-f]{64})\r?\n").finditer(names):
+            if self.rows == held or line.start() != self.end:
+                break
+            self.at[line[1].decode()] = self.rows
+            self.rows, self.end = self.rows + 1, line.end()
 
     def get(self, texts):
         """One unit vector for each text, in order."""
         hashes = [E.input_hash(t) for t in texts]
-        new = list({h: t for h, t in zip(hashes, texts) if h not in self.at}.items())
-        if new:
-            self._buy(new)
+        if any(h not in self.at for h in hashes):
+            with alone(self.folder / "vectors.lock"):
+                self._load()        # another run may have bought them since
+                new = list({h: t for h, t in zip(hashes, texts) if h not in self.at}.items())
+                if new:
+                    self._buy(new)
         rows = np.array([self.at[h] for h in hashes])
-        out, size = np.empty((len(rows), E.DIMS), np.float32), E.DIMS * 2
+        out = np.empty((len(rows), E.DIMS), np.float32)
         with open(self.vec, "rb") as f:
             for i in np.argsort(rows):
-                f.seek(int(rows[i]) * size)
-                out[i] = np.frombuffer(f.read(size), np.float16)
+                f.seek(int(rows[i]) * ROW)
+                out[i] = np.frombuffer(f.read(ROW), np.float16)
         return out / np.linalg.norm(out, axis=1, keepdims=True)
 
     def _buy(self, new):
@@ -322,16 +395,23 @@ class Vectors:
         got = E.embed_batch([t for _, t in batch], self.budget)
         good = [(h, v) for (h, _), (v, _) in zip(batch, got) if v is not None]
         with self.lock:
-            # Vectors first, names second: a crash between them leaves bytes the
-            # next write trims, never a name with no vector.
-            with open(self.vec, "r+b" if self.vec.exists() else "w+b") as f:
-                f.truncate(len(self.at) * E.DIMS * 2)
-                f.seek(0, 2)
-                f.write(np.asarray([v for _, v in good], np.float16).tobytes())
-            with open(self.keys, "a") as f:
-                f.write("".join(h + "\n" for h, _ in good))
+            # Vectors first, names second: a crash between them leaves vectors
+            # nothing names, never a name with no vector.
+            self._append(self.vec, self.rows * ROW, np.asarray([v for _, v in good], np.float16).tobytes())
+            names = "".join(h + "\n" for h, _ in good).encode()
+            self._append(self.keys, self.end, names)
             for h, _ in good:
-                self.at[h] = len(self.at)
+                self.at[h] = self.rows
+                self.rows += 1
+            self.end += len(names)
+
+    @staticmethod
+    def _append(path, size, data):
+        """Write after the first `size` bytes, dropping whatever a killed run left past them."""
+        with open(path, "r+b" if path.exists() else "w+b") as f:
+            f.truncate(size)
+            f.seek(size)
+            f.write(data)
 
 
 def unit(x):
@@ -420,39 +500,55 @@ def likeness(city, vectors, seeds, cands):
 
 # --- choosing, and saying why --------------------------------------------------
 
-def nearest(row, cands, seed, same):
-    """The first WIDE by score, each place once."""
+def add(kept, m, score, people, same, n):
+    """Put a match on the list, each place once under the name most people
+    use: that name takes the place of the first of its twins, and the others
+    go. False when it is one too many."""
+    twins = [i for i, (k, _) in enumerate(kept) if same(k, m)]
+    if not twins:
+        if len(kept) == n:
+            return False
+        kept.append((m, score))
+    elif people[m] > max(people[kept[i][0]] for i in twins):
+        kept[twins[0]] = (m, kept[twins[0]][1])
+        for i in reversed(twins[1:]):
+            del kept[i]
+    return True
+
+
+def nearest(row, cands, seed, same, people, shut):
+    """The first WIDE by score. What has closed goes before names are
+    compared, or a closed twin would stand in for the place and then take it
+    off the list with it."""
     out = []
     for i in np.argsort(-row, kind="stable"):
-        if len(out) == WIDE or row[i] <= 1e-6:
+        if row[i] <= 1e-6:
             break
         m = cands[i]
-        if m != seed and not any(same.by_rarity(m, k) for k in (seed, *(k for k, _ in out))):
-            out.append((m, float(row[i])))
+        if m == seed or m in shut or same.by_rarity(m, seed):
+            continue
+        if not add(out, m, float(row[i]), people, same.by_rarity, WIDE):
+            break
     return out
 
 
 def choose(seed, found, people, same, n):
-    """The best n, each place once under the name most people use, and never
-    the seed under another."""
+    """The best n, and never the seed under another name."""
     kept = []
     for m, s in sorted(found, key=lambda x: (-x[1], -people[x[0]], x[0])):
         if s <= 0 or same(seed, m):
             continue
-        twin = next((i for i, (k, _) in enumerate(kept) if same(k, m)), None)
-        if twin is None:
-            if len(kept) == n:
-                break
-            kept.append((m, s))
-        elif people[m] > people[kept[twin][0]]:
-            kept[twin] = (m, kept[twin][1])
+        if not add(kept, m, s, people, same, n):
+            break
     return kept
 
 
 def reasons(seed, match, bag, rows, t, comment):
     """The word pairs that did most to match two places, strongest first. One
     repeating words already given is skipped, for "taco" after "tacos" tells a
-    reader nothing, and so is one no comment stands behind."""
+    reader nothing, and so is one no comment stands behind. Each side keeps
+    the form its own comment has, "taco" or "tacos", since that is what is
+    looked for in it to mark."""
     a, b = bag.get(seed), bag.get(match)
     if not a or not b:
         return []
@@ -468,7 +564,7 @@ def reasons(seed, match, bag, rows, t, comment):
         if words(x) <= seen or words(y) <= seen or (seed, x) not in comment or (match, y) not in comment:
             continue
         seen |= words(x) | words(y)
-        out.append({"here": x, "there": x if words(x) == words(y) else y,
+        out.append({"here": x, "there": y,
                     "here_comment": comment[seed, x][1], "there_comment": comment[match, y][1]})
     return out
 
@@ -484,10 +580,9 @@ def answers(city, everywhere, vectors):
     one, shut, out = city.one_thing(), city.closed(), {}
     for i, k in enumerate(seeds):
         found = []
-        for m, s in nearest(scores[i], cands, k, same):
-            if m not in shut:
-                narrow = max(0.0, one[m] - one[k]) if k in one and m in one else 0.0
-                found.append((m, min(s, 1.0) - NARROW * narrow))
+        for m, s in nearest(scores[i], cands, k, same, city.people, shut):
+            narrow = max(0.0, one[m] - one[k]) if k in one and m in one else 0.0
+            found.append((m, min(s, 1.0) - NARROW * narrow))
         kept = ((m, s, reasons(k, m, bag, rows, t, city.comment)) for m, s in choose(k, found, city.people, same, SPARE))
         kept = [x for x in kept if x[2]][:TOP]
         if kept:
@@ -541,7 +636,7 @@ def show(key, found):
     print(f"\n{key}")
     for m, s, why in found.get(key, []):
         print(f"  {s:.3f}  {m}: " + "; ".join(
-            w["here"] if w["here"] == w["there"] else f"{w['here']} / {w['there']}" for w in why))
+            w["here"] if words(w["here"]) == words(w["there"]) else f"{w['here']} / {w['there']}" for w in why))
     if key not in found:
         print("  no answers")
 
