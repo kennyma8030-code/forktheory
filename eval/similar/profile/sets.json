@@ -146,5 +146,35 @@
    "liberty public market",
    "raw poke shop"
   ]
+ },
+ "round 5": {
+  "FoodNYC": [
+   "betos carnitas guisados",
+   "baz"
+  ],
+  "FoodLosAngeles": [
+   "otomisan",
+   "schwartzs"
+  ],
+  "chicagofood": [
+   "three arts club cafe",
+   "masala pizza"
+  ],
+  "FoodToronto": [
+   "beast",
+   "tandoori flame"
+  ],
+  "denverfood": [
+   "house of bread",
+   "santos cafe"
+  ],
+  "austinfood": [
+   "drinks",
+   "raggedy annes"
+  ],
+  "FoodSanDiego": [
+   "formoosa",
+   "starlite"
+  ]
  }
 }

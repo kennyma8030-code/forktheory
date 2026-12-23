@@ -18,8 +18,8 @@ import store
 from recipes import RECIPES
 
 
-def tfidf_scores(sub, seeds, cands):
-    c = cards.merged(facts.weigh(facts.counts(sub), len(lab.seeds(sub))))
+def tfidf_scores(sub, recipe, seeds, cands):
+    c = weighed(sub, recipe)
     keys = {k: i for i, k in enumerate(sorted(c.key.unique()))}
     terms = {t: i for i, t in enumerate(sorted(c.term.unique()))}
     m = sparse.csr_matrix((c.w, (c.key.map(keys), c.term.map(terms))), shape=(len(keys) + 1, len(terms)))
@@ -68,10 +68,15 @@ def term_vectors(sub, terms, note, drop=0):
     return t
 
 
+def weighed(sub, recipe):
+    return cards.weighed(sub, recipe.get("tf", "log"), recipe.get("idf", 1.0), recipe.get("formats", False),
+                         recipe.get("dish", 1.0))
+
+
 def bags(sub, recipe, keys, note):
     """({key: (indexes into the vectors, weights)}, the vectors) for the n
     strongest terms of each place."""
-    c = cards.weighed(sub, recipe.get("tf", "log"), recipe.get("idf", 1.0), recipe.get("formats", False))
+    c = weighed(sub, recipe)
     c = c[c.key.isin(set(keys)) & ~c.term.isin(cards.STATUS) & (c.w > 0)].groupby("key", sort=False).head(recipe["n"])
     terms = sorted(c.term.unique())
     at = {x: i for i, x in enumerate(terms)}
@@ -130,7 +135,7 @@ def soft_scores(sub, recipe, seeds, cands, note):
 def scores(sub, name, seeds, cands):
     recipe = RECIPES[name]
     if recipe.get("kind") == "tfidf":
-        return tfidf_scores(sub, seeds, cands)
+        return tfidf_scores(sub, recipe, seeds, cands)
     if recipe.get("kind") in ("average", "soft"):
         return (average_scores if recipe["kind"] == "average" else soft_scores)(sub, recipe, seeds, cands, f"{name} {sub}")
     s, c = vectors(sub, recipe, seeds, cands, f"{name} {sub}")

@@ -85,11 +85,13 @@ def write(kind, said, dishes):
 
 
 @functools.lru_cache(maxsize=2)
-def weighed(sub, tf="log", idf=1.0, formats=False):
+def weighed(sub, tf="log", idf=1.0, formats=False, dish=1.0):
     c = facts.counts(sub)
     if formats:
         c = pd.concat([c, facts.formats(sub)])
     c = merged(facts.weigh(c, len(facts.lab.seeds(sub)), tf, idf))
+    if dish != 1:   # a dish says less about the kind of place than what people call it
+        c = c.assign(w=c.w.where(c.field != "dish", c.w * dish))
     c = c.assign(reach=c.term.map(reach()))
     # Ties go to the term more people said, then to the alphabet, so a rerun
     # writes the same text.

@@ -17,6 +17,13 @@ RECIPES = {
     # The yardstick given the same name filter, so that r4 on is not credited
     # for something plain overlap could have too.
     "tfidf once": {"kind": "tfidf", "once": True},
+    # What most people say counts for more: the square root of the people in place
+    # of the log, rarity tempered to its square root, a dish at half a descriptor.
+    # One person's rare dish used to outweigh the word everyone used.
+    "r5": {"kind": "soft", "n": 40, "power": 3, "once": True, "tf": "sqrt", "idf": 0.5, "dish": 0.5},
+    # The yardstick with r5's weights and name filter: all that is left between
+    # the two is whether close words may match.
+    "tfidf r5": {"kind": "tfidf", "once": True, "tf": "sqrt", "idf": 0.5, "dish": 0.5},
 }
 ASK = ("Instruct: Given a restaurant's profile, retrieve profiles of restaurants a person who likes it could go to "
        "instead: the same kind of place, for the same dishes or occasion\nQuery:")
@@ -79,6 +86,17 @@ PROBES = {
     "s2 idf.5": {**S3, "power": 2, "idf": 0.5},
     "s2 drop3": {**S3, "power": 2, "drop": 3},
     "s2 formats": {**S3, "power": 2, "formats": True},
+    "tfidf sqrt idf.5": {"kind": "tfidf", "tf": "sqrt", "idf": 0.5},
+    "tfidf sqrt": {"kind": "tfidf", "tf": "sqrt"},
+    "tfidf sqrt idf.5 dish.5": {"kind": "tfidf", "tf": "sqrt", "idf": 0.5, "dish": 0.5},
+    "s3 dish.5": {**S3, "dish": 0.5},
+    "s3 dish.7": {**S3, "dish": 0.7},
+    "s3 sqrt idf.7": {**S3, "tf": "sqrt", "idf": 0.7},
+    "s3 sqrt idf.5 dish.7": {**S3, "tf": "sqrt", "idf": 0.5, "dish": 0.7},
+    "s3 sqrt idf.5 dish.5": {**S3, "tf": "sqrt", "idf": 0.5, "dish": 0.5},
+    "s3 sqrt idf.5 dish.3": {**S3, "tf": "sqrt", "idf": 0.5, "dish": 0.3},
+    "s4 sqrt idf.5 dish.5": {**S3, "power": 4, "tf": "sqrt", "idf": 0.5, "dish": 0.5},
+    "s2 sqrt idf.5 dish.5": {**S3, "power": 2, "tf": "sqrt", "idf": 0.5, "dish": 0.5},
     "text prefix drop3": {"terms": 20, "prefix": SAME, "center": True, "drop": 3},
     "soft 40 p5": {"kind": "soft", "n": 40, "power": 5},
 }
