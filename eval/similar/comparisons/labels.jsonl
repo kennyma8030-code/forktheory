@@ -896,3 +896,30 @@
 {"sub": "FoodSanDiego", "seed": "tijuanazo san diego", "match": "four tunas", "label": "2"}
 {"sub": "FoodSanDiego", "seed": "sues korean kitchen", "match": "tofu house", "label": "3"}
 {"sub": "FoodSanDiego", "seed": "lumi", "match": "taka", "label": "1"}
+{"sub": "FoodNYC", "seed": "vinnies pizzeria", "match": "joes pizza", "label": "3"}
+{"sub": "FoodNYC", "seed": "reserve cut", "match": "minetta tavern", "label": "2"}
+{"sub": "FoodNYC", "seed": "tea sympathy", "match": "russian tea room", "label": "1"}
+{"sub": "FoodNYC", "seed": "otis", "match": "rolos", "label": "3"}
+{"sub": "FoodNYC", "seed": "laghman express", "match": "xian famous foods", "label": "2"}
+{"sub": "FoodLosAngeles", "seed": "bm", "match": "lantica pizzeria da michele", "label": "2"}
+{"sub": "FoodLosAngeles", "seed": "bun mi", "match": "a cut above butcher shop", "label": "1"}
+{"sub": "chicagofood", "seed": "same day cafe", "match": "spinning j", "label": "2"}
+{"sub": "chicagofood", "seed": "salam", "match": "antepli mediterranean grill", "label": "2"}
+{"sub": "chicagofood", "seed": "irenes", "match": "bayan ko diner", "label": "1"}
+{"sub": "chicagofood", "seed": "s t", "match": "folklore", "label": "1"}
+{"sub": "chicagofood", "seed": "taqueria el charro", "match": "el pulpo loco", "label": "1"}
+{"sub": "FoodToronto", "seed": "st johns", "match": "town crier", "label": "2"}
+{"sub": "FoodToronto", "seed": "greater good", "match": "north of brooklyn", "label": "2"}
+{"sub": "FoodToronto", "seed": "greater good", "match": "big trouble", "label": "1"}
+{"sub": "denverfood", "seed": "pizza alley", "match": "blue pan", "label": "2"}
+{"sub": "denverfood", "seed": "sunflower asian cafe", "match": "wok spicy", "label": "3"}
+{"sub": "denverfood", "seed": "sportsbook", "match": "cherry cricket", "label": "1"}
+{"sub": "austinfood", "seed": "buffet palace", "match": "joes crab shack", "label": "1"}
+{"sub": "austinfood", "seed": "buffet palace", "match": "furrs", "label": "2"}
+{"sub": "austinfood", "seed": "ezs", "match": "burger tex", "label": "2"}
+{"sub": "austinfood", "seed": "ezs", "match": "tavern", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "mostra coffee", "match": "saigon", "label": "2"}
+{"sub": "FoodSanDiego", "seed": "mariposas", "match": "lestats", "label": "1"}
+{"sub": "FoodSanDiego", "seed": "tiger tiger", "match": "blind lady ale house", "label": "3"}
+{"sub": "FoodSanDiego", "seed": "tiger tiger", "match": "hamiltons", "label": "3"}
+{"sub": "FoodSanDiego", "seed": "hangover", "match": "toda pa la cruda", "label": "1"}

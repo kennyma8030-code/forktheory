@@ -39,5 +39,14 @@
   "denverfood": ["gaia masala", "cafe jordanos", "bad daddys"],
   "austinfood": ["vincents"],
   "FoodSanDiego": ["chriss", "mariposas"]
+ },
+ "round 6": {
+  "FoodNYC": ["otis", "laghman express"],
+  "FoodLosAngeles": ["bm", "bun mi"],
+  "chicagofood": ["s t", "taqueria el charro"],
+  "FoodToronto": ["st johns", "greater good"],
+  "denverfood": ["sunflower asian cafe", "sportsbook"],
+  "austinfood": ["buffet palace", "ezs"],
+  "FoodSanDiego": ["tiger tiger", "hangover"]
  }
 }

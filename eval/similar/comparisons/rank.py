@@ -101,13 +101,13 @@ def chance(worth, same):
 ENOUGH = 0.6            # the share right above it was 0.92, and it kept 0.93 of the good
 
 
-def gated(rows, sub):
+def gated(rows, sub, enough=ENOUGH):
     """The edges that are likely enough to be good, scored by how likely."""
     what = profiles(sub)
     for r in rows:
         same = alike(what.get(r["seed"]), what.get(r["match"]))
         p = chance(r["score"], same)
-        if p >= ENOUGH:
+        if p >= enough:
             yield {**r, "score": p, "worth": r["score"], "same": same}
 
 
@@ -128,7 +128,7 @@ def r4(sub, places):
     return gated(edges(sub, places, WIDER), sub)
 
 
-def r5(sub, places):
+def r5(sub, places, enough=ENOUGH):
     """r4 with one place's several names treated as one: a slip of a better known
     name answers with that place's comparisons, and no place is suggested for
     itself or listed twice under two spellings."""
@@ -141,13 +141,19 @@ def r5(sub, places):
     names = defaultdict(list)
     for k, v in self_of.items():
         names[v].append(k)
-    for r in gated(edges(sub, places, WIDER, e), sub):
+    for r in gated(edges(sub, places, WIDER, e), sub, enough):
         for k in names[r["seed"]]:
             if r["match"] != k and r["match"] not in same.get(k, ()):
                 yield {**r, "seed": k, "as": r["seed"]}
 
 
-VERSIONS = {"r1": r1, "r2": r2, "r3": r3, "r4": r4, "r5": r5}
+def r6(sub, places):
+    """r5 with a lower bar, to see whether the silent places are silent because
+    the bar is too high. Tried and turned down: see RESULTS.md."""
+    return r5(sub, places, 0.4)
+
+
+VERSIONS = {"r1": r1, "r2": r2, "r3": r3, "r4": r4, "r5": r5, "r6": r6}
 
 
 def answers(version, sub, top=lab.TOP):
