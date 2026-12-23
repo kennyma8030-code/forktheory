@@ -1,0 +1,11 @@
+{
+ "core": {
+  "FoodNYC": ["banh anh em", "tomi jazz", "cachapas y mas", "hey yuet", "jungle bird", "biryani cart"],
+  "FoodLosAngeles": ["musso frank grill", "tire shop taqueria", "house of mandi", "colombos italian steakhouse", "tibet nepal house", "langham hotel"],
+  "chicagofood": ["diner grill", "pierogi kitchen", "dell rheas chicken basket", "hideout", "twin dragon", "huaraches bucktown"],
+  "FoodToronto": ["gryfes", "som tum jinda", "kingston 12", "mon k patisserie", "bahn mi journey", "swaagat"],
+  "denverfood": ["casa bonita", "makfam", "el jardin", "golden mill", "talnua distillery", "phoenician kebab"],
+  "austinfood": ["la barbecue", "barley swine", "casita guanajuato", "moonlight bakery", "injera beyond", "charleys cheesesteaks"],
+  "FoodSanDiego": ["jeune et jolie", "tasty noodle house", "galpao gaucho", "cloud 9 deli", "ed fernandez birria", "miners diner"]
+ }
+}
