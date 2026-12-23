@@ -1,0 +1,28 @@
+1: 3y 2y 3y 3y 3y 3y 3y 1y
+2: 0n 0n 1y 0n 1y 0n 0n 0n 0n 0n
+3: 3y 3y 3y 3y 3y
+4: 2y 2y 0n 0n 3y 3y 1n 3y 0n 2y
+5: 0n 0n 0n 3y 3y 0n 0n 2y 2y 3y
+6: 1y 3y 2y 1y 1y 3y 1y 3y 3y
+7: 1n 1y 1y 1n 1n 0n 1n 0n 1y
+8: 1y 1y 0n 2y 2y
+9: 3y 3y 3y 3y 0n 2y 3y 0n
+10: 3y 1y 1y 0n 1y 1y 1y 0n 1y 0n
+11: 2y 3y 2y 3y 2y 3y 2y 1y 1y
+12: 0n 0n 0n 1y 0n 0n 1y 1y 0n
+13: 1y 0n 0n 0n 0n
+14: 3y 1y 3y 0n 1n 2y 2y 2y 0n
+15: 2y 2y 3y 2y 3y 3y 1y
+16: 3y 0n 3y 3y 3y 3y
+17: 3y 0n 3y 3y 0n 3y 0n 0n 0n 0n
+18: 3y 2y 2y 2y 1y 1y 3y 2y
+19: 3y 1n 2y 2y 2y
+20: 0n 2y 1n 3y 2y 2y
+21: 0n 0n 2y 2y 0n 0n 2y 3y 0n 0n
+22: 3y 2y 3y 3y 3y 3y 3y
+23: 0n 0n 0n 0n 0n
+24: 1y 2y 2y 1n 1y 1y 2y 2y 3y
+25: 1n 3y 1y dup 3y 1y 3y 3y 0n 3y
+26: 3y 1y 2y 0n 1y 1y 2y 3y 3y 2y
+27: 0n 0n 2y 2y 0n
+28: 0n 0n 0n 3y 1n

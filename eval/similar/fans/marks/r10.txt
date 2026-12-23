@@ -1,0 +1,49 @@
+1: 2y 2y
+2: 1y 1y 1y
+3: 0n
+4: 1y
+5: 2y
+6: 2y
+7: 1y 1y 1y 3y 3y 1n 3y 3y 3y 3y 3y 2y
+8: 3y 3y 3y 3y 2y 1n 3y 2y 0n 2y 2y 3y 3y
+9: 3y 3y 3y 3y 2y 3y 3y
+10: 1y
+11: 1y
+12: 1y
+13: 0n
+14: 0n
+15: 3y
+16: 1y
+17: 2y 3y 3y 3y 3y 3y 3y 3y 3y 3y
+18: 3y 3y 3y 1y 3y 1y 3y 3y 3y 3y 3y 1y 0n 3y
+19: 0n 0n 1y 0n 1y 1n 0n
+20: 2y 2y
+21: 2y
+22: 1y
+23: 2y 1y
+24: 0n 0n 0n dup 0n 0n 0n 0n 0n 0n 2y 0n dup 0n 0n
+25: 1n 0n 1n 1y 1y 1n 1n 1y 1y 1y 0n 1n 0n 1n 1y 2y 0n 2y 1y 0n 0n 0n 0n 1n 0n
+26: 0n
+27: 2y 1n 1y 1y 0n 2y 1y 3y 1n 3y 1n 1y 2y 1y 1n 2y 3y 1y 0n 1y 1y 1y 1n 3y 1y
+28: 0n 3y 0n 1n 2y 3y 3y 3y 2y 0n 1n 1n 0n 1y 2y
+29: 1y 1y 0n 1n 0n 0n 0n 1n 0n 1n 1y 1y 1y
+30: 0n
+31: 0n
+32: 1y
+33: 2y 2y 2y 3y 0n 0n 3y 2y dup 1n 3y 0n dup 2y 3y 1y 3y 0n 0n
+34: 0n 3y 1y 0n 0n 0n 1y 0n 1y 3y 3y 0n 1n 2y 0n 0n 1y 0n 3y 0n 1y 0n 0n
+35: 0n 0n 1n 1y 2y 0n 2y 0n 1y 1y 0n 0n
+36: 2y
+37: 3y
+38: 1y
+39: 0n
+40: 2y
+41: 1y 1y 1n 3y 3y 3y 2y 2y 1n 3y 0n 1y 2y
+42: 1n 1y 3y 3y 0n 3y dup 0n 3y 2y 0n 3y 2y 0n 0n 3y 0n
+43: 1y
+44: 1y
+45: 1y
+46: 1y
+47: 3y
+48: 2y 2y 2y 1y 0n 2y 0n 2y 1y 2y 2y 3y 1y 1y 3y 3y 0n 3y
+49: 0n 3y 1y 0n 2y 0n 3y 0n 3y 3y 3y 1y 3y 1y 0n 3y
