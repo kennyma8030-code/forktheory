@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 
 import cards
+import draw
 import final
 import names
 import rank
@@ -81,3 +82,22 @@ def test_reasons_name_the_closest_words_once():
     got = final.pairs((np.array([0, 2]), np.array([2., 1.])), (np.array([1, 2]), np.array([1., 1.])), T, terms, 3)
     assert got == [("soba", "buckwheat noodles"), ("pizza", "pizza")]
     assert final.say(*got[0]) == "soba there, buckwheat noodles here" and final.say(*got[1]) == "both: pizza"
+
+
+def test_reasons_need_close_words_and_a_comment():
+    t = np.array([[1, 0, 0], [.4, np.sqrt(1 - .16), 0], [0, 0, 1]], np.float32)
+    a, b = (np.array([0, 2]), np.array([9., 1.])), (np.array([1, 2]), np.array([9., 1.]))
+    assert final.pairs(a, b, t, ["strip club", "supper club", "burgers"], 2) == [("burgers", "burgers")]
+    assert final.pairs(a, b, t, ["strip club", "supper club", "burgers"], 2, shown=lambda x, y: False) == []
+
+
+def test_fresh_draw_skips_used_seeds_and_balances_tiers():
+    places = {**{f"p{i}": 60 for i in range(5)}, **{f"k{i}": 20 for i in range(5)}, **{f"t{i}": 4 for i in range(5)}}
+    got = draw.draw(places, {"p0", "k0"}, "FoodNYC", {"popular", "thin"})
+    assert [k[0] for k in got] == ["p", "p", "k", "t", "t"] and not {"p0", "k0"} & set(got)
+    assert got == draw.draw(places, {"p0", "k0"}, "FoodNYC", {"popular", "thin"})
+
+
+def test_text_only_reorders_places_that_share_a_word():
+    got = rank.blend(np.array([[0.5, 0.0]]), np.array([[-0.5, 1.0]]), 0.2)
+    assert np.allclose(got, [[0.4, 0.0]])

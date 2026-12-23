@@ -148,8 +148,12 @@ def soft_scores(sub, recipe, seeds, cands, note, made=None):
 
 
 def blend(own, text, share):
-    """The text only reorders places that share something to begin with."""
-    return np.where(own > 0, own + share * text, 0)
+    """The text only reorders places that share something to begin with. Works in
+    text's own memory: for all of New York each array here is a quarter gigabyte."""
+    text *= share
+    text += own
+    text[own <= 0] = 0
+    return text
 
 
 def scores(sub, name, seeds, cands):

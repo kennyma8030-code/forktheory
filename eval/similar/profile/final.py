@@ -25,6 +25,8 @@ from recipes import RECIPES
 
 WIDE = 50
 PAIRS = 3       # reasons given for a match
+CLOSE = 0.5     # two different words are a reason only this close: "strip club"
+                # and "supper club" (.47) do add to a score, but explain nothing
 
 NOTE = """The words of every place and their vectors, one folder per city.
 
@@ -48,19 +50,21 @@ eval/similar/profile/rank.py.
 """
 
 
-def pairs(a, b, t, terms, power, n=PAIRS):
+def pairs(a, b, t, terms, power, n=PAIRS, shown=lambda x, y: True):
     """The n word pairs that did most to match two bags, strongest first, as
     (term of a, term of b). A pair repeating words already given is skipped:
-    'taco' after 'tacos' tells the reader nothing."""
+    'taco' after 'tacos' tells the reader nothing. shown: whether a comment
+    stands behind both words; the kind of business counts in the score without one."""
     (ia, wa), (ib, wb) = a, b
-    part = wa[:, None] * wb[None] * np.clip(t[ia] @ t[ib].T, 0, 1) ** power
+    near = t[ia] @ t[ib].T
+    part = np.where(near >= CLOSE, wa[:, None] * wb[None] * np.clip(near, 0, 1) ** power, 0)
     out, seen = [], set()
     for f in np.argsort(-part, axis=None, kind="stable")[:200]:
         i, j = np.unravel_index(f, part.shape)
         if len(out) == n or part[i, j] <= 0:
             break
         x, y = terms[ia[i]], terms[ib[j]]
-        if cards.words(x) <= seen or cards.words(y) <= seen:
+        if cards.words(x) <= seen or cards.words(y) <= seen or not shown(x, y):
             continue
         seen |= cards.words(x) | cards.words(y)
         out.append((x, y))
@@ -117,6 +121,7 @@ def answer(sub, name):
     seeds, cands = list(lab.seeds(sub).key), list(lab.candidates(sub).key)
     bag, t, terms = rank.bags(sub, recipe, [*seeds, *cands], f"final {sub}")
     keep_vectors(sub, bag, t, terms)
+    rank._held.update(sub=None, at={}, v=None)      # its copy of the same vectors, no longer needed
     s = rank.soft_scores(sub, recipe, seeds, cands, None, (bag, t))
     if recipe.get("text"):
         s = rank.blend(s, written(sub, recipe["text"][0], seeds, cands), recipe["text"][1])
@@ -126,7 +131,7 @@ def answer(sub, name):
     ids, rows = spoken(sub, bag, terms), []
     for k in seeds:
         for r, (m, v) in enumerate(wide[k][:lab.TOP], 1):
-            why = pairs(bag[k], bag[m], t, terms, recipe["power"])
+            why = pairs(bag[k], bag[m], t, terms, recipe["power"], shown=lambda x, y: (k, x) in ids and (m, y) in ids)
             # The match's comments first: they are what a reader of the match wants.
             seen = [i for x, y in why for i in ids.get((m, y), [])[:1]] + [i for x, y in why for i in ids.get((k, x), [])[:1]]
             rows.append({"seed": k, "rank": r, "match": m, "score": v, "reasons": [say(x, y) for x, y in why],
