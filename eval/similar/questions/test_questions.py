@@ -110,7 +110,7 @@ def test_many_small_links_beat_one_large_one():
 def test_reasons_name_the_posts_that_carried_the_score():
     city = Toy([[2, 0, 1], [0, 2, 1], [0, 0, 1]])
     r = reasons.Reasons.__new__(reasons.Reasons)
-    r.city, r.at, r.k, r.heft = city, {"a": 0, "b": 1, "c": 2}, city.k.tocsc(), np.zeros(3, np.float32)
+    r.city, r.at, r.k, r.heft = city, {"a": 0, "b": 1, "c": 2}, city.k, np.zeros(3, np.float32)
     got = r.pairs("a", ["b", "c"])
     assert got["b"] == [(0, 1), (2, 2)] and got["c"] == [(2, 2)]
     assert not r.heft.any()

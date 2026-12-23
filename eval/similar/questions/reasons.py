@@ -32,7 +32,7 @@ def cut(title):
 class Reasons:
     def __init__(self, city):
         self.city, self.at = city, {k: i for i, k in enumerate(city.places.key)}
-        self.said, self.k = comments(city.sub), city.k.tocsc()
+        self.said, self.k = comments(city.sub), city.k  # symmetric, so a row is also a column
         self.title, self.thread = city.posts.title.to_numpy(), city.posts.thread_id.to_numpy()
         self.places = city.posts.places.to_numpy()
         self.words = {c: w for w, c in city.word_ids.items()}

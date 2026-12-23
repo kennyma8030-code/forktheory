@@ -61,8 +61,9 @@ The fresh seeds by tier, ten each: popular 0.96 to 0.98, known 0.60 to 0.74, thi
 
 ## Coverage
 
-Every seed in every city gets ten answers, so coverage is not the limit; evidence
-is. Below, the share of seeds with three or more usable posts (not about closures,
+All 49,834 seeds get an answer, and all but one New York seed get ten, so coverage
+is not the limit; evidence is. (574 of the 498,337 rows have reasons but no comment
+id.) Below, the share of seeds with three or more usable posts (not about closures,
 at most 60 places).
 
 | City | popular | known | thin |
@@ -159,7 +160,9 @@ places with closed ones, since "closed" is itself a descriptor.
 The inputs are there: mentions, thread titles and post vectors, embedded with the
 model already used for New York. A nightly job per city would rebuild a table of
 seed, rank, match, score, reasons and comment ids. It is a cache and can be dropped
-and rebuilt. New posts need embedding; nothing else costs money. COST_LINE
+and rebuilt. New posts need embedding; nothing else costs money. A city
+takes 25 to 75 seconds and about 1 GB of memory on three threads, New York
+included.
 Every reason names its posts and carries the comments behind it.
 
 ## Files

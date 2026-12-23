@@ -176,7 +176,7 @@ def asked(a, posts):
     pho, a birthday dinner, a patio. Rare words count more."""
     words, rows, cols = {}, [], []
     for i, w in enumerate(posts.what):
-        for t in set(w.split(", ")) - {""}:
+        for t in sorted(set(w.split(", ")) - {""}):
             rows.append(i)
             cols.append(words.setdefault(t, len(words)))
     m = sp.csr_matrix((np.ones(len(rows), np.float32), (rows, cols)), (len(posts), max(len(words), 1)))
