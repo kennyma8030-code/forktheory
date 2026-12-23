@@ -30,5 +30,14 @@
   "denverfood": ["pizza alley", "cliff youngs"],
   "austinfood": ["el buen taquero", "ceviche 7"],
   "FoodSanDiego": ["bread cie", "nozaru", "supernatural sandwiches"]
+ },
+ "round 5": {
+  "FoodNYC": ["adels halal", "markt", "sunnys bar"],
+  "FoodLosAngeles": ["wings 2 go", "yukdaejang", "borekas"],
+  "chicagofood": ["bww"],
+  "FoodToronto": ["kissmypans", "banh mi boys", "mizzica gelato"],
+  "denverfood": ["gaia masala", "cafe jordanos", "bad daddys"],
+  "austinfood": ["vincents"],
+  "FoodSanDiego": ["chriss", "mariposas"]
  }
 }

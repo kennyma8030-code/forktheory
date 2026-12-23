@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import lab  # noqa: E402
 from evidence import WORK  # noqa: E402
 from kinds import alike, profiles  # noqa: E402
+from twins import known_self, twins  # noqa: E402
 
 METHOD = "comparisons"
 
@@ -70,9 +71,9 @@ def tallied(rows, worth):
     return dict(by), sum(worth[k] for k in best.values())
 
 
-def edges(sub, places, worth):
+def edges(sub, places, worth, e=None):
     """Every pair the given sorts of evidence join, each person once."""
-    e = pd.read_parquet(WORK / f"evidence_{sub}.parquet")
+    e = pd.read_parquet(WORK / f"evidence_{sub}.parquet") if e is None else e
     for seed, others in pairs(e[e.kind.isin(worth)]).items():
         for match, rows in others.items():
             by, score = tallied(rows, worth)
@@ -127,7 +128,26 @@ def r4(sub, places):
     return gated(edges(sub, places, WIDER), sub)
 
 
-VERSIONS = {"r1": r1, "r2": r2, "r3": r3, "r4": r4}
+def r5(sub, places):
+    """r4 with one place's several names treated as one: a slip of a better known
+    name answers with that place's comparisons, and no place is suggested for
+    itself or listed twice under two spellings."""
+    what, people = profiles(sub), places.people.to_dict()
+    same = twins(people, what)
+    self_of = {k: known_self(k, people, same) or k for k in people}
+    e = pd.read_parquet(WORK / f"evidence_{sub}.parquet")
+    e = e[e.kind.isin(WIDER)].assign(a=lambda d: d.a.map(lambda k: self_of.get(k, k)), b=lambda d: d.b.map(lambda k: self_of.get(k, k)))
+    e = e[[a != b and b not in same.get(a, ()) for a, b in zip(e.a, e.b)]]
+    names = defaultdict(list)
+    for k, v in self_of.items():
+        names[v].append(k)
+    for r in gated(edges(sub, places, WIDER, e), sub):
+        for k in names[r["seed"]]:
+            if r["match"] != k and r["match"] not in same.get(k, ()):
+                yield {**r, "seed": k, "as": r["seed"]}
+
+
+VERSIONS = {"r1": r1, "r2": r2, "r3": r3, "r4": r4, "r5": r5}
 
 
 def answers(version, sub, top=lab.TOP):
