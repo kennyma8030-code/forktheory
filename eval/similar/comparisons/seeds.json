@@ -12,5 +12,14 @@
   "FoodNYC": ["curry ya"],
   "FoodLosAngeles": ["simonette"],
   "chicagofood": ["briny swine smokehouse"]
+ },
+ "round 3": {
+  "FoodNYC": ["tea sympathy", "gbsc", "chiangmai diner"],
+  "FoodLosAngeles": ["lucky boy", "carnival", "culver hotel", "nook bistro"],
+  "chicagofood": ["la boulangerie", "cfa", "sy chef"],
+  "FoodToronto": ["longos", "mandarin", "felfel"],
+  "denverfood": ["petes"],
+  "austinfood": ["hoodys", "austin terrier", "andice"],
+  "FoodSanDiego": ["lolitas"]
  }
 }

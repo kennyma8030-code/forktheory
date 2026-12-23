@@ -5,6 +5,7 @@ on the enlarged set: a gain only counts against the old version on the same
 seeds.
 """
 
+import math
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -14,6 +15,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import lab  # noqa: E402
 from evidence import WORK  # noqa: E402
+from kinds import alike, profiles  # noqa: E402
 
 METHOD = "comparisons"
 
@@ -79,7 +81,31 @@ def r2(sub, places):
                    "reasons": [reason(k, n) for k, n in sorted(by.items(), key=lambda x: -x[1]) if k != "chose"]}
 
 
-VERSIONS = {"r1": r1, "r2": r2}
+def chance(worth, same):
+    """How likely an edge is to be a good suggestion, from what the people behind
+    it are worth and how far the two places are the same kind of place. Fitted
+    on the labels of rounds 1 and 2 and the first probe (331 pairs): one person
+    is enough between two places of one kind, and between two unlike places it
+    takes a crowd."""
+    same = 0.05 if same is None else min(same, 0.5)
+    return 1 / (1 + math.exp(2.32 - 8.76 * math.sqrt(same) - 0.89 * math.log(worth)))
+
+
+ENOUGH = 0.6            # the share right above it was 0.92, and it kept 0.93 of the good
+
+
+def r3(sub, places):
+    """r2's edges, dropped where the places are of different kinds and too few
+    people drew the comparison ("I'd rather eat at McDonald's")."""
+    what = profiles(sub)
+    for r in r2(sub, places):
+        same = alike(what.get(r["seed"]), what.get(r["match"]))
+        p = chance(r["score"], same)
+        if p >= ENOUGH:
+            yield {**r, "score": p, "worth": r["score"], "same": same}
+
+
+VERSIONS = {"r1": r1, "r2": r2, "r3": r3}
 
 
 def answers(version, sub, top=lab.TOP):
