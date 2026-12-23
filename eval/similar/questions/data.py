@@ -30,6 +30,16 @@ SOUR = re.compile(r"\b(worst|overrated|over-?hyped|disappoint\w*|avoid|hate|clos
                   r"no longer|out of business|health (code|inspect\w*|department)|food poisoning|lawsuit|evict\w*|layoffs?|scam|"
                   r"(places|restaurants?|spots?) (you|we|i|that you) miss|i miss|bring back|surcharges?|rant)\b", re.I)
 
+# Titles that collect places for having closed. Apart from SOUR, because these
+# feed on themselves: places named in one such post are named in the others.
+GONE = re.compile(r"\b(clos(ed|ing|es|e|ures?)|shut(s|ting|tered)?|bring back|brought back|back from the dead|bygone|defunct|"
+                  r"no longer (with us|open|around|exist\w*)|out of business|(you|we|i|you'll|most) miss(ed)?( the)? most|"
+                  r"(places|restaurants?|spots?|bars?) (that )?(you|we|i|y'all) (really )?miss(ed)?|i miss|do you miss|used to (be|have|exist)|"
+                  r"rip|r\.i\.p|gone but|long gone|nostalgi\w*|resurrect\w*|last day|in memoriam|farewell|goodbye)\b", re.I)
+
+# "What closes late" and "closest" are not about places that are gone.
+CLOSING_TIME = re.compile(r"\bclos(e|es|ed|ing) (late|early|at|on|by|for (the )?(day|night|christmas|thanksgiving)|time|to)\b|closed on\b", re.I)
+
 CHOICE = re.compile(r"\b(or|vs|versus)\b|,.*,", re.I)
 ASKS = re.compile(r"\b(best|where|looking for|recommend\w*|recs?|suggest\w*|options?|need|find|any(one|where)?)\b", re.I)
 

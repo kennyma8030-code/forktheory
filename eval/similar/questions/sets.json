@@ -43,5 +43,23 @@
   "denverfood": ["auras bakery", "vin xuong"],
   "austinfood": ["bep co tham", "foxys proper pub"],
   "FoodSanDiego": ["camellia road", "surfing crab"]
+ },
+ "r6": {
+  "FoodNYC": ["psaraki", "mizu", "joes ginger"],
+  "FoodLosAngeles": ["paolis", "monsieur dior"],
+  "chicagofood": ["port edward", "marcellos father sons pizza"],
+  "FoodToronto": ["el inka peruvian", "insomnia"],
+  "denverfood": ["josephinas", "irish snug"],
+  "austinfood": ["jjim korean braised bbq"],
+  "FoodSanDiego": ["joint", "el indio", "cannonball sushi"]
+ },
+ "r7": {
+  "FoodNYC": ["kefi", "prune"],
+  "FoodLosAngeles": ["upper crust pizza", "stella barra pizzeria"],
+  "chicagofood": ["macks golden pheasant", "nightwood"],
+  "FoodToronto": ["organ grinder", "sweet jesus"],
+  "denverfood": ["round the corner", "hornet"],
+  "austinfood": ["naus"],
+  "FoodSanDiego": ["luckys breakfast", "little miss"]
  }
 }

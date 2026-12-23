@@ -54,6 +54,14 @@ VERSIONS = {
     # "Albany Park food crawl" for a kind of food.
     "v6": {"kernel": "vec", "floor": 0.1, "near": 1, "weight": "idf", "shrink": 0.2, "link": "any",
            "spread": 0.7, "beta": 0.6, "sharp": 1, "strip": 20, "asked": 0.3, "mean": 0.2},
+    # A post whose answers sit in one part of town asked where, not what, even
+    # when its words do not say so.
+    "v7": {"kernel": "vec", "floor": 0.1, "near": 1, "weight": "idf", "shrink": 0.2, "link": "any",
+           "spread": 0.7, "beta": 0.6, "sharp": 1, "strip": 20, "asked": 0.3, "mean": 0.2, "geo": 2},
+    # v6 again, with posts that collect closed places counted a tenth: a place
+    # that closed was found alike to whatever else had closed.
+    "v8": {"kernel": "vec", "floor": 0.1, "near": 1, "weight": "idf", "shrink": 0.2, "link": "any",
+           "spread": 0.7, "beta": 0.6, "sharp": 1, "strip": 20, "asked": 0.3, "mean": 0.2, "gone": 0.1},
 }
 
 
@@ -75,6 +83,8 @@ def post_weight(posts, cfg):
     swap = posts["like"] | ((posts.named > 1) & posts.choice)
     w = np.where(swap & (posts.named > 0), w * cfg.get("swap", 1), w)
     w = np.where(posts.sour & ~swap & ~(posts.asks & (posts.named > 0)), w * cfg.get("sour", 1), w)
+    if "gone" in cfg:
+        w = np.where(posts.title.str.contains(data.GONE) & ~posts.title.str.contains(data.CLOSING_TIME), w * cfg["gone"], w)
     return w.astype(np.float32)
 
 
@@ -174,7 +184,7 @@ def asked(a, posts):
     df = np.asarray((p > 0).sum(0)).ravel()
     p = p @ sp.diags_array(np.log((1 + p.shape[0]) / (1 + df)).astype(np.float32))
     size = np.sqrt(np.asarray(p.power(2).sum(1)).ravel()) + 0.5
-    return (sp.diags_array(1 / size) @ p).tocsr()
+    return (sp.diags_array(1 / size) @ p).tocsr(), words
 
 
 def sharpness(a, v, raw, least=4, ridge=30.0):
@@ -211,6 +221,43 @@ def sharpness(a, v, raw, least=4, ridge=30.0):
     return np.maximum(said, 0.01).astype(np.float32), y
 
 
+@functools.lru_cache(2)
+def areas(sub):
+    """{place: the area its comments most often put it in}"""
+    m = lab.load("mentions", sub, ["key", "neighborhood_hint"]).dropna()
+    m["area"] = [" ".join(names.words(x)) for x in m.neighborhood_hint]
+    n = m.groupby(["key", "area"]).size().reset_index(name="n").sort_values("n", ascending=False)
+    return dict(n.drop_duplicates("key")[["key", "area"]].values)
+
+
+def crowded(a, keys, sub, least=2.0):
+    """How often two answers to a post are in the same area, held toward the
+    city's usual rate where few answers have a known area. High means the post
+    asked where and not what, whatever its words."""
+    at = areas(sub)
+    ids = {}
+    area = np.array([ids.setdefault(at[k], len(ids)) if k in at else -1 for k in keys])
+    b, pairs, same = (a > 0).tocsc(), np.zeros(a.shape[1]), np.zeros(a.shape[1])
+    for q in range(a.shape[1]):
+        z = area[b.indices[b.indptr[q]:b.indptr[q + 1]]]
+        z = z[z >= 0]
+        n = np.bincount(z) if len(z) else np.zeros(1)
+        pairs[q], same[q] = len(z) * (len(z) - 1) / 2, (n * (n - 1) / 2).sum()
+    usual = same.sum() / pairs.sum()
+    root = np.sqrt(pairs)
+    return (same / np.maximum(pairs, 1) * root + usual * least) / (root + least), usual
+
+
+def latent(a, k, dims):
+    """Places in a few hundred directions of who is named where, so two places
+    can be near through posts that neither was named under."""
+    from sklearn.decomposition import TruncatedSVD
+    x = a @ k.minimum(1)
+    x.data = np.log1p(x.data)
+    x = normalize(x)
+    return normalize(TruncatedSVD(dims, n_iter=3, random_state=0).fit_transform(x).astype(np.float32))
+
+
 class City:
     """One city's places and posts, weighted by one version's settings."""
 
@@ -240,11 +287,18 @@ class City:
             some = np.abs(raw).sum(1) > 0
             m = np.where(some, np.clip(self.sharp / np.median(self.sharp[some]), 0.1, 4) ** cfg["sharp"], 1)
             self.a = (self.a @ sp.diags_array(m.astype(np.float32))).tocsr()
-        self.asked = asked(self.a, self.posts)
+        if cfg.get("geo"):
+            c, usual = crowded(self.a, self.places.key, sub)
+            self.crowd = c
+            m = np.clip((1 - c) / (1 - usual), 0.02, 1) ** cfg["geo"]
+            self.a = (self.a @ sp.diags_array(m.astype(np.float32))).tocsr()
+        self.asked, self.word_ids = asked(self.a, self.posts)
         if cfg.get("typical") or cfg.get("agree") or cfg.get("mean"):
             self.v = post_vectors(sub, self.posts, cfg.get("strip", 0))
             self.reweigh()
         self.k = kernel(sub, self.posts, cfg)
+        if cfg.get("latent"):
+            self.u = latent(self.a, self.k, cfg.get("dims", 150))
 
     def reweigh(self):
         """Weigh a match's link by how usual this kind of post is for it, and a
@@ -276,14 +330,16 @@ class City:
         the sum over post pairs, blended with how alike the places' average
         post is and how alike the words are that their posts ask for."""
         cfg = self.cfg
-        mean, words = cfg.get("mean", 0), cfg.get("asked", 0)
+        mean, words, lat = cfg.get("mean", 0), cfg.get("asked", 0), cfg.get("latent", 0)
         if mean:
             v = self.a @ self.v
             heft = np.sqrt(np.asarray(self.a.power(2).sum(1)).ravel())
             v = v / (np.linalg.norm(v, axis=1) + 0.5 * heft + 1e-6)[:, None]
         for r, s in self.first(only, step):
-            if mean or words:
-                s = (1 - mean - words) * by_top(s)
+            if mean or words or lat:
+                s = (1 - mean - words - lat) * by_top(s)
+                if lat:
+                    s = s + lat * by_top(np.clip(self.u[r] @ self.u[self.cand].T, 0, None))
                 if mean:
                     s = s + mean * by_top(np.clip(v[r] @ v[self.cand].T, 0, None))
                 if words:

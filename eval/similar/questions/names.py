@@ -37,7 +37,35 @@ def core(name):
     return [x for x in w if x not in GENERIC] or w
 
 
+def joined(parts):
+    """Words run together with doubled letters made single: "il bucco"."""
+    return re.sub(r"(.)\1", r"\1", "".join(parts))
+
+
+VOWELS = set("aeiouy")
+
+
+def slip(a, b):
+    """One slip of the hand between two names: a space or a doubled letter, two
+    letters swapped (engima), or one inner vowel for another (suarte). A changed
+    consonant is left alone, since Atomic and Atomix may be two places."""
+    x, y = joined(words(a)), joined(words(b))
+    if x == y:
+        return len(x) >= 5
+    # Ki Sushi and Ko Sushi: too little of the name is its own to call it a slip.
+    a, b = joined(core(a)), joined(core(b))
+    if len(a) != len(b) or len(a) < 6:
+        return False
+    d = [i for i in range(len(a)) if a[i] != b[i]]
+    if len(d) == 1:
+        i = d[0]
+        return 0 < i < len(a) - 1 and a[i] in VOWELS and b[i] in VOWELS
+    return len(d) == 2 and d[1] == d[0] + 1 and a[d[0]] == b[d[1]] and a[d[1]] == b[d[0]]
+
+
 def same(a, b):
+    if slip(a, b):
+        return True
     ca, cb = core(a), core(b)
     ja, jb = "".join(ca), "".join(cb)
     if not ja or not jb:
@@ -88,6 +116,15 @@ def pairs(left, right):
         elif len(w) == 1 and len(w[0]) >= 8:
             for i in range(4, len(w[0]) - 3):
                 short.setdefault(w[0][:i], set()).add(n)
+    # Every slip keeps either the letters or the consonants of the name.
+    kept = {}
+    keys = lambda n: {f(joined(form(n))) for form in (core, words) for f in (lambda w: "".join(sorted(w)), lambda w: re.sub("[aeiouy]", ".", w))}
+    for n in right:
+        for key in keys(n):
+            kept.setdefault(key, set()).add(n)
+    for n in left:
+        for key in keys(n):
+            out[n] |= {m for m in kept.get(key, ()) if m != n and slip(n, m)}
     here, there = set(left), set(right)
     for n in here | there:
         w = words(n)
