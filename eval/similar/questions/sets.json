@@ -1,0 +1,47 @@
+{
+ "core": {
+  "FoodNYC": ["eyval", "one if by land two if by sea", "via carota", "charlie bird", "smalls", "warique garden", "il posto acanto"],
+  "FoodLosAngeles": ["moos craft barbecue", "mala class", "toscana", "singapores banana leaf", "jikoni", "getty center afternoon tea"],
+  "chicagofood": ["boeufhaus", "kaufmans", "good funk", "brazilian bowl", "shinnicks", "el fogon de elena"],
+  "FoodToronto": ["engima", "drom taberna", "bonimi", "rooms", "mermaid", "gelato on the danny"],
+  "denverfood": ["florence supper club", "adrift", "hamburguesas don jesus", "cake bar", "empenada express", "yahyas mediterranean grill"],
+  "austinfood": ["bread boat", "perrys", "casita guanajuato", "flightpath coffeehouse", "suarte", "harrys perfect pastrami"],
+  "FoodSanDiego": ["addison", "tacos el gordo", "havana grill", "fathom", "chicken over rice", "lionshare"]
+ },
+ "r2": {
+  "FoodNYC": ["socarrat", "residence of mr moto"],
+  "FoodLosAngeles": ["karibbean cuisine", "twoheys"],
+  "chicagofood": ["tea around town", "grill city", "ron of japan"],
+  "FoodToronto": ["keating channel pub", "pho que ling"],
+  "denverfood": ["cherry creek grill", "polish food fest"],
+  "austinfood": ["tulsi"],
+  "FoodSanDiego": ["mama gs", "realm of the 52 remedies"]
+ },
+ "r3": {
+  "FoodNYC": ["929", "thai bkk"],
+  "FoodLosAngeles": ["aroma cafe", "hook plow"],
+  "chicagofood": ["classic cobbler", "santa masa tamaleria"],
+  "FoodToronto": ["manotas", "jama"],
+  "denverfood": ["mango house", "jamaican jerk bbq"],
+  "austinfood": ["monument cafe", "cosmics"],
+  "FoodSanDiego": ["casa machado", "torrey pines gliderport"]
+ },
+ "r4": {
+  "FoodNYC": ["puglia", "oh taisho"],
+  "FoodLosAngeles": ["granville", "tomboys"],
+  "chicagofood": ["happy camper", "caribella"],
+  "FoodToronto": ["cactus club", "cocktail bar"],
+  "denverfood": ["bar max", "52thirty"],
+  "austinfood": ["radio rosewood", "pins"],
+  "FoodSanDiego": ["brigantine", "cafe madeline"]
+ },
+ "r5": {
+  "FoodNYC": ["mis tierras colombianas", "farook halal", "silvana"],
+  "FoodLosAngeles": ["jajamyun at the ppong", "tierra caliente", "redwood pie"],
+  "chicagofood": ["borinken cakes", "cousins maine lobster"],
+  "FoodToronto": ["karvan", "mayil"],
+  "denverfood": ["auras bakery", "vin xuong"],
+  "austinfood": ["bep co tham", "foxys proper pub"],
+  "FoodSanDiego": ["camellia road", "surfing crab"]
+ }
+}
