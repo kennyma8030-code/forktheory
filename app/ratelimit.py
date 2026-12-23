@@ -10,11 +10,12 @@ Two kinds of limit, because they protect two different things:
     is the pace a script could keep up. It is also two numbers a caller,
     however many requests they send.
 
-ReadLimit puts every /api and /auth route behind the buckets, so a new route
-is covered without anyone remembering to, and holds each caller to a few
-reads running at once. That last one is what protects the database: a worker
-has ten connections (app/db.py), and a handful of slow queries fills them at
-a rate no per-second limit would notice.
+ReadLimit puts every /api route behind the buckets, so a new route is covered
+without anyone remembering to, and holds each caller to a few reads running
+at once. That last one is what protects the database: a worker has ten
+connections (app/db.py), and a handful of slow queries fills them at a rate
+no per-second limit would notice. A read past it waits its turn instead of
+being refused, because one page of the site opens with more than that.
 
 Everything here is in memory and per process. With two uvicorn workers a
 caller gets up to twice each limit, and a deploy starts everyone over. That
@@ -26,6 +27,7 @@ in these tables until it is pushed out or the process ends, and the log
 names callers by a tag that means nothing outside this process.
 """
 
+import asyncio
 import hashlib
 import ipaddress
 import logging
@@ -35,7 +37,6 @@ import secrets
 import threading
 import time
 from collections import OrderedDict, deque
-from contextlib import contextmanager
 from urllib.parse import parse_qs
 
 from starlette.requests import HTTPConnection
@@ -43,6 +44,7 @@ from starlette.responses import JSONResponse
 
 from . import auth
 from .routers import admin
+from .routers import auth as auth_routes
 
 log = logging.getLogger("uvicorn.error")
 
@@ -203,58 +205,85 @@ MODE = mode_from(os.environ)
 # the database many times what the rest do.
 HEAVY = frozenset({"/api/ledger", "/api/ledger/pins", "/api/boards", "/api/boards/pins",
                    "/api/search/matched"})
+PLACE = "/api/restaurants/"
 
 
 def kind_of(method, path, query_string=b""):
-    """Which bucket a request draws from: "read", "heavy", or None when it
-    is not limited here. Pages, their files and /healthz touch little or
-    nothing, and a question to Ask has limits of its own and may run for two
-    minutes, which would count against the reads made beside it."""
-    if not path.startswith(("/api/", "/auth/")):
-        return None
-    if path == "/api/ask" and method == "POST":
+    """Which bucket a request draws from: "read", "heavy", "sign in", or None
+    when it is not limited here. Pages, their files and /healthz touch little
+    or nothing, and neither do signing out and setting off to sign in; only
+    the way back from Google makes a call of its own. A question to Ask has
+    limits of its own and may run for two minutes, which would count against
+    the reads made beside it."""
+    if path == "/auth/callback":
+        return "sign in"
+    if not path.startswith("/api/") or (path == "/api/ask" and method == "POST"):
         return None
     if path in HEAVY:
         return "heavy"
-    if path == "/api/feed" or (path.startswith("/api/restaurants/") and path.endswith("/mentions")):
+    query = parse_qs(query_string.decode("latin-1"))
+
+    def says(name):
+        return any(v.strip() for v in query.get(name, []))
+
+    place, _, part = path[len(PLACE):].partition("/") if path.startswith(PLACE) else ("", "", "")
+    if path == "/api/feed" or part in ("mentions", "voices"):
         # Only with words to look for; without them each is an indexed page.
-        if any(q.strip() for q in parse_qs(query_string.decode("latin-1")).get("q", [])):
-            return "heavy"
+        return "heavy" if says("q") else "read"
+    if path == "/api/leaderboard":
+        # A table of a few thousand rows, until a topic is looked for in
+        # every mention of the city.
+        return "heavy" if says("topic") else "read"
+    if place and not part:
+        # The workings take a mean over the whole city; the site's own page
+        # leaves them out (routers/restaurants.py detail).
+        off = query.get("workings", [""])[-1].strip().lower() in ("false", "0", "no", "off", "f", "n")
+        return "read" if off else "heavy"
     return "read"
 
 
 class Reads:
     """What each caller has read lately, and what they have running now."""
 
-    def __init__(self, read=(120, 5), heavy=(60, 2), at_once=8, **kwargs):
-        self.buckets = {"read": Bucket(*read, **kwargs), "heavy": Bucket(*heavy, **kwargs)}
-        self.at_once = at_once
+    # Seconds between two looks for a free place. Looking, rather than being
+    # woken, keeps this free of any one event loop; the bucket is asked
+    # first, so it also bounds how many can be looking.
+    LOOK = 0.05
+
+    def __init__(self, read=(120, 5), heavy=(60, 2), sign_in=(20, 0.5), at_once=8, patience=5.0, **kwargs):
+        self.buckets = {"read": Bucket(*read, **kwargs), "heavy": Bucket(*heavy, **kwargs),
+                        "sign in": Bucket(*sign_in, **kwargs)}
+        self.at_once, self.patience = at_once, patience
         self._running = {}
         self._lock = threading.Lock()
 
-    def check(self, key, kind):
-        """None to go ahead, else (which limit, the seconds to wait)."""
+    def start(self, key, anyway=False):
+        """Take one of the caller's places, if one is free or `anyway`.
+        Whoever gets True must finish()."""
         with self._lock:
-            busy = self._running.get(key, 0) >= self.at_once
-        if busy:
-            # Asked before the bucket, so being told to wait costs nothing.
-            return "at once", 1.0
-        wait = self.buckets[kind].take(key)
-        return (kind, wait) if wait else None
+            n = self._running.get(key, 0)
+            if n >= self.at_once and not anyway:
+                return False
+            self._running[key] = n + 1
+            return True
 
-    @contextmanager
-    def running(self, key):
+    async def wait(self, key):
+        """start(), waiting up to `patience` seconds for a place. Nothing is
+        held meanwhile, neither a thread nor a database connection."""
+        until = time.monotonic() + self.patience
+        while time.monotonic() < until:
+            await asyncio.sleep(self.LOOK)
+            if self.start(key):
+                return True
+        return False
+
+    def finish(self, key):
         with self._lock:
-            self._running[key] = self._running.get(key, 0) + 1
-        try:
-            yield
-        finally:
-            with self._lock:
-                left = self._running[key] - 1
-                if left:
-                    self._running[key] = left
-                else:
-                    del self._running[key]
+            left = self._running[key] - 1
+            if left:
+                self._running[key] = left
+            else:
+                del self._running[key]
 
 
 #                                                                       TUNE
@@ -262,7 +291,8 @@ READS = Reads(read=(int(os.environ.get("READ_BURST", "120")),
                     float(os.environ.get("READ_PER_SEC", "5"))),
               heavy=(int(os.environ.get("READ_HEAVY_BURST", "60")),
                      float(os.environ.get("READ_HEAVY_PER_SEC", "2"))),
-              at_once=int(os.environ.get("READ_AT_ONCE", "8")))
+              at_once=int(os.environ.get("READ_AT_ONCE", "8")),
+              patience=float(os.environ.get("READ_WAIT", "5")))
 
 # One line a minute for each caller and limit: a script that is over the
 # limit is over it on every request.
@@ -276,13 +306,13 @@ def _tag(key):
     return hashlib.blake2b(key.encode("utf-8", "replace"), key=_SALT, digest_size=4).hexdigest()
 
 
-def _say(refused, key, limit, method, path):
+def _say(what, key, limit, method, path):
     if _said.take((key, limit)):
         return
     # The path without its query, which holds what someone searched for; as
     # a repr, because it arrives decoded and could carry a line break.
     log.warning("read limit: %s caller %s, over %r on %s %.200r",
-                "refused" if refused else "would refuse", _tag(key), limit, method, path)
+                what, _tag(key), limit, method, path)
 
 
 class ReadLimit:
@@ -313,18 +343,45 @@ class ReadLimit:
 
         reads = READS
         key, _ = caller(conn)
-        over = reads.check(key, kind)
-        if over:
-            limit, wait = over
-            _say(mode == "on", key, limit, scope["method"], scope["path"])
-            if mode == "on":
-                await JSONResponse(
-                    {"error": "too many requests",
-                     "detail": f"Too many requests in a short time. Try again {in_words(wait)}."},
-                    status_code=429, headers={**retry_after(wait), "Cache-Control": "no-store"},
-                )(scope, receive, send)
+        on = mode == "on"
+
+        def say(what, limit):
+            _say(what, key, limit, scope["method"], scope["path"])
+
+        wait = reads.buckets[kind].take(key)
+        if wait:
+            say("refused" if on else "would refuse", kind)
+            if on:
+                await refusal(kind, wait)(scope, receive, send)
+                return
+        if kind == "sign in":
+            # No reads of the database, and never kept waiting behind them.
+            await self.app(scope, receive, send)
+            return
+        if not reads.start(key):
+            if not on:
+                say("would hold", "at once")
+                reads.start(key, anyway=True)
+            elif not await reads.wait(key):
+                say("refused", "at once")
+                await refusal(kind, 1)(scope, receive, send)
                 return
         # Until the route is done, not until the client has gone: a query
         # whose reader left still holds its connection.
-        with reads.running(key):
+        try:
             await self.app(scope, receive, send)
+        finally:
+            reads.finish(key)
+
+
+def refusal(kind, wait):
+    """The 429. Coming back from Google is a page load, not a fetch, so it
+    is answered with a page and a way to try again."""
+    if kind == "sign in":
+        response = auth_routes.page(429, f"Too many sign-ins in a short time. Try again {in_words(wait)}.",
+                                    auth_routes.SIGN_IN)
+        response.headers.update(retry_after(wait))
+        return response
+    return JSONResponse({"error": "too many requests",
+                         "detail": f"Too many requests in a short time. Try again {in_words(wait)}."},
+                        status_code=429, headers={**retry_after(wait), "Cache-Control": "no-store"})

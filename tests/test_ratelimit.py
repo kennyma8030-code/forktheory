@@ -126,12 +126,21 @@ class Kinds(unittest.TestCase):
                 ("GET", "/healthz", b"", None),
                 ("POST", "/api/ask", b"stream=true", None),
                 ("GET", "/api/ask/status", b"", "read"),
-                ("GET", "/auth/callback", b"", "read"),
+                ("GET", "/auth/login", b"", None),
+                ("GET", "/auth/logout", b"", None),
+                ("GET", "/auth/callback", b"code=x", "sign in"),
                 ("GET", "/api/boards", b"", "heavy"),
                 ("GET", "/api/ledger/pins", b"", "heavy"),
                 ("GET", "/api/restaurants/katzs/mentions", b"limit=50", "read"),
                 ("GET", "/api/restaurants/katzs/mentions", b"q=+", "read"),
                 ("GET", "/api/restaurants/katzs/mentions", b"q=rye+bread", "heavy"),
+                ("GET", "/api/restaurants/katzs/voices", b"voice=pos", "read"),
+                ("GET", "/api/restaurants/katzs/voices", b"q=rye", "heavy"),
+                ("GET", "/api/restaurants/katzs", b"workings=false", "read"),
+                ("GET", "/api/restaurants/katzs", b"", "heavy"),
+                ("GET", "/api/restaurants/katzs/similar", b"", "read"),
+                ("GET", "/api/leaderboard", b"sort=food", "read"),
+                ("GET", "/api/leaderboard", b"topic=pizza", "heavy"),
                 ("GET", "/api/feed", b"", "read"),
                 ("GET", "/api/feed", b"q=rye", "heavy"),
                 ("GET", "/api/not-written-yet", b"", "read")):
@@ -171,6 +180,10 @@ class Middleware(unittest.TestCase):
         @app.get("/api/broken")
         def broken():
             raise RuntimeError("no")
+
+        @app.get("/auth/callback")
+        def callback():
+            return {}
 
         @app.get("/healthz")
         def healthz():
@@ -225,23 +238,65 @@ class Middleware(unittest.TestCase):
         self.assertEqual(self.codes("/api/stats", 6), [200] * 6)
         self.assertEqual(len(reads.buckets["read"]._by), 0)
 
-    def test_so_many_at_once(self):
-        reads = self.limits(read=(100, 1), at_once=2)
+    def slow_reads(self, n):
+        """n reads that stay running until self.leave is set."""
         got = []
         threads = [threading.Thread(target=lambda: got.append(self.client.get("/api/slow").status_code))
-                   for _ in range(2)]
+                   for _ in range(n)]
         for t in threads:
             t.start()
+        return threads, got
+
+    def test_a_page_that_asks_for_more_than_its_share_at_once_gets_all_of_it(self):
+        """One view of the site opens with nine reads; none may be refused."""
+        reads = self.limits(read=(100, 1), at_once=2, patience=30)
+        threads, got = self.slow_reads(9)
+        for _ in range(2):
+            self.assertTrue(self.entered.acquire(timeout=10))
+        self.assertFalse(self.entered.acquire(timeout=0.3))      # the third is kept waiting
+        # Another caller is not behind them, and nor is someone signing in.
+        self.assertEqual(self.codes("/api/stats", 1, **{"x-real-ip": "7.7.7.7"}), [200])
+        self.assertEqual(self.codes("/auth/callback", 1), [200])
+        self.leave.set()
+        for t in threads:
+            t.join(20)
+        self.assertEqual((got, reads._running), ([200] * 9, {}))
+
+    def test_a_place_that_never_comes_free_is_429(self):
+        reads = self.limits(read=(100, 1), at_once=2, patience=0.2)
+        threads, got = self.slow_reads(2)
         for _ in threads:
             self.assertTrue(self.entered.acquire(timeout=10))
-        with self.assertLogs("uvicorn.error", "WARNING"):
-            self.assertEqual(self.codes("/api/stats", 1), [429])
-        self.assertEqual(self.codes("/api/stats", 1, **{"x-real-ip": "7.7.7.7"}), [200])
+        with self.assertLogs("uvicorn.error", "WARNING") as logs:
+            r = self.client.get("/api/stats")
+        self.assertEqual((r.status_code, r.headers["retry-after"]), (429, "1"))
+        self.assertIn("refused", logs.output[0])
         self.leave.set()
         for t in threads:
             t.join(10)
         self.assertEqual((got, self.codes("/api/stats", 1)), ([200, 200], [200]))
         self.assertEqual(reads._running, {})
+
+    def test_log_mode_does_not_keep_a_read_waiting(self):
+        reads = self.limits("log", read=(100, 1), at_once=1, patience=30)
+        threads, got = self.slow_reads(1)
+        self.assertTrue(self.entered.acquire(timeout=10))
+        with self.assertLogs("uvicorn.error", "WARNING") as logs:
+            self.assertEqual(self.codes("/api/stats", 1), [200])
+        self.assertIn("would hold", logs.output[0])
+        self.leave.set()
+        threads[0].join(10)
+        self.assertEqual((got, reads._running), ([200], {}))
+
+    def test_too_many_sign_ins_get_a_page_and_not_json(self):
+        self.limits(sign_in=(1, 0.1))
+        with self.assertLogs("uvicorn.error", "WARNING"):
+            self.client.get("/auth/callback")
+            r = self.client.get("/auth/callback")
+        self.assertEqual((r.status_code, r.headers["retry-after"]), (429, "10"))
+        self.assertIn("text/html", r.headers["content-type"])
+        self.assertIn('href="/auth/login"', r.text)
+        self.assertEqual(self.codes("/api/stats", 1), [200])     # a bucket of its own
 
     def test_a_route_that_fails_gives_its_place_back(self):
         reads = self.limits(at_once=1)
