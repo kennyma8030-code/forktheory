@@ -586,6 +586,9 @@ class LedgerItem(BaseModel):
     # One line cut from the place's AI-written summary (app/brief.py), null
     # for a place without one. Show it as AI-written, like the summary.
     brief: Optional[str] = None
+    # "$" to "$$$$", looked up from a menu (restaurant_details); null for a
+    # place nobody looked up.
+    price_tier: Optional[str] = None
     current: int
     previous: int
     change_pct: Optional[int] = None

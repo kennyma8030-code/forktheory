@@ -3,6 +3,7 @@ import type { RatedKey } from "../../api/types";
 import { cuisineKind, cuisineLabel } from "../../lib/cuisine";
 import { whereLine } from "../../lib/format";
 import { Tile } from "../ui/Food";
+import { Price } from "../ui/Price";
 import { Saves, type Keepable } from "../ui/Saves";
 import { Ring } from "../ui/Score";
 
@@ -14,6 +15,8 @@ interface Props {
   area: string | null | undefined;
   /** The score in the ring, when it is not the place's own as a whole. */
   score?: { pct: number | null; of: RatedKey };
+  /** Its price tier, on a ranked list. */
+  price?: string | null;
   /** One line under the name. */
   why?: ReactNode;
   /** Its place among the ones that arrive together, which it waits its turn by. */
@@ -35,7 +38,7 @@ interface Props {
  * The whole card opens the place. It holds buttons of its own, and a button
  * cannot hold another, so what opens it is a button laid under them.
  */
-export const PlaceCard = memo(function PlaceCard({ place, rank, area, score, why, turn = 0, open, hot, gone, onOpen, onHot }: Props) {
+export const PlaceCard = memo(function PlaceCard({ place, rank, area, score, price, why, turn = 0, open, hot, gone, onOpen, onHot }: Props) {
   const key = place.entity_key;
   return (
     <li
@@ -53,7 +56,7 @@ export const PlaceCard = memo(function PlaceCard({ place, rank, area, score, why
         <Tile kind={cuisineKind(place.cuisine)} />
         <div className="who">
           <div className="name-l"><h2 className="name">{place.name}</h2><Saves place={place} /></div>
-          <p className="meta">{whereLine(place.cuisine && cuisineLabel(place.cuisine), area) || " "}</p>
+          <div className="meta-l"><p className="meta">{whereLine(place.cuisine && cuisineLabel(place.cuisine), area) || " "}</p><Price tier={price} /></div>
         </div>
         <Ring pct={score ? score.pct : place.pct} of={score?.of} />
       </div>

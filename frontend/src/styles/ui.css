@@ -16,6 +16,12 @@ svg.i, svg.food { display: block; flex-shrink: 0 }
 .count svg.i, .people svg.i { opacity: .85 }
 .name { min-width: 0; font-family: var(--display); font-size: 17px; font-weight: 650; line-height: 24px; letter-spacing: -.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .who { flex: 1; min-width: 0; margin: 0 14px }
+/* Where a place is, and its price after it: the words give way, the price does not. */
+.meta-l { display: flex; align-items: baseline; gap: 10px }
+.meta-l .meta { min-width: 0 }
+.price { flex-shrink: 0; font-weight: 600 }
+.price i { color: var(--off); font-style: normal; font-weight: 500; opacity: .6 }
+.meta-l .price { font-size: 13px; line-height: 19px; color: var(--ink-2) }
 
 /* ---- Buttons ---- */
 .btn {

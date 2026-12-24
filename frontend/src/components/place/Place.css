@@ -98,8 +98,7 @@
 /* What its own site says: hours, phone, website, price (Details.tsx). */
 .info a.info-v { font-size: inherit; font-weight: inherit }
 .info small { display: block; color: var(--muted); font-size: 13.5px; line-height: 20px }
-.price { margin-right: 8px; font-weight: 600 }
-.price i { color: var(--off); font-style: normal; font-weight: 500; opacity: .6 }
+li > span > .price { margin-right: 8px }
 .week { margin: 0; padding: 0 0 10px 29px; color: var(--ink-2); font-size: 14px; line-height: 20px }
 .week > div { padding: 5px 0; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px }
 .week dd { margin: 0 }

@@ -199,7 +199,7 @@ function Row({ item, n, of, open, hot, onOpen, onHot }: {
   if (of !== "overall" && score?.of !== of) SCORES.set(item, (score = { pct: shareOf(item, of), of }));
   return (
     <PlaceCard
-      place={keepable(item)} rank={n + 1} area={item.neighborhood ?? item.borough} score={score} why={item.brief}
+      place={keepable(item)} rank={n + 1} area={item.neighborhood ?? item.borough} score={score} price={item.price_tier} why={item.brief}
       turn={n < TURNS ? n : 0} open={open} hot={hot} onOpen={onOpen} onHot={onHot}
     />
   );

@@ -496,6 +496,19 @@ def researched_details(conn, sub, entity_key, fetch_all, fetch_value):
             for r in rows}
 
 
+def price_tiers(conn, sub, keys, fetch_all, fetch_value):
+    """{entity_key: "$" to "$$$$"} for the places among `keys` whose price was
+    looked up: the mark a list's card shows. Read under the board's own name,
+    for the reason researched_details gives."""
+    if not keys or not fetch_value(conn, "select to_regclass('restaurant_details') is not null", default=False):
+        return {}
+    rows = fetch_all(conn, """
+        select entity_key, value from restaurant_details
+        where subreddit = %s and field = 'price_tier' and entity_key = any(%s)
+    """, (sub, list(keys)))
+    return {r["entity_key"]: r["value"] for r in rows}
+
+
 def official_record(conn, sub, entity_key, fetch_one):
     """The city's own record of the place, from its city's list (`places`,
     scoring.sql). `boroughs` is the list's areas, under the name the board

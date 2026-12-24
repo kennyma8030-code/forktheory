@@ -446,6 +446,7 @@ def _build_items(conn, sub, rows, window, bucket, topic=None, ratings=None):
         # Buckets count back from now; the series runs oldest first.
         (cur if s["is_current"] else prev)[n - 1 - idx] += s["n"]
     near = hoods.names(conn, sub, keys, fetch_all)
+    prices = queries.price_tiers(conn, sub, keys, fetch_all, fetch_value)
     summaries = queries.summaries_for(conn, sub, keys, fetch_all, fetch_value)
     if ratings is None:
         ratings = queries.ratings_for(conn, sub, keys, fetch_all, fetch_value)
@@ -462,6 +463,7 @@ def _build_items(conn, sub, rows, window, bucket, topic=None, ratings=None):
             boroughs=r["boroughs"],
             neighborhood=near.get(r["entity_key"]),
             brief=brief.cut(summaries.get(r["entity_key"])),
+            price_tier=prices.get(r["entity_key"]),
             current=cur,
             previous=prev,
             change_pct=round((cur - prev) / prev * 100) if prev else None,

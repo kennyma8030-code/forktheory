@@ -9,6 +9,7 @@ import { agoWords, barsOf, riseOf, riseTip } from "../../lib/trending";
 import { Icon } from "../Icon";
 import { Food, Tile } from "../ui/Food";
 import { Pane } from "../ui/Pane";
+import { Price } from "../ui/Price";
 import { Tabs } from "../ui/Tabs";
 import "./Trending.css";
 
@@ -153,7 +154,7 @@ const RiseCard = memo(function RiseCard({ item, onOpen, ...card }: CardProps & {
         <Tile kind={cuisineKind(item.cuisine)} />
         <div className="who">
           <h2 className="name">{item.name}</h2>
-          <p className="meta">{whereLine(item.cuisine && cuisineLabel(item.cuisine), item.neighborhood ?? item.borough) || " "}</p>
+          <div className="meta-l"><p className="meta">{whereLine(item.cuisine && cuisineLabel(item.cuisine), item.neighborhood ?? item.borough) || " "}</p><Price tier={item.price_tier} /></div>
         </div>
         {/* Lifted over the card's button so that it can have a tip, and so
             it opens the place itself. The button is the one for the keyboard. */}

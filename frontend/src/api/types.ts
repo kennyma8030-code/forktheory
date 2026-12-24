@@ -65,6 +65,8 @@ export interface LedgerItem {
   location_count?: number;
   /** One short line on the place, cut from its summary; null without one. */
   brief?: string | null;
+  /** "$" to "$$$$" from a menu; null for a place nobody looked up. */
+  price_tier?: string | null;
 }
 
 /** One location of a place. `address` is as the city's licence writes it, in capitals. */

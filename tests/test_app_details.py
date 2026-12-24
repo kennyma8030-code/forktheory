@@ -56,6 +56,18 @@ class Researched(AppCase):
         self.put("cellos", "price_tier", "$")
         self.assertIsNone(self.researched("katzs"))
 
+    def test_a_list_row_carries_the_price_looked_up(self):
+        def price():
+            r = self.client.get("/api/ledger/entity", params={"key": "cellos"})
+            self.assertEqual(r.status_code, 200, r.text)
+            return r.json()["price_tier"]
+
+        self.assertIsNone(price())
+        self.put("cellos", "price_tier", "$$$", sub="FoodLosAngeles")
+        self.assertIsNone(price())
+        self.put("cellos", "price_tier", "$$")
+        self.assertEqual(price(), "$$")
+
     def test_another_citys_place_of_the_same_name_keeps_to_itself(self):
         self.put("cellos", "price_tier", "$", sub="FoodLosAngeles")
         self.assertIsNone(self.researched())
