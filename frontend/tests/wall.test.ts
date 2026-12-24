@@ -47,7 +47,7 @@ test("every sort a link can name has its ranking, the whole place's first and th
 });
 
 test("a card says how it scores and who said so", () => {
-  assert.equal(placeStat("loved", item({})), "10 out of 10, 53 people");
+  assert.equal(placeStat("loved", item({})), "10.0 out of 10, 53 people");
   assert.equal(placeStat("talked", item({ current: 1516 })), "1,516 mentions");
   assert.equal(placeStat("loved", item({ rating: null })), "");
   // Too few people for a score.
