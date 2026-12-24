@@ -66,6 +66,9 @@ jobs:
     env:
       TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/nyceatstest
       REQUIRE_DB_TESTS: "1"
+      # The pipeline alarm's tests skip when they find no Bun. Naming it here
+      # makes a missing one fail them instead.
+      BUN: bun
     steps:
       - uses: actions/checkout@v4
         with:
@@ -76,6 +79,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
+      - run: npm install --global bun@1 # runs ops/pipeline_alerts.ts, as Railway does
       # Every third file, so a new test file lands in a shard by itself and
       # cannot be left off a list.
       - name: Run this shard's test files
