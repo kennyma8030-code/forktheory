@@ -40,6 +40,8 @@ class Cut(unittest.TestCase):
     def test_a_short_summary_that_says_only_closed_goes_on(self):
         self.check("Closed. It was the last place around still pulling noodles by hand. Dinner was cheap.",
                    "Closed. It was the last place around still pulling noodles by hand.")
+        self.check("The Yonge and Eglinton branch has closed. Elsewhere, smoked meat piled high on rye.",
+                   "The Yonge and Eglinton branch has closed. Elsewhere, smoked meat piled high on rye.")
 
     def test_a_long_first_sentence_loses_an_extra_but_never_the_other_side(self):
         self.check("Rochester-style garbage plates in Wheat Ridge that are close to the real thing and far tastier than "

@@ -218,6 +218,7 @@ _TURN = re.compile(r"\b(?:but|though|although|while|yet|however|some|others|a fe
                    r"|skeptics|doubters|dissenters|fans|loyalists|or (?:just|merely|simply))\b", re.I)
 
 
+# A first sentence that is only news of the place, not what it is like.
 _STATUS = re.compile(r"\b(?:clos(?:ed|ing)|shut|mov(?:ed|ing)|relocated|reopened)\b", re.I)
 
 
@@ -225,7 +226,7 @@ def _plain(text, first):
     """The line for a short summary: its first sentence whole, with the second
     where the first says only that it closed or moved, and cut only when it is
     too long and what goes is one more thing rather than the other side."""
-    said, only_status = first, len(first) < FLOOR and _STATUS.search(first)
+    said, only_status = first, len(first) < SHORT and "," not in first and _STATUS.search(first)
     if len(first) <= STRETCH and not only_status:
         return first
     if only_status:
@@ -233,7 +234,9 @@ def _plain(text, first):
         if len(said) <= STRETCH:
             return said.rstrip(" .")
     ends = [h for h in _ends(said) if len(h) <= STRETCH and not _TURN.search(said[len(h):])]
-    return min(ends, key=_cost, default=first)
+    # News of a place with both sides of an argument after it runs a line longer
+    # than the rest: on its own it would say nothing of what is still open.
+    return min(ends, key=_cost, default=said if len(said) <= STRETCH + 55 else first)
 
 
 def cut(text):
