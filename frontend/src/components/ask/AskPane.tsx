@@ -6,7 +6,7 @@ import { useReveal } from "../../hooks/useReveal";
 import { citationMention, draftText, pastQuestions, placeLabel, type Turn } from "../../lib/ask";
 import { afterStop, layAnswer, looks, looksNow, unplaced, type Look, type Part } from "../../lib/askLayout";
 import { citationOrder, glue, parseAnswer, resolve, type Glued, type Inline } from "../../lib/askMarkup";
-import { cuisineKind, cuisineLabel } from "../../lib/cuisine";
+import { cuisineLabel } from "../../lib/cuisine";
 import type { FoodKind } from "../../lib/food";
 import { capitalize, whereLine } from "../../lib/format";
 import { calm } from "../../lib/motion";
@@ -396,7 +396,6 @@ function Answer({ text, reply, names, placeHref, hot, onHot, selected, onOpen, d
 function Hit({ href, onClick, place: p, current }: { href: string; onClick: (e: React.MouseEvent) => void; place: { name: string; cuisine: string | null; area: string | null | undefined; pct: number | null }; current: boolean }) {
   return (
     <a className="hit" href={href} onClick={onClick} aria-current={current || undefined}>
-      <Tile kind={cuisineKind(p.cuisine)} size={44} />
       <span className="who"><span className="name">{p.name}</span><span className="meta">{whereLine(p.cuisine && cuisineLabel(p.cuisine), p.area)}</span></span>
       <Ring pct={p.pct} size={44} width={3.5} />
     </a>

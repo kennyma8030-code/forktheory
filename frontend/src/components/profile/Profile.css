@@ -32,7 +32,7 @@
 
 .td-n { display: flex; align-items: center; gap: 14px }
 .td-w { min-width: 0; display: flex; flex-direction: column }
-.td-w b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15.5px; font-weight: 600; line-height: 22px }
+.td-w b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16.5px; font-weight: 600; line-height: 22px }
 /* The link is drawn out over the whole row. */
 .td-go { min-width: 0; color: inherit; display: flex; text-decoration: none }
 .td-go::after { content: ""; position: absolute; inset: 0; border-radius: 10px }
@@ -40,7 +40,6 @@
 .td-go:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px }
 .td-go b { text-decoration: underline transparent; text-underline-offset: 4px; transition: text-decoration-color var(--move) }
 .tr:hover .td-go b { text-decoration-color: var(--rim-2) }
-.tr-w:hover .tile svg.food { transform: scale(1.08) rotate(-4deg) }
 .td-gone { color: var(--muted) }
 .td-note, .td-where { color: var(--muted); font-size: 13px; font-weight: 500; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 /* Unfolded, the note is read in full below, so its one line goes. */
@@ -75,14 +74,13 @@
 @keyframes ticked { 50% { transform: scale(1.16) } }
 
 /* What else was said of a visit, set in line with the name. */
-.td-said { padding: 2px 0 18px 54px; display: flex; flex-direction: column; gap: 12px }
+.td-said { padding: 2px 0 18px; display: flex; flex-direction: column; gap: 12px }
 .td-said p { max-width: 68ch; color: var(--ink-2); font-size: 14.5px; line-height: 21px; overflow-wrap: anywhere; text-wrap: pretty }
 .td-parts { display: flex; flex-wrap: wrap; gap: 10px 32px }
 .td-parts li { color: var(--muted); display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; line-height: 18px }
 .td-foot { display: none }
 
-.tr-skel .skel { width: 40px; height: 40px; border-radius: 50% }
-.tr-skel .skel + .skel { width: 45%; height: 14px; border-radius: 7px }
+.tr-skel .skel { width: 45%; height: 14px; border-radius: 7px }
 .tbl-miss { padding: 20px 0; color: var(--muted); display: flex; align-items: center; justify-content: space-between; gap: 16px; font-weight: 500 }
 
 /* ---- Settings and Account: a line to each ---- */

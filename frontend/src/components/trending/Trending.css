@@ -19,7 +19,7 @@
 
 /* ---- Just said ---- */
 .card.said { padding-top: 14px; padding-bottom: 14px }
-.said-h { min-height: 36px; display: flex; align-items: center }
+.said-h { display: flex; align-items: center }
 .card .said-h .who { margin-right: 0 }
 .said .cmt { padding: 10px 0 0 2px }
 .said .cmt-b { white-space: pre-line; overflow: hidden }
@@ -28,11 +28,9 @@
 
 /* ---- Not yet ---- */
 .card.soon { pointer-events: none }
-.card .soon-t { flex-shrink: 0; width: 42px; height: 42px; border-radius: 50% }
 .card.soon .who .skel { width: 58%; height: 14px }
 .card.soon .who .skel + .skel { width: 40%; height: 10px; margin-top: 9px }
 .soon-n { width: 138px; height: 26px }
-.said .soon-t { width: 36px; height: 36px }
 .soon-b { padding: 16px 0 10px 2px; display: grid; gap: 11px }
 .soon-b .skel { height: 11px }
 .soon-b .skel:last-child { width: 64% }

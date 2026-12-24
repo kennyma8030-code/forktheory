@@ -1,13 +1,13 @@
 import { useMemo, useState, type CSSProperties, type MouseEvent } from "react";
 import type { City, MyPlace } from "../../api/types";
-import { cuisineKind, cuisineLabel } from "../../lib/cuisine";
+import { cuisineLabel } from "../../lib/cuisine";
 import { whereLine } from "../../lib/format";
 import { NO_RATINGS, PARTS, asKept, dayShort, inOrder, isoDay, keptDay, levelLabel, saysMore, type KeptOrder } from "../../lib/mine";
 import { calm } from "../../lib/motion";
 import { HOME_ROUTE, formatRoute, type Route } from "../../state/route";
 import { keep, unkeep, useEveryCity, useMine } from "../../state/mine";
 import { Icon } from "../Icon";
-import { Food, Tile } from "../ui/Food";
+import { Food } from "../ui/Food";
 import { Glide } from "../ui/Glide";
 import { tellIfRefused, tellRated } from "../ui/RatePop";
 import { Score } from "../ui/Score";
@@ -126,7 +126,7 @@ export function Places({ been, cities, onCities, go }: Props) {
           />
         ))}
         {!rows && Array.from({ length: 6 }, (_, i) => (
-          <li key={i} className="tr-w" aria-hidden="true"><div className="tr tr-skel"><span className="td-n"><i className="skel" /><i className="skel" /></span></div></li>
+          <li key={i} className="tr-w" aria-hidden="true"><div className="tr tr-skel"><span className="td-n"><i className="skel" /></span></div></li>
         ))}
       </Glide>
       {rows && missed.length > 0 && (
@@ -183,7 +183,6 @@ function PlaceRow({ place: p, been, turn, open, leaving, onGo, onOpen, onRate, o
     <li className={["tr-w", open && p.note ? "open" : "", leaving ? `going ${leaving}` : ""].filter(Boolean).join(" ")} data-key={rowKey(p)} style={style}>
       <div className="tr">
         <span className="td-n">
-          <Tile kind={cuisineKind(p.cuisine)} size={40} />
           <span className="td-w">
             {p.on_board
               ? <a className="td-go" href={formatRoute({ ...HOME_ROUTE, screen: "city", city: p.city.subreddit, place: p.entity_key })} onClick={follow}><b>{p.name}</b></a>

@@ -1,13 +1,13 @@
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import type { FeedItem, LedgerItem } from "../../api/types";
 import { RISE_DAYS, type TrendTab, type Trending } from "../../hooks/useTrending";
-import { cuisineKind, cuisineLabel } from "../../lib/cuisine";
+import { cuisineLabel } from "../../lib/cuisine";
 import { marked } from "../../lib/find";
 import { plural, redditUrl, whereLine } from "../../lib/format";
 import { EASE, calm } from "../../lib/motion";
 import { agoWords, barsOf, riseOf, riseTip } from "../../lib/trending";
 import { Icon } from "../Icon";
-import { Food, Tile } from "../ui/Food";
+import { Food } from "../ui/Food";
 import { Pane } from "../ui/Pane";
 import { Price } from "../ui/Price";
 import { Tabs } from "../ui/Tabs";
@@ -151,7 +151,6 @@ const RiseCard = memo(function RiseCard({ item, onOpen, ...card }: CardProps & {
   return (
     <Card className="trend" place={item.entity_key} label={`${item.name}, ${tip}`} onOpen={onOpen} {...card}>
       <div className="card-head">
-        <Tile kind={cuisineKind(item.cuisine)} />
         <div className="who">
           <h2 className="name">{item.name}</h2>
           <div className="meta-l"><p className="meta">{whereLine(item.cuisine && cuisineLabel(item.cuisine), item.neighborhood ?? item.borough) || " "}</p><Price tier={item.price_tier} /></div>
@@ -203,7 +202,6 @@ const SaidCard = memo(function SaidCard({ comment: c, onOpen, ...card }: CardPro
   return (
     <Card className="said" place={place.key} label={place.name} onOpen={onOpen} {...card}>
       <div className="said-h">
-        <Tile kind={cuisineKind(place.cuisine)} size={36} />
         <div className="who">
           <h2 className="name">{place.name}</h2>
           {(place.cuisine || place.neighborhood) && <p className="meta">{whereLine(place.cuisine && cuisineLabel(place.cuisine), place.neighborhood)}</p>}
@@ -237,7 +235,6 @@ function Skeletons({ tab }: { tab: TrendTab }) {
       {Array.from({ length: tab === "rising" ? 9 : 5 }, (_, i) => (
         <li key={i} className={`card bare soon ${tab === "rising" ? "trend" : "said"}`} aria-hidden="true" style={{ "--i": i } as CSSProperties}>
           <div className={tab === "rising" ? "card-head" : "said-h"}>
-            <span className="skel soon-t" />
             <div className="who"><span className="skel" /><span className="skel" /></div>
             {tab === "rising" && <span className="skel soon-n" />}
           </div>

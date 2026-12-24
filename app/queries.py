@@ -1099,7 +1099,9 @@ def pin_cuisines(conn, sub, keys, fetch_all):
 
 # "Known for" filters: keep a place only if people rate that aspect at least
 # this well. The column name is interpolated, so these keys are the whitelist.
-LEDGER_NEEDS = {"value": 0.2, "atmosphere": 0.3, "service": 0.2, "wait": -0.1}
+# Food is praised nearly everywhere, so its line is higher: 0.3 kept 82% of New
+# York's places with ten people or more, and 0.47 keeps about the top 30%.
+LEDGER_NEEDS = {"food": 0.47, "value": 0.2, "atmosphere": 0.3, "service": 0.2, "wait": -0.1}
 
 
 def _need_filters(needs, params):

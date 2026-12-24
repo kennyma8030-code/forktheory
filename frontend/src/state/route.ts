@@ -3,7 +3,7 @@
 // own (frontend/tests); hooks/useRoute.ts is the part that touches history.
 import type { Flaw, Need, WindowDays } from "../api/types";
 import { HOME } from "./city.ts";
-import { FLAWS, NEEDS, filtersFromQuery, isWindow, type Filters } from "./filters.ts";
+import { FLAWS, filtersFromQuery, isWindow, type Filters } from "./filters.ts";
 import { isMineView, isOwnList, type MineView } from "../lib/mine.ts";
 
 /** The rankings. Each is one axis; there is no combined score. talked is a
@@ -237,5 +237,4 @@ export function ledgerFilters(r: Route, window: WindowDays): Filters {
   };
 }
 
-export const needLabel = (k: Need) => NEEDS.find((n) => n.k === k)?.label ?? k;
 export const flawLabel = (k: Flaw) => FLAWS.find((n) => n.k === k)?.label ?? k;

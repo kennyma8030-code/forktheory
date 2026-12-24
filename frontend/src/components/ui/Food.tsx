@@ -11,7 +11,7 @@ export function Food({ kind, size = 30 }: { kind: FoodKind; size?: number }) {
   );
 }
 
-/** The same where a restaurant is listed: it lifts a little with its card. */
-export function Tile({ kind, size = 42 }: { kind: FoodKind; size?: number }) {
+/** The same at the head of a row: it lifts a little with the row. */
+export function Tile({ kind, size }: { kind: FoodKind; size: number }) {
   return <span className="tile" style={{ "--size": `${size}px` } as CSSProperties}><Food kind={kind} size={size} /></span>;
 }

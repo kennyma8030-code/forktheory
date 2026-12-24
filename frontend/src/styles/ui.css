@@ -14,8 +14,10 @@ svg.i, svg.food { display: block; flex-shrink: 0 }
 .meta { line-height: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .count, .people { display: inline-flex; align-items: center; gap: 6px; line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums }
 .count svg.i, .people svg.i { opacity: .85 }
-.name { min-width: 0; font-family: var(--display); font-size: 17px; font-weight: 650; line-height: 24px; letter-spacing: -.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.name { min-width: 0; font-family: var(--display); font-size: 19px; font-weight: 650; line-height: 26px; letter-spacing: -.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .who { flex: 1; min-width: 0; margin: 0 14px }
+/* Nothing before it: the name starts where the text around it does. */
+.who:first-child { margin-left: 0 }
 /* Where a place is, and its price after it: the words give way, the price does not. */
 .meta-l { display: flex; align-items: baseline; gap: 10px }
 .meta-l .meta { min-width: 0 }
@@ -150,7 +152,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1 }
 /* ---- A food's picture, a score's ring, a face ---- */
 .tile { flex-shrink: 0; width: var(--size); height: var(--size); display: flex; align-items: center; justify-content: center }
 .tile svg.food { transition: transform .4s var(--spring) }
-:is(.card, .hit, .pal-r):hover .tile svg.food { transform: scale(1.08) rotate(-4deg) }
+.pal-r:hover .tile svg.food { transform: scale(1.08) rotate(-4deg) }
 /* Coloured as every score is, by --q against the city's average (global.css .q). */
 .ring { position: relative; flex-shrink: 0; width: var(--size); height: var(--size); display: flex; align-items: center; justify-content: center }
 .ring svg { position: absolute; inset: 0; transform: rotate(-90deg) }

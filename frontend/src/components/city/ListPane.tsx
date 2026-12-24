@@ -1,13 +1,12 @@
 import { useEffect, useRef } from "react";
-import type { Facets, HoodGroup, LedgerItem, Need } from "../../api/types";
+import type { Facets, HoodGroup, LedgerItem } from "../../api/types";
 import type { Ranking } from "../../hooks/useRanking";
 import { useReveal } from "../../hooks/useReveal";
 import { cuisineKind } from "../../lib/cuisine";
-import type { IconName } from "../../lib/icons";
 import type { MineView } from "../../lib/mine";
 import { SORTS, WHOLE_SORTS, shareOf, sortOf } from "../../lib/sorts";
 import { NEEDS } from "../../state/filters";
-import { filterCount, flawLabel, needLabel, toggle, type Route } from "../../state/route";
+import { filterCount, flawLabel, toggle, type Route } from "../../state/route";
 import { Icon } from "../Icon";
 import { Count } from "../ui/Count";
 import { Dropdown, Option } from "../ui/Dropdown";
@@ -36,7 +35,6 @@ interface Props {
   hidden: Set<string>;
 }
 
-const NEED_ICON: Record<Need, IconName> = { value: "wallet", atmosphere: "sunrise", service: "heart", wait: "clock" };
 const NOTHING: Partial<Route> = { topic: "", cuisine: "", borough: "", hood: "", needs: [], flaws: [] };
 
 /** A page's worth of cards arrives one after another; from there on they are
@@ -88,7 +86,6 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
   const boroughs = facets?.boroughs ?? [];
   // Every borough is offered, under its neighborhoods' heading or by itself.
   const loose = boroughs.filter((b) => !hoods.some((g) => g.area === b.name));
-  const good = route.needs.length > 1 ? `Good for ${route.needs.length}` : route.needs.length ? needLabel(route.needs[0]) : "";
 
   const head = (
     <>
@@ -129,11 +126,6 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
             );
           }}
         </Dropdown>
-        <Dropdown label="Good for" className={good ? "chip on" : "chip"} button={<><span>{good || "Good for"}</span><Icon name="down" size={14} /></>}>
-          {() => NEEDS.map((n) => (
-            <Option key={n.k} many icon={NEED_ICON[n.k]} chosen={route.needs.includes(n.k)} onPick={() => go({ needs: toggle<Need>(route.needs, n.k) })}>{n.label}</Option>
-          ))}
-        </Dropdown>
         {/* A link can still name a topic or a complaint. It is said, so that it can be taken off. */}
         {route.topic && <Told label={route.topic} onDrop={() => go({ topic: "" })} />}
         {route.flaws.map((f) => <Told key={f} label={flawLabel(f)} onDrop={() => go({ flaws: route.flaws.filter((x) => x !== f) })} />)}
@@ -144,6 +136,12 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
         >
           <Icon name="close" size={15} />
         </button>
+      </div>
+      {/* What a place is good for, each a switch of its own: any of them can be on together. */}
+      <div className="goods" role="group" aria-label="Good for">
+        {NEEDS.map((n) => (
+          <button key={n.k} type="button" className="chip" aria-pressed={route.needs.includes(n.k)} onClick={() => go({ needs: toggle(route.needs, n.k) })}>{n.label}</button>
+        ))}
       </div>
     </>
   );

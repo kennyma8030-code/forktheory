@@ -256,7 +256,7 @@ class Rating(AppCase):
                         pins = self.client.get(f"/api/boards/pins?need={need}&{area}").json()
                         self.assertEqual([p[1] for p in pins], want)
         self.assertEqual(self.client.get("/api/boards").json()["needs"], [])
-        self.assertEqual(self.client.get("/api/boards?need=food").status_code, 422)
+        self.assertEqual(self.client.get("/api/boards?need=price").status_code, 422)
 
     def test_a_topic_and_a_search_narrow_one_list(self):
         """?q= on the voices is /mentions' search of the text, met with the

@@ -93,7 +93,7 @@ export function Dropdown({ label, button, className = "chip", menuClass = "", al
         <Scroller
           className="dd-list" role="menu" aria-label={label}
           onClick={(e) => {
-            if ((e.target as Element).closest(".dd-opt:not([data-stay])")) shut(true);
+            if ((e.target as Element).closest(".dd-opt")) shut(true);
           }}
         >
           {drawn && children(typed.trim().toLowerCase())}
@@ -105,8 +105,6 @@ export function Dropdown({ label, button, className = "chip", menuClass = "", al
 
 interface OptionProps {
   chosen?: boolean;
-  /** One of several that can be ticked together: the menu stays open. */
-  many?: boolean;
   icon?: IconName;
   className?: string;
   disabled?: boolean;
@@ -114,15 +112,15 @@ interface OptionProps {
   children: ReactNode;
 }
 
-export function Option({ chosen = false, many, icon, className, disabled, onPick, children }: OptionProps) {
+export function Option({ chosen = false, icon, className, disabled, onPick, children }: OptionProps) {
   return (
     <button
-      type="button" className={className ? `dd-opt ${className}` : "dd-opt"} role={many ? "menuitemcheckbox" : "menuitemradio"} aria-checked={chosen}
-      disabled={disabled} data-stay={many || undefined} onClick={onPick}
+      type="button" className={className ? `dd-opt ${className}` : "dd-opt"} role="menuitemradio" aria-checked={chosen}
+      disabled={disabled} onClick={onPick}
     >
       {icon && <Icon name={icon} size={17} />}
       <span>{children}</span>
-      {chosen && (many || !icon) && <Icon name="check" size={15} />}
+      {chosen && !icon && <Icon name="check" size={15} />}
     </button>
   );
 }

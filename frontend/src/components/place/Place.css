@@ -36,7 +36,7 @@
 @keyframes place-in { from { opacity: 0; transform: translateY(8px) } }
 .place-main { padding: 4px var(--edge) 0 }
 .place-head { min-height: 56px; display: flex; align-items: center }
-.place-head h1.name { font-size: 24px; line-height: 30px; white-space: normal; text-wrap: balance; overflow-wrap: anywhere; outline: none }
+.place-head h1.name { font-size: 27px; line-height: 33px; white-space: normal; text-wrap: balance; overflow-wrap: anywhere; outline: none }
 .place-head .meta { margin-top: 2px; font-size: 14px; line-height: 20px }
 .place-shut { color: var(--neg); font-size: 14px; font-weight: 600; line-height: 20px; animation: rise .28s var(--out) }
 .place-score { flex-shrink: 0; padding: 0; border: 0; border-radius: 50%; background: none; transition: transform .24s var(--spring) }

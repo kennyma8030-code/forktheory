@@ -2,14 +2,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { api } from "../../api/client";
 import type { LedgerItem, RatedKey, RestaurantDetail } from "../../api/types";
 import { useFetch } from "../../hooks/useFetch";
-import { cuisineKind, cuisineLabel } from "../../lib/cuisine";
+import { cuisineLabel } from "../../lib/cuisine";
 import { plural, whereLine } from "../../lib/format";
 import { EASE, calm } from "../../lib/motion";
 import { people } from "../../lib/rating";
 import { shareOf } from "../../lib/sorts";
 import { currentCity } from "../../state/city";
 import { Icon } from "../Icon";
-import { Tile } from "../ui/Food";
 import { Saves, type Keepable } from "../ui/Saves";
 import { Ring, Score } from "../ui/Score";
 import { Scroller } from "../ui/Scroller";
@@ -164,7 +163,6 @@ function Body({ item, place, detail, match, onOpen, dev, heading, tab, onTab, or
     <Scroller className="scroll place-scroll" box={box} onScroll={(e) => onPast(e.currentTarget.scrollTop > PAST)}>
       <div className="place-main" ref={main}>
         <div className="place-head">
-          <Tile kind={cuisineKind(item.cuisine)} size={46} />
           <div className="who">
             <h1 className="name" tabIndex={-1} ref={heading}>{item.name}</h1>
             <p className="meta">{whereLine(item.cuisine && cuisineLabel(item.cuisine), item.neighborhood ?? item.borough)}</p>
@@ -196,7 +194,6 @@ function Waiting() {
   return (
     <div className="place-wait" aria-busy="true">
       <div className="place-head">
-        <span className="skel" />
         <div className="who"><span className="skel" /><span className="skel" /></div>
         <span className="skel" />
       </div>

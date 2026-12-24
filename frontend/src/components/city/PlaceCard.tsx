@@ -1,8 +1,7 @@
 import { memo, type CSSProperties, type ReactNode } from "react";
 import type { RatedKey } from "../../api/types";
-import { cuisineKind, cuisineLabel } from "../../lib/cuisine";
+import { cuisineLabel } from "../../lib/cuisine";
 import { whereLine } from "../../lib/format";
-import { Tile } from "../ui/Food";
 import { Price } from "../ui/Price";
 import { Saves, type Keepable } from "../ui/Saves";
 import { Ring } from "../ui/Score";
@@ -53,7 +52,6 @@ export const PlaceCard = memo(function PlaceCard({ place, rank, area, score, pri
       )}
       <div className="card-head">
         {rank != null && <span className="rank">{rank}</span>}
-        <Tile kind={cuisineKind(place.cuisine)} />
         <div className="who">
           <div className="name-l"><h2 className="name">{place.name}</h2><Saves place={place} /></div>
           <div className="meta-l"><p className="meta">{whereLine(place.cuisine && cuisineLabel(place.cuisine), area) || " "}</p><Price tier={price} /></div>

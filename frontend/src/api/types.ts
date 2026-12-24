@@ -2,7 +2,7 @@ export type AspectKey = "food" | "value" | "service" | "atmosphere" | "wait";
 /** rising is not a sort of the list: the Trending page reads it. */
 export type Category = "top" | "gems" | "rising";
 export type WindowDays = 7 | 14 | 30 | 90 | 180 | 365;
-export type Need = "value" | "atmosphere" | "service" | "wait";
+export type Need = "food" | "value" | "atmosphere" | "service" | "wait";
 /** An aspect a place does badly on: the bottom tenth of scored places. */
 export type Flaw = AspectKey;
 /** A row of /api/names: [key, name|null, cuisine, borough, mentions, aliases|null, flags, percent|null, neighborhood|null].

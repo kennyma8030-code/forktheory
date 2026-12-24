@@ -553,10 +553,8 @@ class JobAccepted(BaseModel):
 
 LedgerCategory = Literal["top", "gems", "rising"]
 LedgerWindow = Literal[7, 14, 30, 90, 180, 365]
-LedgerNeed = Literal["value", "atmosphere", "service", "wait"]
-# The aspect a place does badly on. Food is included here though not in
-# LedgerNeed: "known for good food" says nothing on a food board, but
-# "people complain about the food" does.
+LedgerNeed = Literal["food", "value", "atmosphere", "service", "wait"]
+# The aspect a place does badly on.
 LedgerFlaw = Literal["food", "value", "service", "atmosphere", "wait"]
 # v1 is scoring.sql; v2 is scoring_v2.sql (recent people, negatives 2x,
 # standout-negative flag). Both are built by refresh.py.

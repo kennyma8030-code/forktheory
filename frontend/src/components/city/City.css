@@ -44,6 +44,9 @@
 
 .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
 .tools .chip { max-width: 190px }
+/* One row at every width: the bubbles share out what their words leave. */
+.goods { margin-top: 8px; display: flex; gap: 6px }
+.goods .chip { flex: 1 1 auto; padding: 0; justify-content: center; font-size: 13px }
 .dd-group { display: flex; flex-direction: column; gap: 2px }
 .told-chip { padding-right: 12px; animation: rise .28s var(--out) }
 .eye { width: 36px; padding: 0; justify-content: center }
@@ -58,20 +61,21 @@
 .card-go:focus-visible { outline-offset: -2px }
 .card .saves, .card .textlink { position: relative; z-index: 1 }
 .card.gone { cursor: default }
-.card.gone .tile { opacity: .5 }
+.card.gone .name { color: var(--muted) }
 .card-head { min-height: 50px; display: flex; align-items: center }
 .rank { flex: 0 0 34px; color: var(--muted); font-size: 13.5px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums }
 .rank:where(:not(:empty)) { letter-spacing: -.02em }
-.name-l { height: 24px; display: flex; align-items: center; gap: 4px }
+.rank + .who { margin-left: 8px }
+.name-l { height: 26px; display: flex; align-items: center; gap: 4px }
 /* The line under the head, set in line with the name. */
-.why { margin: 4px 0 0 90px; color: var(--ink-2); font-size: 13.5px; line-height: 19px; text-wrap: pretty }
-.card.bare { padding-left: 14px }
-.card.bare .why { margin-left: 56px }
+.why { margin: 4px 0 0 42px; color: var(--ink-2); font-size: 13.5px; line-height: 19px; text-wrap: pretty }
+.card.bare { padding-left: 17px }
+.card.bare .why { margin-left: 0 }
 .own-said { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; font-weight: 500 }
 .own-note { flex-basis: 100%; color: var(--muted); font-weight: 400; overflow-wrap: anywhere }
 .ghost-card { height: 100px; box-shadow: none; cursor: default }
-.ghost-card .skel { position: absolute; left: 41px; top: 20px; width: 42px; height: 42px; border-radius: 50% }
-.ghost-card .skel + .skel { left: 97px; top: 24px; width: 42%; height: 14px; border-radius: 7px }
+.ghost-card .skel { position: absolute; left: 16px; top: 25px; width: 16px; height: 12px; border-radius: 6px }
+.ghost-card .skel + .skel { left: 49px; top: 23px; width: 46%; height: 16px; border-radius: 8px }
 .ghost-card .skel + .skel + .skel { top: 50px; width: 62%; height: 10px }
 .list-end { height: 40px; display: flex; align-items: center; justify-content: center }
 .list-end .skel { width: 80px; height: 6px }
@@ -80,7 +84,6 @@
   .title { font-size: 22px }
   .rank { flex-basis: 30px }
   .card { padding-right: 15px }
-  .card .who { margin: 0 8px 0 12px }
-  .why { margin-left: 84px }
-  .card.bare .why { margin-left: 54px }
+  .card .who { margin-right: 8px }
+  .why { margin-left: 38px }
 }

@@ -26,14 +26,17 @@ export const WINDOWS: { d: WindowDays; short: string; long: string }[] = [
   { d: 365, short: "1Y", long: "12 months" },
 ];
 
+/** What a place can be good at. "Short wait" keeps its adjective: "Wait" alone
+ *  could as well mean a long one. */
 export const NEEDS: { k: Need; label: string }[] = [
-  { k: "value", label: "Good value" },
-  { k: "atmosphere", label: "Great room" },
-  { k: "service", label: "Good service" },
+  { k: "food", label: "Taste" },
+  { k: "value", label: "Value" },
+  { k: "atmosphere", label: "Ambiance" },
+  { k: "service", label: "Service" },
   { k: "wait", label: "Short wait" },
 ];
 
-// Opposites of NEEDS, plus food. The API keeps the worst tenth of places for
+// Opposites of NEEDS. The API keeps the worst tenth of places for
 // each, measured live, since the scores do not sit evenly around zero.
 export const FLAWS: { k: Flaw; label: string }[] = [
   { k: "food", label: "Bad food" },
