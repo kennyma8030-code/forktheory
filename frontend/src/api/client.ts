@@ -54,7 +54,7 @@ const cameBack = () => {
 
 // A page restored from the back/forward cache is this same page, timers
 // frozen and requests still waiting, shown again after the visitor backed
-// out of Google. Failing those requests also empties them from the memo
+// out of the trip. Failing those requests also empties them from the memo
 // below, which never keeps a failure.
 if (typeof window !== "undefined") {
   window.addEventListener("pageshow", (e) => {
@@ -62,8 +62,8 @@ if (typeof window !== "undefined") {
   });
 }
 
-/** The site is closed to an allow-list and this visitor's session is gone.
- *  Leaves for the sign-in route and waits, so the screen keeps its loading
+/** The site is closed by a password and this visitor's access is gone.
+ *  Leaves for the password page and waits, so the screen keeps its loading
  *  state instead of flashing an error on the way out; fails at once if
  *  signing in was just tried and did not hold. */
 async function signIn(body: unknown): Promise<never> {

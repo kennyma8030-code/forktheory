@@ -311,11 +311,12 @@ class Middleware(unittest.TestCase):
     def test_signed_in_readers_do_not_share_an_address(self):
         self.limits()
         config = auth.load({"GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "secret",
-                            "ALLOWED_EMAILS": "a@example.com,b@example.com",
+                            "SITE_PASSWORD": "open sesame",
                             "SESSION_SECRET": "s" * 32, "PUBLIC_URL": "https://testserver"})
 
         def read(email, n):
-            cookie = f"{auth.SESSION_COOKIE}={auth.sign_session(config, email)}"
+            cookie = (f"{auth.ACCESS_COOKIE}={auth.sign_access(config)}; "
+                      f"{auth.SESSION_COOKIE}={auth.sign_session(config, email)}")
             return self.codes("/api/stats", n, cookie=cookie)
 
         with mock.patch.object(auth, "CONFIG", config), self.assertLogs("uvicorn.error", "WARNING"):

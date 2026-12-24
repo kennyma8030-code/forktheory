@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Departure, clearTrip, isSignInRefusal, sendToSignIn, signInUrl, type SignInEnv } from "../src/lib/signin.ts";
 
-const refusal = { error: "sign in", login: "/auth/login" };
+const refusal = { error: "sign in", login: "/password" };
 const here = { pathname: "/", search: "?subreddit=FoodNYC&place=katzs delicatessen" };
 
 function env(now: number, kept = new Map<string, string>(), store?: SignInEnv["store"]) {
@@ -42,13 +42,13 @@ test("only the gate's own 401 counts as a refusal to sign in", () => {
 });
 
 test("the sign-in link comes back to the view that was open", () => {
-  assert.equal(signInUrl(refusal, here), "/auth/login?next=%2F%3Fsubreddit%3DFoodNYC%26place%3Dkatzs%20delicatessen");
-  assert.equal(signInUrl(refusal, { pathname: "/", search: "" }), "/auth/login?next=%2F");
+  assert.equal(signInUrl(refusal, here), "/password?next=%2F%3Fsubreddit%3DFoodNYC%26place%3Dkatzs%20delicatessen");
+  assert.equal(signInUrl(refusal, { pathname: "/", search: "" }), "/password?next=%2F");
 });
 
 test("a login path that is not on this site is not followed", () => {
-  for (const login of ["//evil.com", "https://evil.com/auth/login", "/\\evil.com", "", 7, undefined]) {
-    assert.equal(signInUrl({ error: "sign in", login }, { pathname: "/", search: "" }), "/auth/login?next=%2F");
+  for (const login of ["//evil.com", "https://evil.com/password", "/\\evil.com", "", 7, undefined]) {
+    assert.equal(signInUrl({ error: "sign in", login }, { pathname: "/", search: "" }), "/password?next=%2F");
   }
 });
 

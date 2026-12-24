@@ -14,8 +14,10 @@ export default defineConfig(({ mode }) => {
       proxy: {
         "/api": API,
         "/healthz": API,
-        // The sign-in routes, for a local run with the gate on
-        // (PUBLIC_URL=http://localhost:5173; see app/auth.py).
+        // The password page and the sign-in routes, for a local run with the
+        // gate on (PUBLIC_URL=http://localhost:5173; see app/auth.py).
+        "/password": API,
+        "/pages.css": API,
         "/auth": API,
       },
     },

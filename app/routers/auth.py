@@ -1,4 +1,7 @@
-"""Sign in with Google, for the gate in app/auth.py.
+"""Sign in with Google, to say who a reader is (app/auth.py).
+
+It is not a way in: on a closed site these routes are behind the password
+like any other, and signing out leaves the site open to the same browser.
 
 The OAuth authorization-code flow with OpenID Connect, done by hand because
 it is three small steps and the alternative is a dependency: send the
@@ -222,12 +225,13 @@ def callback(request: Request, config: Gate, code: Optional[str] = None,
     email = claims.get("email")
     email = email.lower() if isinstance(email, str) else None
     # Unverified means Google has not confirmed the person owns the address,
-    # so it proves nothing about being the one on the list.
-    if claims.get("email_verified") not in (True, "true") or not auth.allowed(config, email):
+    # so it proves nothing about whose places these would be.
+    if claims.get("email_verified") not in (True, "true") or not email:
         log.warning("sign-in: refused %s", email or "a token with no email")
         # A page with a link, not a redirect to /auth/login: Google would
         # answer with the same account at once and the browser would loop.
-        return finish(page(403, "This Google account is not allowed to open this site.", SWITCH), spent)
+        return finish(page(403, "Google has not confirmed this account's email address, so it "
+                                "cannot be used to sign in here.", SWITCH), spent)
 
     response = RedirectResponse(target, status_code=302, headers=auth.NO_STORE)
     response.set_cookie(auth.SESSION_COOKIE, auth.sign_session(config, email),
@@ -238,11 +242,8 @@ def callback(request: Request, config: Gate, code: Optional[str] = None,
 
 @router.get("/logout")
 def logout(config: Gate):
-    """Forget the session, and say so on a page of its own. Redirecting to
-    the site would bounce off the gate to Google, which would sign the same
-    account straight back in. An open site has no gate to bounce off, so
-    there the visitor goes back to it, signed out."""
-    response = (RedirectResponse("/", status_code=302, headers=auth.NO_STORE) if config.open
-                else page(200, "You are signed out.", SIGN_IN))
+    """Forget who this is and go back to the site. The password cookie stays:
+    signing out of Google is not leaving."""
+    response = RedirectResponse("/", status_code=302, headers=auth.NO_STORE)
     response.delete_cookie(auth.SESSION_COOKIE, **auth.cookie_attrs())
     return response

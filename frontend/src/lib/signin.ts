@@ -1,25 +1,26 @@
 /**
  * What the page does when the API says "sign in".
  *
- * The site can be closed to an allow-list (app/auth.py). A page load is
- * then redirected to Google by the server, but a fetch cannot be: it gets
- * 401 with `{error: "sign in", login: "/auth/login"}` instead, when a session
- * runs out under an open tab. The page answers by going to the sign-in
- * route itself, naming where it was so it comes back to the same view.
+ * The site can be closed by a password (app/auth.py). A page load is then
+ * redirected to the password page by the server, but a fetch is not: it gets
+ * 401 with `{error: "sign in", login: "/password"}` instead, when access
+ * runs out under an open tab. The page answers by going to the password page
+ * itself, naming where it was so it comes back to the same view. Signing in
+ * with Google is a different thing and is never forced (state/mine.ts).
  *
  * With the gate off, which is local work behind Vite, no response looks
  * like this and nothing here runs.
  */
 
-const LOGIN = "/auth/login";
+const LOGIN = "/password";
 const MARK = "nyceats.signin";
 // If the API still says "sign in" this soon after the page went to sign in,
-// the sign-in did not hold (a blocked cookie, say), and going again would
-// spin between here and Google for as long as the tab is open.
+// it did not hold (a blocked cookie, say), and going again would spin between
+// here and the password page for as long as the tab is open.
 const QUIET_MS = 30_000;
 
-export const SIGN_IN_NEEDED = "You need to sign in to see this. Open /auth/login.";
-export const SIGN_IN_STUCK = "You need to sign in, and signing in did not hold. Open /auth/login to try again.";
+export const SIGN_IN_NEEDED = "You need the site password to see this. Open /password.";
+export const SIGN_IN_STUCK = "The site password was not remembered. Check that cookies are allowed, then open /password.";
 
 /** Is this the gate's refusal, and not some route's own 401? */
 export function isSignInRefusal(status: number, body: unknown): boolean {
@@ -80,7 +81,7 @@ export function sendToSignIn(body: unknown, env: SignInEnv): boolean {
  * A request that was told to sign in has nothing to give its caller, and
  * the page is about to be replaced, so it waits instead of failing: the
  * screen keeps its loading state on the way out. But the page is not always
- * replaced for good. A visitor who backs out of Google gets this same page
+ * replaced for good. A visitor who backs out of the trip gets this same page
  * back from the browser's back/forward cache with every such request still
  * waiting, and a navigation can simply not happen. `back` is for both: it
  * fails everything that was waiting, so each view shows an error it can be

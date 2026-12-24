@@ -1,6 +1,7 @@
 /* Terms and Contact: two plain files beside the app and not part of it, so
-   that they open for someone who has not signed in while the site is closed
-   (app/auth.py OPEN_PATHS lets these four files through and nothing else).
+   that they open for someone without the password while the site is closed
+   (app/auth.py OPEN_PATHS lets these four files through, and the password
+   page, which is written by app/routers/password.py and styled here too).
    They cannot use the app's hashed files for the same reason, so the colours
    are written out again here from src/styles/tokens.css. */
 @font-face { font-family: "Hanken Grotesk"; src: url("/pages.woff2") format("woff2"); font-weight: 100 900; font-display: swap }
@@ -23,5 +24,15 @@ h2 { margin: 32px 0 4px; font-size: 18px; font-weight: 650; line-height: 1.35 }
 p { margin: 0 0 10px; color: var(--ink-2) }
 .when { color: var(--muted); font-size: 14px }
 .mail { margin: 24px 0; padding: 18px 0; border-block: 1px solid var(--rim); color: var(--ink); font-size: 18px; font-weight: 600 }
+.gate { margin: 24px 0 10px; max-width: 420px }
+.gate label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 14px }
+.gate div { display: flex; gap: 8px }
+.gate input, .gate button { height: 46px; border-radius: 12px; border: 1px solid var(--rim); font: inherit }
+.gate input { flex: 1; min-width: 0; padding: 0 14px; background: var(--ground); color: var(--ink) }
+.gate button { padding: 0 20px; border-color: transparent; background: #D43D0A; color: #FFFFFF; font-weight: 650; cursor: pointer; transition: background-color .2s, transform .2s }
+.gate button:hover { background: #A52E06 }
+.gate button:active { transform: scale(.98) }
+.gate input:focus-visible, .gate button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px }
+.said { min-height: 1.6em; color: var(--muted); animation: rise .28s cubic-bezier(.2, .8, .2, 1) }
 @keyframes rise { from { opacity: 0; transform: translateY(6px) } }
-@media (prefers-reduced-motion: reduce) { main { animation: none } nav a { transition: none } }
+@media (prefers-reduced-motion: reduce) { main, .said { animation: none } nav a, .gate button { transition: none } }

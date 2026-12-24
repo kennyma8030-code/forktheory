@@ -840,46 +840,68 @@ it now has.
 
 ## Decided — who can open the site
 
-The web app can be closed to a list of email addresses (`app/auth.py`,
-`app/routers/auth.py`). A visitor signs in with Google and is let in if the
-address Google vouches for is on the list. The answer travels in a signed
-cookie. Signing in writes nothing to the database: a person gets a row there
-only when they keep a place of their own (see "a reader's own places").
+The web app can be closed by one shared password (`app/auth.py`,
+`app/routers/password.py`). Anyone who has it is in. "Sign in with Google"
+(`app/routers/auth.py`) is a separate and optional step that only says who a
+reader is, so their own places can be kept: it never gets anyone past the
+password, and signing out of it or deleting the account leaves the site open
+to them. Signing in writes nothing to the database: a person gets a row
+there only when they keep a place of their own (see "a reader's own
+places"). There is no list of addresses.
 
 **Unset means public.** The gate is configured only by variables on the web
-service, and with none of the five required ones set there is no gate at all:
-the site is public, as it is locally and in the tests. Every boot says which
-it is in the log. With some set and not others the app does not start,
-because a half-configured gate that started anyway would be an open site
-that its owner believes is closed.
+service, and with none of them set there is no gate at all: the site is
+public, as it is locally and in the tests. Every boot says which it is in the
+log. With some set and not others the app does not start, because a
+half-configured gate that started anyway would be an open site that its owner
+believes is closed.
 
 | Variable | Rule |
 |---|---|
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The OAuth client from Google Cloud. Its authorized redirect URI must be `PUBLIC_URL` + `/auth/callback`. |
-| `ALLOWED_EMAILS` | Comma-separated. Case and surrounding spaces are ignored. Empty, or an entry that is not an address, stops the boot. `*` alone opens the site: see below. |
-| `SESSION_SECRET` | Signs the session cookie. At least 32 characters. Changing it signs everyone out. |
+| `SITE_PASSWORD` | Closes the site. 8 to 200 characters; surrounding spaces are ignored. Changing it ends everyone's access. |
+| `ALLOWED_EMAILS` | Only `*`, for a public site (below), and not together with `SITE_PASSWORD`. Anything else, a list of addresses included, stops the boot. |
+| `SESSION_SECRET` | Signs both cookies. At least 32 characters. Changing it ends everyone's access and signs them out. |
 | `PUBLIC_URL` | The site's public origin, `https://…` with no path. The redirect URI is built from this and never from the request: behind Railway's edge the app sees plain http and a Host header the client chose. |
-| `SESSION_DAYS` | Optional, 7. How long a sign-in lasts. |
+| `SESSION_DAYS` | Optional, 7. How long either cookie lasts. |
 
 - **The gate is a middleware in front of everything**: the API, the built
-  page, `/docs`, `/redoc` and `/openapi.json`. Open without signing in are
-  only `/healthz`, which Railway's health check calls with no cookie, and
-  `/auth/login`, `/auth/callback` and `/auth/logout`, which are how a
-  visitor gets one. Those four exact paths, not everything beneath them: the
-  page is a static mount that resolves dot segments, so an open `/auth/`
-  prefix would serve `/auth/../index.html` to anyone.
-- **Sign-in happens on `PUBLIC_URL`'s hostname only.** Google returns
-  there, and a cookie set on any other hostname the service answers on is
-  never sent to it. So a request on another hostname is redirected to the
-  same path on `PUBLIC_URL` before anything else (an API request gets the
-  401 with the absolute login address). The redirect goes to `PUBLIC_URL`
-  and never to anything the request named. `/healthz` and a request with
-  the admin token are answered on any hostname.
-- **A page request is redirected** to `/auth/login?next=<where it was going>`.
-  **An API request gets 401** `{"error": "sign in", "login": "/auth/login"}`,
-  because a `fetch` cannot follow a redirect to Google; the page reads that
-  and goes to sign in itself, once (`frontend/src/lib/signin.ts`). `next` is
-  followed only if it is a path on this site.
+  page, `/docs`, `/redoc`, `/openapi.json` and the sign-in routes. Open
+  without the password are only `/healthz`, which Railway's health check
+  calls with no cookie, `/password`, and the terms and contact pages. Exact
+  paths, not everything beneath them: the page is a static mount that
+  resolves dot segments, so an open prefix would serve
+  `/prefix/../index.html` to anyone.
+- **It works on `PUBLIC_URL`'s hostname only.** Google returns there, and a
+  cookie set on any other hostname the service answers on is never sent to
+  it. So a request on another hostname is redirected to the same path on
+  `PUBLIC_URL` before anything else (an API request gets the 401 with the
+  absolute password page address). The redirect goes to `PUBLIC_URL` and
+  never to anything the request named. `/healthz` and a request with the
+  admin token are answered on any hostname.
+- **A page request is redirected** to `/password?next=<where it was going>`.
+  **An API request gets 401** `{"error": "sign in", "login": "/password"}`,
+  and the page reads that and goes to the password page itself, once
+  (`frontend/src/lib/signin.ts`). `next` is followed only if it is a path on
+  this site.
+- **The access cookie** is an expiry signed with HMAC-SHA256 under a key made
+  from the secret and the password, so changing either one voids it, and
+  without the secret it is no help in guessing the password. It is HttpOnly,
+  Secure, SameSite=Lax and named with the `__Host-` prefix, and is separate
+  from the session cookie.
+- **Guesses are limited** (`app/guesses.py`), whatever `RATE_LIMIT` says.
+  A caller has three, then waits 30 seconds, then three more, and each wait
+  is twice the last, up to an hour. During a wait the right password is
+  refused too: 429 with `Retry-After`. Getting it right clears the count, and
+  a day without a wrong guess does too. A caller is the address
+  `ratelimit.py` reads (an IPv6 /64), taken from a header Railway's edge is
+  said to overwrite; because that is all it rests on, there is also a ceiling
+  of 200 wrong guesses an hour from everyone together, which under attack
+  keeps newcomers out and leaves those already in alone. The counts are in a
+  locked file that both uvicorn workers share; a deploy clears them, and more
+  than one replica would need a shared store.
+- **The form is refused from another site** (`Origin`, `Sec-Fetch-Site`),
+  and its body is read no further than 32 KB.
 - **Sign-in is the OAuth code flow with OpenID Connect**, scope
   `openid email`. `/auth/login` sends the visitor to Google with a random
   `state` kept in a ten-minute cookie of its own, so tabs signing in side by
@@ -889,39 +911,30 @@ that its owner believes is closed.
   ID token. The token's signature is not verified, because it came straight
   from Google over TLS (OpenID Connect Core 3.1.3.7 allows this) and that
   saves a dependency. Its claims are: `aud` is our client, `iss` is Google,
-  `exp` is ahead, `email_verified` is true, and `email` is on the list.
-- **An account that is not on the list gets a 403 page** with a link to try
-  another account. It is not sent back to Google automatically: Google
-  would return the same account at once and the browser would loop.
-  `/auth/logout` ends on a page of its own for the same reason.
-- **The session cookie** is the address and an expiry, signed with
-  HMAC-SHA256: HttpOnly, Secure, SameSite=Lax, and named with the `__Host-`
-  prefix so no sibling subdomain can set it. The list is checked again on
-  every request, so removing an address locks that person out on the next
-  deploy of the variable rather than when their cookie runs out.
+  `exp` is ahead, `email_verified` is true, and there is an `email`. Any
+  address that passes may sign in.
+- **The session cookie** is the address and an expiry, signed the same way
+  with the secret. `/auth/logout` removes it and goes back to the site.
 - **`X-Admin-Token` passes the gate**, so scripts that use the admin routes
   keep working with no browser. Those routes still check the token
   themselves.
 - **Nothing gated is cacheable by anyone else.** A few routes send
-  `Cache-Control: public` so browsers reuse the answer; with the gate on it
-  is rewritten to `private`, or a cache between the visitor and the app could
-  hand a signed-in answer to someone who never signed in.
+  `Cache-Control: public` so browsers reuse the answer; with the site closed
+  it is rewritten to `private`, or a cache between the visitor and the app
+  could hand the answer to someone without the password.
 
 - **The terms and the contact page are open on a closed site.** They are plain
   files (`frontend/public/terms.html`, `contact.html`, and the stylesheet and
-  font only they use), let through by their exact paths like the sign-in
-  routes. Google asks for a terms link anyone can open, and someone who wants
-  their comment removed may not be on the list.
+  font they share with the password page), let through by their exact paths.
+  Google asks for a terms link anyone can open, and someone who wants their
+  comment removed may not have the password.
 
 - **`ALLOWED_EMAILS=*` is a public site with sign-in.** Anyone reads without
-  signing in: the gate passes every request through, and the `public` cache
-  headers stay as the routes sent them. Any verified Google address may sign
-  in, which is then only for keeping their own places. It has to be asked
-  for outright, as exactly `*`, because it is the opposite of a list: a star
-  among addresses stops the boot like any other entry that is not an
-  address. `/auth/logout` goes back to the site there, since there is no
-  gate to bounce off. With no variables set there is still no sign-in at
-  all, and nothing can be kept.
+  signing in: the gate passes every request through, the `public` cache
+  headers stay as the routes sent them, and there is no password page. Any
+  verified Google address may sign in. It has to be asked for outright, as
+  exactly `*`, because it is the opposite of a closed site. With no variables
+  set there is still no sign-in at all, and nothing can be kept.
 
 ---
 

@@ -31,7 +31,7 @@ from fastapi.staticfiles import StaticFiles
 from . import auth, ratelimit
 from .db import PoolTimeout, close_pool, open_pool
 from .routers import auth as auth_routes
-from .routers import admin, extraction, feed, ledger, me, public, restaurants, search
+from .routers import admin, extraction, feed, ledger, me, password, public, restaurants, search
 from .routers import ask as ask_routes
 
 # uvicorn configures this logger, so a line here lands in the Railway log.
@@ -62,7 +62,7 @@ async def lifespan(app: FastAPI):
     if auth.CONFIG and auth.CONFIG.open:
         log.warning("sign-in gate: OPEN, the site is public and anyone may sign in (ALLOWED_EMAILS=*)")
     elif auth.CONFIG:
-        log.info("sign-in gate: ON for %d allowed address(es)", len(auth.CONFIG.allowed))
+        log.info("sign-in gate: ON, the site is closed by SITE_PASSWORD")
     else:
         log.warning("sign-in gate: OFF, the site is public (its variables are not set)")
     log.info("read limit: %s (RATE_LIMIT)", ratelimit.MODE)
@@ -142,6 +142,7 @@ def database_error(request: Request, exc: psycopg2.Error):
                                  "hint": hint})
 
 
+app.include_router(password.router)
 app.include_router(auth_routes.router)
 app.include_router(public.router)
 app.include_router(ledger.router)

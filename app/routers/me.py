@@ -45,8 +45,8 @@ def keeper(request: Request) -> str:
     """The signed-in address, for a route that cannot do without one.
 
     Not the gate's `{"error": "sign in"}`: the page answers that one by
-    leaving for Google at once (frontend/src/lib/signin.ts), and here the
-    reader should be asked first.
+    leaving for the password page at once (frontend/src/lib/signin.ts), and
+    here the reader should be asked about Google first.
     """
     email = reader(request)
     if email is None:
@@ -179,8 +179,8 @@ def export(email: Keeper, response: Response, conn=Depends(get_conn)):
                summary="Delete my account and everything kept for it")
 def forget(email: Keeper, conn=Depends(get_conn)):
     """Deletes the person's row and every place with it, and signs them out.
-    On a closed site they are still on the list and can sign in again, to an
-    account with nothing in it."""
+    On a closed site they keep the access the password gave them, and can
+    sign in again, to an account with nothing in it."""
     with writing():
         mine.forget(conn, email)
     response = Response(status_code=204, headers=auth.NO_STORE)

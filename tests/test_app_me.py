@@ -17,11 +17,10 @@ from app.routers import admin
 ENV = {
     "GOOGLE_CLIENT_ID": "client-id.apps.googleusercontent.com",
     "GOOGLE_CLIENT_SECRET": "client-secret",
-    "ALLOWED_EMAILS": "owner@example.com, friend@example.com",
     "SESSION_SECRET": "s" * 32,
     "PUBLIC_URL": "https://eats.example",
 }
-CLOSED = auth.load(ENV)
+CLOSED = auth.load({**ENV, "SITE_PASSWORD": "open sesame"})
 OPEN = auth.load({**ENV, "ALLOWED_EMAILS": "*"})
 
 BEEN = {"status": "been", "visited_on": "2026-11-02",
@@ -38,13 +37,21 @@ class MeCase(AppCase):
         # https, because the session cookie is Secure and the client would
         # not send it over anything else.
         self.client = TestClient(main.app, base_url="https://eats.example", follow_redirects=False)
+        if self.config and not self.config.open:
+            self.client.cookies.set(auth.ACCESS_COOKIE, auth.sign_access(self.config),
+                                    domain="eats.example")
 
     def tearDown(self):
         self._config.stop()
         super().tearDown()
 
     def sign_in(self, email="owner@example.com", client=None):
-        (client or self.client).cookies.set(auth.SESSION_COOKIE, auth.sign_session(self.config, email))
+        """Signed in with Google, in a browser that has already given the
+        password where there is one."""
+        cookies = (client or self.client).cookies
+        cookies.set(auth.SESSION_COOKIE, auth.sign_session(self.config, email), domain="eats.example")
+        if not self.config.open:
+            cookies.set(auth.ACCESS_COOKIE, auth.sign_access(self.config), domain="eats.example")
 
     def keys(self, **params):
         return [p["entity_key"] for p in self.client.get("/api/me/places", params=params).json()]
@@ -254,9 +261,19 @@ class SignedOut(MeCase):
                 self.assertNotEqual(r.json().get("error"), "sign in")
         self.assertEqual(self.q("select count(*) from users"), [(0,)])
 
-    def test_an_address_taken_off_the_list_is_nobody(self):
-        self.client.cookies.set(auth.SESSION_COOKIE, auth.sign_session(self.config, "stranger@example.com"))
+    def test_a_session_without_the_password_reaches_nothing(self):
+        self.client.cookies.clear()
+        self.client.cookies.set(auth.SESSION_COOKIE, auth.sign_session(self.config, "owner@example.com"))
         self.assertEqual(self.client.get("/api/me").status_code, 401)   # the gate's, before any route
+        self.assertEqual(self.client.put("/api/me/places/cellos", json=BEEN).status_code, 401)
+
+    def test_deleting_the_account_keeps_the_site_open(self):
+        self.sign_in("stranger@example.com")
+        self.assertEqual(self.client.put("/api/me/places/cellos", json=BEEN).status_code, 200)
+        r = self.client.delete("/api/me")
+        self.assertEqual(r.status_code, 204)
+        self.assertNotIn(auth.ACCESS_COOKIE, r.headers["set-cookie"])
+        self.assertEqual(self.client.get("/api/me").json(), {"sign_in": True, "email": None})
 
 
 class NoSignIn(MeCase):
@@ -287,17 +304,6 @@ class OpenSite(MeCase):
         r = self.client.get("/auth/logout")
         self.assertEqual((r.status_code, r.headers["location"]), (302, "/"))
         self.assertIn(auth.SESSION_COOKIE.lower() + '=""', r.headers["set-cookie"].lower())
-
-
-class OpenConfig(unittest.TestCase):
-    def test_a_star_alone_opens_the_site_and_nothing_else_does(self):
-        self.assertTrue(OPEN.open)
-        self.assertFalse(CLOSED.open)
-        self.assertTrue(auth.allowed(OPEN, "anyone@example.com"))
-        self.assertFalse(auth.allowed(OPEN, None))
-        # A star among addresses is a typo, not "everyone".
-        with self.assertRaises(auth.ConfigError):
-            auth.load({**ENV, "ALLOWED_EMAILS": "owner@example.com, *"})
 
 
 if __name__ == "__main__":
