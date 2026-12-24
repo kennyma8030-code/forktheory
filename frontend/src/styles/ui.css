@@ -211,17 +211,17 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1 }
 .cmt-b.cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden }
 /* The last line fades out before the button, whatever the card's color is. */
 .cmt-b.fades {
-  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 22px) no-repeat, linear-gradient(90deg, #000 calc(100% - 100px), transparent calc(100% - 56px)) bottom / 100% 22px no-repeat;
-  mask: linear-gradient(#000 0 0) top / 100% calc(100% - 22px) no-repeat, linear-gradient(90deg, #000 calc(100% - 100px), transparent calc(100% - 56px)) bottom / 100% 22px no-repeat;
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 22px) no-repeat, linear-gradient(90deg, #000 calc(100% - 88px), transparent calc(100% - 42px)) bottom / 100% 22px no-repeat;
+  mask: linear-gradient(#000 0 0) top / 100% calc(100% - 22px) no-repeat, linear-gradient(90deg, #000 calc(100% - 88px), transparent calc(100% - 42px)) bottom / 100% 22px no-repeat;
 }
 .cmt-b.under { padding-bottom: 26px }
-/* In the accent, so that a cut comment is told from a whole one at a glance. */
+/* Told from the words before it by its weight and a brighter ink, no more. */
 .cmt-more {
-  position: absolute; left: 0; bottom: 1px; z-index: 1; height: 20px; padding: 0 8px; border: 0; border-radius: var(--r-pill); background: color-mix(in oklab, var(--accent-text) 12%, transparent); color: var(--accent-text);
-  font-size: 12.5px; font-weight: 650; line-height: 20px; animation: fade .24s var(--out); transition: transform .3s var(--out), background-color var(--move), color var(--move);
+  position: absolute; left: 0; bottom: 0; z-index: 1; padding: 0; border: 0; background: none; color: var(--ink);
+  font-size: 13.5px; font-weight: 600; line-height: 22px; text-decoration: underline transparent; text-underline-offset: 3px; animation: fade .24s var(--out); transition: transform .3s var(--out), text-decoration-color var(--move);
 }
-.cmt-more::after { content: ""; position: absolute; inset: -8px -6px }
-.cmt-more:hover { background: var(--accent); color: var(--on-accent) }
+.cmt-more::after { content: ""; position: absolute; inset: -8px }
+.cmt-more:hover { text-decoration-color: currentColor }
 @keyframes fade { from { opacity: 0 } }
 .cmt-f { margin-top: 10px; color: var(--muted); display: flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 500; line-height: 20px }
 .cmt-f > svg.i { color: var(--tone) }
