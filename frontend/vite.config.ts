@@ -12,13 +12,16 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     server: {
       proxy: {
-        "/api": API,
-        "/healthz": API,
-        // The password page and the sign-in routes, for a local run with the
-        // gate on (PUBLIC_URL=http://localhost:5173; see app/auth.py).
-        "/password": API,
-        "/pages.css": API,
-        "/auth": API,
+        // changeOrigin is off so uvicorn sees the Host the browser used. The
+        // gate (app/auth.py) sends every other hostname to PUBLIC_URL, which
+        // in a local run with the gate on is this server
+        // (PUBLIC_URL=http://localhost:5173), so rewriting it would send the
+        // browser round in a circle.
+        "/api": { target: API, changeOrigin: false },
+        "/healthz": { target: API, changeOrigin: false },
+        // The password page and the sign-in routes, for that gated run.
+        "/password": { target: API, changeOrigin: false },
+        "/auth": { target: API, changeOrigin: false },
       },
     },
     build: {

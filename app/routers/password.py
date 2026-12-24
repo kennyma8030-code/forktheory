@@ -120,7 +120,11 @@ def from_here(config: auth.Config, headers) -> bool:
     origin = headers.get("origin")
     if origin is None:
         return True
-    parts = urlsplit(origin)
+    try:
+        parts = urlsplit(origin)
+    except ValueError:
+        # An unclosed bracket, say: no page of this site is spelled that way.
+        return False
     return parts.scheme == config.scheme and auth.host(parts.netloc, parts.scheme) == config.public_host
 
 

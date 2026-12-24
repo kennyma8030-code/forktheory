@@ -440,6 +440,7 @@ class Gated(unittest.TestCase):
             self.refused(r, 403)
             self.assertNotIn("location", r.headers)
             self.assertIn('href="/auth/login?switch=1"', r.text)
+            self.assertIn('href="/"', r.text)
             self.assertEqual(self.pending(), [])
 
     def test_google_failing_is_a_plain_page(self):
@@ -465,6 +466,7 @@ class Gated(unittest.TestCase):
         self.refused(r, 400)
         self.assertNotIn("script", r.text)
         self.assertIn('href="/auth/login"', r.text)
+        self.assertIn('href="/"', r.text)
 
     def test_a_hostile_next_falls_back_to_the_front_page(self):
         for target in ("//evil.com", "https://evil.com", "/\\evil.com", "/\t/evil.com",
@@ -492,6 +494,13 @@ class Gated(unittest.TestCase):
                       forged, "", ".", "a.b.c", good + "x", other, "\u00e9.\u00e9"):
             self.assertIsNone(auth.read_session(CONFIG, value), value)
         self.assertEqual(auth.read_session(CONFIG, good), "owner@example.com")
+
+    def test_a_session_runs_out(self):
+        week = 7 * 86400
+        old = auth.sign_session(CONFIG, "owner@example.com", now=time.time() - week - 5)
+        fresh = auth.sign_session(CONFIG, "owner@example.com", now=time.time() - week + 60)
+        self.assertIsNone(auth.read_session(CONFIG, old))
+        self.assertEqual(auth.read_session(CONFIG, fresh), "owner@example.com")
 
     def test_a_google_session_alone_opens_nothing(self):
         self.client.cookies.set(auth.SESSION_COOKIE, auth.sign_session(CONFIG, "owner@example.com"))
@@ -712,6 +721,7 @@ class ThePasswordPage(unittest.TestCase):
 
     def test_a_form_from_another_site_is_refused_and_not_counted(self):
         for headers in ({"Origin": "https://evil.example"}, {"Origin": "null"},
+                        {"Origin": "https://["}, {"Origin": "https://eats.example]"},
                         {"Origin": "http://eats.example"}, {"Sec-Fetch-Site": "cross-site"},
                         {"Sec-Fetch-Site": "same-site"}):
             r = self.post(PASSWORD, **headers)

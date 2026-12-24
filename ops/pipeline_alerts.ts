@@ -284,9 +284,10 @@ async function pipeline(url: string) {
   }
 }
 
-/** The front page the way a browser reaches it. A closed site sends a visitor
- *  to Google, and getting that far is working. /healthz is not enough: it
- *  answered 200 while every page redirected to an address that was gone. */
+/** The front page the way a browser reaches it. A closed site redirects a
+ *  visitor to its password page, and that page answering is working. /healthz
+ *  is not enough: it answered 200 while every page redirected to an address
+ *  that was gone. */
 async function site(origin: string): Promise<string | null> {
   let url = new URL("/", origin);
   for (let hop = 0; hop < 6; hop++) {
@@ -294,7 +295,6 @@ async function site(origin: string): Promise<string | null> {
     const to = r.headers.get("location");
     if (r.status >= 300 && r.status < 400 && to) {
       url = new URL(to, url);
-      if (url.hostname === "accounts.google.com") return null;
       continue;
     }
     return r.ok ? null : `${url.origin} answered ${r.status}.`;
