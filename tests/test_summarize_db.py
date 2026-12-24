@@ -48,8 +48,17 @@ NYC = S.Settings().for_city(HOME)
 PH = NYC.prompt_hash
 
 
-def ok(text="Commenters say it is good, though some find it pricey."):
-    return 200, F.message(json.dumps({"summary": text}))
+GOOD = "Square slices worth the ride, though the bill stings."
+
+
+def ok(text=GOOD, claims=None):
+    return 200, F.message(F.summary_answer(text, claims))
+
+
+def replies(*answers):
+    """An API that gives these answers in order."""
+    left = list(answers)
+    return lambda p: left.pop(0)
 
 
 class SummaryCase(pgtest.PgCase):
@@ -241,7 +250,7 @@ class Writes(SummaryCase):
         self.assertEqual(stats.written, 1)
         summary, count, last, attempts, err, sent = self.row("alpha")[0]
         self.assertEqual((count, attempts, err, sent), (10, 0, None, 10))
-        self.assertTrue(summary.startswith("Commenters say"))
+        self.assertEqual(summary, GOOD)
         self.assertEqual(last, self.q("select max(created_utc) from comments")[0][0])
         seen = self.q("select seen_comment_ids from place_summaries")[0][0]
         self.assertEqual(sorted(seen), sorted(r[0] for r in self.q("select id from comments")))
@@ -270,7 +279,7 @@ class Writes(SummaryCase):
         self.build()
         p = self.places()["alpha"]
         self.assertEqual((p.fresh, self.reason("alpha")), (5, "fresh"))
-        stats, _, _ = self.write(lambda p: ok("Commenters now say it changed."))
+        stats, _, _ = self.write(lambda p: ok("Changed hands, and better for it."))
         self.assertEqual(stats.written, 1)
         self.assertEqual(self.row("alpha")[0][1], 15)
         self.assertEqual(self.places()["alpha"].fresh, 0)
@@ -332,6 +341,91 @@ class Writes(SummaryCase):
             self.assertEqual(S.due_reason(self.places()["alpha"], S.MODEL, NYC.prompt_hash, 5),
                              "prompt")
 
+    def test_it_goes_in_both_columns(self):
+        self.write()
+        self.assertEqual(self.q("select summary, summary_v1 from place_summaries"), [(GOOD, GOOD)])
+
+    def load_by_hand(self, text="Loaded by hand."):
+        """A row as the Dec 24, 2026 rewrite left it: the old text and hash, the short summary beside them."""
+        with self.conn.cursor() as cur:
+            cur.execute("update place_summaries set summary = 'Commenters praise it.', summary_v1 = %s, "
+                        "prompt_hash = 'old'", (text,))
+        self.conn.commit()
+
+    def test_one_loaded_by_hand_waits_for_new_comments_not_the_prompt(self):
+        self.write()
+        self.load_by_hand()
+        self.assertTrue(self.places()["alpha"].by_hand)
+        self.assertIsNone(self.reason("alpha"))
+        self.load_by_hand(None)                                         # no short summary: the old prompt's text
+        self.assertFalse(self.places()["alpha"].by_hand)
+        self.assertEqual(self.reason("alpha"), "prompt")
+        self.load_by_hand()
+        for i in range(5):
+            self.mention("alpha", 0)
+        self.build()
+        self.assertEqual(self.reason("alpha"), "fresh")
+        self.write()
+        self.assertEqual(self.q("select summary, summary_v1, prompt_hash from place_summaries"), [(GOOD, GOOD, PH)])
+        self.assertFalse(self.places()["alpha"].by_hand)
+
+    def test_a_draft_that_breaks_a_rule_is_sent_back_once_with_the_reason(self):
+        stats, api, b = self.write(replies(ok("Known for its slices."), ok()))
+        self.assertEqual((stats.written, stats.failed, stats.redrafts), (1, 0, 1))
+        self.assertEqual(self.row("alpha")[0][0], GOOD)
+        again = api.requests[1]["messages"][0]["content"]
+        self.assertTrue(again.startswith(api.requests[0]["messages"][0]["content"]))
+        self.assertIn("<rejected>Known for its slices.</rejected>", again)
+        self.assertIn("it uses: known for", again)
+        rows = self.ledger()                                            # both calls were paid for
+        self.assertEqual([o for _, o, _ in rows], ["redrafted", "written"])
+        self.assertAlmostEqual(sum(float(c) for _, _, c in rows), b.spent, places=6)
+
+    def test_poor_wording_is_let_through_and_a_broken_rule_is_not(self):
+        stats, _, _ = self.write(replies(ok("Known for its slices."), ok("Solid and beloved. Known for — slices.")))
+        self.assertEqual(stats.written, 1)
+        self.assertEqual(self.row("alpha")[0][0], "Known for its slices.")   # the better of the two
+        rats = [{"claim": "rats seen", "kind": "serious", "comments": [1, 2]}]
+        stats, _, _ = self.write(lambda p: ok("Rats, by some reports.", rats), force=True)
+        self.assertEqual((stats.written, stats.failed), (0, 1))
+        summary, _, _, attempts, err, _ = self.row("alpha")[0]
+        self.assertEqual((summary, attempts), ("Known for its slices.", 1))
+        self.assertTrue(err.startswith("thin_accusation"))
+
+    def test_a_redraft_with_no_answer_leaves_the_first_draft(self):
+        # Poor wording stands; the place is not charged for the second call.
+        stats, _, _ = self.write(replies(ok("Known for its slices."), F.error(400, "invalid_request_error", "bad")))
+        self.assertEqual((stats.written, stats.failed, stats.stop), (1, 0, None))
+        self.assertEqual(self.row("alpha")[0][3], 0)
+        # An account-wide refusal still ends the pass.
+        stats, _, _ = self.write(replies(ok("Known for its slices."),
+                                         F.error(401, "authentication_error", "invalid x-api-key")), force=True)
+        self.assertEqual(stats.written, 1)
+        self.assertIn("401", stats.stop)
+
+    def test_nothing_worth_saying_clears_both_columns(self):
+        self.write()
+        with mock.patch.object(S.checks, "EMPTY_BELOW", 11):
+            stats, _, _ = self.write(lambda p: ok("", []), force=True)
+        self.assertEqual((stats.written, stats.bare, stats.failed), (0, 1, 0))
+        self.assertEqual(self.q("select summary, summary_v1, written_at is not null from place_summaries"),
+                         [(None, None, True)])
+        self.assertEqual([o for _, o, _ in self.ledger()], ["written", "nothing_to_say"])
+        self.assertIsNone(self.reason("alpha"))                          # waits for new discussion
+
+    def test_authors_are_sent_as_numbers(self):
+        self.mention("alpha", 0, author="zz_someone")
+        self.mention("alpha", 0, author="zz_someone")
+        self.mention("alpha", 0, author="[deleted]")
+        self.build()
+        _, api, _ = self.write()
+        sent = api.requests[0]["messages"][0]["content"]
+        self.assertNotIn("zz_someone", sent)
+        self.assertNotIn("[deleted]", sent)
+        self.assertEqual(sent.count('person="unknown"'), 1)
+        people = [line.split('person="')[1].split('"')[0] for line in sent.splitlines() if line.startswith("<comment ")]
+        self.assertEqual((len(people), len(set(people))), (13, 12))      # one person wrote two
+
     def test_failure_keeps_the_summary_counts_and_parks(self):
         self.write()
         self.mention("alpha", 0)
@@ -341,11 +435,11 @@ class Writes(SummaryCase):
             self.assertEqual(stats.failed, 1)
             summary, _, _, attempts, err, _ = self.row("alpha")[0]
             self.assertEqual(attempts, attempt)
-            self.assertTrue(summary.startswith("Commenters say"))        # the last good one stays
-            self.assertEqual(err, "empty_summary")
+            self.assertEqual(summary, GOOD)                              # the last good one stays
+            self.assertTrue(err.startswith("empty_summary"))
         self.assertEqual(stats.parked, 1)
         self.assertEqual(self.reason("alpha", force=True), "parked")
-        self.assertEqual([o for _, o, _ in self.ledger()], ["written"] + ["empty_summary"] * S.MAX_ATTEMPTS)
+        self.assertEqual([o for _, o, _ in self.ledger()], ["written"] + ["redrafted", "empty_summary"] * S.MAX_ATTEMPTS)
         self.assertEqual(S.retry_errors(self.conn, HOME), 1)
         self.assertEqual(self.row("alpha")[0][3], 0)
 
@@ -483,7 +577,7 @@ class Mixed:
                 outer.calls.append(user)
                 if any(f"<place>{k}</place>" in user for k in failing):
                     raise error()
-                return F.message(json.dumps({"summary": "Commenters say it is fine."}))
+                return F.message(F.summary_answer("Fine slices, no frills."))
         self.messages = Messages
 
 
@@ -699,7 +793,7 @@ class Spend(SummaryCase):
     def test_a_call_over_its_worst_case_trips(self):
         huge = dict(F.USAGE, output_tokens=50_000_000)
         with self.assertRaises(EV.Tripped):
-            self.write(lambda p: (200, F.message(json.dumps({"summary": "Fine."}), usage=huge)))
+            self.write(lambda p: (200, F.message(F.summary_answer("Fine slices, no frills."), usage=huge)))
         self.assertTrue(any(o == "written" for _, o, _ in self.ledger()))    # its cost is on record
 
     def test_recorded_spend_over_the_ceiling_trips(self):
@@ -784,12 +878,12 @@ class Review(SummaryCase):
             return f.read()
 
     def test_each_summary_beside_exactly_what_it_was_given(self):
-        stats, api, _ = self.write(lambda p: ok("Commenters like alpha.") if "<place>alpha" in
+        stats, api, _ = self.write(lambda p: ok("Alphabet soup and little else.") if "<place>alpha" in
                                    p["messages"][0]["content"] else (200, F.message("not json")))
         results = [(req, "asked for", s, c, e) for req, s, c, e in stats.results]
         S.write_review(self.path, results, ["header line"], log=QUIET)
         text = self.read()
-        self.assertIn("> Commenters like alpha.", text)
+        self.assertIn("> Alphabet soup and little else.", text)
         self.assertIn("**No summary**: invalid_json", text)
         sent = {r["messages"][0]["content"] for r in api.requests}
         for user in sent:
@@ -800,7 +894,7 @@ class Review(SummaryCase):
         args = mock.Mock(sample=None, keys=["alpha", "beta", "nope"], review=self.path)
         S.review_only(self.conn, args, NYC, log=QUIET)
         text = self.read()
-        self.assertEqual(text.count("> Commenters say it is good"), 2)
+        self.assertEqual(text.count(f"> {GOOD}"), 2)
         self.assertIn("ALPHA TEXT", text)
         self.assertIn("BETA TEXT", text)
 
@@ -855,6 +949,21 @@ class PollerStep(SummaryCase):
     def poll(self, cl, limit=10, settings=None, log=QUIET):
         return S.poll_once(self.conn, limit, settings=settings or S.Settings(every_hours=0), connect=pgtest.connect,
                            cl=cl, log=log, sleep=lambda s: None)
+
+    def test_a_changed_prompt_alone_writes_nothing(self):
+        # It makes every place due at once; the step would spend the ceiling on it.
+        self.many("alpha", 10)
+        self.build()
+        with F.FakeAnthropic(lambda p: ok()) as api:
+            cl = AV.client("k", api.base_url)
+            self.assertEqual(self.poll(cl).written, 1)
+            with mock.patch.object(S, "FORMAT_VERSION", "next"):
+                self.assertEqual(self.poll(cl).written, 0)
+                for i in range(5):
+                    self.mention("alpha", 0)
+                self.build()
+                self.assertEqual(self.poll(cl).written, 1)               # new comments do
+        self.assertEqual(len(api.requests), 2)
 
     def test_end_to_end_and_the_lock(self):
         self.many("alpha", 10)
@@ -975,7 +1084,8 @@ class Cities(SummaryCase):
             self.assertIn(f"r/{sub}, the {subreddits.city(sub).name} food subreddit", text)
             self.assertNotIn("FoodNYC", text)
             self.assertNotIn("New York", text)
-            self.assertEqual(text.replace(f"r/{sub}, the {subreddits.city(sub).name} food subreddit", S._WHOSE),
+            self.assertEqual(text.replace(f"the {subreddits.city(sub).name} food subreddit",
+                                          "the New York City food subreddit").replace(f"r/{sub}", "r/FoodNYC"),
                              S.SYSTEM_PROMPT)                            # nothing but the city changed
             hashes.add(S.Settings().for_city(sub).prompt_hash)
         self.assertEqual(len(hashes), len(subreddits.SUBREDDITS))

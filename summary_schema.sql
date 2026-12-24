@@ -36,10 +36,11 @@ set lock_timeout = '5s';
 --   input_comments   comments the model was given, and their characters
 --   written_at       when it was last written, with a summary or with
 --                    nothing to send; null until then
---   summary_v1       the shorter summary, written apart from summarize.py and
---                    loaded by hand, which the site shows in place of
+--   summary_v1       the shorter summary, which the site shows in place of
 --                    `summary` where there is one (queries.SHOWN_SUMMARY).
---                    summarize.py neither reads nor writes it
+--                    summarize.py writes the same text to both; where they
+--                    differ it was loaded by hand (Dec 24, 2026) over an
+--                    older one, and only new comments replace it
 create table if not exists place_summaries (
   resolved_key     text not null,
   summary          text,

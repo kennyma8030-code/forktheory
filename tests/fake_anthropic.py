@@ -49,6 +49,13 @@ def ok(mentions):
     return 200, message(json.dumps({"mentions": mentions}))
 
 
+def summary_answer(text, claims=None, **kw):
+    """A place summary's answer (summarize.SCHEMA), its one claim backed by the first two comments."""
+    obj = {"known_for": "slices", "catch": "", "balance": "liked", "summary": text,
+           "claims": [{"claim": "good slices", "kind": "ordinary", "comments": [1, 2]}] if claims is None else claims}
+    return json.dumps(dict(obj, **kw))
+
+
 def user_text(params):
     return params["messages"][0]["content"]
 

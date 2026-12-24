@@ -657,7 +657,8 @@ A dims change past 1,024 also needs a new column type, since the columns are
 ## Decided — place summaries
 
 GitHub issue #2 and its Decisions (2026-11-03) comment. Built in
-`summarize.py` and `summary_schema.sql`; not shown anywhere yet.
+`summarize.py`, `summary_checks.py` and `summary_schema.sql`; shown on a
+place's page, on list cards and to Ask.
 
 A summary is a **cache**: `place_summaries`, one row per place
 (`subreddit`, `entity_alias.resolved_key`), rebuildable from the comments;
@@ -667,8 +668,7 @@ every paid call is in `summary_calls`, which the caps are checked against.
   subreddit: `--subreddit` by hand (r/FoodNYC by default), and in the poller
   each of `SUMMARY_SUBREDDITS` in turn (r/FoodNYC alone when unset) under
   the one cap, ceiling and limit. The instructions name the subreddit and
-  its city, so each city's summaries have a prompt hash of their own;
-  r/FoodNYC's is unchanged. Only New York's summaries have been reviewed.
+  its city, so each city's summaries have a prompt hash of their own.
 
 - **Who.** At least `n` = 10 comments in the last 365 days mention the place
   (`SUMMARY_MIN_MENTIONS`), counted on the mentions the board counts:
@@ -679,7 +679,11 @@ every paid call is in `summary_calls`, which the caps are checked against.
   is written while the board reads legacy mentions.
 - **When again.** Only after the larger of `x` = 5 (`SUMMARY_NEW_MENTIONS`)
   and `SUMMARY_NEW_SHARE` (default 0) times the place's count of qualifying
-  comments are new to the summary, or a model or prompt change. A summary
+  comments are new to the summary. A model or prompt change makes a place
+  due only in a run made by hand, never in the poller, which would spend the
+  ceiling rewriting every city at once. The summaries loaded by hand on
+  Dec 24, 2026 (`summary_v1` differs from `summary`) are due for new comments
+  only. A summary
   keeps the ids of every comment that qualified when it was written
   (`seen_comment_ids`), and new means a qualifying comment not among them:
   by comment, so a comment extracted late is new and the same comment
@@ -690,7 +694,8 @@ every paid call is in `summary_calls`, which the caps are checked against.
   with no summary and its seen comments, and waits the same way.
 - **Input.** Every opinionated comment of the year (`opinion` endorse or
   stated, not `timeframe = 'past'`), topped up with older ones, newest
-  first, to 60. Each with its date, thread title, the names used, and v6's
+  first, to 60. Each with a number, a number for its author (never the
+  name), its date, thread title, the names used, and v6's
   read of it as a label the prompt calls a pointer, not evidence. Plus the
   newest 5 comments of the year saying the place closed or moved, whatever
   their opinion or timeframe: 95% of closure mentions are tagged past, so
@@ -698,10 +703,19 @@ every paid call is in `summary_calls`, which the caps are checked against.
   newest only past an estimated 500k (`SUMMARY_MAX_INPUT_TOKENS`); Haiku 5.5
   reads 1M. Everything users wrote is escaped, so a comment cannot forge
   the tags around it.
-- **Output.** Two or three attributed sentences, no users, dishes listed,
-  scores or citations; closures first; complaints kept as plainly as
-  commenters put them. Haiku 5.5, adaptive thinking at `SUMMARY_EFFORT`
-  (low), strict JSON, direct calls.
+- **Output.** One or two sentences, 15 to 40 words, that open with what is
+  particular to the place: no "commenters say", no stock praise, no users,
+  scores or counts; closures first; a complaint several people make is kept.
+  The model first lists each claim with the comments behind it. Written to
+  both `summary` and `summary_v1`. Haiku 5.5, adaptive thinking at
+  `SUMMARY_EFFORT` (low), strict JSON, direct calls.
+- **What it may not say** (`summary_checks.py`, the owner's rules of Dec 24,
+  2026). An accusation (pests, illness, filth, racism, mistreated staff,
+  cheating) needs three different people, counted by author, whose comments
+  talk about it, or one that points to an official act or a news story.
+  Never one against a person, and never anyone's politics. A draft that
+  breaks a rule goes back once with the reason; a broken rule after that
+  fails the place, which keeps its last summary. Poor wording is let through.
 - **Spend.** `SUMMARY_RUN_USD` ($1) a pass and `SUMMARY_CEILING_USD` ($10)
   in all, each call's worst case held first (extract_v6's `Budget` and
   `Ceiling`). Each call is in the ledger before its summary is stored, and a

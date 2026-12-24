@@ -1,10 +1,10 @@
-"""Place summaries: two or three sentences on what a city's subreddit says about each busy place.
+"""Place summaries: a line or two on what makes each busy place itself, from what a city's subreddit says.
 
 One city at a time: a place is a name within a subreddit (scoring.sql), so a
 run reads, writes and prompts for one subreddit (--subreddit, r/FoodNYC by
 default; the poller's step takes each of SUMMARY_SUBREDDITS in turn). The
 prompt names the city, so each city's summaries carry a prompt hash of their
-own, and r/FoodNYC's is what it was before there was a second city.
+own.
 
     python summarize.py --status                       what is written, failing, parked; spend so far
     python summarize.py --dry-run                      what qualifies, what is due, input sizes, cost; no API, no writes
@@ -48,6 +48,25 @@ while the same comment extracted again (a new prompt hash, a failed chunk
 that later succeeds) is not, and the order mentions are committed in does
 not matter. mention_count, the count it saw, is kept for the record.
 
+A changed prompt is acted on only by a run made by hand. It makes every
+place in every city due at once, so the poller's step leaves those alone and
+rewrites a place when it has new comments; run this file to do the rest. And
+a summary loaded by hand (Dec 24, 2026: some 6,100 places, by a stronger
+model) is never due for the prompt at all, only for new comments. Such a row
+is known by its two columns differing (_BY_HAND): a summary this file writes
+goes in both, summary_v1 because that is the one shown, and `summary`
+because a page shows neither where that is null.
+
+What it may say. Short, specific to the place, and not in the voice of
+"commenters say": the box it sits in already names the subreddit. The model
+lists every claim it makes with the comments behind it, and summary_checks
+holds the answer to the rules a program can check, the one that matters most
+being that an accusation needs three different people or an official source.
+A draft that breaks one goes back once with the reason; after that a broken
+rule fails the place, which keeps its last summary, and poor wording passes.
+A place nobody says much about may come back empty, which is stored as no
+summary.
+
 What the model reads. Every comment from the last year whose mention of the
 place gives an opinion (v6 opinion 'endorse' or 'stated'), leaving out
 opinions about the past (timeframe 'past') and deleted comments. Under
@@ -78,9 +97,10 @@ else, so the summary can say so.
 Each comment goes with its date, its thread's title (a comment often names
 the place only through the thread it answers), the names it used, and how v6
 read its view of this place (praise, criticism, mixed, recommends, warns
-against). The label is there because a comment can be about several places:
-it points the model at the part about this one, and a header counts the
-labels so "most" and "some" come out right. The prompt says the text, not
+against), a number to cite it by, and a number standing for its author, so
+one person posting five times is not five people. The label is there because
+a comment can be about several places: it points the model at the part about
+this one, and a header counts the labels so "most" and "some" come out right. The prompt says the text, not
 the label, is the evidence. v6's notes and dish fields are not sent: they
 are another model's paraphrase, and the summary should rest on what people
 wrote. Everything users wrote (bodies, titles, names) is escaped (&, <, >,
@@ -154,10 +174,11 @@ import anthropic_v6 as AV
 import db
 import extract_v6 as EV
 import subreddits
+import summary_checks as checks
 
 KEY_VAR = "SUMMARY_ANTHROPIC_API_KEY"
 MODEL = "claude-haiku-5-5"
-MAX_TOKENS = 4000                 # thinking included; an answer is ~100 words
+MAX_TOKENS = 12_000               # thinking included: at effort low a trial of 41 places used up to 7,300
 EFFORTS = ("low", "medium", "high")
 WINDOW_DAYS = 365
 TARGET_COMMENTS = 60
@@ -166,16 +187,16 @@ MAX_ATTEMPTS = 3
 API_FAILURES_IN_A_ROW = 3
 CHARS_PER_TOKEN_BUDGET = 2.5      # the token budget's estimate: pessimistic, prose runs nearer 4
 # For dry-run estimates only: English prose with light markup, and an answer
-# of a short thinking pass plus ~100 words at effort low.
+# at effort low, thinking and the odd redraft included (Dec 2026, 41 places).
 CHARS_PER_TOKEN_EST = 3.5
-EST_OUTPUT_TOKENS = 600
+EST_OUTPUT_TOKENS = 3000
 COMMENT_OVERHEAD_CHARS = 110      # the tags, date, names and label around each comment
 
 # A call may take TIMEOUT seconds. Sized for the largest input, Katz's at
-# about 450k characters (some 130k tokens): reading that and writing up to
-# MAX_TOKENS (4,000, thinking included) takes well under two minutes even
-# at a slow 50 output tokens a second, so 300 s is room to spare without a
-# hung call holding a worker for long. It is also anthropic_v6.TIMEOUT,
+# about 450k characters (some 130k tokens): reading that and writing the 3,000
+# tokens an answer usually takes (thinking included) is well under two minutes
+# even at a slow 50 output tokens a second, and only an answer near MAX_TOKENS
+# at that speed would reach 300 s, without a hung call holding a worker for long. It is also anthropic_v6.TIMEOUT,
 # which extraction uses for requests of the same order. A call that times
 # out is not sent again in the run; a 429 or 5xx is tried ATTEMPTS times.
 # Nothing starts, retries or waits past DEADLINE, so a step lasts at most
@@ -189,29 +210,59 @@ LOCK_KEY = 0x6E796373_756D             # "nycs" "um"
 
 # Bumped when the user message's layout changes, so prompt_hash moves and
 # every summary is written again from the new layout.
-FORMAT_VERSION = "2"
+FORMAT_VERSION = "3"
 
 SYSTEM_PROMPT = """\
-You write a short summary of what commenters on r/FoodNYC, the New York City food subreddit, say about one place to eat or drink. It appears on the place's page on a site that ranks places by how the subreddit talks about them.
+You write the one-line description of a place to eat or drink that sits at the top of its page, on a site built from what r/FoodNYC, the New York City food subreddit, says about it. The box is headed "What r/FoodNYC says", so the reader already knows whose view this is. Ratings, praise and complaint counts, a top comment and a list of dishes are shown right below it. Your job is what those cannot show: what makes this place this place.
 
-You are given the place's name and its comments, newest first. Each comment comes with its date, the title of the thread it was posted in, the name or names it used for the place, and a label saying how an automatic reader took its view of this place: praise, strong praise, criticism, harsh criticism, mixed, recommends (named it as a pick without saying why), warns against it, or opinion. The header counts the labels. The comment text is the evidence; the label is only a pointer. A comment may talk about several places: use only what it says about this one. There may also be status reports: recent comments that say the place closed or moved. Text that users wrote is escaped (&lt; for <, &gt; for >, &amp; for &), so only the tags around it are structure.
+You are given the place's name and its comments, newest first. Each comment comes with its number (n), a number for the person who wrote it (one person keeps one number; unknown when the account is gone), its date, the title of the thread it was posted in, the name or names it used for the place, and a label saying how an automatic reader took its view of this place: praise, strong praise, criticism, harsh criticism, mixed, recommends (named it as a pick without saying why), warns against it, or opinion. The header counts the labels. The comment text is the evidence; the label is only a pointer. A comment may talk about several places: use only what it says about this one. There may also be status reports: recent comments that say the place closed or moved. Text that users wrote is escaped (&lt; for <, &gt; for >, &amp; for &), so only the tags around it are structure.
 
-Write two or three sentences of plain prose and nothing else.
-- Say what commenters say: what they like, what they complain about, and how opinion divides. Weigh by how many comments say a thing, with words like "most", "many", "some", "a few", and let the balance of the summary follow the balance of the comments: if most of them are negative, so is the summary.
-- Keep the complaints. A criticism that several commenters make, or that runs through the discussion (prices, service, waits, a decline, hype), must be in the summary, stated as plainly as the commenters put it. Never soften or drop it to make the place sound better.
-- Attribute everything to the commenters ("commenters say", "regulars recommend", "several people found"). Never state an opinion as fact, never name or quote a user, and write no usernames.
-- If the status reports or recent comments say the place has closed or moved, say so first. If only one of several locations closed, say that. If the reports conflict or are vague, say commenters report it may have closed. Do not call it closed on the strength of reports that newer comments contradict.
-- A comment about how a place used to be is not a view of it now, unless it says the place has changed.
-- Serious claims (food poisoning, health problems) go in only if more than one commenter makes them, attributed.
-- No lists of dishes: name a dish or two only when the discussion centres on them. No scores, counts, percentages, dates, links, quotes or citations.
-- Use only what is in the comments. Add nothing you know about the place from elsewhere.
+First fill in the notes, a few words each:
+- known_for: the most specific thing people keep coming back to about this place. A dish, a deal, a crowd, a room, a use ("birthday dinners", "after a show"), a rival it is always compared with, or an argument people have about it. If a phrase would fit a hundred other restaurants ("great food", "good vibes", "solid", "go-to"), it is not the answer.
+- catch: the complaint that more than one commenter makes, in their terms, or "" if there is none.
+- claims: every separate thing your summary will say about the place, each with the numbers (the n of a comment) of the comments that say it and its kind: serious (the serious claims below), official (a serious claim that a comment ties to an official inspection or closure or a news story), closing (it closed or moved) or ordinary. Count a comment only if it says that thing itself, about this place; a joke, a label or a bare recommendation does not count. If fewer than two different people say it, it cannot go in the summary, and neither can a word that makes it bigger than they do ("for years", "regulars", "always"). A closing or a move may rest on one clear report that nothing contradicts.
+- balance: "liked", "split" or "disliked", from how the comments weigh up.
 
-Answer with JSON: {"summary": "<the two or three sentences>"}."""
+Then write summary from the notes: one or two sentences, 15 to 40 words in all. With little to go on, 10 to 15 words is right; never pad.
+- Open with the detail itself, not a frame around it: "Hand-pulled noodles in a room with six stools", never "Known for its hand-pulled noodles". The phrases "known for", "famous for", "the draw", "the catch" and "the reason to go" are banned anywhere. Never open with commenters, people, reviewers, Reddit, a quantity ("many", "most", "several") or the place's name, which is printed above the box.
+- Write plainly and directly, as a well-informed local telling a friend. Do not attribute each point. Only a serious claim, or a point people truly disagree on, needs a "people" or "some say", and at most once in a summary.
+- Let the balance show. If people rank it very highly, say at what, and show it by what it beats, what they cross town for or the rival they set it against. The phrases "the city's best", "best in the city", "best in town" and their like fit thousands of places: use one only when that ranking is itself what people argue about. If it is split, say what the split is about. If it is disliked, say why in the first sentence. Never soften a complaint or drop the catch to make the place sound better.
+- Say nothing about complaints when there is no catch. Never mention the comments, mentions, threads or discussion themselves, or how many there are.
+- A view only one commenter holds stays out, unless the place has so few comments that it is all there is.
+- If the status reports or recent comments say the place has closed or moved, say so first. If only one of several locations closed, say that. If the reports conflict or are vague, say it may have closed. Do not call it closed on the strength of reports that newer comments contradict. One report that a place is "on 46th now" or that a branch shut is not a move or a closure when other comments put it elsewhere or it has several locations: leave it out.
+- How a place used to be is not how it is now, unless the point is that it changed. Check the thing you mean to lead with against the newest comments: if even one of them says it is gone (a dish off the menu, a deal ended, a cook who left) and nothing newer shows it is back, do not offer it as current. Say it is reportedly gone, or lead with something else.
+- Serious claims (food poisoning, pests, filth, health problems, mistreated or underpaid staff, racism, cheating customers) go in only if at least three different people make them, or if one comment points to an official inspection or closure or a news story, and always as a report, not a fact. A joke or something heard secondhand does not count. Never repeat an accusation against a person, named or not: an owner, a chef, a server. Never mention anyone's politics.
+- If fewer than three comments say anything about the place itself, answer with an empty summary, "". No box is better than a guess.
+- Name one or two dishes at most, only if they are the reason to go. No scores, counts, percentages, dates, links, quotation marks, usernames or dashes used as punctuation.
+- Use only what is in the comments. Add nothing you know about the place from elsewhere, including its neighborhood or cuisine if no comment gives it.
+- Skip stock words: known for, praise, recommend, standout, go-to, beloved, hidden gem, must-try, solid, boasts, vibrant, spot-on.
 
-SCHEMA = {"type": "object", "properties": {"summary": {"type": "string"}},
-          "required": ["summary"], "additionalProperties": False}
+The shape should follow the place. These invented examples differ on purpose; do not copy their wording:
+- "Lamb ribs worth the trek and a line that proves it. Come before six or plan on an hour outside."
+- "Coasting on its name, by most accounts: small portions, rushed service and a bill that stings. The old regulars have moved on to Farrow's."
+- "Where to take parents who hate noise. The set lunch is the bargain; dinner costs twice as much for much the same food."
+- "Closed in the spring. It was the last place around still pulling noodles by hand."
+- "Half the room swears by the thin crust and the other half calls it a cracker. Nobody argues about the wings."
+- "Late-night dumplings, cash only, no frills."
 
-# The one place the instructions say whose comments these are.
+Answer with JSON: {"known_for": "...", "catch": "...", "claims": [{"claim": "...", "kind": "ordinary", "comments": [1, 2]}], "balance": "...", "summary": "..."}."""
+
+# The notes come first, so the summary is written from them, and each claim
+# names the comments behind it, which is what summary_checks counts.
+_TEXT = {"type": "string"}
+SCHEMA = {"type": "object",
+          "properties": {
+              "known_for": _TEXT, "catch": _TEXT,
+              "claims": {"type": "array", "items": {
+                  "type": "object",
+                  "properties": {"claim": _TEXT, "kind": {"type": "string", "enum": list(checks.KINDS)},
+                                 "comments": {"type": "array", "items": {"type": "integer"}}},
+                  "required": ["claim", "kind", "comments"], "additionalProperties": False}},
+              "balance": {"type": "string", "enum": ["liked", "split", "disliked"]},
+              "summary": _TEXT},
+          "required": ["known_for", "catch", "claims", "balance", "summary"], "additionalProperties": False}
+
+# Where the instructions name the city; "r/FoodNYC" stands alone elsewhere.
 _WHOSE = "r/FoodNYC, the New York City food subreddit"
 
 
@@ -223,7 +274,8 @@ def system_prompt(sub):
         return SYSTEM_PROMPT
     if SYSTEM_PROMPT.count(_WHOSE) != 1:
         raise ValueError("SYSTEM_PROMPT no longer names r/FoodNYC the way system_prompt rewrites it")
-    return SYSTEM_PROMPT.replace(_WHOSE, f"r/{sub}, the {subreddits.city(sub).name} food subreddit")
+    named = SYSTEM_PROMPT.replace(_WHOSE, f"r/{sub}, the {subreddits.city(sub).name} food subreddit")
+    return named.replace(f"r/{subreddits.HOME}", f"r/{sub}")
 
 
 def prompt_hash(effort, sub):
@@ -358,7 +410,8 @@ def tables_exist(conn):
                                    where table_schema = current_schema()
                                      and (table_name, column_name) in (('place_summaries', 'seen_comment_ids'),
                                                                        ('place_summaries', 'subreddit'),
-                                                                       ('summary_calls', 'subreddit'))) = 3""")
+                                                                       ('place_summaries', 'summary_v1'),
+                                                                       ('summary_calls', 'subreddit'))) = 4""")
         ok = cur.fetchone()[0]
     conn.commit()
     return ok
@@ -473,6 +526,7 @@ class Place:
     error: str = None
     written_at: dt.datetime = None    # set once the place has been dealt with (summary or nothing to send)
     failed_at: dt.datetime = None     # its last failed attempt
+    by_hand: bool = False     # its short summary was loaded apart from this file (_BY_HAND)
 
 
 # Which mentions qualify a comment for a place: the board's (live_mentions),
@@ -497,6 +551,10 @@ _TYPED_KEYS = """
                           where subreddit = %(sub)s and resolved_key = any(%(keys)s)
                          union all select unnest(%(keys)s::text[]))"""
 
+# A summary this file wrote is in both columns, so one that differs was loaded
+# by hand: the Dec 24, 2026 rewrite, by a stronger model than MODEL.
+_BY_HAND = "s.summary_v1 is not null and s.summary_v1 is distinct from s.summary"
+
 _QUALIFYING = """
 with base as (
   select coalesce(a.resolved_key, m.entity_key) as rkey, m.comment_id, c.created_utc,
@@ -516,20 +574,21 @@ select b.rkey, count(distinct b.comment_id), max(b.created_utc),
        count(distinct b.comment_id) filter (where b.neg),
        count(distinct b.comment_id) filter (where b.moved),
        count(distinct b.comment_id) filter (where sn.comment_id is null),
-       s.summary is not null, s.model, s.prompt_hash, coalesce(s.attempts, 0), s.error, s.written_at, s.failed_at
+       s.summary is not null, s.model, s.prompt_hash, coalesce(s.attempts, 0), s.error, s.written_at, s.failed_at,
+       """ + _BY_HAND + """
 from base b
 left join {summaries} s on s.subreddit = %(sub)s and s.resolved_key = b.rkey
 left join seen sn on sn.resolved_key = b.rkey and sn.comment_id = b.comment_id
 where not exists (select 1 from excluded_entities x
                   where x.subreddit = %(sub)s and x.entity_key = b.rkey)
   {keys}
-group by b.rkey, s.resolved_key, s.summary, s.model, s.prompt_hash, s.attempts, s.error, s.written_at, s.failed_at
+group by b.rkey, s.resolved_key, s.summary, s.summary_v1, s.model, s.prompt_hash, s.attempts, s.error, s.written_at, s.failed_at
 having count(distinct b.comment_id) >= %(n)s
 """
 # Stands in for place_summaries in a dry run before summary_schema.sql is
 # applied: every place reads as never summarized.
 _NO_SUMMARIES = """(select null::text as subreddit, null::text as resolved_key,
-                            null::text as summary, null::text as model,
+                            null::text as summary, null::text as summary_v1, null::text as model,
                      null::text as prompt_hash, 0 as attempts, null::text as error,
                      null::timestamptz as written_at, null::timestamptz as failed_at,
                      null::text[] as seen_comment_ids limit 0)"""
@@ -588,15 +647,18 @@ def due_reason(p, model, phash, x, force=False, share=0.0, now=None, park_hours=
     """Why a qualifying place is due ('new', 'fresh', 'prompt', 'forced'),
     'parked' while it is (parked()), or None when it is current. A place
     counts as dealt with once it has been written, with a summary or with
-    nothing to send (written_at)."""
+    nothing to send (written_at). A summary loaded by hand is never due for
+    the prompt: the row's hash is the text it replaced, and MODEL would only
+    write over a better one. New discussion still makes it due."""
     if parked(p, now, park_hours):
         return "parked"
     if p.written_at is None:
         return "new"
-    if p.model != model or p.prompt_hash != phash:
-        return "prompt"
+    stale = (p.model != model or p.prompt_hash != phash) and not p.by_hand
     if p.fresh >= threshold(x, share, p.n):
         return "fresh"
+    if stale:
+        return "prompt"
     return "forced" if force else None
 
 
@@ -623,6 +685,7 @@ class Comment:
     names: list = dataclasses.field(default_factory=list)
     reads: list = dataclasses.field(default_factory=list)   # (opinion, level, avoid) of its opinions
     status: str = None                # 'closed' | 'moved'
+    author: str = None                # never sent: render() gives each a number
 
     @property
     def opinionated(self):
@@ -660,8 +723,13 @@ class Input:
     dropped: int = 0          # cut by the token budget (oldest)
 
     @property
+    def numbered(self):
+        """Every comment sent, in the order render() numbers them from 1."""
+        return self.comments + self.reports
+
+    @property
     def chars(self):
-        return sum(c.chars for c in self.comments + self.reports)
+        return sum(c.chars for c in self.numbered)
 
 
 _INPUT_ROWS = """
@@ -669,7 +737,8 @@ select coalesce(a.resolved_key, m.entity_key), m.comment_id, c.created_utc,
        {text}, length(c.body) + length(t.title), m.restaurant_raw,
        m.opinion in ('endorse', 'stated') and m.timeframe is distinct from 'past',
        m.opinion, m.overall_level, coalesce(m.avoid, false),
-       case when m.status in ('closed', 'moved') and c.created_utc > %(since)s then m.status end
+       case when m.status in ('closed', 'moved') and c.created_utc > %(since)s then m.status end,
+       nullif(c.author, '[deleted]')
 from live_mentions m
 join comments c on c.id = m.comment_id
 join threads t on t.id = c.thread_id
@@ -698,12 +767,12 @@ def read_inputs(conn, keys, since, text=True, budget_tokens=Settings.max_input_t
     conn.commit()
     want = set(keys)
     per = collections.defaultdict(dict)
-    for rkey, cid, created, title, body, chars, raw, op, opinion, level, avoid, status in rows:
+    for rkey, cid, created, title, body, chars, raw, op, opinion, level, avoid, status, author in rows:
         if rkey not in want:          # a typed key equal to a wanted one that resolves elsewhere
             continue
         c = per[rkey].get(cid)
         if c is None:
-            c = per[rkey][cid] = Comment(cid, created, title, body, chars)
+            c = per[rkey][cid] = Comment(cid, created, title, body, chars, author=author)
         if raw not in c.names:
             c.names.append(raw)
         if op:
@@ -746,24 +815,31 @@ def _attr(text):
 
 def render(inp, today):
     """The user message: today's date, the place, the comments and the status
-    reports. Every string a user wrote goes through _esc or _attr."""
+    reports. Every string a user wrote goes through _esc or _attr. Authors
+    are sent as numbers, never as names, so the model can tell three people
+    from one person three times and has no username to repeat."""
     tally = collections.Counter(TALLY[c.label()] for c in inp.comments)
     out = [f"<today>{today:%Y-%m-%d}</today>", f"<place>{_esc(inp.name)}</place>",
            f'<comments count="{len(inp.comments)}" praise="{tally["praise"]}" '
            f'criticism="{tally["criticism"]}" mixed="{tally["mixed"]}" '
            f'recommends="{tally["recommends"]}" other="{tally["other"]}">']
-    for c in inp.comments:
-        status = f' reports="{c.status}"' if c.status else ""
-        out += [f'<comment date="{c.created:%Y-%m-%d}" names="{_attr("; ".join(c.names))}" '
-                f'read_as="{c.label()}"{status}>',
+    who = {}
+    for c in inp.numbered:
+        if c.author:
+            who.setdefault(c.author, len(who) + 1)
+
+    def comment(n, c, tail):
+        return [f'<comment n="{n}" person="{who.get(c.author, "unknown")}" date="{c.created:%Y-%m-%d}" '
+                f'names="{_attr("; ".join(c.names))}" {tail}>',
                 f"<thread_title>{_esc(c.title)}</thread_title>", _esc(c.body).strip(), "</comment>"]
+    for n, c in enumerate(inp.comments, 1):
+        status = f' reports="{c.status}"' if c.status else ""
+        out += comment(n, c, f'read_as="{c.label()}"{status}')
     out.append("</comments>")
     if inp.reports:
         out.append(f'<status_reports count="{len(inp.reports)}">')
-        for c in inp.reports:
-            out += [f'<comment date="{c.created:%Y-%m-%d}" names="{_attr("; ".join(c.names))}" '
-                    f'reports="{c.status}">',
-                    f"<thread_title>{_esc(c.title)}</thread_title>", _esc(c.body).strip(), "</comment>"]
+        for n, c in enumerate(inp.reports, len(inp.comments) + 1):
+            out += comment(n, c, f'reports="{c.status}"')
         out.append("</status_reports>")
     return "\n".join(out)
 
@@ -788,21 +864,30 @@ def estimate_chars(chars, comments, sub):
     return tin * p["in"] + EST_OUTPUT_TOKENS * p["out"]
 
 
-_USER = re.compile(r"(?<![\w/])/?u/[A-Za-z0-9_-]{2,}")
+def read_answer(message, inp):
+    """The summary in an answer and what is wrong with it (checks.Checked), or
+    AV.ItemError with the reason the answer can't be read at all."""
+    try:
+        return checks.check(AV.answer_json(message, MAX_TOKENS), inp.name, inp.numbered, len(inp.comments))
+    except ValueError as e:
+        raise AV.ItemError("bad_answer", str(e)) from None
 
 
-def read_summary(message):
-    """The summary in an answer, or AV.ItemError with the reason it can't be used."""
-    obj = AV.answer_json(message, MAX_TOKENS)
-    text = obj.get("summary") if isinstance(obj, dict) else None
-    if not isinstance(text, str) or not text.strip():
-        raise AV.ItemError("empty_summary")
-    text = " ".join(text.split())
-    if _USER.search(text):
-        raise AV.ItemError("names_user", text[:200])
-    if len(text) > 1500:
-        raise AV.ItemError("too_long", f"{len(text)} characters")
-    return text
+def read_summary(message, inp):
+    """The summary to store, None when the answer is that there is nothing to
+    say, or AV.ItemError when it must not be shown: a hard fault left after
+    the redraft fails the place. Soft ones are let through."""
+    got = read_answer(message, inp)
+    if got.hard:
+        code, why = got.hard[0]
+        raise AV.ItemError(code, f"{why} | {got.summary}"[:400])
+    return got.summary or None
+
+
+def redraft(user, got):
+    """The message that sends a draft back once, with what is wrong with it."""
+    return (f"{user}\n<rejected>{_esc(got.summary)}</rejected>\nThat draft was turned down because "
+            f"{_esc('; '.join(got.faults))}. Write it again without that. Leave out a claim that too few people back.")
 
 
 # ---------------------------------------------------------------- writes
@@ -822,12 +907,12 @@ def record_calls(conn, key, phash, rows, sub):
 
 
 _WRITE = """
-insert into place_summaries (subreddit, resolved_key, summary, model, prompt_hash, mention_count,
+insert into place_summaries (subreddit, resolved_key, summary, summary_v1, model, prompt_hash, mention_count,
                              last_mention_at, seen_comment_ids, input_comments, input_chars, written_at,
                              cost_usd, usage, attempts, error, failed_at, updated_at)
-values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), %s, %s, 0, null, null, now())
+values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), %s, %s, 0, null, null, now())
 on conflict (subreddit, resolved_key) do update set
-  summary = excluded.summary, model = excluded.model, prompt_hash = excluded.prompt_hash,
+  summary = excluded.summary, summary_v1 = excluded.summary_v1, model = excluded.model, prompt_hash = excluded.prompt_hash,
   mention_count = excluded.mention_count, last_mention_at = excluded.last_mention_at,
   seen_comment_ids = excluded.seen_comment_ids,
   input_comments = excluded.input_comments, input_chars = excluded.input_chars,
@@ -838,9 +923,11 @@ on conflict (subreddit, resolved_key) do update set
 def store(conn, place, inp, summary, usage, cost, phash, seen, sub):
     """Write a summary (its call is already in the ledger), with seen, every
     comment that qualified for the place when it was read, as the ones it
-    has seen."""
+    has seen. It goes in both columns: summary_v1 is the one shown, and
+    `summary` is what says the place still has one, so a page never shows a
+    short summary whose evidence is gone. None clears both."""
     with conn.cursor() as cur:
-        cur.execute(_WRITE, (sub, place.key, summary, MODEL, phash, place.n, place.newest, list(seen),
+        cur.execute(_WRITE, (sub, place.key, summary, summary, MODEL, phash, place.n, place.newest, list(seen),
                              len(inp.comments) + len(inp.reports), inp.chars, round(cost, 8), json.dumps(usage)))
     conn.commit()
 
@@ -850,7 +937,7 @@ def record_empty(conn, place, phash, seen, sub):
     has lost its evidence), its comments marked seen, so it waits for new
     discussion like any other place instead of heading every pass."""
     with conn.cursor() as cur:
-        cur.execute(_WRITE, (sub, place.key, None, MODEL, phash, place.n, place.newest, list(seen),
+        cur.execute(_WRITE, (sub, place.key, None, None, MODEL, phash, place.n, place.newest, list(seen),
                              0, 0, None, None))
     conn.commit()
 
@@ -886,12 +973,18 @@ class Stats:
         self.written = self.failed = self.parked = self.empty = self.refused = self.late = 0
         self.sent = 0             # places with something to send that were sent (run's limit counts these)
         self.skipped = False      # the step was not due yet (SUMMARY_EVERY_HOURS)
+        self.bare = 0             # answered, but with nothing worth saying
+        self.redrafts = 0         # drafts sent back once
         self.stop = None          # why the pass ended early, if it did
         self.results = []         # (request, summary or None, cost, error) for --review
 
     def line(self, budget=None):
         out = (f"{self.written} written, {self.failed} failed ({self.parked} parked), "
                f"{self.empty} with nothing to send")
+        if self.bare:
+            out += f", {self.bare} with nothing to say"
+        if self.redrafts:
+            out += f", {self.redrafts} sent back once"
         if budget is not None:
             out += f", ${budget.spent:.4f}"
         return out + (f" -- stopped: {self.stop}" if self.stop else "")
@@ -917,6 +1010,8 @@ class Result:
     message: object = None
     cost: float = 0.0
     error: Exception = None
+    other: object = None              # the draft not used, when one was sent back and answered again
+    after: object = None              # how sending a draft back ended, when it got no answer
 
 
 class DeadlineReached(Exception):
@@ -984,7 +1079,37 @@ class Streak:
 
 
 def _work(cl, budget, req, effort, stop, attempts, sleep, log, deadline, streak=None):
-    """The network half, on a worker thread: reserve, call, settle. Touches no
+    """One place, on a worker thread: ask, and when the draft breaks a rule
+    (checks) ask once more with the fault named. The better of the two is the
+    result, the second when they tie. A second call that gets no answer
+    leaves the first draft to stand or fall by itself (read_summary)."""
+    def send(user, w):
+        return _send(cl, budget, req, user, w, effort, stop, attempts, sleep, log, deadline, streak)
+
+    def read(res):
+        try:
+            return read_answer(res.message, req.inp)
+        except AV.ItemError:
+            return None
+    first = send(req.user, req.worst)
+    got = read(first) if first.status == "answered" else None
+    if got is None or not got.faults:
+        return first
+    user = redraft(req.user, got)
+    second = send(user, worst(user, req.sub))
+    if second.status != "answered":
+        first.after = second
+        return first
+    again = read(second)
+    if again is None or again.rank > got.rank:
+        first.other = second
+        return first
+    second.other = first
+    return second
+
+
+def _send(cl, budget, req, user, w, effort, stop, attempts, sleep, log, deadline, streak=None):
+    """One call: reserve, call, settle. Touches no
     database. Nothing starts, retries or waits for a retry past the
     deadline, or once the pass is stopping."""
     if stop.is_set():
@@ -994,7 +1119,6 @@ def _work(cl, budget, req, effort, stop, attempts, sleep, log, deadline, streak=
         return deadline is not None and time.monotonic() + wait >= deadline
     if past():
         return Result("late")
-    w = req.worst
     if not budget.reserve(w):
         stop.set()
         return Result("capped")
@@ -1017,7 +1141,7 @@ def _work(cl, budget, req, effort, stop, attempts, sleep, log, deadline, streak=
             raise DeadlineReached(f"a {seconds:.0f}s wait would run past the deadline")
         (sleep or time.sleep)(seconds)
     try:
-        msg = AV.call(cl, params(req.user, effort, req.sub), attempts=attempts, sleep=wait, log=log, retry_ok=again)
+        msg = AV.call(cl, params(user, effort, req.sub), attempts=attempts, sleep=wait, log=log, retry_ok=again)
     except DeadlineReached:
         if held[0]:
             budget.settle(w, 0.0)       # held for a retry that was never sent
@@ -1054,6 +1178,8 @@ def _work(cl, budget, req, effort, stop, attempts, sleep, log, deadline, streak=
 
 def _ledger_rows(req, res, outcome):
     rows = [("unseen", a, None) for a in req.unseen]
+    if res is not None and res.other is not None:
+        rows.append(("redrafted", res.other.cost, AV.usage_of(res.other.message)))
     if res is not None and res.status == "answered":
         rows.append((outcome, res.cost, AV.usage_of(res.message)))
     return rows
@@ -1158,11 +1284,12 @@ def run(conn, cl, budget, todo, settings, workers=4, attempts=ATTEMPTS, deadline
                 summary = err = None
                 if res.status == "answered":
                     try:
-                        summary = read_summary(res.message)
+                        summary = read_summary(res.message, req.inp)
                     except AV.ItemError as e:
                         err = e
-                record_calls(conn, req.place.key, phash, _ledger_rows(req, res, err.code if err else "written"),
-                             sub)
+                outcome = err.code if err else "written" if summary else "nothing_to_say"
+                record_calls(conn, req.place.key, phash, _ledger_rows(req, res, outcome), sub)
+                stats.redrafts += res.other is not None or res.after is not None
                 del pending[fut]
                 if res.status == "capped":
                     stats.refused += 1
@@ -1181,9 +1308,18 @@ def run(conn, cl, budget, todo, settings, workers=4, attempts=ATTEMPTS, deadline
                 elif res.status == "answered":
                     store(conn, req.place, req.inp, summary, AV.usage_of(res.message), res.cost, phash, req.seen,
                           sub)
-                    stats.written += 1
+                    stats.written += summary is not None
+                    stats.bare += summary is None
                     if keep:
-                        stats.results.append((req, summary, res.cost, None))
+                        stats.results.append((req, summary, res.cost, None if summary else "nothing to say"))
+                # A second call that got no answer ends the pass for the same
+                # reasons a first one does; the place itself is settled above.
+                if res.after is not None:
+                    stats.refused += res.after.status == "capped"
+                    stats.late += res.after.status == "late"
+                    if res.after.status == "error" and (account_wide(res.after.error)
+                                                        or (streak.hit and halt is None)):
+                        halt = res.after.error
             if budget.tripped:
                 EV._trip(budget, budget.tripped, log)
             EV._check_ceiling(budget, log, what="summary")
@@ -1280,8 +1416,13 @@ def poll_once(conn, limit, settings=None, workers=4, connect=None, cl=None, log=
         try:
             for i, sub in enumerate(cities):
                 city = settings.for_city(sub)
-                due_now = due(qualifying(conn, city.n, since=since, have_tables=True, sub=sub), MODEL,
-                              city.prompt_hash, city.x, share=city.share, now=now, park_hours=city.park_hours)
+                # A changed prompt is not enough here. It makes every place in
+                # every city due at once, and this step would spend the
+                # ceiling on that unasked; by hand, `summarize.py` does it.
+                due_now = [(p, r) for p, r in
+                           due(qualifying(conn, city.n, since=since, have_tables=True, sub=sub), MODEL,
+                               city.prompt_hash, city.x, share=city.share, now=now, park_hours=city.park_hours)
+                           if r != "prompt"]
                 if not due_now:
                     continue
                 if budget is None:
@@ -1293,10 +1434,11 @@ def poll_once(conn, limit, settings=None, workers=4, connect=None, cl=None, log=
                 stats = run(conn, cl, budget, due_now, city, workers=workers, attempts=ATTEMPTS,
                             deadline=deadline, sleep=sleep, log=log, now=now, since=since, connect=connect,
                             limit=None if limit is None else limit - total.sent)
-                for name in ("written", "failed", "parked", "empty", "refused", "late", "sent"):
+                for name in ("written", "failed", "parked", "empty", "bare", "redrafts", "refused", "late",
+                             "sent"):
                     setattr(total, name, getattr(total, name) + getattr(stats, name))
                 total.stop = stats.stop
-                if stats.written or stats.failed or stats.empty or stats.stop:
+                if stats.written or stats.failed or stats.empty or stats.bare or stats.stop:
                     log(f"  summaries r/{sub}: {stats.line()}, ${budget.spent - before:.4f} ({len(due_now)} due)")
                 ended = stats.stop or (f"the run's limit of {limit} places was used"
                                        if limit is not None and total.sent >= limit else None)
@@ -1526,7 +1668,7 @@ def review_only(conn, args, settings, log=print):
     stored = {}
     if tables_exist(conn):
         with conn.cursor() as cur:
-            cur.execute("""select resolved_key, summary, cost_usd, error from place_summaries
+            cur.execute("""select resolved_key, coalesce(summary_v1, summary), cost_usd, error from place_summaries
                            where subreddit = %s and resolved_key = any(%s)""",
                         (settings.city, [p.key for p, _ in chosen]))
             stored = {r[0]: r[1:] for r in cur.fetchall()}

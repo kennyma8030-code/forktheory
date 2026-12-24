@@ -140,7 +140,8 @@ class Render(unittest.TestCase):
         self.assertEqual(p["model"], "claude-haiku-5-5")
         self.assertEqual(p["thinking"], {"type": "adaptive"})
         self.assertEqual(p["output_config"]["effort"], "low")
-        self.assertEqual(p["output_config"]["format"]["schema"]["required"], ["summary"])
+        self.assertEqual(p["output_config"]["format"]["schema"]["required"],
+                         ["known_for", "catch", "claims", "balance", "summary"])
         for banned in ("temperature", "top_p", "top_k"):
             self.assertNotIn(banned, p)
 
@@ -188,6 +189,12 @@ class Due(unittest.TestCase):
         self.assertEqual(S.due_reason(place(n=200, fresh=5), S.MODEL, "h", 5), "fresh")           # share 0
         self.assertEqual(S.threshold(5, 0.1, 201), 21)
 
+    def test_one_loaded_by_hand_is_not_due_for_the_prompt(self):
+        self.assertIsNone(self.reason(prompt_hash="old", by_hand=True, fresh=4))
+        self.assertEqual(self.reason(prompt_hash="old", by_hand=True, fresh=5), "fresh")
+        # New comments outrank a new prompt: the poller takes only the first.
+        self.assertEqual(self.reason(prompt_hash="old", fresh=5), "fresh")
+
     def test_order(self):
         ps = [place(key="old", prompt_hash="x", n=500), place(key="busy", fresh=9, n=50),
               place(key="quiet", fresh=5, n=900), place(key="small", has_summary=False, written_at=None, n=10),
@@ -200,25 +207,37 @@ class Due(unittest.TestCase):
 
 
 def answer(text, stop="end_turn"):
-    return F.message(json.dumps({"summary": text}) if text is not None else None, stop=stop)
+    return F.message(F.summary_answer(text) if text is not None else None, stop=stop)
+
+
+def sent(n=12):
+    """What an answer was written from: n opinions, each by a different person."""
+    cs = [comment(i, 1 + i) for i in range(n)]
+    for i, c in enumerate(cs):
+        c.author = f"person{i}"
+    return S.select("alpha", cs, SINCE)
 
 
 class ReadSummary(unittest.TestCase):
     def test_ok(self):
-        self.assertEqual(S.read_summary(answer("Commenters  love it.\n Some find it pricey.")),
-                         "Commenters love it. Some find it pricey.")
+        self.assertEqual(S.read_summary(answer("Square  slices.\n The bill stings."), sent()),
+                         "Square slices. The bill stings.")
 
     def test_unusable(self):
-        cases = {"empty_summary": answer("  "), "names_user": answer("u/foodie says it is great."),
-                 "too_long": answer("x" * 1600), "max_tokens": answer("cut", stop="max_tokens"),
-                 "refusal": answer(None, stop="refusal"), "invalid_json": F.message("not json")}
+        cases = {"empty_summary": answer("  "), "names_user": answer("Slices u/foodie calls great."),
+                 "too_long": answer("x " * 61), "max_tokens": answer("cut", stop="max_tokens"),
+                 "refusal": answer(None, stop="refusal"), "invalid_json": F.message("not json"),
+                 "bad_answer": F.message(json.dumps({"summary": "Slices."}))}
         for code, msg in cases.items():
             with self.assertRaises(AV.ItemError, msg=code) as cm:
-                S.read_summary(msg)
+                S.read_summary(msg, sent())
             self.assertEqual(cm.exception.code, code)
 
+    def test_nothing_to_say_is_believed_only_of_a_place_few_talk_about(self):
+        self.assertIsNone(S.read_summary(answer(""), sent(5)))
+
     def test_a_slash_in_a_name_is_not_a_user(self):
-        self.assertTrue(S.read_summary(answer("Commenters like the 1/2 price menu and Chu/Lou's.")))
+        self.assertTrue(S.read_summary(answer("The 1/2 price menu, and Chu/Lou's next door."), sent()))
 
 
 class Settings(unittest.TestCase):
