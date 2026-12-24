@@ -2,4 +2,6 @@ psycopg2-binary>=2.9
 fastapi>=0.115
 uvicorn[standard]>=0.30
 requests>=2.31
-anthropic>=1.15
+# Version 2 reports a dropped stream as another error, which anthropic_v6.call()
+# would charge to the budget even when nothing had been billed.
+anthropic>=1.15,<2

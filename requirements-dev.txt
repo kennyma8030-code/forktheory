@@ -1,0 +1,5 @@
+# What running the tests needs beyond requirements.txt. Kept apart because
+# Railway installs requirements.txt and never runs the tests.
+-r requirements.txt
+-r requirements-similar.txt
+pytest>=9.0

@@ -2,7 +2,9 @@
 
 They skip quietly without a throwaway Postgres (see tests/pgtest.py), and a
 green run with half the suite skipped reads like a full pass. So the header
-and the final summary both say which it was.
+and the final summary both say which it was. CI sets REQUIRE_DB_TESTS=1,
+which turns the quiet skip into a failed run: nobody reads the header of a
+green check.
 """
 
 import os
@@ -25,6 +27,20 @@ NOWHERE = "http://127.0.0.1:9"
 def _ask_never_reaches_the_real_api(monkeypatch):
     from app.ask import loop
     monkeypatch.setattr(loop, "BASE_URL", NOWHERE)
+
+
+def pytest_configure(config):
+    if os.environ.get("REQUIRE_DB_TESTS") != "1":
+        return
+    if not pgtest.URL:
+        raise pytest.UsageError("REQUIRE_DB_TESTS=1 but TEST_DATABASE_URL is not set")
+    pgtest.guard(pgtest.URL)
+    conn = pgtest.connect()
+    try:
+        if not pgtest.has_pgvector(conn):
+            raise pytest.UsageError("REQUIRE_DB_TESTS=1 but the test server has no pgvector")
+    finally:
+        conn.close()
 
 
 def pytest_report_header(config):
