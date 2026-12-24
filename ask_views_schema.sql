@@ -167,10 +167,11 @@ left join public.place_labels pl on pl.subreddit = l.subreddit and pl.name_key =
 where l.subreddit = current_setting('ask.sub');
 
 -- The written summary of what commenters say about a place, where one has
--- been written. Costs, usage, prompt and retry bookkeeping are left out.
+-- been written: the one the site shows (queries.SHOWN_SUMMARY). Costs, usage,
+-- prompt and retry bookkeeping are left out.
 create view ask.place_summaries with (security_barrier) as
 select s.resolved_key as entity_key,
-       s.summary as summary,
+       coalesce(s.summary_v1, s.summary) as summary,
        s.mention_count as comments_read,
        s.last_mention_at as newest_comment_at,
        s.written_at as written_at

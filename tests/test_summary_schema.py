@@ -41,7 +41,7 @@ class SchemaCopies(unittest.TestCase):
         self.assertNotRegex(sql, r"\bupdate\b|\bdelete\b|\binsert\b|references")
         alters = re.findall(r"alter table (\w+) add column if not exists (\w+)", sql)
         self.assertEqual(alters, [("place_summaries", "seen_comment_ids"), ("place_summaries", "subreddit"),
-                                  ("summary_calls", "subreddit")])
+                                  ("place_summaries", "summary_v1"), ("summary_calls", "subreddit")])
         # The one thing dropped is the old key, name alone, in the same
         # guarded block that adds the subreddit it is rebuilt with.
         self.assertEqual(re.findall(r"\bdrop\b[^;]*;", sql), ["drop constraint place_summaries_pkey;"])
@@ -49,7 +49,7 @@ class SchemaCopies(unittest.TestCase):
                               r"create unique index if not exists place_summaries_old_key_idx[^;]*;\s*"
                               r"alter table place_summaries drop constraint place_summaries_pkey;\s*"
                               r"alter table place_summaries add primary key \(subreddit, resolved_key\);")
-        self.assertEqual(len(re.findall(r"\balter\b", sql)), 5)
+        self.assertEqual(len(re.findall(r"\balter\b", sql)), 6)
         # each ALTER sits behind a catalog check for the very column it adds
         for _, col in alters:
             self.assertRegex(sql, rf"if not exists \(select 1 from information_schema\.columns[^;]*"

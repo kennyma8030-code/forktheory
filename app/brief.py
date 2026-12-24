@@ -16,6 +16,11 @@ sentence round. A sentence that says opinion is divided keeps saying so, and
 stops before it gives one side alone; one that gets to the place having closed
 is not cut before it does.
 
+That is how the older summaries read, and most of what follows is about them.
+The short ones (place_summaries.summary_v1) open with the detail itself and
+never speak of commenters, so their first sentence is already the line, and is
+only cut when it is too long for a card (_plain).
+
 Every place the sentence could end is listed (_ends) and the one nearest the
 wanted length is taken (_cost), so a rule that refuses a bad ending costs that
 ending and nothing else.
@@ -101,7 +106,7 @@ _NEEDS = [(re.compile(rf"^(?:\w+ )*?[Cc]ommenters (?:\w+ly |most often |often )?
               (r"(?:call|consider|rate|rank)", r"\b(?:one of|the best|a|an|among|overrated|great|good)\b(?!.*, an? [^,]*$)"))]
 _DANGLING = re.compile(r"(?:(?<![\w-])(?:an?|the|of|with|and|or|for|to|in|on|at|by|from|its|their|as|is|are|was|like|that|than|very"
                        r"|more|both|especially|including|known|looking|used|such|well|same|not|it|if|even|just|only"
-                       r"|mostly|mainly|often|particularly|also|so|too|most|be|has|have|do|go|when|who|which)|[,:;&/-])$", re.I)
+                       r"|mostly|mainly|often|particularly|also|so|too|most|be|has|have|do|go|when|where|who|which)|[,:;&/-])$", re.I)
 
 _DIVIDED = re.compile(r"\b(?:divided|divisive|split|mixed|polari[sz]ed)\b")
 # One side of a divided opinion, on its own, and the words that bring the other.
@@ -205,12 +210,43 @@ def _line(sentence):
     return min(lines, key=_cost, default=None)
 
 
+# The older summaries say whose view each thing is; the short ones never do.
+_COMMENTERS = re.compile(r"\bcommenters?\b", re.I)
+# What a cut must not leave behind: the other half of an argument, or the
+# complaint that turns a sentence round.
+_TURN = re.compile(r"\b(?:but|though|although|while|yet|however|some|others|a few|a couple|many|plenty|critics|detractors"
+                   r"|skeptics|doubters|dissenters|fans|loyalists|or (?:just|merely|simply))\b", re.I)
+
+
+# A first sentence that is only news of the place, not what it is like.
+_STATUS = re.compile(r"\b(?:clos(?:ed|ing)|shut|mov(?:ed|ing)|relocated|reopened)\b", re.I)
+
+
+def _plain(text, first):
+    """The line for a short summary: its first sentence whole, with the second
+    where the first says only that it closed or moved, and cut only when it is
+    too long and what goes is one more thing rather than the other side."""
+    said, only_status = first, len(first) < SHORT and "," not in first and _STATUS.search(first)
+    if len(first) <= STRETCH and not only_status:
+        return first
+    if only_status:
+        said = first + ". " + _first_sentence(text[len(first) + 1:].strip()).rstrip(" .")
+        if len(said) <= STRETCH:
+            return said.rstrip(" .")
+    ends = [h for h in _ends(said) if len(h) <= STRETCH and not _TURN.search(said[len(h):])]
+    # News of a place with both sides of an argument after it runs a line longer
+    # than the rest: on its own it would say nothing of what is still open.
+    return min(ends, key=_cost, default=said if len(said) <= STRETCH + 55 else first)
+
+
 def cut(text):
     """The line for one summary, or None for no summary."""
     text = " ".join((text or "").split())
     if not text:
         return None
     first = _first_sentence(text)
+    if not _COMMENTERS.search(text):
+        return _plain(text, first.rstrip(" .")) + "."
     # "Commenters on r/FoodNYC praise": the page already says which city.
     line = _line(re.sub(r"^((?:\w+ )?[Cc]ommenters) on r/\w+ ", r"\1 ", first).rstrip(" ."))
     if line and _bare(line):

@@ -36,6 +36,10 @@ set lock_timeout = '5s';
 --   input_comments   comments the model was given, and their characters
 --   written_at       when it was last written, with a summary or with
 --                    nothing to send; null until then
+--   summary_v1       the shorter summary, written apart from summarize.py and
+--                    loaded by hand, which the site shows in place of
+--                    `summary` where there is one (queries.SHOWN_SUMMARY).
+--                    summarize.py neither reads nor writes it
 create table if not exists place_summaries (
   resolved_key     text not null,
   summary          text,
@@ -54,6 +58,7 @@ create table if not exists place_summaries (
   failed_at        timestamptz,
   updated_at       timestamptz not null default now(),
   subreddit        text not null default 'FoodNYC',
+  summary_v1       text,
   primary key (subreddit, resolved_key)
 );
 -- Columns that came after the table's first version. Nullable with no
@@ -92,6 +97,11 @@ begin
     create unique index if not exists place_summaries_old_key_idx on place_summaries (resolved_key);
     alter table place_summaries drop constraint place_summaries_pkey;
     alter table place_summaries add primary key (subreddit, resolved_key);
+  end if;
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = current_schema() and table_name = 'place_summaries'
+                   and column_name = 'summary_v1') then
+    alter table place_summaries add column if not exists summary_v1 text;
   end if;
 end $$;
 -- Every paid call, kept apart from the summaries so that rewriting or

@@ -69,6 +69,30 @@ class Summary(AppCase):
         # Bookkeeping stays server side.
         self.assertEqual(set(s), {"text", "comment_count", "written_at"})
 
+    def test_the_short_summary_is_shown_where_there_is_one(self):
+        self.put("cellos", "Commenters love the slice.")
+        self.put("abc", "Commenters like the noodles.")
+        self.q("update place_summaries set summary_v1 = 'Square slices worth the ride.' where resolved_key = 'cellos'")
+        try:
+            self.assertEqual(self.detail()["place_summary"]["text"], "Square slices worth the ride.")
+            # A place without one keeps the older summary, on its page and in the list.
+            self.assertEqual(self.detail("abc")["place_summary"]["text"], "Commenters like the noodles.")
+            rows = {i["entity_key"]: i["brief"] for i in self.client.get("/api/ledger?window=7").json()["items"]}
+            self.assertEqual((rows["cellos"], rows["abc"]), ("Square slices worth the ride.", "Commenters like the noodles."))
+            # summarize.py empties `summary` when the comments behind it are gone: neither is shown then.
+            self.put("cellos", None)
+            self.assertIsNone(self.detail()["place_summary"])
+        finally:
+            self.q("delete from place_summaries where resolved_key in ('cellos', 'abc')")
+
+    def test_a_table_without_the_short_column_is_none(self):
+        self.put("cellos", "Regulars love the slice.")
+        self.q("alter table place_summaries rename column summary_v1 to v1_off")
+        try:
+            self.assertIsNone(self.detail()["place_summary"])
+        finally:
+            self.q("alter table place_summaries rename column v1_off to summary_v1")
+
     def test_a_place_without_a_row(self):
         self.assertIsNone(self.detail("katzs")["place_summary"])
 
