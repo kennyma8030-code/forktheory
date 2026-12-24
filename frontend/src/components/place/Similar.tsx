@@ -6,7 +6,7 @@ import { useFetch } from "../../hooks/useFetch";
 import { useLinger } from "../../hooks/useLinger";
 import { cuisineKind, cuisineLabel } from "../../lib/cuisine";
 import { whereLine } from "../../lib/format";
-import { sharedWords, wordsOf } from "../../lib/similar";
+import { sharedWords, whyLabel, wordsOf } from "../../lib/similar";
 import { currentCity } from "../../state/city";
 import { Icon } from "../Icon";
 import { Tile } from "../ui/Food";
@@ -54,7 +54,7 @@ export function Similar({ entityKey, name, ready, onOpen }: Props) {
                 <div className="sim-h"><Tile kind={cuisineKind(p.cuisine)} size={34} /><Ring pct={p.pct} size={40} width={3.5} /></div>
                 <h3 className="name">{p.name}</h3>
                 <p className="meta">{whereLine(p.cuisine && cuisineLabel(p.cuisine), p.area) || " "}</p>
-                <button type="button" className="sim-why" aria-expanded={open} aria-controls={id} data-tip="Comments that say this" onClick={() => setAsked(open ? null : p)}>
+                <button type="button" className="sim-why" aria-expanded={open} aria-controls={id} aria-label={whyLabel(p)} data-tip="Comments that say this" onClick={() => setAsked(open ? null : p)}>
                   <span>{sharedWords(p.reasons)}</span><Icon name="down" size={14} />
                 </button>
               </li>
@@ -94,8 +94,9 @@ function Said({ entityKey, name, match }: { entityKey: string; name: string; mat
           <ul className="cmts">{said[side].map((m, i) => <CommentCard key={m.mention_id} mention={m} name={of} terms={wordsOf(match.reasons, side)} turn={i} />)}</ul>
         </section>
       ))}
-      {/* Every one of them was deleted from Reddit since this was worked out. */}
-      {!sides.length && <p className="none">These comments have since been deleted.</p>}
+      {/* Every one of them has gone since this was worked out: deleted from Reddit,
+          read again and found to say something else, or its place merged into another. */}
+      {!sides.length && <p className="none">These comments are no longer available.</p>}
     </div>
   );
 }

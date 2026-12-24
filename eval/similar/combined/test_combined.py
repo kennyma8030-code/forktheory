@@ -78,3 +78,10 @@ def test_two_people_saying_it_is_back_undo_a_closing_until_it_shuts_again():
 
 def test_nobody_said_closed():
     assert not shut(("02-01", "a", None, "past"))
+
+
+def test_one_persons_word_does_not_close_a_place_many_know():
+    before = [("01-01", f"p{i}", None, None) for i in range(closed.ALONE)]
+    assert not shut(*before, ("02-01", "a", "closed", "past"))
+    assert shut(*before, ("02-01", "a", "closed", "past"), ("02-02", "b", "closed", "past"))
+    assert shut(*before[:20], ("02-01", "a", "closed", "past"))

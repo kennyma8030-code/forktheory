@@ -400,11 +400,21 @@ def main():
         # --reset undoes an old-cursor run. v6 rows have their own cursor
         # (extraction_state), and deleting them here would leave every v6
         # item marked done with no mentions: refuse rather than half-undo.
+        # The database is asked as well as the prompts: a v6 prompt that has
+        # been edited since still has its rows, under a hash no prompt in the
+        # code makes any more.
         import prompt_v6
+        refusal = f"{args.reset} is a v6 prompt; --reset only undoes the old extractor's runs"
         if args.reset in prompt_v6.all_hashes():
-            raise SystemExit(f"{args.reset} is a v6 prompt; --reset only undoes the old extractor's runs")
+            raise SystemExit(refusal)
         conn = db.connect()
         with conn.cursor() as cur:
+            cur.execute("""select exists (select 1 from mentions where prompt_hash = %(h)s and schema_version = %(v)s)
+                               or exists (select 1 from extraction_state where prompt_hash = %(h)s)""",
+                        {"h": args.reset, "v": prompt_v6.SCHEMA_VERSION})
+            if cur.fetchone()[0]:
+                conn.rollback()
+                raise SystemExit(refusal)
             cur.execute("delete from mentions where prompt_hash = %s", (args.reset,))
             gone = cur.rowcount
             cur.execute("update comments set extracted_at = null, extracted_with = null "

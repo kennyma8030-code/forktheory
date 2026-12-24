@@ -32,12 +32,24 @@ addresses it has not placed before.
 A name with several licences keeps them all, oldest licence first. Licence
 ids are handed out in order, so the first is the longest-standing location,
 which for most small groups is the original: Joe's Pizza on Carmine Street,
-L'Industrie in Williamsburg. The map pins that one.
+L'Industrie in Williamsburg. The map pins that one, unless pin_review.py
+names another with a reason.
 
-Only names the board holds for that subreddit are written, read from
-entity_leaderboard on a read-only connection; without that the files would
-carry twenty thousand places nobody has mentioned. --all skips the database
-and writes every name.
+Licences are filed under many spellings of one place, and the board merges
+them (alias_overrides), so a spelling's pins are carried to the key it is
+merged into: "phils bbq of point loma" is a pin of "phils bbq". The spelling
+keeps its own as well. The merges come from the migrations that write them as
+well as from the database, so a file written before a merge is applied serves
+the board before it and after it.
+
+Toronto's list puts some addresses kilometres off, mostly at the same number
+on the other side of Yonge Street (1117 Queen St W on Queen St E). Its points
+are checked against the city's own register of addresses (check_points).
+
+Only names the board holds for that subreddit, or will hold once the merges
+are in, are written, read from entity_leaderboard on a read-only connection;
+without that the files would carry twenty thousand places nobody has
+mentioned. --all skips the database and writes every name.
 
     python locations.py                         # needs DATABASE_URL; writes nothing to it
     python locations.py --all                   # no database
@@ -47,9 +59,11 @@ and writes every name.
 import argparse
 import collections
 import csv
+import glob
 import http.client
 import io
 import json
+import math
 import os
 import re
 import time
@@ -58,6 +72,7 @@ import urllib.request
 import uuid
 
 import extract          # for normalize_entity, so keys match mentions.entity_key
+import pin_review
 import streets
 import subreddits
 from app import geo
@@ -118,7 +133,9 @@ def fetch_all(pause=0.5):
 
 def group_by_name(rows, box):
     """Licences -> {name key: [[lat, lng, address, area], ...]}, oldest licence
-    first. Rows outside `box` (south, north, west, east) are dropped."""
+    first, every one of them: which twenty are kept is decided once the
+    reviewed order is known (place). Rows outside `box` (south, north, west,
+    east) are dropped."""
     south, north, west, east = box
     groups = collections.defaultdict(list)
     # Ids are numbers in New York and Chicago and "FA0012345" in LA; by length
@@ -138,7 +155,94 @@ def group_by_name(rows, box):
         street = r.get("pin_street") if r.get("pin_street") is not None else r.get("street")
         groups[key].append([round(lat, 5), round(lng, 5), " ".join((street or "").split()),
                             (r.get("boro") or "").strip().title()])
-    return {k: v[:MAX_LOCATIONS] for k, v in groups.items()}
+    return dict(groups)
+
+
+# ---------------------------------------------------------------- merged spellings
+
+MIGRATIONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "migrations")
+# One alias_overrides row as the city merge migrations write it. Their
+# excluded_entities rows have three fields, so they do not match.
+_ALIAS_ROW = re.compile(r"^\s*\('((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', '(?:[^']|'')*'\)", re.M)
+
+
+def written_merges(subreddit, folder=MIGRATIONS):
+    """{spelling: key it is merged into} from migrations/city_merges_*.sql,
+    run or not. New York's decisions are not in such a file; its come from
+    the database (board_merges)."""
+    out = {}
+    for path in sorted(glob.glob(os.path.join(folder, "city_merges_*.sql"))):
+        with open(path, encoding="utf-8") as f:
+            for sub, key, target in _ALIAS_ROW.findall(f.read()):
+                if sub == subreddit:
+                    out[key.replace("''", "'")] = target.replace("''", "'")
+    return out
+
+
+def carry(groups, merges):
+    """`groups` with each merged spelling's pins added to the key it is merged
+    into, after that key's own and oldest licence first among themselves. The
+    spelling keeps its pins: until the merge is run it is still the board's
+    key. An address the key already has is not listed twice."""
+    out = {k: list(v) for k, v in groups.items()}
+    for key, rows in groups.items():        # in the order of each name's oldest licence
+        target = merges.get(key, key)
+        if target == key:
+            continue
+        have = out.setdefault(target, [])
+        for row in rows:
+            if not any(row[:2] == h[:2] or (row[2] and _same_street(row, h)) for h in have):
+                have.append(row)
+    return out
+
+
+def _same_street(a, b):
+    return (a[2].upper(), a[3]) == (b[2].upper(), b[3])
+
+
+def without_wrong_places(subreddit, groups, review=pin_review.NOT_THE_PLACE):
+    """`groups` less the pins a person found to be of somewhere else, mostly
+    another business of the name (pin_review). Before carry, so they are not
+    carried either."""
+    out = dict(groups)
+    for sub, key, addresses, _reason in review:
+        if sub != subreddit or key not in out:
+            continue
+        kept = [r for r in out[key] if addresses is not None and r[2].upper() not in addresses]
+        if len(kept) == len(out[key]):
+            print(f"  pin_review: {key}: none of {', '.join(addresses)} is on the list any more")
+        if kept:
+            out[key] = kept
+        else:
+            del out[key]
+    return out
+
+
+def reviewed_first(subreddit, groups, review=pin_review.FIRST):
+    """`groups` with the branch a person chose (pin_review) at the front."""
+    out = dict(groups)
+    for sub, key, address, _reason in review:
+        if sub != subreddit or key not in out:
+            continue
+        chosen = [r for r in out[key] if r[2].upper() == address]
+        if not chosen:
+            print(f"  pin_review: {key}: {address} is not on the list any more")
+        out[key] = chosen + [r for r in out[key] if r[2].upper() != address]
+    return out
+
+
+def place(subreddit, groups, merges):
+    """The pins of every key, from the licences by name: the wrong ones
+    taken out, merged spellings' carried over, the reviewed branch first, and
+    no more than MAX_LOCATIONS each."""
+    right = without_wrong_places(subreddit, groups)
+    out = reviewed_first(subreddit, carry(right, merges))
+    # A spelling whose own licence was another business's is still the board's
+    # key until its merge is run, so it shows the place it will be merged into.
+    for key in groups.keys() - right.keys():
+        if merges.get(key) in out:
+            out[key] = out[merges[key]]
+    return {k: v[:MAX_LOCATIONS] for k, v in out.items()}
 
 
 def _city(fetcher, **kw):
@@ -422,6 +526,140 @@ def _geocoded(fetch, state):
     return lambda: geocode(fetch(), state)
 
 
+# ---------------------------------------------------------------- Toronto's points
+
+# Toronto's register of addresses, a point for each (Open Government Licence -
+# Toronto).
+ADDRESS_POINTS = ("https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/abedd8bc-e3dd-4d45-8e69-79165a76e4fa/"
+                  "resource/64d4e54b-738f-4cd9-a9e7-8050fac8a52f/download/address-points-4326.csv")
+# It held 524,862 in 2026-12. A file cut short would pass for one where the
+# missing addresses do not exist, so most of it has to be there.
+MIN_ADDRESS_POINTS = 400000
+# How far a point may be from its address's before it is somewhere else. A
+# mall, a hospital or the Exhibition grounds is one address with its counters
+# up to about this far from the point the register gives.
+OFF_METRES = 500
+# Within this of the same number on the other side of Yonge, and not of its
+# own address, a point is that other address's.
+OTHER_SIDE_METRES = 150
+# The register lacks some addresses, and may have only the one in another of
+# the old municipalities: 79 Portland St downtown is missing and Etobicoke's
+# is there. A point with numbers this close to the address's on a street of
+# its name, this near, is on the right street and stays.
+NEIGHBOUR_NUMBERS = 40
+NEIGHBOUR_METRES = 300
+
+
+def _metres(a, b):
+    """Between two (lat, lng) points in one city, on a flat map."""
+    return math.hypot((a[0] - b[0]) * 111200, (a[1] - b[1]) * 111200 * math.cos(math.radians(a[0])))
+
+
+def address_points(text):
+    """{address in upper case: [(lat, lng), ...]} from the register's CSV. An
+    address has several points where the old municipalities each have a street
+    of the name, or a site has more than one entrance."""
+    out, count = collections.defaultdict(list), 0
+    for r in csv.DictReader(io.StringIO(text)):
+        try:
+            lng, lat = json.loads(r["geometry"])["coordinates"][0]
+            out[" ".join(r["ADDRESS_FULL"].upper().split())].append((float(lat), float(lng)))
+        except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+            continue
+        count += 1
+    if count < MIN_ADDRESS_POINTS:
+        raise NotGeocoded(f"Toronto's register of addresses gave {count:,} points and has over "
+                          f"{MIN_ADDRESS_POINTS:,}; the file was not written")
+    return out
+
+
+def _other_side(address):
+    """ "1117 QUEEN ST W" -> "1117 QUEEN ST E", or None for a street with no E or W."""
+    return address[:-1] + ("W" if address[-1] == "E" else "E") if address[-2:] in (" E", " W") else None
+
+
+def _number(address):
+    """ "79A PORTLAND ST" -> (79, "PORTLAND ST"), or None without a number."""
+    m = re.match(r"(\d+)\S*\s+(\S.*)", address)
+    return (int(m[1]), m[2]) if m else None
+
+
+def by_street(points):
+    """The register as {street: [(number, point), ...]}, for the neighbours of an address."""
+    out = collections.defaultdict(list)
+    for address, known in points.items():
+        n = _number(address)
+        if n:
+            out[n[1]].extend((n[0], p) for p in known)
+    return out
+
+
+def _among_neighbours(address, at, streets):
+    n = _number(address)
+    return bool(n) and any(abs(m - n[0]) <= NEIGHBOUR_NUMBERS and _metres(at, p) <= NEIGHBOUR_METRES
+                           for m, p in streets.get(n[1], ()))
+
+
+def right_point(address, at, points, streets=None):
+    """Where to pin `address`, which the restaurant list puts at `at`: there
+    if the register agrees or cannot say, the register's own point if the
+    list's is somewhere else, and None if it is wrong and the register does
+    not settle where the address is. Never a point neither of them gives.
+    `streets` is by_street(points), which a caller with many rows makes once."""
+    known = points.get(address, ())
+    off = min((_metres(at, p) for p in known), default=None)
+    if off is not None and off <= OTHER_SIDE_METRES:
+        return at
+    other = _other_side(address)
+    crossed = any(_metres(at, p) <= OTHER_SIDE_METRES for p in points.get(other, ()))
+    if not crossed and (off is None or off <= OFF_METRES):
+        return at
+    if not crossed and _among_neighbours(address, at, by_street(points) if streets is None else streets):
+        return at
+    # One address in two of the old municipalities: the register cannot say which this is.
+    if not known or any(_metres(known[0], p) > OFF_METRES for p in known):
+        return None
+    return known[0]
+
+
+def check_points(rows, points, base):
+    """Toronto's rows with the points that are somewhere else corrected, or
+    taken off where they cannot be. `base` gives a street without its unit."""
+    out, moved, dropped, streets = [], 0, 0, by_street(points)
+    for r in rows:
+        try:
+            at = float(r["lat"]), float(r["lng"])
+        except (KeyError, TypeError, ValueError):
+            out.append(r)
+            continue
+        street = r.get("pin_street") or r.get("street")
+        address = base(street)[0] if street else None
+        to = right_point(address, at, points, streets) if address else at
+        if to is None:
+            dropped += 1
+            r = dict(r, lat=None, lng=None)
+        elif to != at:
+            moved += 1
+            r = dict(r, lat=to[0], lng=to[1])
+        out.append(r)
+    print(f"  {moved:,} points moved to where the register has the address, {dropped:,} taken off")
+    return out
+
+
+def toronto():
+    """city_restaurants.toronto with its points checked. If the register
+    cannot be read the city's file is left as it was, since the pins would
+    go back to the wrong side of the city."""
+    import city_restaurants
+    rows = city_restaurants.toronto()
+    try:
+        text = city_restaurants._get(ADDRESS_POINTS).decode("utf-8-sig")
+    except CENSUS_ERRORS as e:
+        raise NotGeocoded(f"Toronto's register of addresses could not be read ({type(e).__name__}: {e}); "
+                          f"the file was not written") from e
+    return check_points(rows, address_points(text), city_restaurants.toronto_street_unit)
+
+
 # subreddit -> its fetcher: rows of {id, dba, boro, street, lat, lng}, with
 # pin_street where the coordinates were measured at another address than street
 # (or, in Toronto, where the map shows the street without its unit)
@@ -431,7 +669,7 @@ FETCHERS = {
     "FoodSanDiego": _geocoded(_city("san_diego"), "CA"),
     "austinfood": _city("austin"),
     "chicagofood": _city("chicago"),
-    "FoodToronto": _city("toronto"),
+    "FoodToronto": toronto,
     "denverfood": _city("denver"),
 }
 
@@ -452,19 +690,29 @@ class TooFew(Exception):
 assert set(FETCHERS) == set(BOXES) == set(MIN_NAMES) == set(geo.FILES)
 
 
-def board_keys(subreddit):
-    """Every key on a subreddit's board. The session is read-only, so nothing
-    this script does can write to the database it reads."""
+def _read(sql, args):
+    """Rows of a query. The session is read-only, so nothing this script does
+    can write to the database it reads."""
     import db
     conn = db.connect()
     conn.set_session(readonly=True, autocommit=True)
     try:
         with conn.cursor() as cur:
-            cur.execute("select entity_key from entity_leaderboard where subreddit = %s",
-                        (subreddit,))
-            return {r[0] for r in cur.fetchall()}
+            cur.execute(sql, args)
+            return cur.fetchall()
     finally:
         conn.close()
+
+
+def board_keys(subreddit):
+    """Every key on a subreddit's board."""
+    return {r[0] for r in _read("select entity_key from entity_leaderboard where subreddit = %s", (subreddit,))}
+
+
+def board_merges(subreddit):
+    """The merges the database holds, a key pinned to itself included: that is
+    a decision too, and undoes a merge of it written in a migration."""
+    return dict(_read("select entity_key, resolved_key from alias_overrides where subreddit = %s", (subreddit,)))
 
 
 def write(subreddit, every):
@@ -475,8 +723,14 @@ def write(subreddit, every):
     if len(groups) < MIN_NAMES[subreddit]:
         raise TooFew(f"r/{subreddit}: its source gave {len(groups):,} names with coordinates and a real "
                      f"list has at least {MIN_NAMES[subreddit]:,}; the file was not written")
+    merges = written_merges(subreddit)
+    if not every:
+        merges.update(board_merges(subreddit))
+    groups = place(subreddit, groups, merges)
     if not every:
         keys = board_keys(subreddit)
+        # A merge not run yet will put its target on the board in place of its spellings.
+        keys |= {merges[k] for k in keys if k in merges}
         groups = {k: v for k, v in groups.items() if k in keys}
         print(f"{len(groups):,} of them are among the board's {len(keys):,} places")
         if len(groups) < MIN_ON_BOARD:

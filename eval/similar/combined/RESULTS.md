@@ -164,15 +164,39 @@ versions are firmer than levels.
   is flattered. On 447 other seeds, profile's lead by the rubric is .830 to .838:
   +.008 (+.000, +.016). **A gain of about one point is the realistic figure.**
 
+## After the exam: one name for a place
+
+The judged run kept whichever name of a place scored best, so "hawksmore" (11
+people) stood for Hawksmoor (676), and a closed twin could take the place off
+the list with it. similar.py now drops closed places first and gives the name
+most people use, in the best twin's position. Over the seven cities, against
+the judged first fives (242,158 slots):
+
+| | same name | same place |
+|---|---|---|
+| before | 99.9% | |
+| now | 91.5% | 98.1% |
+
+Nearly all of the change is a bigger name for a place already listed (17,874
+slots, 1,558 pairs of names). The rest follows from it: the bigger name is
+marked down less for being known for one thing and moves up, or a place moves
+into a slot that two names had shared. A closed twin had hidden 83, and rule 4
+below lets 92 back in. Of 100 swaps drawn at random about 5 were two different
+places ("one bite omakase" and "omakaseed", "michaels of brooklyn" and
+"michaels"): the name test's known error, which used to hide the bigger place
+and now hides the smaller one.
+
 ## Closed places
 
-`closed.py` decides from what people say. A place has closed when:
+`closed.py` decides from what people say (`python closed.py check` scores it on
+everything below). A place has closed when:
 1. those who say so, plus those who since speak of it only in the past, outnumber
    the people who came after the last such report and spoke of it as open;
 2. those who say so are at least a quarter of the people naming it as current
    since the first report (one branch of a busy chain is not the chain);
 3. it has not come back: two or more people saying "opened" after half of the
-   closing reports were in, and more of them than have said closed since.
+   closing reports were in, and more of them than have said closed since;
+4. two people or more say so, by 1's count, if 50 or more have ever named it.
 
 Written on 40 places, then checked on 60 others near the boundary, read before
 looking at the rule's answer. 57 could be decided. **It was right on 47 (82%).
@@ -186,6 +210,27 @@ Its misses: places that moved or lost one of two branches (Harbord Fish & Chips
 moved next door, The Morrison is still in Burbank), and closings only one person
 mentioned while others went on recommending the place (Slutty Vegan). An announced
 closing counts as closed. Both sets of answers are in closed_read.jsonl.
+
+**Rule 4 was added after the exam**, when a review asked why one person could
+drop a place hundreds had named. Read by hand from closed_lone.jsonl: places
+that a build some day in the last three years would have dropped on one person's
+word, nobody having spoken since, judged by what was said later. Right, of those
+that could be decided:
+
+| | rules 1 to 3 (before) | two people always | two people from 50 up (now) |
+|---|---|---|---|
+| the 40 it was written on (36 decided) | 31 | 25 | 30 |
+| the 60 it was checked on (57) | 47 (82%) | 45 (79%) | 47 (82%) |
+| one report, 50 people or more: all 48 (46) | 10 | 36 | 36 |
+| one report, 10 to 49 people: 36 drawn of 291 (33) | 20 | 13 | 20 |
+
+Asking for two people always is worse: on the first two sets each of its eight
+changes that could be decided was wrong, since a small place that shuts is
+often mentioned once and never again. Of a busy place one word is mostly one
+branch, or a misreading ("Daniel", "Two Boots", "Phil's BBQ"). The price is a
+busy place that did close staying on the lists until a second person says so:
+Agi's Counter, Hokkaisan and Briny Swine in this snapshot. The line at 50 is
+the exam's "popular" tier and was not tuned.
 
 4% to 10% of `final`'s first five answers, by city, are places that have closed.
 With them removed `product` scores the same: .902 and .903.

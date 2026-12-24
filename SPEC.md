@@ -747,10 +747,12 @@ for a city from the mentions the board counts.
   never mixed in, and the site gives no number for likeness.
 - **Who.** 3 people for a place to have answers, 10 to be one.
 - **Not itself.** Three name tests, any one enough (`similar_names.py`). They
-  drop a match and must never be used to merge places.
+  drop a match and must never be used to merge places. A place listed under
+  two names is given the one most people use, after closed ones are dropped.
 - **Not closed.** `closed` on the board is never set, so closings are read from
   what people say (`similar.is_closed`). Right on 82% of the hard cases:
   enough to stop recommending a place, not enough to tell a reader it closed.
+  Of a place 50 people or more have named, one person's word is not taken.
 - **Always explained.** A match needs a word for each of the two and a comment
   still up that says it, or it is dropped. The row keeps comment ids only, so
   a comment deleted since never shows.
@@ -759,8 +761,9 @@ for a city from the mentions the board counts.
   choosing written down first (`eval/similar/exam`). Of its first five answers
   91.5% were judged good. The combination had 93.6%, but beat it clearly under
   only one of the two judges and needs a second method run beside it.
-  `eval/similar/combined/check_port.py` checks that `similar.py` still gives
-  the answers that were judged.
+  `eval/similar/combined/check_port.py` compares `similar.py` with the answers
+  that were judged: 98% of the first fives are the same places. The names
+  differ more often, since the judged run often gave a misspelling.
 
 ```
 python similar.py --status                    # what is built, and when; reads only
@@ -776,6 +779,61 @@ database, and buying all of them again costs about five cents.
 **Known weaknesses.** A word that misleads (Bao Brewhouse gets breweries), a
 place that is two things, and a few places still listed under two spellings
 ("kats" beside Katz's).
+
+---
+
+## Decided — researched details
+
+A restaurant's website, phone, hours, price tier and dishes, looked up on its
+own site rather than read out of comments. The research happens outside this
+repo and arrives as a CSV; `load_details.py` checks it and puts it in
+`restaurant_details` (`schema.sql`), one row per detail, keyed
+`(subreddit, entity_key, field)`. Nothing shows it yet. The CSV is never
+committed: the repo is public.
+
+```
+python load_details.py ready.csv           # check it, say what would change; reads only
+python load_details.py ready.csv --write   # store it, in one transaction
+```
+
+- **All or nothing.** Every row is checked first, and one refused row stops the
+  write.
+- **Loading again.** A load adds and updates, never deletes. The later
+  `checked_at` wins, whichever file comes first; at the same moment the file
+  being loaded wins, so a value can be corrected without a new check. A row is
+  replaced whole, with its source, date and branch.
+- **Branches.** Phone and hours are for `branch_address` when it is set. They
+  move to another branch each with its own row, so one can move before the
+  other. The loader lists the places left that way.
+- **Names.** A key `alias_overrides` moves or `excluded_entities` hides is
+  skipped and listed. One only missing from the board is stored and listed,
+  since the board is rebuilt and may yet have it.
+
+**Reading it.** Join the board on the key itself:
+
+```sql
+select d.field, d.value, d.source_url, d.checked_at, d.branch_address
+from restaurant_details d
+join entity_leaderboard b using (subreddit, entity_key)
+where d.subreddit = %s and d.entity_key = %s
+```
+
+A key merged away after loading matches nothing and its details stop showing.
+Do not follow the merge through `entity_alias`: some merges fold one location
+or a short name into a chain, and would put that location's phone on the whole
+chain. A name that is merged needs its details in the next file under the name
+it now has.
+
+- `value` is text from other websites. Escape it, and link only `http` and
+  `https`, checked again where the link is made.
+- Show `checked_at` and link `source_url` beside a detail: hours go out of date.
+- Show `branch_address` beside phone and hours, each its own; when the two
+  differ, never put one address over both.
+- `hours` is JSON, `mon` to `sun`, each a list of `HH:MM-HH:MM`; an empty list
+  is closed that day. An end can be `24:00`, or earlier than the start when it
+  is after midnight, so never cast one to a time.
+- `price_tier` is the price of a usual main dish, a fact from a menu. It is not
+  `expensiveness`, which is what commenters say, and the two are not mixed.
 
 ---
 

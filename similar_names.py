@@ -233,6 +233,14 @@ class SamePlace:
         self.core, self.rarity, self.letters = ByCore(keys, hints), ByRarity(everywhere), ByLetters(keys)
         self._known, self._rare = {}, {}
 
+    def respelled(self, a, b):
+        """One name typed two ways and nothing looser, for when a yes takes a
+        place away for good: Frontera Grill is not the Frontier that closed.
+        Short names a letter apart (Dennys, Bennys) are two names."""
+        a, b = in_full(a), in_full(b)
+        x, y = "".join(self.core.tok[a]), "".join(self.core.tok[b])
+        return x == y or (x[:1] == y[:1] and min(len(x), len(y)) >= 8 and self.core._spelled_alike(a, b))
+
     def by_rarity(self, a, b):
         """The middle test alone, which the first cut of candidates is made with."""
         k = (a, b) if a < b else (b, a)

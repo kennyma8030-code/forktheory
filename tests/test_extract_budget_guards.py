@@ -539,6 +539,22 @@ class Redo(TT.ThreadCase):
         self.assertEqual(api.requests, [])
         self.assertEqual(self.places(), new)
 
+    def test_a_reset_sees_a_redo_that_is_out_under_its_hash(self):
+        # Read under the prompt's earlier hash, and out again under today's.
+        self.old_run()
+        old = prompt_v6.thread_hashes_read()[1]
+        for table, col in (("mentions", "comment_id"), ("extraction_state", "item_id")):
+            self.q(f"update {table} set prompt_hash = %s where {col} = 't1_list' returning 1", (old,))
+        self.conn.commit()
+        before = dt.datetime.now(dt.timezone.utc)
+        with F.FakeAnthropic(TT.answer, polls_until_ended=10**6) as api:
+            jobs = X.build_redo_jobs(self.conn, X.redo_candidates(self.conn, before), self.opts())
+            self.assertIsNotNone(X._submit(self.conn, AV.client("k", api.base_url), X.Budget(10.0, ceiling(50.0)), jobs, QUIET))
+        self.assertEqual(self.q("select prompt_hash from extraction_state where item_id = 't1_list'"), [(old,)])
+        for ph in (TH, old):
+            with self.subTest(hash=ph), self.assertRaisesRegex(SystemExit, "are in a batch"):
+                X.reset_hash(self.conn, ph, yes=True, log=QUIET)
+
     def test_redo_through_a_batch_and_after_a_restart(self):
         self.old_run()
         before = dt.datetime.now(dt.timezone.utc)
@@ -567,6 +583,61 @@ class Redo(TT.ThreadCase):
         self.assertEqual(s.done, 1)
         self.assertEqual(self.places(), {f"placel{i:03d}" for i in range(300)})
         self.assertEqual(X.redo_candidates(self.conn, dt.datetime.now(dt.timezone.utc)), {})
+
+    def under_the_older_prompt(self):
+        """What old_run stored, as production has it: read under the thread
+        prompt's hash from before better_than and worse_than."""
+        now, older = prompt_v6.thread_hashes_read()
+        self.assertEqual(now, TH)
+        for table in ("mentions", "extraction_state", "extract_chunks"):
+            self.q(f"update {table} set prompt_hash = %s where prompt_hash = %s returning 1", (older, now))
+        return older
+
+    def hashes_of(self, cid="t1_list"):
+        return self.q("select prompt_hash, count(*) from mentions where comment_id = %s group by 1", (cid,))
+
+    def live(self, cid="t1_list"):
+        return self.q("select count(*) from live_mentions where comment_id = %s", (cid,))[0][0]
+
+    def test_redo_takes_items_read_under_the_older_hash_and_leaves_one_set(self):
+        self.old_run()
+        older = self.under_the_older_prompt()
+        # A row of another prompt on the same comment is not the redo's to delete.
+        X.store(self.conn, X.Item("comment", "t1_top", None, None, "someother000"), {"mentions": [F.mention("Kept")]},
+                {}, 0.0)
+        self.q("update mentions set comment_id = 't1_list' where prompt_hash = 'someother000' returning 1")
+        others = self.q("select id, prompt_hash from mentions where comment_id <> 't1_list' order by 1")
+        before = dt.datetime.now(dt.timezone.utc)
+        self.assertEqual(X.redo_candidates(self.conn, before), {"t3_a": ["t1_list"]})
+        with F.FakeAnthropic(TT.answer) as api:
+            self.redo(api, before)
+        self.assertEqual(sorted(self.hashes_of()), sorted([(TH, 300), ("someother000", 1)]))    # none under `older`
+        self.assertEqual(self.q("select prompt_hash from extraction_state where item_id = 't1_list'"), [(TH,)])
+        self.assertNotIn(older, dict(self.hashes_of()))
+        self.assertEqual(self.q("select id, prompt_hash from mentions where comment_id <> 't1_list' order by 1"),
+                         others)
+        self.assertEqual(X.redo_candidates(self.conn, dt.datetime.now(dt.timezone.utc)), {})
+
+    def test_a_batch_redo_of_an_older_read_keeps_it_on_the_board_until_replaced(self):
+        self.old_run()
+        older = self.under_the_older_prompt()
+        self.q("update extraction_settings set read_version = 'v6' returning 1")
+        had = self.live()
+        self.assertGreater(had, 0)
+        before = dt.datetime.now(dt.timezone.utc)
+        seen = []
+        cut = lambda p: (200, F.message('{"mentions": [', stop="max_tokens"))   # noqa: E731
+        for n, answer in enumerate((cut, TT.answer), start=1):
+            with F.FakeAnthropic(answer, polls_until_ended=2) as api:
+                api._n = 100 * n
+                X.run_redo(self.conn, AV.client("k", api.base_url), X.Budget(10.0, ceiling(50.0)), self.opts(),
+                           before, batch=True, poll_seconds=0, log=QUIET, sleep=lambda s: seen.append(self.live()),
+                           stats=X.Stats())
+            if answer is cut:                                   # failed: still what it was, and still counted
+                self.assertEqual((self.hashes_of(), self.live()), ([(older, had)], had))
+        self.assertTrue(seen)
+        self.assertEqual(set(seen), {had})                      # never off the board while a batch was out
+        self.assertEqual((self.hashes_of(), self.live()), ([(TH, 300)], 300))
 
     def test_a_batch_redo_queries_before_every_wait(self):
         # A redo through batches waits on the API like any batch run, with the

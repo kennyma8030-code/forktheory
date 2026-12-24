@@ -6,9 +6,13 @@ Whether it still gives the answers that were judged is
 eval/similar/combined/check_port.py's to say, since that needs the snapshot.
 """
 
+import subprocess
+import sys
 import tempfile
+import threading
 import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -115,6 +119,16 @@ class Closed(unittest.TestCase):
     def test_one_rumour_among_many_diners_is_open(self):
         self.assertFalse(self.fate((0, "a", "closed", None), *((i, f"d{i}", None, None) for i in range(1, 9))))
 
+    def test_one_persons_word_closes_a_place_few_know_and_not_one_many_do(self):
+        def shut(diners, *more):
+            return self.fate(*((i, f"d{i}", None, None) for i in range(diners)), (900, "z", "closed", "past"), *more)
+        self.assertTrue(shut(similar.CLOSED_ALONE - 2))
+        self.assertFalse(shut(similar.CLOSED_ALONE - 1))
+        self.assertFalse(shut(similar.CLOSED_ALONE, (901, "z", "closed", "past")))      # the same person again
+        self.assertTrue(shut(similar.CLOSED_ALONE, (901, "y", "closed", "past")))
+        self.assertTrue(shut(similar.CLOSED_ALONE, (901, "y", None, "past")))           # missing it says it too
+        self.assertFalse(shut(3, (901, "y", None, None)))       # one diner since is enough to undo it
+
     def test_reopened_is_open_and_shut_again_is_closed(self):
         back = [(0, "a", "closed", None), (1, "b", "closed", None), (9, "c", "opened", None), (10, "d", "opened", None)]
         self.assertFalse(self.fate(*back))
@@ -167,6 +181,42 @@ class Answers(unittest.TestCase):
         self.assertEqual([m for m, _, _ in found["kichi"]], ["marugame"])
         self.assertIn("sanuki", found)
 
+    def test_a_place_is_suggested_under_the_name_most_people_use(self):
+        # The misspelling is described more like the seed, so it comes first.
+        city = town(kichi=["udon", "casual"], marugame_udon=["udon", "casual", "chain"], marugami_udon=["udon", "casual"], roma=["pizza"])
+        city.people["marugame udon"] = 400
+        self.assertEqual([m for m, _, _ in self.ask(city)["kichi"]], ["marugame udon"])
+
+    def test_a_closed_twin_does_not_hide_the_place(self):
+        city = town(kichi=["udon", "casual"], marugame_udon=["udon", "casual", "chain"], marugami_udon=["udon", "casual"], roma=["pizza"])
+        for p in range(6):
+            say(city, "marugami udon", f"late{p}", day=30, status="closed")
+        self.assertEqual([m for m, _, _ in self.ask(city)["kichi"]], ["marugame udon"])
+
+    def test_a_closed_place_does_not_come_back_under_a_misspelling(self):
+        city = town(kichi=["udon", "casual"], marugame_udon=["udon", "casual"], marugami_udon=["udon", "casual"], sanuki=["udon"], roma=["pizza"])
+        city.people["marugame udon"] = 300
+        for p in range(6):
+            say(city, "marugame udon", f"late{p}", day=30, status="closed")
+        self.assertEqual([m for m, _, _ in self.ask(city)["kichi"]], ["sanuki"])
+
+    def test_a_closed_place_of_a_like_name_takes_nobody_with_it(self):
+        same = similar.SamePlace(["frontier", "frontera grill", "bennys", "dennys", "yaffa cafe", "yafa cafe"], [])
+        people = {"frontier": 300, "frontera grill": 120, "bennys": 90, "dennys": 50, "yaffa cafe": 80, "yafa cafe": 20}
+        self.assertEqual(similar.echoes(list(people), {"frontier", "bennys", "yaffa cafe"}, people, same), {"yafa cafe"})
+
+    def test_the_name_most_use_replaces_every_twin_it_has(self):
+        people = {"levin deli": 12, "leven": 183, "leven deli": 286, "ikes": 20}
+        # "levin deli" and "leven" are not taken for one, but each is for "leven deli".
+        same = lambda a, b: "leven deli" in (a, b) and not {"ikes", "heidis"} & {a, b}  # noqa: E731
+        found = [("levin deli", 0.9), ("ikes", 0.8), ("leven", 0.7), ("leven deli", 0.6)]
+        self.assertEqual(similar.choose("heidis", found, people, same, 10), [("leven deli", 0.9), ("ikes", 0.8)])
+
+    def test_each_side_keeps_the_form_its_own_comment_has(self):
+        found = self.ask(town(kichi=["tacos"], sanuki=["taco"], roma=["pizza"]), near=[("tacos", "taco")])
+        why = found["kichi"][0][2][0]
+        self.assertEqual((why["here"], why["there"]), ("tacos", "taco"))
+
     def test_a_place_few_named_asks_but_is_not_suggested(self):
         city = town(kichi=["udon"], sanuki=["udon"], roma=["pizza"])
         city.people["kichi"] = similar.MATCH_PEOPLE - 1
@@ -217,6 +267,97 @@ class Kept(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     similar.Vectors(d, E.Budget(1.0)).get(["udon", "bad"])
                 self.assertEqual(len(similar.Vectors(d, E.Budget(1.0)).at), 1)
+
+    @staticmethod
+    def sold(asked=None):
+        def batch(texts, budget):
+            if asked is not None:
+                asked.extend(texts)
+            return [(fake_vector(t, E.DIMS), None) for t in texts]
+        return mock.patch.object(E, "embed_batch", batch)
+
+    def right(self, got, texts):
+        want = np.array([fake_vector(t, E.DIMS) for t in texts], np.float32)
+        np.testing.assert_allclose(got, want / np.linalg.norm(want, axis=1, keepdims=True), atol=2e-3)
+
+    def test_a_run_killed_while_it_wrote_shifts_nothing(self):
+        texts = [f"word {i}" for i in range(6)]
+        row, line = E.DIMS * 2, 65
+        # What is left of (vectors, names), in bytes, and how many rows of it are good.
+        for vec, keys, good in ((6 * row, 3 * line + 20, 3), (6 * row, 3 * line, 3), (6 * row, 4 * line - 1, 3), (4 * row + 7, 4 * line, 4),
+                                (2 * row + 7, 6 * line, 2), (0, 2 * line, 0), (6 * row, 0, 0)):
+            with self.subTest(vec=vec, keys=keys), tempfile.TemporaryDirectory() as d, self.sold():
+                v = similar.Vectors(d, E.Budget(1.0))
+                v.get(texts)
+                for path, size in ((v.vec, vec), (v.keys, keys)):
+                    with open(path, "r+b") as f:
+                        f.truncate(size)
+                self.assertEqual(len(similar.Vectors(d, E.Budget(1.0)).at), good)
+                asked = []
+                with self.sold(asked):
+                    self.right(similar.Vectors(d, E.Budget(1.0)).get(["new", *texts]), ["new", *texts])
+                self.assertEqual(len(asked), 1 + 6 - good)
+                # And the files are whole again: a third run buys nothing.
+                again = similar.Vectors(d, E.Budget(0.0))
+                self.right(again.get([*texts, "new"]), [*texts, "new"])
+                self.assertEqual((v.vec.stat().st_size, v.keys.stat().st_size), (7 * row, 7 * line))
+
+    def test_a_name_run_into_the_next_ends_what_is_trusted(self):
+        # What a killed run and the one after it left behind before this was checked.
+        with tempfile.TemporaryDirectory() as d, self.sold():
+            v = similar.Vectors(d, E.Budget(1.0))
+            v.get(["a", "b", "c"])
+            names = v.keys.read_bytes().split(b"\n")
+            v.keys.write_bytes(names[0] + b"\r\n" + names[1][:9] + names[1] + b"\n" + names[2] + b"\n")
+            v = similar.Vectors(d, E.Budget(1.0))
+            self.assertEqual(len(v.at), 1)      # the first, with the line end Windows gave it
+            self.right(v.get(["c", "b", "a"]), ["c", "b", "a"])
+
+    def test_two_runs_at_once_keep_each_others(self):
+        with tempfile.TemporaryDirectory() as d, self.sold():
+            wants = [[f"{who} {i}" for i in range(80)] + ["both"] for who in "xyz"]
+            runs = [similar.Vectors(d, E.Budget(1.0)) for _ in wants]
+            got = {}
+            work = [threading.Thread(target=lambda i=i: got.update({i: runs[i].get(wants[i])})) for i in range(3)]
+            for t in work:
+                t.start()
+            for t in work:
+                t.join()
+            for i, w in enumerate(wants):
+                self.right(got[i], w)
+                self.right(similar.Vectors(d, E.Budget(0.0)).get(w), w)
+            self.assertEqual(len(similar.Vectors(d, E.Budget(0.0)).at), 241)     # "both" was bought once
+
+    def test_a_run_that_was_killed_holds_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            lock = Path(d) / "vectors.lock"
+            other = subprocess.Popen([sys.executable, "-c", "import sys, time; sys.path.insert(0, sys.argv[1]); import similar\n"
+                                      "with similar.alone(sys.argv[2]): print('held', flush=True); time.sleep(60)", ROOT, str(lock)],
+                                     stdout=subprocess.PIPE, text=True)
+            try:
+                self.assertEqual(other.stdout.readline().strip(), "held")
+                got = threading.Event()
+
+                def wait():
+                    with similar.alone(lock):
+                        got.set()
+                t = threading.Thread(target=wait)
+                t.start()
+                self.assertFalse(got.wait(0.6))
+                other.kill()
+                self.assertTrue(got.wait(10))
+                t.join()
+            finally:
+                other.kill()
+                other.communicate()
+
+    def test_a_run_that_needs_nothing_new_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as d, self.sold():
+            v = similar.Vectors(d, E.Budget(1.0))
+            v.get(["udon"])
+            (v.folder / "vectors.lock").unlink()
+            similar.Vectors(d, E.Budget(0.0)).get(["udon"])
+            self.assertFalse((v.folder / "vectors.lock").exists())
 
     def test_nothing_is_bought_past_the_cap(self):
         with tempfile.TemporaryDirectory() as d, self.assertRaises(E.BudgetExceeded):

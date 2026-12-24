@@ -544,5 +544,194 @@ class SameAddress(unittest.TestCase):
         self.assertEqual((out[0]["lat"], out[0]["lng"]), (32.79499, -116.95758))
 
 
+def pin(street, lat=43.65, lng=-79.38, area="Toronto"):
+    return [lat, lng, street, area]
+
+
+class MergedSpellings(unittest.TestCase):
+    """A place's licences are filed under many spellings; the pins follow the merges."""
+
+    def test_a_merged_spellings_pins_join_its_targets_and_the_spelling_keeps_its_own(self):
+        groups = {"mssm yorkville": [pin("154 CUMBERLAND ST", 43.67, -79.392)],
+                  "phils bbq": [pin("9816 MISSION GORGE RD", 32.8, -117.1)],
+                  "phils bbq of point loma": [pin("3750 SPORTS ARENA BLVD", 32.75, -117.2)]}
+        out = locations.carry(groups, {"mssm yorkville": "mssm", "phils bbq of point loma": "phils bbq",
+                                       "never licensed": "phils bbq"})
+        # The target had no licence of its own: it gets one, and the old key still has it too.
+        self.assertEqual(out["mssm"], groups["mssm yorkville"])
+        self.assertEqual(out["mssm yorkville"], groups["mssm yorkville"])
+        self.assertEqual([r[2] for r in out["phils bbq"]], ["9816 MISSION GORGE RD", "3750 SPORTS ARENA BLVD"])
+        self.assertEqual(len(groups["phils bbq"]), 1, "the rows read are not changed")
+
+    def test_an_address_the_target_already_has_is_not_listed_twice(self):
+        out = locations.carry({"glo noodle house": [pin("4450 W 38TH AVE", 39.7, -105.0)],
+                               "glo": [pin("4450 w 38th Ave", 39.70002, -105.0), pin("1 ELSEWHERE", 39.7, -105.0),
+                                       pin("2 OTHER ST", 39.8, -105.0)]}, {"glo": "glo noodle house"})
+        self.assertEqual([r[2] for r in out["glo noodle house"]], ["4450 W 38TH AVE", "2 OTHER ST"])
+
+    def test_a_key_pinned_to_itself_carries_nothing(self):
+        groups = {"toms": [pin("1 A ST")]}
+        self.assertEqual(locations.carry(groups, {"toms": "toms"}), groups)
+
+    def test_the_merges_are_read_from_the_migrations_by_city(self):
+        merges = locations.written_merges("FoodSanDiego")
+        self.assertEqual(merges["phils bbq of point loma"], "phils bbq")
+        self.assertNotIn("mssm yorkville", merges)
+        self.assertEqual(locations.written_merges("FoodToronto")["mssm yorkville"], "mssm")
+        self.assertTrue(locations.written_merges("austinfood"))
+
+    def test_an_exclusion_is_not_read_as_a_merge(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "city_merges_x.sql"), "w", encoding="utf-8") as f:
+                f.write("insert into alias_overrides values\n  ('a', 'joe''s', 'joes', 'review: Joe''s, again'),\n"
+                        "  ('b', 'x', 'y', 'n');\ninsert into excluded_entities values\n  ('a', 'market', 'n');\n")
+            self.assertEqual(locations.written_merges("a", d), {"joe's": "joes"})
+
+    def test_the_file_serves_the_board_before_and_after_the_merge_is_run(self):
+        rows = [{"id": "1", "dba": "MSSM Yorkville", "boro": "Toronto", "street": "154 CUMBERLAND ST",
+                 "lat": 43.67, "lng": -79.392},
+                {"id": "2", "dba": "Nobody Said", "boro": "Toronto", "street": "1 A ST", "lat": 43.6, "lng": -79.4},
+                {"id": "3", "dba": "Unmerged", "boro": "Toronto", "street": "2 A ST", "lat": 43.6, "lng": -79.4}]
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "t.json")
+            with mock.patch.dict(locations.FETCHERS, {"FoodToronto": lambda: rows}), \
+                    mock.patch.dict(geo.FILES, {"FoodToronto": out}), \
+                    mock.patch.dict(locations.MIN_NAMES, {"FoodToronto": 1}), \
+                    mock.patch.object(locations, "MIN_ON_BOARD", 1), \
+                    mock.patch.object(locations, "written_merges",
+                                      return_value={"mssm yorkville": "mssm", "unmerged": "other"}), \
+                    mock.patch.object(locations, "board_merges", return_value={"unmerged": "unmerged"}), \
+                    mock.patch.object(locations, "board_keys", return_value={"mssm yorkville", "unmerged"}):
+                locations.write("FoodToronto", every=False)
+            with open(out, encoding="utf-8") as f:
+                # The database's own decision about "unmerged" wins over the file's.
+                self.assertEqual(set(json.load(f)), {"mssm yorkville", "mssm", "unmerged"})
+
+
+class Reviewed(unittest.TestCase):
+    """pin_review.py: corrections looked up in the source, never made up."""
+
+    def test_another_businesss_licence_is_neither_pinned_nor_carried(self):
+        groups = {"black box": [pin("314 E 13TH AVE")], "flora": [pin("3500 CHESTNUT Pl"), pin("1 KEPT ST")]}
+        review = [("denverfood", "black box", None, "a music venue"),
+                  ("denverfood", "flora", ("3500 CHESTNUT PL",), "another business")]
+        cleaned = locations.without_wrong_places("denverfood", groups, review)
+        self.assertEqual(cleaned, {"flora": [pin("1 KEPT ST")]})
+        self.assertEqual(locations.carry(cleaned, {"black box": "black box bakery"}), cleaned)
+        self.assertEqual(locations.without_wrong_places("chicagofood", groups, review), groups)
+
+    def test_a_spelling_that_lost_another_businesss_pin_shows_the_place_it_means(self):
+        # "sunnys" is a hospital counter's licence and Sunnys Chinese to commenters.
+        groups = {"sunnys": [pin("2075 BAYVIEW AVE")], "sunnys chinese": [pin("60 KENSINGTON AVE")]}
+        out = locations.place("FoodToronto", groups, {"sunnys": "sunnys chinese"})
+        self.assertEqual(out["sunnys"], groups["sunnys chinese"])
+        self.assertEqual(out["sunnys chinese"], groups["sunnys chinese"])
+        self.assertNotIn("sunnys", locations.place("FoodToronto", groups, {}))
+        # A key left with only carried pins, and merged into nothing itself, keeps those.
+        out = locations.place("denverfood", {"flora": [pin("3500 CHESTNUT PL")], "flora cafe": [pin("380 W 12TH")]},
+                              {"flora cafe": "flora"})
+        self.assertEqual(out["flora"], [pin("380 W 12TH")])
+
+    def test_the_reviewed_branch_is_first_and_a_missing_one_changes_nothing(self):
+        groups = {"taco stand": [pin("645 B ST"), pin("621 PEARL ST")]}
+        out = locations.reviewed_first("FoodSanDiego", groups, [("FoodSanDiego", "taco stand", "621 PEARL ST", "")])
+        self.assertEqual([r[2] for r in out["taco stand"]], ["621 PEARL ST", "645 B ST"])
+        with mock.patch("builtins.print") as said:
+            self.assertEqual(locations.reviewed_first(
+                "FoodSanDiego", groups, [("FoodSanDiego", "taco stand", "9 GONE ST", "")]), groups)
+        self.assertIn("9 GONE ST", said.call_args[0][0])
+
+    def test_the_cap_comes_after_the_review(self):
+        groups = {"chain": [pin(f"{i} A ST", 43.5 + i / 1000) for i in range(1, 30)]}
+        with mock.patch.object(locations, "reviewed_first",
+                               lambda s, g: {k: v[::-1] for k, v in g.items()}):
+            out = locations.place("FoodToronto", groups, {})
+        self.assertEqual((out["chain"][0][2], len(out["chain"])), ("29 A ST", locations.MAX_LOCATIONS))
+
+    def test_every_review_row_is_a_city_and_a_key_and_says_why(self):
+        for sub, key, address, reason in (locations.pin_review.FIRST + locations.pin_review.NOT_THE_PLACE):
+            with self.subTest(key=key):
+                self.assertIn(sub, geo.FILES)
+                self.assertEqual(key, locations.extract.normalize_entity(key))
+                self.assertTrue(reason)
+                for a in [address] if isinstance(address, str) else address or ():
+                    self.assertEqual(a, a.upper())
+
+    def test_the_committed_files_pin_what_the_review_says(self):
+        for sub, key, address, _reason in locations.pin_review.FIRST:
+            with self.subTest(key=key):
+                self.assertEqual(geo._LOCATIONS[sub][key][0][2].upper(), address)
+        for sub, key, addresses, _reason in locations.pin_review.NOT_THE_PLACE:
+            with self.subTest(key=key):
+                have = geo._LOCATIONS[sub].get(key, [])
+                if addresses is None:       # nothing, or the pins of the place it is merged into
+                    target = locations.written_merges(sub).get(key)
+                    self.assertEqual(have, geo._LOCATIONS[sub].get(target, []))
+                else:
+                    self.assertFalse({r[2].upper() for r in have} & set(addresses))
+
+
+class TorontoPoints(unittest.TestCase):
+    """The city's list puts some addresses on the wrong side of Yonge Street."""
+
+    WEST, EAST = (43.64277, -79.42621), (43.6626, -79.3352)
+    POINTS = {"1117 QUEEN ST W": [WEST], "1117 QUEEN ST E": [EAST], "500 FRONT ST W": [(43.6425, -79.399)],
+              "1 BYNG AVE": [(43.69144, -79.27921), (43.77654, -79.41441)], "25 THE WEST MALL": [(43.6115, -79.557)]}
+
+    def test_a_point_on_the_other_side_of_yonge_is_moved_to_the_registers(self):
+        self.assertEqual(locations.right_point("1117 QUEEN ST W", self.EAST, self.POINTS), self.WEST)
+
+    def test_a_point_at_its_address_or_within_a_big_site_is_left(self):
+        near = (43.6429, -79.4263)
+        self.assertEqual(locations.right_point("1117 QUEEN ST W", near, self.POINTS), near)
+        mall = (43.6135, -79.5585)
+        self.assertEqual(locations.right_point("25 THE WEST MALL", mall, self.POINTS), mall)
+
+    def test_a_wrong_point_the_register_cannot_settle_is_dropped(self):
+        # No such address on the register, and the point is the west side's.
+        self.assertIsNone(locations.right_point("500 FRONT ST E", (43.6425, -79.399), self.POINTS))
+        # Two streets of the name, in two of the old municipalities.
+        self.assertIsNone(locations.right_point("1 BYNG AVE", (43.72, -79.35), self.POINTS))
+
+    def test_a_street_of_the_name_elsewhere_does_not_take_the_pin(self):
+        # The register has 79 Portland St in Etobicoke only, and downtown's 75 and 85.
+        downtown, etobicoke = (43.64376, -79.39974), (43.61976, -79.49589)
+        points = {"79 PORTLAND ST": [etobicoke], "75 PORTLAND ST": [(43.6436, -79.3996)], "85 PORTLAND ST": [(43.644, -79.4)]}
+        self.assertEqual(locations.right_point("79 PORTLAND ST", downtown, points), downtown)
+        # Far from every near number, the point is somewhere else after all.
+        self.assertEqual(locations.right_point("79 PORTLAND ST", (43.70, -79.30), points), etobicoke)
+
+    def test_an_address_the_register_does_not_have_keeps_the_lists_point(self):
+        self.assertEqual(locations.right_point("9 NEW ST", self.EAST, self.POINTS), self.EAST)
+
+    def test_the_rows_are_checked_by_the_street_without_its_unit(self):
+        rows = [{"dba": "A", "street": "1117 Queen St W, Unit-2", "lat": self.EAST[0], "lng": str(self.EAST[1])},
+                {"dba": "B", "street": "500 Front St E", "lat": 43.6425, "lng": -79.399},
+                {"dba": "C", "street": "1117 Queen St W", "lat": None, "lng": None},
+                {"dba": "D", "street": None, "lat": 43.7, "lng": -79.4}]
+        out = locations.check_points(rows, self.POINTS, lambda s: (s.split(",")[0].upper(), None))
+        self.assertEqual([(r["lat"], r["lng"]) for r in out],
+                         [self.WEST, (None, None), (None, None), (43.7, -79.4)])
+
+    def test_a_register_cut_short_refuses_the_file(self):
+        text = ('ADDRESS_FULL,geometry\n1117 Queen St W,"{""coordinates"": [[-79.42621, 43.64277]], '
+                '""type"": ""MultiPoint""}"\nBroken,\n')
+        with self.assertRaises(locations.NotGeocoded):
+            locations.address_points(text)
+        with mock.patch.object(locations, "MIN_ADDRESS_POINTS", 1):
+            self.assertEqual(dict(locations.address_points(text)), {"1117 QUEEN ST W": [self.WEST]})
+
+    def test_a_register_that_cannot_be_read_refuses_the_file(self):
+        import sys
+        import types
+
+        def down(url):
+            raise http.client.IncompleteRead(b"")
+        loader = types.SimpleNamespace(toronto=lambda: [], _get=down, toronto_street_unit=None)
+        with mock.patch.dict(sys.modules, {"city_restaurants": loader}):
+            with self.assertRaises(locations.NotGeocoded):
+                locations.FETCHERS["FoodToronto"]()
+
+
 if __name__ == "__main__":
     unittest.main()
