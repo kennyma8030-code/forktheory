@@ -372,18 +372,26 @@ def summary_ready(conn, fetch_value):
     rating views' TTLs so a database without it does not run a failing
     statement on every card load. A table from before summaries were keyed by
     subreddit counts as absent: its rows cannot be read for one city, and the
-    poller's next boot upgrades it (summary_schema.sql)."""
+    poller's next boot upgrades it (summary_schema.sql), as it does one
+    without summary_v1."""
     now = time.monotonic()
     at, ready = _summary_ready["at"], _summary_ready["ready"]
     if at is not None and now - at < RATING_READY_TTL[ready]:
         return ready
     ready = bool(fetch_value(conn, """
-        select exists (select 1 from pg_attribute
-                       where attrelid = to_regclass('place_summaries')
-                         and attname = 'subreddit' and not attisdropped)
+        select count(*) = 2 from pg_attribute
+        where attrelid = to_regclass('place_summaries')
+          and attname in ('subreddit', 'summary_v1') and not attisdropped
     """, default=False))
     _summary_ready.update(at=now, ready=ready)
     return ready
+
+
+# What a place's summary reads as on the site: the short one where it has been
+# written, the older one everywhere else. Both queries keep `summary is not
+# null`, because summarize.py empties that column when a place has lost the
+# comments behind it, and the short one was written from the same comments.
+SHOWN_SUMMARY = "coalesce(summary_v1, summary)"
 
 
 def place_summary(conn, sub, entity_key, fetch_one, fetch_value):
@@ -397,8 +405,8 @@ def place_summary(conn, sub, entity_key, fetch_one, fetch_value):
     if not summary_ready(conn, fetch_value):
         return None
     try:
-        return fetch_one(conn, """
-            select summary as text, input_comments as comment_count, written_at
+        return fetch_one(conn, f"""
+            select {SHOWN_SUMMARY} as text, input_comments as comment_count, written_at
             from place_summaries
             where subreddit = %s and resolved_key = %s and summary is not null
         """, (sub, entity_key))
@@ -416,8 +424,8 @@ def summaries_for(conn, sub, keys, fetch_all, fetch_value):
     if not keys or not summary_ready(conn, fetch_value):
         return {}
     try:
-        rows = fetch_all(conn, """
-            select resolved_key, summary from place_summaries
+        rows = fetch_all(conn, f"""
+            select resolved_key, {SHOWN_SUMMARY} as summary from place_summaries
             where subreddit = %s and resolved_key = any(%s) and summary is not null
         """, (sub, list(keys)))
     except (UndefinedTable, UndefinedColumn):

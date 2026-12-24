@@ -304,7 +304,7 @@ class RatingLines(BaseModel):
 
 
 class PlaceSummary(BaseModel):
-    """Two or three sentences by a model on what the sub says about a place,
+    """One to three sentences by a model on what the sub says about a place,
     written from the `comment_count` comments actually sent to the model (the
     busiest places have more qualifying comments than that). Show it as AI-written."""
     text: str

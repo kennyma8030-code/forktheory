@@ -27,6 +27,29 @@ class Cut(unittest.TestCase):
                    "Commenters overwhelmingly praise Haldi in the Southlands area of Aurora as consistently good North "
                    "Indian food.")
 
+    def test_a_short_summary_gives_its_first_sentence_whole(self):
+        # The short ones never say "commenters", and begin with the detail.
+        self.check("A gorgeous lounge upstairs from Eleven Madison Park, pouring cocktails that some rank above any "
+                   "other bar's. The vegan food is good too, but the bill climbs fast.",
+                   "A gorgeous lounge upstairs from Eleven Madison Park, pouring cocktails that some rank above any "
+                   "other bar's.")
+        self.check("The Ocean Beach California burrito starts fights: legit to fans, outright bad to detractors. Skip "
+                   "the sauces.", "The Ocean Beach California burrito starts fights: legit to fans, outright bad to "
+                                  "detractors.")
+
+    def test_a_short_summary_that_says_only_closed_goes_on(self):
+        self.check("Closed. It was the last place around still pulling noodles by hand. Dinner was cheap.",
+                   "Closed. It was the last place around still pulling noodles by hand.")
+
+    def test_a_long_first_sentence_loses_an_extra_but_never_the_other_side(self):
+        self.check("Rochester-style garbage plates in Wheat Ridge that are close to the real thing and far tastier than "
+                   "they look, plus wings that go toe to toe with the ones people drive to Buffalo for.",
+                   "Rochester-style garbage plates in Wheat Ridge that are close to the real thing and far tastier than "
+                   "they look.")
+        split = ("Hand-milled pasta at special-occasion prices, and a real split over it: superb to some, bland and "
+                 "overrated to others, with certain early fans saying the place has slipped.")
+        self.check(split, split)
+
     def test_a_list_is_left_at_its_first_item(self):
         self.check("Commenters widely recommend Tigres Fuego in Redondo Beach, especially for its breakfast burritos, "
                    "carne asada, quesadillas and salsas, which many call the best in the South Bay.",
