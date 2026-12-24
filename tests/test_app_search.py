@@ -254,7 +254,7 @@ class Understand(unittest.TestCase):
                 self.assertEqual(self.ask(api, "not italian").source, "fallback", stop)
 
     def test_model_calls_are_capped_per_caller(self):
-        with says(answer("x")) as api, mock.patch.object(search, "MODEL_CALLS", search.Window(2, 60)):
+        with says(answer("x")) as api, mock.patch.object(search, "MODEL_CALLS", search.Window([(2, 60)])):
             sources = [self.ask(api, f"zzz{i} italian").source for i in range(3)]
             other = self.ask(api, "zzz9 italian", caller="5.6.7.8").source
         self.assertEqual((sources, other), (["model", "model", "fallback"], "model"))
@@ -666,15 +666,6 @@ class KeptParses(unittest.TestCase):
         self.assertEqual((p.source, p.needs_model), ("unparsed", True))
 
 
-class Limits(unittest.TestCase):
-    def test_window(self):
-        w = search.Window(2, 60)
-        self.assertEqual([w.allow("a"), w.allow("a"), w.allow("a"), w.allow("b")],
-                         [True, True, False, True])
-        with mock.patch.object(search.time, "monotonic", return_value=search.time.monotonic() + 61):
-            self.assertTrue(w.allow("a"))
-
-
 # --- with a database ---------------------------------------------------------
 
 _base_seed = apptest.seed
@@ -1076,7 +1067,7 @@ class Endpoint(SearchCase):
         self.assertEqual({i["mention_ids"] for i in body["items"]}, {None})
 
     def test_rate_limit_and_bad_input(self):
-        with mock.patch.object(search, "REQUESTS", search.Window(2, 60)):
+        with mock.patch.object(search, "REQUESTS", search.Window([(2, 60)])):
             codes = [self.client.get("/api/search/query", params={"q": "pizza"},
                                      headers={"x-forwarded-for": "9.9.9.9, 7.7.7.7"}).status_code
                      for _ in range(3)]

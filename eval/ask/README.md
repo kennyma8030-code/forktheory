@@ -44,6 +44,8 @@ verdict schema:
 The server's daily cap (`ASK_DAILY_USD`, $5 by default) applies to the eval
 too. A local server running read-only cannot write `ask_log`, so its cap is
 its own and starts at zero on a restart; raise it for a large run.
+One caller may spend only part of it (`ASK_CALLER_DAILY_USD`, $1 by default).
+The harness is one caller and reaches that first, so raise both together.
 
 ## Running it
 

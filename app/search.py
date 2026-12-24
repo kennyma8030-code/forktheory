@@ -49,7 +49,7 @@ import re
 import threading
 import time
 import unicodedata
-from collections import OrderedDict, deque
+from collections import OrderedDict
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
@@ -65,6 +65,7 @@ from . import queries
 from .db import (POOL_TIMEOUT, STATEMENT_TIMEOUT_MS, connection, fetch_all, fetch_value,
                  transaction)
 from .rankcache import RankCache
+from .ratelimit import Window
 
 log = logging.getLogger("uvicorn.error")
 
@@ -573,39 +574,12 @@ def resolve(answer, vocab, query, source):
     return p
 
 
-class Window:
-    """At most `limit` events per `seconds` for each key, per process. With
-    two workers a caller gets up to twice that, which is still a ceiling."""
-
-    def __init__(self, limit, seconds):
-        self.limit, self.seconds = limit, seconds
-        self._hits = {}
-        self._lock = threading.Lock()
-
-    def allow(self, key):
-        now = time.monotonic()
-        with self._lock:
-            if len(self._hits) > 10_000:        # a scan of addresses: start over
-                self._hits.clear()
-            q = self._hits.setdefault(key, deque())
-            while q and now - q[0] > self.seconds:
-                q.popleft()
-            if len(q) >= self.limit:
-                return False
-            q.append(now)
-            return True
-
-    def clear(self):
-        with self._lock:
-            self._hits.clear()
-
-
-# Searches per address, and model calls per address and in all. The last is
+# Searches per caller, and model calls per caller and in all. The last is
 # the spending limit: past it every new query falls back to plain text until
 # the hour moves on. Kept parses never count.                             TUNE
-REQUESTS = Window(int(os.environ.get("SEARCH_RATE_PER_MIN", "40")), 60)
-MODEL_CALLS = Window(int(os.environ.get("SEARCH_PARSE_PER_MIN", "10")), 60)
-MODEL_CALLS_ALL = Window(int(os.environ.get("SEARCH_PARSE_PER_HOUR", "1000")), 3600)
+REQUESTS = Window([(int(os.environ.get("SEARCH_RATE_PER_MIN", "40")), 60)])
+MODEL_CALLS = Window([(int(os.environ.get("SEARCH_PARSE_PER_MIN", "10")), 60)])
+MODEL_CALLS_ALL = Window([(int(os.environ.get("SEARCH_PARSE_PER_HOUR", "1000")), 3600)])
 
 _parses = OrderedDict()             # (sub, query, model, prompt_hash) -> answer
 _misses = OrderedDict()             # the same key -> when search_parses last had nothing
@@ -698,7 +672,7 @@ def understand(sub, query, mode, vocab, caller=None):
     if mode == "fast":
         whole.source, whole.needs_model = "unparsed", True
         return whole
-    if not (MODEL_CALLS.allow(caller) and MODEL_CALLS_ALL.allow("all")):
+    if MODEL_CALLS.take(caller) or MODEL_CALLS_ALL.take("all"):
         return whole
     try:
         answer = model_parse.ask(system, normalize(query))

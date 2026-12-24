@@ -18,6 +18,7 @@ import fake_anthropic as fake
 from fakes import ROOT  # noqa: F401  (puts the repo root on sys.path)
 from test_ask_loop import (KEY, QUESTION, SUB, EndpointCase, LoopCase, comment, fake_tool, registry)
 
+from app import ratelimit
 from app.ask import loop, place, scan, session, tools
 from app.routers import ask as ask_routes
 
@@ -128,7 +129,7 @@ class StreamEndpoint(EndpointCase):
     def test_the_gates_answer_before_any_stream(self):
         r = self.post([{"role": "user", "content": "   "}], query="stream=true")
         self.assertEqual(r.status_code, 422)
-        with mock.patch.object(ask_routes, "RATE", ask_routes.Rate([(0, 60)])):
+        with mock.patch.object(ask_routes, "RATE", ratelimit.Window([(0, 60)])):
             r = self.post(QUESTION, query="stream=true")
         self.assertEqual(r.status_code, 429)
         self.assertEqual(r.headers["retry-after"], "60")
@@ -149,7 +150,7 @@ class StreamEndpoint(EndpointCase):
 
     def test_a_refused_rate_does_not_keep_the_slot(self):
         with mock.patch.object(ask_routes, "SLOTS", ask_routes.threading.BoundedSemaphore(1)), \
-                mock.patch.object(ask_routes, "RATE", ask_routes.Rate([(0, 60)])):
+                mock.patch.object(ask_routes, "RATE", ratelimit.Window([(0, 60)])):
             for query in ("stream=true", None):
                 self.assertEqual(self.post(QUESTION, query=query).status_code, 429)
             self.assertTrue(ask_routes.SLOTS.acquire(blocking=False))

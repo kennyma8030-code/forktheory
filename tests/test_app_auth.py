@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 
 from fakes import ROOT  # (puts the repo root on sys.path)
-from app import auth, main
+from app import auth, main, ratelimit
 from app.routers import admin
 from app.routers import auth as auth_routes
 
@@ -657,7 +657,7 @@ class TheRealApp(unittest.TestCase):
 
     def test_the_gate_is_inside_cors_and_gzip(self):
         order = [m.cls for m in main.app.user_middleware]
-        self.assertEqual(order, [CORSMiddleware, GZipMiddleware, auth.SignInGate])
+        self.assertEqual(order, [CORSMiddleware, GZipMiddleware, auth.SignInGate, ratelimit.ReadLimit])
 
     def test_the_docs_the_schema_and_the_admin_routes_are_gated(self):
         with mock.patch.object(auth, "CONFIG", CONFIG):

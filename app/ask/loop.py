@@ -139,8 +139,10 @@ TOOL_SLOTS = threading.BoundedSemaphore(TOOL_SLOT_COUNT)
 
 
 class AskError(Exception):
-    """`detail` is for the log; `public` is what the reader is told."""
+    """`detail` is for the log; `public` is what the reader is told; `wait`
+    is how many seconds until asking again could go better."""
     status = 500
+    wait = 60.0
 
     def __init__(self, detail, public=None):
         super().__init__(detail)
@@ -161,6 +163,17 @@ class Unavailable(AskError):
 class Limited(AskError):
     """A rate or spend limit says no to this request."""
     status = 429
+
+    def __init__(self, detail, public=None, wait=60.0):
+        super().__init__(detail, public)
+        self.wait = wait
+
+
+def _until_tomorrow():
+    """Seconds to midnight UTC, when both daily limits start over."""
+    now = dt.datetime.now(dt.timezone.utc)
+    midnight = dt.datetime.combine(now.date() + dt.timedelta(days=1), dt.time(), dt.timezone.utc)
+    return (midnight - now).total_seconds()
 
 
 class Failed(AskError):
@@ -185,6 +198,10 @@ class Settings:
     max_rounds: int = 10
     max_usd: float = 0.25
     daily_usd: float = 5.0
+    # What one caller may spend of a day, in this process (Ledger.spent_by).
+    # A question is let in while they are under it, so it can end up to one
+    # question's max_usd over.                                         TUNE
+    caller_daily_usd: float = 1.0
     effort: str = "high"
     thinking: str = "adaptive"
     max_tokens: int = 8000
@@ -206,6 +223,7 @@ class Settings:
                 max_rounds=int(env.get("ASK_MAX_ROUNDS") or cls.max_rounds),
                 max_usd=float(env.get("ASK_MAX_USD") or cls.max_usd),
                 daily_usd=float(env.get("ASK_DAILY_USD") or cls.daily_usd),
+                caller_daily_usd=float(env.get("ASK_CALLER_DAILY_USD") or cls.caller_daily_usd),
                 effort=env.get("ASK_EFFORT") or cls.effort,
                 thinking=env.get("ASK_THINKING") or cls.thinking,
                 max_tokens=int(env.get("ASK_MAX_TOKENS") or cls.max_tokens),
@@ -232,7 +250,8 @@ class Settings:
             bad.append("ASK_THINKING=between_tools needs claude-sonnet-5-5 at effort high or below")
         if self.max_rounds < 1 or self.max_tokens < 1024 or self.tool_workers < 1:
             bad.append("ASK_MAX_ROUNDS, ASK_MAX_TOKENS (1024 or more) and ASK_TOOL_WORKERS must be positive")
-        if not (self.max_usd > 0 and self.daily_usd > 0 and self.tool_seconds > 0
+        if not (self.max_usd > 0 and self.daily_usd > 0 and self.caller_daily_usd > 0
+                and self.tool_seconds > 0
                 and self.seconds >= FINAL_RESERVE + 2 * MIN_CALL):
             bad.append("the spend caps must be above zero and ASK_SECONDS at least "
                        f"{FINAL_RESERVE + 2 * MIN_CALL:g}")
@@ -349,6 +368,10 @@ class Ledger:
     once at warning level, shows in each trace as daily_cap "per_process",
     and the table is not asked again for RETRY_AFTER seconds, so a missing
     table does not cost a pooled connection on every model round.
+
+    It also keeps what each caller spent today, so one of them cannot use up
+    the day for everyone. That part is this process's memory alone: the log
+    table says nothing about who asked, and it stays that way.
     """
 
     READ_EVERY = 15.0
@@ -367,13 +390,15 @@ class Ledger:
         self._since_read = 0.0
         self._unlogged = 0.0
         self._running = {}
+        self._owner = {}                # a running request -> its caller
+        self._callers = {}              # caller -> dollars finished today
 
     def _roll(self):
         today = dt.datetime.now(dt.timezone.utc).date()
         if today != self._day:
-            running = getattr(self, "_running", {})
+            running, owner = self._running, self._owner
             self._reset(today)
-            self._running = running
+            self._running, self._owner = running, owner
         return today
 
     def spent(self, store):
@@ -401,10 +426,20 @@ class Ledger:
             self._roll()
             return self._db + self._since_read + self._unlogged + sum(self._running.values())
 
-    def start(self):
+    def spent_by(self, caller):
+        """Dollars this caller has spent today in this process, their
+        running questions included."""
+        with self._lock:
+            self._roll()
+            return self._callers.get(caller, 0.0) + sum(
+                usd for token, usd in self._running.items() if self._owner.get(token) == caller)
+
+    def start(self, caller=None):
         token = object()
         with self._lock:
             self._running[token] = 0.0
+            if caller is not None:
+                self._owner[token] = caller
         return token
 
     def update(self, token, usd):
@@ -415,7 +450,10 @@ class Ledger:
     def finish(self, token, usd, logged):
         with self._lock:
             self._running.pop(token, None)
+            caller = self._owner.pop(token, None)
             self._roll()
+            if caller is not None and usd > 0:
+                self._callers[caller] = self._callers.get(caller, 0.0) + usd
             if logged:
                 self._since_read += usd
             else:
@@ -1266,14 +1304,16 @@ class Gone(AskError):
 
 
 def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
-        signed_in=False, write_log=True, today=None, client_gone=None, notes=None, on_event=None):
+        caller=None, signed_in=False, write_log=True, today=None, client_gone=None, notes=None, on_event=None):
     """Answer the last user message of `messages` ([{"role", "content"}]).
 
     Returns a Result; raises Unavailable, Limited, Failed or Gone. Everything
     is injectable so the evaluation harness and the tests can run it with
     their own tools, store and limits. `client_gone`, when given, is asked
     before every model call and after every round of tools; when it says
-    True the request stops there and is logged as abandoned.
+    True the request stops there and is logged as abandoned. `caller` is
+    whoever the question is charged to for the day, never stored; without
+    one only the site's own daily cap applies.
 
     A model call that fails after tools have run does not fail the request:
     the reply says no answer was written and keeps the steps and the places
@@ -1302,7 +1342,12 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
         raise Limited(f"{ABANDONED.count} abandoned tool calls still hold tool slots",
                       "Ask is busy answering other questions. Try again in a minute.")
     if ledger.spent(store) >= settings.daily_usd:
-        raise Limited("Ask has used up today's budget. It will be back tomorrow (UTC).")
+        raise Limited("Ask has used up today's budget. It will be back tomorrow (UTC).",
+                      wait=_until_tomorrow())
+    if caller is not None and ledger.spent_by(caller) >= settings.caller_daily_usd:
+        # "budget" is what the evaluation harness stops on (eval/ask/client.py).
+        raise Limited("You have used your share of today's Ask budget. "
+                      "You can ask again tomorrow (UTC).", wait=_until_tomorrow())
     if registry is None:
         try:
             registry = tools.default()
@@ -1319,7 +1364,7 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
     system = prompt.system(sub, today)
     tool_defs = registry.definitions()
     convo = [{"role": m["role"], "content": m["content"]} for m in messages]
-    token = ledger.start()
+    token = ledger.start(caller)
     last_in, last_out, max_out = 0, 0, 0
     new_chars = _chars(system) + _chars(tool_defs) + _chars(convo)
     reason = None
