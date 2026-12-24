@@ -788,7 +788,8 @@ A restaurant's website, phone, hours, price tier and dishes, looked up on its
 own site rather than read out of comments. The research happens outside this
 repo and arrives as a CSV; `load_details.py` checks it and puts it in
 `restaurant_details` (`schema.sql`), one row per detail, keyed
-`(subreddit, entity_key, field)`. Nothing shows it yet. The CSV is never
+`(subreddit, entity_key, field)`. The detail endpoint gives it as `researched`,
+and a restaurant's About tab lists it under the summary. The CSV is never
 committed: the repo is public.
 
 ```

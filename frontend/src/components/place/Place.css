@@ -95,6 +95,20 @@
 .info-more ul { padding: 0 0 10px 29px }
 .info-more ul li { height: 32px; color: var(--ink-2); display: flex; align-items: center; gap: 12px; font-size: 14px }
 
+/* What its own site says: hours, phone, website, price (Details.tsx). */
+.info a.info-v { font-size: inherit; font-weight: inherit }
+.info small { display: block; color: var(--muted); font-size: 13.5px; line-height: 20px }
+.price { margin-right: 8px; font-weight: 600 }
+.price i { color: var(--off); font-style: normal; font-weight: 500; opacity: .6 }
+.week { margin: 0; padding: 0 0 10px 29px; color: var(--ink-2); font-size: 14px; line-height: 20px }
+.week > div { padding: 5px 0; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px }
+.week dd { margin: 0 }
+.week dd span { display: block }
+.week .on { color: var(--ink); font-weight: 600 }
+.info-src { padding: 10px 0 6px; border-top: 1px solid var(--rim); color: var(--muted); font-size: 13px; line-height: 20px; animation: rise .36s var(--out) }
+.info-src a { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--rim-2); transition: text-decoration-color var(--move), color var(--move) }
+.info-src a:hover { color: var(--ink); text-decoration-color: currentColor }
+
 /* ---- Similar places: a row that slides, and the comments behind one of them.
    Its fades and buttons are the cuisines' (city/City.css .rail-b). ---- */
 .similar { margin-top: 10px; padding-top: 20px; border-top: 1px solid var(--rim); animation: rise .36s var(--out) }
