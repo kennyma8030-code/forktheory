@@ -1,39 +1,13 @@
-// The food icons, coloured in as the food is, each the inside of a 16 by 16
-// SVG. The first set stands for a kind of cuisine (lib/cuisine.ts folds the
-// cities' labels into them), the second for a dish. The colours are the same
-// by night and by day, so each is kept clear of a white card and of a dark one.
+// The food icons, coloured in as the food is: one for each kind of cuisine
+// (lib/cuisineArt.ts; lib/cuisine.ts folds the cities' labels into them) and,
+// here, one for a dish that has none among those. Each is the inside of a 16 by
+// 16 SVG, and the colours are the same by night and by day, so each is kept
+// clear of a white card and of a dark one.
 import type { CuisineKind } from "./cuisine";
-
-const CUISINE_ART: Record<CuisineKind, string> = {
-  american: "<path fill=\"#F0B33C\" d=\"M8 1.5l1.9 4 4.4.5-3.3 3 .9 4.4L8 11.2l-3.9 2.2.9-4.4-3.3-3 4.4-.5z\"/><path fill=\"#D9402B\" d=\"M8 4.6l1 2.2 2.3.3-1.7 1.5.5 2.3L8 9.7l-2.1 1.2.5-2.3-1.7-1.5 2.3-.3z\"/>",
-  mexican: "<circle cx=\"2.7\" cy=\"9.3\" r=\"1.5\" fill=\"#5FA648\"/><circle cx=\"4.7\" cy=\"6.9\" r=\"1.7\" fill=\"#D9402B\"/><circle cx=\"8\" cy=\"5.8\" r=\"1.8\" fill=\"#6DB553\"/><circle cx=\"11.3\" cy=\"6.9\" r=\"1.7\" fill=\"#D9402B\"/><circle cx=\"13.3\" cy=\"9.3\" r=\"1.5\" fill=\"#5FA648\"/><path fill=\"#F0B33C\" d=\"M1.6 13a6.4 6.4 0 0 1 12.8 0z\"/><path fill=\"#D08A24\" d=\"M3.6 11.7l.9.3a3.8 3.8 0 0 1 7 0l.9-.3a4.7 4.7 0 0 0-8.8 0z\"/>",
-  japanese: "<path fill=\"#F2E8D6\" stroke=\"#CDBD9F\" stroke-width=\".5\" d=\"M8 1.8c.6 0 1.1.3 1.4.8l4.8 8.4c.6 1-.1 2.3-1.3 2.3H3.1c-1.2 0-1.9-1.3-1.3-2.3l4.8-8.4c.3-.5.8-.8 1.4-.8z\"/><path fill=\"#2F5D4A\" d=\"M5.6 8.9h4.8v4.5H5.6z\"/><circle cx=\"8\" cy=\"6\" r=\"1.1\" fill=\"#E8643C\"/>",
-  chinese: "<path d=\"M7.6 5.2l3.9-4.4M10.4 5.2l3.2-3.4\" fill=\"none\" stroke=\"#C98A4B\" stroke-width=\"1.2\" stroke-linecap=\"round\"/><path fill=\"#F0C35A\" d=\"M3 5.9l1.4-2.7h2.8l1 1.3 1.6-1 2 2.4z\"/><path fill=\"#D6392B\" d=\"M3 6h10l-1.2 8.4H4.2z\"/><circle cx=\"8\" cy=\"10.1\" r=\"1.9\" fill=\"#F5C04D\"/>",
-  seasian: "<path fill=\"#C98A4B\" d=\"M8.6 7.2l4.2-6 .9.6-3.7 5.4zM11.6 7.2l2.6-3.4.8.6-2 2.8z\"/><path d=\"M2.6 7.8q1-2.2 2.2 0 1.1-2.2 2.2 0 1.1-2.2 2.2 0\" fill=\"none\" stroke=\"#F0B33C\" stroke-width=\"1.3\" stroke-linecap=\"round\"/><circle cx=\"4\" cy=\"6.2\" r=\".9\" fill=\"#5FA648\"/><path fill=\"#2E8C93\" d=\"M1.8 8.2h12.4a6.2 5.8 0 0 1-12.4 0z\"/><path fill=\"#57B4B8\" d=\"M1.8 8.2h12.4l-.1 1.2H1.9z\"/>",
-  coffee: "<path fill-rule=\"evenodd\" fill=\"#E9DCC4\" d=\"M11 5.4h1.4a2.4 2.4 0 0 1 0 4.8H11zm1.1 1.3v2.2h.3a1.1 1.1 0 0 0 0-2.2z\"/><path fill=\"#E9DCC4\" d=\"M2.6 4.5h8.8v5.3a3.4 3.4 0 0 1-3.4 3.4H6a3.4 3.4 0 0 1-3.4-3.4z\"/><path fill=\"#7A4A2B\" d=\"M3.3 4.5h7.4v1.6H3.3z\"/>",
-  bakery: "<path fill=\"#F19AAE\" d=\"M3.2 8.9a4.8 5.2 0 0 1 9.6 0z\"/><circle cx=\"8\" cy=\"2.7\" r=\"1.3\" fill=\"#D6392B\"/><path fill=\"#D08A4A\" d=\"M3.8 9.2h8.4l-1.1 5.2H4.9z\"/><path d=\"M6.3 9.6l.4 4.4M9.7 9.6l-.4 4.4\" stroke=\"#A9652F\" stroke-width=\".7\"/>",
-  italian: "<g fill=\"#A9ADB3\"><rect x=\"5.4\" y=\".8\" width=\"1.1\" height=\"4.8\" rx=\".5\"/><rect x=\"7.45\" y=\".8\" width=\"1.1\" height=\"4.8\" rx=\".5\"/><rect x=\"9.5\" y=\".8\" width=\"1.1\" height=\"4.8\" rx=\".5\"/><rect x=\"7.2\" y=\"10.6\" width=\"1.6\" height=\"4.8\" rx=\".8\"/></g><g transform=\"rotate(-8 8 7.8)\"><rect x=\"3.6\" y=\"5\" width=\"8.8\" height=\"6\" rx=\"2.4\" fill=\"#D99A2B\"/><rect x=\"3.8\" y=\"5.2\" width=\"8.4\" height=\"1.5\" rx=\".75\" fill=\"#F5C85A\"/><rect x=\"2.9\" y=\"7.1\" width=\"10.2\" height=\"1.5\" rx=\".75\" fill=\"#F5C85A\"/><rect x=\"3.8\" y=\"9\" width=\"8.4\" height=\"1.5\" rx=\".75\" fill=\"#F5C85A\"/></g><path d=\"M12.3 9.6c1.4.6 1.6 2 .5 3.3\" fill=\"none\" stroke=\"#F5C85A\" stroke-width=\"1.1\" stroke-linecap=\"round\"/><circle cx=\"6.6\" cy=\"7.7\" r=\"1.3\" fill=\"#D6392B\"/>",
-  european: "<path fill=\"#D9DDE2\" stroke=\"#AEB4BC\" stroke-width=\".4\" d=\"M4.2 1.8h7.6c.2 4-1.3 6.6-3.8 6.6S4 5.8 4.2 1.8z\"/><path fill=\"#9C2440\" d=\"M4.3 4h7.4c-.3 2.8-1.6 4.4-3.7 4.4S4.6 6.8 4.3 4z\"/><path fill=\"#B4BAC2\" d=\"M7.3 8.3h1.4v4.1h2.5v1.6H4.8v-1.6h2.5z\"/>",
-  mediterranean: "<g transform=\"translate(.9 1.3) scale(.88)\"><path fill=\"#5FA648\" d=\"M8.2 5.2c.4-2.6 2.6-4 6-3.8-.2 3-2.2 4.6-5.2 4.6z\"/><path fill=\"#8B9A35\" d=\"M6.4 5.6c2.8-.5 5.3 1.1 5.7 3.6.4 2.6-1.6 5-4.5 5.4-2.8.5-5.3-1.1-5.7-3.6-.4-2.6 1.6-5 4.5-5.4z\"/><circle cx=\"9\" cy=\"10.5\" r=\"1.5\" fill=\"#D6392B\"/></g>",
-  pizza: "<path fill=\"#F5C04D\" d=\"M2.9 6.2a11.2 11.2 0 0 1 10.2 0L8 15.4z\"/><path fill=\"#C97B35\" d=\"M1.3 3.9a14 14 0 0 1 13.4 0l-1.2 2.7a12 12 0 0 0-11 0z\"/><circle cx=\"6.2\" cy=\"8.5\" r=\"1.25\" fill=\"#D6392B\"/><circle cx=\"9.9\" cy=\"8.9\" r=\"1.2\" fill=\"#D6392B\"/><circle cx=\"7.9\" cy=\"12\" r=\"1.05\" fill=\"#D6392B\"/>",
-  latin: "<path fill=\"#D6392B\" d=\"M9 4.6c2.8-.7 5.2.9 5.2 3.6 0 3.9-5 6.4-12 5.9 4.6-1.2 7-3.2 7-5.8 0-1.2-.5-2.5-.2-3.7z\"/><path fill=\"#EF7A5E\" d=\"M11.7 6.2c1 .5 1.4 1.4 1.1 2.5-.2.8-.8 1.5-1.5 2 .5-1.5.7-3 .4-4.5z\"/><path fill=\"#4E9A4B\" d=\"M8.6 5.2c.6-1.7 3.3-2 4.6-.2-1.3-.2-2.2 0-2.7.7-.6-.6-1.2-.7-1.9-.5z\"/><path d=\"M11.3 4c-.1-1.4.5-2.3 1.7-2.7\" fill=\"none\" stroke=\"#4E9A4B\" stroke-width=\"1.4\" stroke-linecap=\"round\"/>",
-  sandwich: "<g transform=\"rotate(-24 8 8)\"><path fill=\"#D9924A\" d=\"M.4 7.5a3.2 3.2 0 0 1 3-3.2h9.2a3.2 3.2 0 0 1 3 3.2z\"/><rect x=\".6\" y=\"9\" width=\"14.8\" height=\"1.4\" fill=\"#5FA648\"/><g fill=\"#C9483C\"><circle cx=\"2.4\" cy=\"8.5\" r=\"1.2\"/><circle cx=\"4.65\" cy=\"8.5\" r=\"1.2\"/><circle cx=\"6.9\" cy=\"8.5\" r=\"1.2\"/><circle cx=\"9.15\" cy=\"8.5\" r=\"1.2\"/><circle cx=\"11.4\" cy=\"8.5\" r=\"1.2\"/><circle cx=\"13.6\" cy=\"8.5\" r=\"1.2\"/></g><path fill=\"#C97B35\" d=\"M.5 10.1h15a2.9 2.9 0 0 1-2.9 2.3H3.4A2.9 2.9 0 0 1 .5 10.1z\"/><path d=\"M4 5.9l1.2-.6M7.4 5.9l1.2-.6M10.8 5.9l1.2-.6\" stroke=\"#F6DDB0\" stroke-width=\".7\" stroke-linecap=\"round\"/></g>",
-  korean: "<rect x=\"7.1\" y=\"2.6\" width=\"1.8\" height=\"1.8\" rx=\".4\" fill=\"#D9924A\"/><rect x=\"3.6\" y=\"4.5\" width=\"8.8\" height=\"1.5\" rx=\".6\" fill=\"#8A5A3B\"/><g fill=\"#8A5A3B\"><rect x=\"1\" y=\"7.3\" width=\"2.2\" height=\"1.5\" rx=\".4\"/><rect x=\"12.8\" y=\"7.3\" width=\"2.2\" height=\"1.5\" rx=\".4\"/></g><path fill=\"#B5482F\" d=\"M3 6.5h10v3.3a4.2 4.2 0 0 1-4.2 4.2H7.2A4.2 4.2 0 0 1 3 9.8z\"/><path fill=\"#F0913C\" d=\"M3 6.5h10v1.3H3z\"/>",
-  bar: "<path fill=\"#D9DDE2\" d=\"M2.2 2.4h11.6L8 8.8z\"/><path fill=\"#8CC45A\" d=\"M3.7 4h8.6L8 8.8z\"/><circle cx=\"9.6\" cy=\"4\" r=\"1.1\" fill=\"#D6392B\"/><path fill=\"#B4BAC2\" d=\"M7.4 8.2h1.2v4.2H11v1.5H5v-1.5h2.4z\"/>",
-  indian: "<path d=\"M5.8 6.3c-1.3-1.5 1.3-2.5 0-4.2M10.2 6.3c-1.3-1.5 1.3-2.5 0-4.2\" fill=\"none\" stroke=\"#A9ADB3\" stroke-width=\"1.2\" stroke-linecap=\"round\"/><path fill=\"#B3622B\" d=\"M1.8 8.8h12.4a6.2 5 0 0 1-4.2 4.7v.9H6v-.9a6.2 5 0 0 1-4.2-4.7z\"/><ellipse cx=\"8\" cy=\"8.8\" rx=\"6.2\" ry=\"1.5\" fill=\"#F0913C\"/><circle cx=\"6\" cy=\"8.6\" r=\".7\" fill=\"#FBE3B5\"/><circle cx=\"9.6\" cy=\"8.9\" r=\".7\" fill=\"#5FA648\"/>",
-  burger: "<path fill=\"#D9924A\" d=\"M2.2 6.2a5.8 4.6 0 0 1 11.6 0z\"/><path fill=\"#5FA648\" d=\"M1.4 7.2q1.1-1 2.2 0t2.2 0 2.2 0 2.2 0 2.2 0 2.2 0v.9q-1.1 1-2.2 0t-2.2 0-2.2 0-2.2 0-2.2 0-2.2 0z\"/><rect x=\"2\" y=\"9.1\" width=\"12\" height=\"1.5\" rx=\".5\" fill=\"#F5C04D\"/><rect x=\"1.8\" y=\"10.5\" width=\"12.4\" height=\"2.2\" rx=\".9\" fill=\"#7A4327\"/><path fill=\"#D9924A\" d=\"M2.4 13.1h11.2v.5a1.6 1.6 0 0 1-1.6 1.6H4a1.6 1.6 0 0 1-1.6-1.6z\"/><path d=\"M5.5 4l.6-.3M8 3.3h.7M10.5 4.2l.6.3\" stroke=\"#F9E6BE\" stroke-width=\".7\" stroke-linecap=\"round\"/>",
-  steak: "<path fill=\"#F3D9C2\" d=\"M5 2.6c2.8-1.3 6.4-.6 8.4 1.7 1.8 2.1 1.9 5 .5 7.1-1.3 2-3.7 2.8-5.8 2.3-1.7-.4-2.5-1.6-4-2.4C2.4 10.4 1.5 8.8 1.7 6.8c.2-1.9 1.5-3.4 3.3-4.2z\"/><path fill=\"#C2453A\" d=\"M5.4 3.6c2.4-1.1 5.5-.5 7.2 1.5 1.5 1.7 1.6 4.1.4 5.8-1.1 1.6-3 2.2-4.7 1.8-1.4-.3-2.3-1.5-3.7-2.2-1.3-.7-2.1-2-1.9-3.6.2-1.5 1.2-2.6 2.7-3.3z\"/><circle cx=\"5.7\" cy=\"6.6\" r=\"1.5\" fill=\"#F6EBDD\"/><path d=\"M9.7 5.2c1.7.7 2.5 2.3 2 4-.2.9-.8 1.5-1.6 1.9\" fill=\"none\" stroke=\"#EFA08F\" stroke-width=\".9\" stroke-linecap=\"round\"/>",
-  seafood: "<path fill=\"#E9785A\" d=\"M12.2 8l3.3-3.6v7.2z\"/><path fill=\"#F0913C\" d=\"M1.2 8c2-3 4.7-4.3 7.3-4.3 2.4 0 4.3 1.3 5.2 4.3-.9 3-2.8 4.3-5.2 4.3-2.6 0-5.3-1.3-7.3-4.3z\"/><path d=\"M8 5.2q1.6 2.8 0 5.6\" fill=\"none\" stroke=\"#FBD9A8\" stroke-width=\".9\" stroke-linecap=\"round\"/><circle cx=\"5\" cy=\"7.3\" r=\".9\" fill=\"#2C2521\"/>",
-  chicken: "<g fill=\"#F3E6CF\"><path d=\"M8.6 9.8l1.2-1.2 3.2 3.2-1.2 1.2z\"/><circle cx=\"13.2\" cy=\"11.6\" r=\"1.3\"/><circle cx=\"11.6\" cy=\"13.2\" r=\"1.3\"/></g><circle cx=\"6.2\" cy=\"6.2\" r=\"4.4\" fill=\"#C97B35\"/><path d=\"M3.7 6a2.7 2.7 0 0 1 2.4-2.5\" fill=\"none\" stroke=\"#F0B870\" stroke-width=\"1.1\" stroke-linecap=\"round\"/>",
-  vegetarian: "<rect x=\"7.3\" y=\"7.4\" width=\"1.4\" height=\"7.4\" rx=\".7\" fill=\"#3F8446\"/><path fill=\"#4E9A4B\" d=\"M7.7 9.8C4.3 10 2 8 1.8 4.6c3.4-.2 5.7 1.8 5.9 5.2z\"/><path fill=\"#8CC45A\" d=\"M8.3 8c-.2-3.6 2.1-6 5.9-6.2.2 3.8-2.1 6.2-5.9 6.2z\"/>",
-  african: "<circle cx=\"8\" cy=\"2.2\" r=\"1.1\" fill=\"#8A4B2A\"/><path fill=\"#D08A4A\" d=\"M8 2.8l4.6 6.6H3.4z\"/><path d=\"M5.9 5.9h4.2M4.7 7.7h6.6\" stroke=\"#D6392B\" stroke-width=\".9\"/><path fill=\"#B3622B\" d=\"M1.8 9.8h12.4v1a3.2 3.2 0 0 1-3.2 3.2H5a3.2 3.2 0 0 1-3.2-3.2z\"/>",
-  other: "<g fill=\"#A9ADB3\"><path d=\"M3.4 1.8h.9v3.4H5V1.8h.9v3.4h.7V1.8h.9v4a1.8 1.8 0 0 1-1.2 1.7v6.7H5V7.5a1.8 1.8 0 0 1-1.6-1.7z\"/><path d=\"M10 1.8c1.8.6 2.7 2.8 2.7 6h-1.3v6.4H10z\"/></g>",
-};
+import { CUISINE_ART } from "./cuisineArt.ts";
 
 const DISH_ART = {
-  all: "<circle cx=\"8\" cy=\"8\" r=\"5.2\" fill=\"#F3EEE4\" stroke=\"#CFC6B6\" stroke-width=\".5\"/><circle cx=\"8\" cy=\"8\" r=\"3.3\" fill=\"#E4DCCD\"/><g fill=\"#A9ADB3\"><path d=\"M.7 2.2h.6v3h.5v-3h.6v3h.5v-3h.6v3.6a1.3 1.3 0 0 1-.9 1.3v6.5H1.6V7.1A1.3 1.3 0 0 1 .7 5.8z\"/><path d=\"M13.5 2.2c1.3.6 1.9 2.2 1.9 4.6h-.8v6.8h-1.1z\"/></g>",
   fries: "<g fill=\"#F5C04D\"><rect x=\"3.6\" y=\"2.4\" width=\"1.7\" height=\"8\" rx=\".5\" transform=\"rotate(-9 4.4 6)\"/><rect x=\"5.7\" y=\"1.3\" width=\"1.7\" height=\"8\" rx=\".5\"/><rect x=\"8\" y=\"2\" width=\"1.7\" height=\"8\" rx=\".5\"/><rect x=\"10.3\" y=\"2.2\" width=\"1.7\" height=\"8\" rx=\".5\" transform=\"rotate(8 11 6)\"/></g><g fill=\"#E0A132\"><rect x=\"7.3\" y=\"3.4\" width=\".8\" height=\"6\"/><rect x=\"9.7\" y=\"4\" width=\".8\" height=\"6\"/></g><path fill=\"#D6392B\" d=\"M2.9 6.8c1.5 1.3 3.2 1.9 5.1 1.9s3.6-.6 5.1-1.9l-1.2 7.3a1 1 0 0 1-1 .8H5.1a1 1 0 0 1-1-.8z\"/><path fill=\"#EF7A5E\" d=\"M6.7 10.5h2.6v2.4H6.7z\"/>",
-  icecream: "<path fill=\"#D99A4E\" d=\"M4.2 8.6h7.6L8 15.6z\"/><path d=\"M5.6 9l3.5 4.5M10.4 9l-3.5 4.5\" stroke=\"#B3762F\" stroke-width=\".6\"/><circle cx=\"5.9\" cy=\"6.4\" r=\"2.7\" fill=\"#F19AAE\"/><circle cx=\"10.1\" cy=\"6.4\" r=\"2.7\" fill=\"#F6EBDD\"/><circle cx=\"8\" cy=\"3.8\" r=\"2.7\" fill=\"#8A5636\"/><path d=\"M6.9 2.9a1.5 1.5 0 0 1 1.3-.7\" fill=\"none\" stroke=\"#C08B65\" stroke-width=\".7\" stroke-linecap=\"round\"/>",
   croissant: "<path fill=\"#D9924A\" d=\"M1.2 10.8C1.3 6 4.3 3 8 3s6.7 3 6.8 7.8c0 1.2-1.5 1.5-2.1.5-.9-1.8-2.5-2.9-4.7-2.9s-3.8 1.1-4.7 2.9c-.6 1-2.1.7-2.1-.5z\"/><path fill=\"#EDB266\" d=\"M5.9 3.4c1.3-.5 2.9-.5 4.2 0l-.8 5c-.9-.2-1.7-.2-2.6 0z\"/><path d=\"M3 5.9l2.4 3.2M13 5.9l-2.4 3.2\" stroke=\"#B3702F\" stroke-width=\".8\" stroke-linecap=\"round\"/>",
   roll: "<circle cx=\"8\" cy=\"8\" r=\"6.4\" fill=\"#D9924A\"/><path d=\"M8 8.3c.7-.7-.4-1.7-1.3-.9-1.3 1.2-.2 3.5 1.7 3.3 2.5-.2 3.5-2.9 2.2-4.9C9 3.4 5.2 3.6 4 6.3c-1 2.3-.1 4.9 1.9 6.2\" fill=\"none\" stroke=\"#8A4B2A\" stroke-width=\"1.2\" stroke-linecap=\"round\"/><path d=\"M4.2 4.6c1.7-1.7 4.3-2 6.2-.9\" fill=\"none\" stroke=\"#FBF1DF\" stroke-width=\"1.1\" stroke-linecap=\"round\"/>",
   cookie: "<circle cx=\"8\" cy=\"8\" r=\"6.4\" fill=\"#D9A05B\"/><path d=\"M3.3 5.9A5.2 5.2 0 0 1 7 2.9\" fill=\"none\" stroke=\"#EDC487\" stroke-width=\"1\" stroke-linecap=\"round\"/><g fill=\"#6B3F24\"><circle cx=\"6\" cy=\"6.2\" r=\"1.05\"/><circle cx=\"10\" cy=\"5.5\" r=\".9\"/><circle cx=\"8.7\" cy=\"8.8\" r=\"1.1\"/><circle cx=\"5.4\" cy=\"10.2\" r=\".9\"/><circle cx=\"11.5\" cy=\"9.3\" r=\".8\"/><circle cx=\"8.3\" cy=\"12\" r=\".7\"/></g>",
@@ -54,9 +28,12 @@ const DISH_ART = {
   plate: "<circle cx=\"8\" cy=\"8\" r=\"6.6\" fill=\"#F3EEE4\" stroke=\"#CFC6B6\" stroke-width=\".5\"/><circle cx=\"8\" cy=\"8\" r=\"4.3\" fill=\"#E4DCCD\"/><path fill=\"#D6392B\" d=\"M5.7 8.7c0-1.6 1-2.7 2.4-2.7s2.3 1 2.3 2.6-1 1.9-2.3 1.9-2.4-.2-2.4-1.8z\"/><path fill=\"#4E9A4B\" d=\"M8.3 6c.1-1.2 1-1.9 2.3-1.8 0 1.2-.9 2-2.3 1.8z\"/>",
 };
 
-export type FoodKind = CuisineKind | keyof typeof DISH_ART;
+export type FoodKind = CuisineKind | keyof typeof CUISINE_ART | keyof typeof DISH_ART;
 
-export const FOOD_ART: Record<FoodKind, string> = { ...CUISINE_ART, ...DISH_ART };
+// The cuisines are drawn on a grid four times as fine.
+const fitted = Object.fromEntries(Object.entries(CUISINE_ART).map(([k, art]) => [k, `<g transform="scale(.25)">${art}</g>`])) as Record<keyof typeof CUISINE_ART, string>;
+
+export const FOOD_ART: Record<FoodKind, string> = { ...fitted, ...DISH_ART };
 
 // Which picture a dish gets, read off its name. The first match wins, so the
 // more particular words come first: an ice cream sandwich is an ice cream. A
@@ -64,12 +41,14 @@ export const FOOD_ART: Record<FoodKind, string> = { ...CUISINE_ART, ...DISH_ART 
 // plain plate.
 const DISHES: [RegExp, FoodKind][] = [
   [/ice cream|gelato|sorbet|soft serve/, "icecream"], [/pizza|slice|\bpie\b/, "pizza"], [/burger|smash/, "burger"], [/fries|frites/, "fries"],
-  [/dumpling|bao|gyoza|mandu|momo|pierogi|wonton|xlb/, "dumpling"], [/croissant|pastry|danish/, "croissant"], [/cinnamon|\brolls?$/, "roll"], [/cookie/, "cookie"],
+  [/dumpling|bao|gyoza|mandu|momo|pierogi|wonton|xlb/, "dumpling"], [/croissant|pastry|danish/, "croissant"], [/cinnamon|\brolls?$/, "roll"], [/cookie/, "cookie"], [/donut|doughnut/, "donut"],
   [/cake|tiramisu|babka|tart/, "cake"], [/taco|burrito|birria|quesadilla|carnitas/, "mexican"], [/pancake|waffle/, "stack"], [/toast/, "toast"],
-  [/ramen|pho|soup|stew|noodle|ph\u1edf|jjigae/, "soup"], [/pasta|cacio|spaghetti|rigatoni|gnocchi|lasagna|carbonara/, "pasta"], [/dosa|crepe/, "dosa"],
+  [/\bpho\b|ph\u1edf/, "vietnamese"], [/pad thai/, "thai"], [/bibimbap/, "korean"], [/paella/, "spanish"], [/empanada/, "latin"], [/falafel|shawarma/, "middleeastern"], [/souvlaki|gyro/, "greek"],
+  [/ramen|soup|stew|noodle|jjigae/, "soup"], [/pasta|cacio|spaghetti|rigatoni|gnocchi|lasagna|carbonara/, "pasta"], [/dosa|crepe/, "dosa"],
   [/shrimp|prawn/, "shrimp"], [/sushi|omakase|nigiri|sashimi|onigiri/, "japanese"], [/oyster|lobster|fish|crab|clam|salmon/, "seafood"], [/salad/, "salad"],
-  [/sandwich|bagel|sub\b|hero|pastrami|\bblt\b|hot ?dog/, "sandwich"], [/steak|brisket|ribs?\b|bbq|barbecue|porterhouse/, "steak"], [/chicken|wings/, "chicken"],
-  [/rice|bibimbap|biryani|risotto|paella/, "rice"], [/curry|masala|tikka/, "indian"], [/bacon/, "bacon"], [/egg|omelet/, "egg"], [/coffee|espresso|latte|matcha|\btea\b/, "coffee"],
+  [/bagel|\blox\b/, "bagel"], [/hot ?dog/, "american"], [/sandwich|sub\b|hero|pastrami|\bblt\b/, "sandwich"],
+  [/brisket|\bribs\b|bbq|barbecue/, "barbecue"], [/steak|\brib|porterhouse/, "steak"], [/chicken|wings/, "chicken"],
+  [/rice|biryani|risotto/, "rice"], [/curry|masala|tikka/, "indian"], [/bacon/, "bacon"], [/egg|omelet/, "egg"], [/coffee|espresso|latte|matcha|\btea\b/, "coffee"],
   [/martini|cocktail|\bbeer\b|\bwine\b|margarita/, "bar"], [/egg cream|soda|lemonade/, "soda"], [/pickle/, "pickle"],
 ];
 

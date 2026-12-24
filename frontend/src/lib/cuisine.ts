@@ -1,38 +1,53 @@
-// Which kind of food a place is, for its picture (lib/food.ts). The cities
-// label places with some ninety cuisines between them, far too many to tell
-// apart at the size of a pin, so they are folded into about two dozen kinds:
-// Greek, Turkish and Lebanese are all the Mediterranean olive. Pure, so it can
-// be tested (frontend/tests).
+// Which kind of food a place is, for its picture (lib/cuisineArt.ts). The cities
+// label places with some ninety cuisines between them. The ones that fill a
+// city's row each have their own picture, and the rest are folded into the
+// nearest: Lebanese and Iranian are both Middle Eastern. Pure, so it can be
+// tested (frontend/tests).
 
 export type CuisineKind =
-  | "american" | "mexican" | "japanese" | "chinese" | "seasian" | "coffee" | "bakery" | "italian"
-  | "european" | "mediterranean" | "pizza" | "latin" | "sandwich" | "korean" | "bar" | "indian"
-  | "burger" | "steak" | "seafood" | "chicken" | "vegetarian" | "african" | "other";
+  | "american" | "mexican" | "japanese" | "chinese" | "korean" | "thai" | "vietnamese" | "filipino" | "hawaiian" | "seasian"
+  | "indian" | "mediterranean" | "middleeastern" | "greek" | "italian" | "pizza" | "french" | "spanish" | "european"
+  | "latin" | "caribbean" | "african" | "bakery" | "donut" | "icecream" | "bagel" | "sandwich" | "burger" | "steak"
+  | "barbecue" | "seafood" | "chicken" | "vegetarian" | "coffee" | "bar" | "other";
 
 const KINDS: Record<Exclude<CuisineKind, "other">, string[]> = {
-  american: ["American", "New American", "Soul Food", "Creole/Cajun", "Creole", "Cajun", "Southwestern", "Californian", "Continental", "Australian"],
+  // A hot dog, so hot dogs are here too.
+  american: ["American", "New American", "Soul Food", "Creole/Cajun", "Creole", "Cajun", "Southwestern", "Californian", "Continental", "Australian",
+    "Hotdogs", "Hotdogs/Pretzels"],
   mexican: ["Mexican", "Tex-Mex"],
   japanese: ["Japanese"],
   chinese: ["Chinese", "Chinese/Japanese", "Chinese/Cuban"],
-  seasian: ["Thai", "Vietnamese", "Filipino", "Indonesian", "Southeast Asian", "Asian/Asian Fusion", "Hawaiian", "Polynesian"],
-  coffee: ["Coffee/Tea", "Juice, Smoothies, Fruit Salads", "Bottled Beverages"],
-  bakery: ["Bakery Products/Desserts", "Frozen Desserts", "Donuts", "Pancakes/Waffles"],
-  italian: ["Italian"],
-  european: ["French", "New French", "Spanish", "Tapas", "Irish", "English", "German", "Eastern European", "Polish", "Russian",
-    "Scandinavian", "Portuguese", "Czech", "Basque", "Haute Cuisine"],
-  mediterranean: ["Mediterranean", "Middle Eastern", "Greek", "Turkish", "Lebanese", "Iranian", "Armenian", "Moroccan", "Egyptian"],
-  pizza: ["Pizza"],
-  latin: ["Latin American", "Caribbean", "Peruvian", "Brazilian", "Chimichurri"],
-  sandwich: ["Sandwiches", "Bagels/Pretzels", "Jewish/Kosher", "Soups", "Soups/Salads/Sandwiches", "Sandwiches/Salads/Mixed Buffet"],
   korean: ["Korean"],
-  bar: ["Bar"],
+  thai: ["Thai"],
+  vietnamese: ["Vietnamese"],
+  filipino: ["Filipino"],
+  hawaiian: ["Hawaiian", "Polynesian"],
+  seasian: ["Indonesian", "Southeast Asian", "Asian/Asian Fusion"],
   indian: ["Indian", "Pakistani", "Bangladeshi", "Afghan"],
-  burger: ["Hamburgers", "Hotdogs", "Hotdogs/Pretzels"],
-  steak: ["Steakhouse", "Barbecue"],
+  mediterranean: ["Mediterranean", "Turkish", "Moroccan", "Egyptian"],
+  middleeastern: ["Middle Eastern", "Lebanese", "Iranian", "Armenian"],
+  greek: ["Greek"],
+  italian: ["Italian"],
+  pizza: ["Pizza"],
+  french: ["French", "New French", "Haute Cuisine"],
+  spanish: ["Spanish", "Tapas", "Basque", "Portuguese"],
+  european: ["Irish", "English", "German", "Eastern European", "Polish", "Russian", "Scandinavian", "Czech"],
+  latin: ["Latin American", "Peruvian", "Brazilian", "Chimichurri"],
+  caribbean: ["Caribbean"],
+  african: ["African", "Ethiopian"],
+  bakery: ["Bakery Products/Desserts", "Pancakes/Waffles"],
+  donut: ["Donuts"],
+  icecream: ["Frozen Desserts"],
+  bagel: ["Bagels/Pretzels"],
+  sandwich: ["Sandwiches", "Jewish/Kosher", "Soups", "Soups/Salads/Sandwiches", "Sandwiches/Salads/Mixed Buffet"],
+  burger: ["Hamburgers"],
+  steak: ["Steakhouse"],
+  barbecue: ["Barbecue"],
   seafood: ["Seafood"],
   chicken: ["Chicken"],
   vegetarian: ["Vegan", "Vegetarian", "Salads"],
-  african: ["African", "Ethiopian"],
+  coffee: ["Coffee/Tea", "Juice, Smoothies, Fruit Salads", "Bottled Beverages"],
+  bar: ["Bar"],
 };
 
 const BY_LABEL = new Map<string, CuisineKind>(
