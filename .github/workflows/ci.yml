@@ -9,7 +9,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, worktree-CI-branch] # TEMPORARY: the branch, to try this out
+    branches: [main]
 
 permissions:
   contents: read
