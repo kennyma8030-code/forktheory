@@ -10,28 +10,11 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
-from .. import search
+from .. import ratelimit, search
 from ..city import Sub
 from ..models import Mention, SearchResponse
 
 router = APIRouter()
-
-
-def caller(request: Request):
-    """Whose search this is, for the rate limits only; never stored.
-
-    Behind Railway's edge the socket's peer is the proxy, so the address is
-    read from the headers the edge sets. The LAST X-Forwarded-For entry is
-    the one the edge itself appended; anything before it is whatever the
-    client sent and cannot be trusted to tell callers apart.
-    """
-    real = request.headers.get("x-real-ip")
-    if real:
-        return real.strip()
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[-1].strip()
-    return request.client.host if request.client else "unknown"
 
 
 @router.get("/api/search/vocabulary", summary="Words search understands without a model")
@@ -76,10 +59,12 @@ def query(
     """
     if not q.strip():
         raise HTTPException(status_code=422, detail="q is empty")
-    who = caller(request)
-    if not search.REQUESTS.allow(who):
-        raise HTTPException(status_code=429, detail="too many searches: wait a minute",
-                            headers={"Retry-After": "60"})
+    who, _ = ratelimit.caller(request)
+    wait = search.REQUESTS.take(who)
+    if wait:
+        raise HTTPException(status_code=429, headers=ratelimit.retry_after(wait),
+                            detail="Too many searches in a short time. "
+                                   f"Try again {ratelimit.in_words(wait)}.")
     return search.run(sub, q.strip(), mode, limit, who)
 
 

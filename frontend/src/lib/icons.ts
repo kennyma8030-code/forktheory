@@ -28,6 +28,8 @@ export const ICONS = {
   out: "<path d=\"M9 4H5v16h4M14 8l4 4-4 4M18 12H9\"/>",
   external: "<path d=\"M14 5h5v5M19 5l-8 8M11 6H6v12h12v-5\"/>",
   mail: "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3 7l9 6 9-6\"/>",
+  phone: "<path d=\"M6.5 3h3l1.5 4.5-2 1.5a12 12 0 0 0 6 6l1.5-2 4.5 1.5v3a2.5 2.5 0 0 1-2.7 2.5A16.5 16.5 0 0 1 4 5.7A2.5 2.5 0 0 1 6.5 3z\"/>",
+  globe: "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9s1.2-6.4 3.7-9z\"/>",
   shield: "<path d=\"M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z\"/><path d=\"M9 12l2 2 4-4\"/>",
   calendar: "<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M3 10h18M8 3v4M16 3v4\"/>",
   download: "<path d=\"M12 4v11M7 11l5 5 5-5M5 20h14\"/>",

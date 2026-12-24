@@ -39,6 +39,13 @@ export const capitalize =(s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** The city's licences write addresses in capitals: "205 EAST HOUSTON STREET". */
 export const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s-])([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase());
 
+const SHORT: Record<string, string> = { Street: "St", Avenue: "Ave", Boulevard: "Blvd", Place: "Pl", Road: "Rd", Parkway: "Pkwy" };
+const nth = (n: string) => n + (/1[1-3]$/.test(n) ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<string, string>)[n.slice(-1)] ?? "th");
+/** An address as it is said, from the licence's capitals: "943 1 AVENUE" is "943 1st Ave". */
+export const street = (address: string) => titleCase(address)
+  .replace(/ (Street|Avenue|Boulevard|Place|Road|Parkway)(?=$| (?:North|South|East|West)$)/, (_, kind: string) => ` ${SHORT[kind]}`)
+  .replace(/(?<=\S )(\d+)(?= (?:St|Ave|Pl|Rd)\b)/, nth);
+
 /** A restaurant's key shown as a name when no name is stored for it:
  *  "katzs delicatessen" as "Katzs Delicatessen". */
 export const capwords = (k: string) => k.split(" ").map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w)).join(" ");

@@ -20,8 +20,8 @@ from ..city import Sub
 from ..db import connection, fetch_all, fetch_one, fetch_value, get_conn
 from ..models import (CATEGORY_VOICE_FILTERS, Algo, AspectDetail, ImageOut, Mention,
                       MentionQuery, MentionSort, MomentumWindow, Page, RatingCategory,
-                      PlaceSummary, RestaurantDetail, LeaderboardRow, SimilarEvidence,
-                      SimilarPlace, SortOrder, Spelling, VoiceFilter)
+                      PlaceSummary, ResearchedDetails, RestaurantDetail, LeaderboardRow,
+                      SimilarEvidence, SimilarPlace, SortOrder, Spelling, VoiceFilter)
 from .admin import require_token
 from .ledger import build_rating, display_name, rating_only
 
@@ -88,9 +88,11 @@ def detail(entity_key: EntityKey, sub: Sub, algo: Algo = "v1",
     # Null rather than a 500 when the rating views are not built (ratings_for).
     ratings = queries.ratings_for(conn, sub, [entity_key], fetch_all, fetch_value)
     found = queries.place_summary(conn, sub, entity_key, fetch_one, fetch_value)
+    looked_up = queries.researched_details(conn, sub, entity_key, fetch_all, fetch_value)
     return RestaurantDetail(
         entity_key=entity_key,
         place_summary=PlaceSummary(**found) if found else None,
+        researched=ResearchedDetails(**looked_up) if looked_up else None,
         summary=LeaderboardRow(**summary),
         rating=build_rating(ratings.get(entity_key)),
         aspects=[AspectDetail(**a) for a in

@@ -157,11 +157,38 @@ export interface PlaceSummary {
   written_at: string | null;
 }
 
+/** One detail as it was read on `source_url` at `checked_at`. Text from another
+ *  website: a link in it is checked again where it is made (lib/details.ts). */
+export interface Looked<T> {
+  value: T;
+  source_url: string;
+  checked_at: string;
+  /** The one location it is true of; null where there are no branches to tell apart. */
+  branch_address: string | null;
+}
+
+export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+/** "11:00-22:00" ranges for each day, none when it is shut. An end can be
+ *  "24:00", or earlier than the start when it is after midnight. */
+export type Week = Record<Weekday, string[]>;
+
+/** What was looked up on a restaurant's own site; a part not found is null. */
+export interface Researched {
+  website: Looked<string> | null;
+  phone: Looked<string> | null;
+  /** "$" to "$$$$", from a menu and not from what commenters say. */
+  price_tier: Looked<string> | null;
+  hours: Looked<Week> | null;
+  dishes: Looked<string[]> | null;
+}
+
 export interface RestaurantDetail {
   entity_key: string;
   summary: RestaurantSummary;
   // An AI-written paragraph; null for the many places without one.
   place_summary?: PlaceSummary | null;
+  // Null for a place nobody looked up; absent from an older API.
+  researched?: Researched | null;
   aspects: AspectDetail[];
   top_dishes: FacetValue[];
   top_descriptors: FacetValue[];

@@ -1,11 +1,13 @@
 import { useId, useState, type CSSProperties } from "react";
 import type { LedgerItem, Location, RatedKey, RatingCategory, RestaurantDetail } from "../../api/types";
-import { capitalize, plural, titleCase, whereLine } from "../../lib/format";
+import { sameDoor } from "../../lib/details";
+import { capitalize, plural, street, whereLine } from "../../lib/format";
 import { RATED } from "../../lib/mine";
 import { people, quality } from "../../lib/rating";
 import { shareOf } from "../../lib/sorts";
 import { Icon } from "../Icon";
 import { Score } from "../ui/Score";
+import { Details, Sources } from "./Details";
 
 interface Props {
   item: LedgerItem;
@@ -23,7 +25,8 @@ const ASPECTS = RATED.filter((r): r is { key: RatingCategory; label: string } =>
 /** As many dishes as read as an answer to "what do I order", not a menu. */
 const DISHES = 5;
 
-/** What a place is scored on, what is said of it, and where it is. */
+/** What a place is scored on, what is said of it, and the facts of it: where
+ *  it is, and what its own site says of its hours and prices. */
 export function About({ item, detail, failed, onRetry, onTopic, onFind }: Props) {
   const waiting = !detail && !failed;
   return (
@@ -69,13 +72,6 @@ function Bar({ of, label, item, onPress }: { of: RatingCategory; label: string; 
   );
 }
 
-const SHORT: Record<string, string> = { Street: "St", Avenue: "Ave", Boulevard: "Blvd", Place: "Pl", Road: "Rd", Parkway: "Pkwy" };
-const nth = (n: string) => n + (/1[1-3]$/.test(n) ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<string, string>)[n.slice(-1)] ?? "th");
-/** An address as it is said, from the licence's capitals: "943 1 AVENUE" is "943 1st Ave". */
-const street = (address: string) => titleCase(address)
-  .replace(/ (Street|Avenue|Boulevard|Place|Road|Parkway)(?=$| (?:North|South|East|West)$)/, (_, kind: string) => ` ${SHORT[kind]}`)
-  .replace(/(?<=\S )(\d+)(?= (?:St|Ave|Pl|Rd)\b)/, nth);
-
 const directions = (name: string, at: string) =>
   `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([name, at].filter(Boolean).join(", "))}`;
 
@@ -98,32 +94,41 @@ function Info({ item, detail, onFind }: Pick<Props, "item" | "detail" | "onFind"
   const where = (l: Location) => (l.address ? whereLine(street(l.address), l.borough) : area ?? l.borough ?? "");
   const [first, ...rest] = known;
   const at = first ? where(first) : area ?? "";
+  // A closed place's site can stay up for years, still giving its hours.
+  const found = place?.closed ? null : detail?.researched ?? null;
+  const menu = eat.length ? [] : found?.dishes?.value ?? [];
+  const only = many <= 1 && !place?.is_chain ? first?.address : null;
   return (
-    <ul className="info">
-      {at && (
-        <li>
-          <Icon name="pin" size={17} />
-          <span className="info-at">{at}</span>
-          <a href={directions(item.name, at)} target="_blank" rel="noopener noreferrer">Directions</a>
-        </li>
-      )}
-      {rest.length > 0 ? (
-        <Others name={item.name} words={`${place?.is_chain ? "Chain, " : ""}${plural(many, "location", "locations")}`} at={rest.map(where)} unlisted={many - known.length} />
-      ) : place?.is_chain && (
-        <li><Icon name="map" size={17} /><span>Chain</span></li>
-      )}
-      {talked > 0 && <li><Icon name="users" size={17} /><span>{plural(talked, "person", "people")} talked about it</span></li>}
-      {eat.length > 0 && (
-        <li>
-          <Icon name="fork" size={17} />
-          <span>
-            {eat.map((d, i) => (
-              <span key={d}>{i > 0 && ", "}<button type="button" className="dish" data-tip="Comments that say this" onClick={() => onFind(d.toLowerCase())}>{d}</button></span>
-            ))}
-          </span>
-        </li>
-      )}
-    </ul>
+    <>
+      <ul className="info">
+        {at && (
+          <li>
+            <Icon name="pin" size={17} />
+            <span className="info-at">{at}</span>
+            <a href={directions(item.name, at)} target="_blank" rel="noopener noreferrer">Directions</a>
+          </li>
+        )}
+        {rest.length > 0 ? (
+          <Others name={item.name} words={`${place?.is_chain ? "Chain, " : ""}${plural(many, "location", "locations")}`} at={rest.map(where)} unlisted={many - known.length} />
+        ) : place?.is_chain && (
+          <li><Icon name="map" size={17} /><span>Chain</span></li>
+        )}
+        {found && <Details found={found} known={(branch) => only != null && sameDoor(only, branch)} />}
+        {talked > 0 && <li><Icon name="users" size={17} /><span>{plural(talked, "person", "people")} talked about it</span></li>}
+        {eat.length > 0 && (
+          <li>
+            <Icon name="fork" size={17} />
+            <span>
+              {eat.map((d, i) => (
+                <span key={d}>{i > 0 && ", "}<button type="button" className="dish" data-tip="Comments that say this" onClick={() => onFind(d.toLowerCase())}>{d}</button></span>
+              ))}
+            </span>
+          </li>
+        )}
+        {menu.length > 0 && <li><Icon name="fork" size={17} /><span>On the menu: {menu.join(", ")}</span></li>}
+      </ul>
+      {found && <Sources found={found} menu={menu.length > 0} />}
+    </>
   );
 }
 

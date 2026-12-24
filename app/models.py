@@ -321,6 +321,30 @@ class Location(BaseModel):
     borough: Optional[str] = None
 
 
+class Looked(BaseModel, Generic[T]):
+    """One detail as it was read on `source_url` at `checked_at`: a fact from
+    another website, which goes out of date, so it is shown with both.
+    `branch_address` is the one location it is true of, null where the place
+    has no branches to tell apart."""
+    value: T
+    source_url: str
+    checked_at: datetime
+    branch_address: Optional[str] = None
+
+
+class ResearchedDetails(BaseModel):
+    """What was looked up on a restaurant's own site, each part null when it
+    was not found. `price_tier` ($ to $$$$) is a usual main dish's price from
+    a menu, not what commenters say of the prices. `hours` has mon to sun, each a
+    list of HH:MM-HH:MM: empty when shut that day, ending at 24:00, or earlier
+    than it starts when that is after midnight."""
+    website: Optional[Looked[str]] = None
+    phone: Optional[Looked[str]] = None
+    price_tier: Optional[Looked[str]] = None
+    hours: Optional[Looked[dict[str, list[str]]]] = None
+    dishes: Optional[Looked[list[str]]] = None
+
+
 class RestaurantDetail(BaseModel):
     entity_key: str
     summary: LeaderboardRow
@@ -328,6 +352,8 @@ class RestaurantDetail(BaseModel):
     rating: Optional[Rating] = None
     # None for the many places without a summary (and where the table is absent).
     place_summary: Optional[PlaceSummary] = None
+    # None for a place nobody looked up (and where the table is absent).
+    researched: Optional[ResearchedDetails] = None
     aspects: list[AspectDetail]
     momentum: list[MomentumWindow]
     spellings: list[Spelling]

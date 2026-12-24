@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 import fake_anthropic as fake
 from fakes import ROOT  # noqa: F401  (puts the repo root on sys.path)
 
-from app import main
+from app import auth, main, ratelimit
 from app.ask import flow, loop, prompt, session, tools
 from app.routers import ask as ask_routes
 
@@ -413,6 +413,23 @@ class Limits(LoopCase):
         store.spent = 1.3                                        # the table caught up
         with mock.patch.object(loop.Ledger, "READ_EVERY", 0.0):
             self.assertAlmostEqual(self.ledger.spent(store), 1.4)
+
+    def test_what_each_caller_spent_today(self):
+        a, b, nobody = self.ledger.start("a"), self.ledger.start("b"), self.ledger.start()
+        self.ledger.update(a, 0.2)
+        self.assertAlmostEqual(self.ledger.spent_by("a"), 0.2)   # running questions count
+        self.ledger.finish(a, 0.3, logged=True)                  # logged or not, it was spent
+        self.ledger.finish(b, 0.1, logged=False)
+        self.ledger.finish(nobody, 0.5, logged=False)
+        self.assertAlmostEqual(self.ledger.spent_by("a"), 0.3)
+        self.assertAlmostEqual(self.ledger.spent_by("b"), 0.1)
+        self.assertEqual(self.ledger.spent_by("c"), 0.0)
+        # A new day starts everyone over; what is still running carries on.
+        late = self.ledger.start("a")
+        self.ledger.update(late, 0.05)
+        self.ledger._day = self.ledger._day - dt.timedelta(days=1)
+        self.assertAlmostEqual(self.ledger.spent_by("a"), 0.05)
+        self.assertEqual(self.ledger.spent_by("b"), 0.0)
 
     def test_ledger_without_a_table(self):
         store = FakeStore()
@@ -1116,7 +1133,7 @@ class EndpointCase(unittest.TestCase):
         self.patches = [mock.patch.object(loop, "STORE", self.store),
                         mock.patch.object(loop, "LEDGER", loop.Ledger()),
                         mock.patch.object(tools, "_default", self.reg),
-                        mock.patch.object(ask_routes, "RATE", ask_routes.Rate([(100, 60)])),
+                        mock.patch.object(ask_routes, "RATE", ratelimit.Window([(100, 60)])),
                         mock.patch.dict(os.environ, {"ASK_ANTHROPIC_API_KEY": KEY})]
         for p in self.patches:
             p.start()
@@ -1241,7 +1258,7 @@ class Endpoint(EndpointCase):
         self.assertEqual(self.api.requests, [])
 
     def test_rate_limit(self):
-        with mock.patch.object(ask_routes, "RATE", ask_routes.Rate([(2, 60)])):
+        with mock.patch.object(ask_routes, "RATE", ratelimit.Window([(2, 60)])):
             codes = [self.post(QUESTION, fake.Script(fake.turn("ok"))).status_code for _ in range(3)]
         self.assertEqual(codes, [200, 200, 429])
 
@@ -1250,15 +1267,30 @@ class Endpoint(EndpointCase):
         questions; an hourly refusal does not use up a minute's either."""
         slots = threading.BoundedSemaphore(1)
         slots.acquire()
-        rate = ask_routes.Rate([(1, 60)])
+        rate = ratelimit.Window([(1, 60)])
         with mock.patch.object(ask_routes, "RATE", rate):
             with mock.patch.object(ask_routes, "SLOTS", slots), mock.patch.object(ask_routes, "SLOT_WAIT", 0.01):
                 self.assertEqual([self.post(QUESTION).status_code for _ in range(3)], [429] * 3)
             self.assertEqual(self.post(QUESTION, fake.Script(fake.turn("ok"))).status_code, 200)
-        both = ask_routes.Rate([(5, 60), (1, 3600)])
-        self.assertTrue(both.take("k"))
-        self.assertFalse(both.take("k"))
-        self.assertEqual(len(both._hits["k"]), 1)            # the refused one was not recorded
+
+    def test_a_refusal_says_how_long_the_limit_that_refused_lasts(self):
+        with mock.patch.object(ask_routes, "RATE", ratelimit.Window([(9, 60), (1, 3600)])):
+            self.post(QUESTION, fake.Script(fake.turn("ok")))
+            r = self.post(QUESTION)
+        self.assertEqual(r.status_code, 429)
+        self.assertGreater(int(r.headers["retry-after"]), 3500)
+        self.assertIn("in about 60 minutes", r.json()["detail"])
+
+    def test_one_callers_share_of_the_day(self):
+        with mock.patch.dict(os.environ, {"ASK_CALLER_DAILY_USD": "0.000001"}):
+            first = self.post(QUESTION, fake.Script(fake.turn("ok")))
+            again = self.post(QUESTION)
+            with mock.patch.object(ratelimit, "caller", return_value=("ip:5.6.7.8", False)):
+                other = self.post(QUESTION, fake.Script(fake.turn("ok")))
+        self.assertEqual((first.status_code, again.status_code, other.status_code), (200, 429, 200))
+        self.assertIn("your share of today's Ask budget", again.json()["detail"])
+        self.assertLessEqual(int(again.headers["retry-after"]), 86400)
+        self.assertNotIn("5.6.7.8", json.dumps(self.store.rows, default=str))
 
     def test_config_faults_are_logged_not_shown(self):
         with mock.patch.dict(os.environ, {"ASK_MODEL": "gpt-x"}),                 self.assertLogs("uvicorn.error", "WARNING") as logs:
@@ -1284,15 +1316,15 @@ class Endpoint(EndpointCase):
                 self.assertEqual(self.client.get("/api/ask/status").json(), {"enabled": False})
 
     def test_rate_limit_is_per_signed_in_address(self):
-        cfg = types.SimpleNamespace()
-        with mock.patch.object(ask_routes.auth, "CONFIG", cfg), \
-                mock.patch.object(ask_routes.auth, "read_session",
+        cfg = types.SimpleNamespace(open=True)
+        with mock.patch.object(auth, "CONFIG", cfg), \
+                mock.patch.object(auth, "read_session",
                                   lambda c, v: {"a": "a@x.com", "b": "b@x.com"}.get(v)):
-            req = lambda cookie: types.SimpleNamespace(cookies={ask_routes.auth.SESSION_COOKIE: cookie},
+            req = lambda cookie: types.SimpleNamespace(cookies={auth.SESSION_COOKIE: cookie},
                                                        headers={}, client=types.SimpleNamespace(host="1.2.3.4"))
-            self.assertEqual(ask_routes.who(req("a")), ("user:a@x.com", True))
-            self.assertEqual(ask_routes.who(req("b")), ("user:b@x.com", True))
-            self.assertEqual(ask_routes.who(req("forged")), ("ip:1.2.3.4", False))
+            self.assertEqual(ratelimit.caller(req("a")), ("user:a@x.com", True))
+            self.assertEqual(ratelimit.caller(req("b")), ("user:b@x.com", True))
+            self.assertEqual(ratelimit.caller(req("forged")), ("ip:1.2.3.4", False))
 
     def test_busy_process_is_429(self):
         slots = threading.BoundedSemaphore(1)

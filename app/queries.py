@@ -27,6 +27,7 @@ from mention_weights or mention_v2 may use mentions: those ids are already
 live ones.
 """
 
+import json
 import re
 import time
 
@@ -472,6 +473,27 @@ def similar_evidence(conn, sub, entity_key, match_key, fetch_all, fetch_value):
             order by array_position(%s, found.comment_id)
         """, (sub, place, ids, ids))
     return out
+
+
+def researched_details(conn, sub, entity_key, fetch_all, fetch_value):
+    """{field: row} of what was looked up on the place's own site
+    (load_details.py). Empty for the many places nobody looked up, and where
+    the table is absent.
+
+    Read under the board's own name for the place and never through
+    entity_alias: a merge can fold one location into a chain, whose page would
+    then give that location's phone as the chain's (SPEC.md, "Researched
+    details")."""
+    if not fetch_value(conn, "select to_regclass('restaurant_details') is not null", default=False):
+        return {}
+    rows = fetch_all(conn, """
+        select field, value, source_url, checked_at, branch_address
+        from restaurant_details
+        where subreddit = %s and entity_key = %s
+    """, (sub, entity_key))
+    # Hours and dishes are JSON kept as text; load_details.py checked both.
+    return {r["field"]: dict(r, value=json.loads(r["value"])) if r["field"] in ("hours", "dishes") else r
+            for r in rows}
 
 
 def official_record(conn, sub, entity_key, fetch_one):

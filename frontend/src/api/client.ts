@@ -5,6 +5,7 @@ import type { Filters } from "../state/filters";
 import { HOME, currentCity, withCity } from "../state/city";
 import { Departure, clearTrip, isSignInRefusal, sendToSignIn, SIGN_IN_NEEDED, SIGN_IN_STUCK } from "../lib/signin";
 import { asEvent, sseSplit } from "../lib/ask";
+import { patiently } from "../lib/patience";
 
 const BASE: string = import.meta.env.VITE_API_BASE ?? "";
 
@@ -84,9 +85,12 @@ export const UNREADABLE = "The server's answer could not be read.";
 // Every request is one city's, so the city goes on here, once, and no
 // caller can forget it (state/city.ts). The landing page reads several
 // cities at once and names each one. Reads and Ask's one write share it:
-// the same sign-in refusal and the same error shape.
+// the same sign-in refusal and the same error shape. A read refused for a
+// second or two is asked again (lib/patience.ts); a question to Ask is not,
+// since its refusals are the reader's to know about.
 async function request<T>(path: string, init: RequestInit, city: string): Promise<T> {
-  const res = await fetch(BASE + withCity(path, city), { ...init, headers: { Accept: "application/json", ...init.headers } });
+  const go = () => fetch(BASE + withCity(path, city), { ...init, headers: { Accept: "application/json", ...init.headers } });
+  const res = init.method === "POST" ? await go() : await patiently(go, init.signal);
   if (res.status === 401) {
     const body: unknown = await res.clone().json().catch(() => null);
     if (isSignInRefusal(res.status, body)) return signIn(body);
@@ -103,10 +107,10 @@ async function request<T>(path: string, init: RequestInit, city: string): Promis
 // A change to what the reader keeps (/api/me). Never memoized and never
 // shared: it is one person's, and the answer is the state it left.
 async function send<T>(method: "PUT" | "DELETE", path: string, body?: unknown, city: string = currentCity()): Promise<T | null> {
-  const res = await fetch(BASE + withCity(path, city), {
+  const res = await patiently(() => fetch(BASE + withCity(path, city), {
     method, headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
     body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  }));
   if (res.status === 401) {
     const refusal: unknown = await res.clone().json().catch(() => null);
     if (isSignInRefusal(res.status, refusal)) return signIn(refusal);
