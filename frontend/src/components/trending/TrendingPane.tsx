@@ -1,12 +1,13 @@
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import type { FeedItem, LedgerItem } from "../../api/types";
 import { RISE_DAYS, type TrendTab, type Trending } from "../../hooks/useTrending";
 import { cuisineLabel } from "../../lib/cuisine";
 import { marked } from "../../lib/find";
 import { plural, redditUrl, whereLine } from "../../lib/format";
-import { EASE, calm } from "../../lib/motion";
+import { calm } from "../../lib/motion";
 import { agoWords, barsOf, riseOf, riseTip } from "../../lib/trending";
 import { Icon } from "../Icon";
+import { CommentHead, CommentText } from "../ui/Comment";
 import { Food } from "../ui/Food";
 import { Pane } from "../ui/Pane";
 import { Price } from "../ui/Price";
@@ -175,30 +176,6 @@ const SaidCard = memo(function SaidCard({ comment: c, onOpen, ...card }: CardPro
   const body = c.body.trim().replace(/\n\s*\n+/g, "\n");
   const names = useMemo(() => c.places.map((p) => p.name).filter((n) => n.length > 3), [c.places]);
   const url = c.was_deleted_later ? null : redditUrl(c.permalink);
-  const [whole, setWhole] = useState(false);
-  const [long, setLong] = useState(false);
-  const text = useRef<HTMLParagraphElement>(null);
-  const was = useRef(0);
-
-  // Whether it runs past the fold depends on the panel's width, so it is
-  // measured, and again when that changes.
-  useEffect(() => {
-    const el = text.current;
-    if (!el || whole) return;
-    const size = new ResizeObserver(() => setLong(el.scrollHeight > el.clientHeight + 4));
-    size.observe(el);
-    return () => size.disconnect();
-  }, [whole, body]);
-  useEffect(() => {
-    const el = text.current, from = was.current;
-    was.current = 0;
-    if (el && from && !calm()) el.animate([{ height: `${from}px` }, { height: `${el.offsetHeight}px` }], { duration: 300, easing: EASE });
-  }, [whole]);
-  const unfold = () => {
-    was.current = text.current?.offsetHeight ?? 0;
-    setWhole((w) => !w);
-  };
-
   return (
     <Card className="said" place={place.key} label={place.name} onOpen={onOpen} {...card}>
       <div className="said-h">
@@ -208,9 +185,8 @@ const SaidCard = memo(function SaidCard({ comment: c, onOpen, ...card }: CardPro
         </div>
       </div>
       <article className="cmt">
-        <p ref={text} className={whole ? "cmt-b" : "cmt-b cut"}>
-          {marked(body, names).map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : p.text))}
-        </p>
+        <CommentHead author={c.author} iso={c.created_utc} when={agoWords(c.created_utc)} />
+        <CommentText of={body}>{() => marked(body, names).map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : p.text))}</CommentText>
         {others.length > 0 && (
           <p className="said-also">
             {others.map((p) => <button key={p.key} type="button" className="textlink" onClick={() => onOpen(p.key)}>{p.name}</button>)}
@@ -218,8 +194,6 @@ const SaidCard = memo(function SaidCard({ comment: c, onOpen, ...card }: CardPro
         )}
         <div className="cmt-f">
           {c.score != null && <span className="up" aria-label={plural(c.score, "upvote", "upvotes")}><Icon name="up" size={13} stroke={2.4} />{c.score.toLocaleString()}</span>}
-          <time dateTime={c.created_utc}>{agoWords(c.created_utc)}</time>
-          {long && <button type="button" className="cmt-more" aria-expanded={whole} onClick={unfold}>{whole ? "Less" : "More"}</button>}
           {url && <a className="src" href={url} target="_blank" rel="noopener noreferrer" aria-label="Original post" data-tip="Original post"><Icon name="snoo" size={18} stroke={1.8} /></a>}
         </div>
       </article>

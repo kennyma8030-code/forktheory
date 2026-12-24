@@ -171,11 +171,7 @@ li > span > .price { margin-right: 8px }
 .cmts .cmt:hover { background: var(--face-on) }
 .cmts .cmt-b { white-space: pre-line }
 .cmt-s { color: var(--tone); display: flex }
-/* Who said it gives way before anything else in its line does. */
-.cmts .cmt-f > :not(.cmt-who) { flex-shrink: 0 }
-.cmt-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .cmt-gone { margin-left: auto; color: var(--off) }
-.cmt-more + .cmt-gone { margin-left: 0 }
 .cmt-skel { display: grid; gap: 12px }
 .cmts .cmt-skel { padding: 20px 16px }
 .cmt-skel .skel { height: 10px }

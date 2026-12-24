@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
 import { api } from "../../api/client";
 import type { CommentQuery, LevelSort, Mention, Page, RatedKey, SearchItem, SearchMatched } from "../../api/types";
 import { usePaged } from "../../hooks/usePaged";
@@ -7,12 +7,12 @@ import { findTerms, foldStart, marked, type Piece } from "../../lib/find";
 import { ago, plural, redditUrl } from "../../lib/format";
 import type { IconName } from "../../lib/icons";
 import { RATED } from "../../lib/mine";
-import { EASE, calm } from "../../lib/motion";
 import { whyTerms } from "../../lib/why";
 import { afterIds, afterPage, commentTotal, loaded, nextRequest, resultId, seenCount, type Loaded } from "../../lib/results";
 import { currentCity } from "../../state/city";
 import { Icon } from "../Icon";
 import { Dropdown, Option } from "../ui/Dropdown";
+import { CommentHead, CommentText } from "../ui/Comment";
 import { Glide } from "../ui/Glide";
 import { Switch } from "../ui/Tabs";
 import { ExtractionFieldList, ExtractionView } from "./ExtractionView";
@@ -260,7 +260,6 @@ const VOICED: Record<string, Mention["said"]> = { pos: "positive", neg: "negativ
 const NO_TERMS: string[] = [];
 /** A match further in than this is past the lines a cut comment shows. */
 const FOLD = 180;
-const GROW_MS = 300;
 
 /** A comment as it reads on the page it was written for: a link is its words
  *  and not its address, and a mark kept from being markup is only the mark. */
@@ -308,66 +307,34 @@ interface CardProps {
   full?: boolean;
 }
 
-/** One comment as evidence: what was said, whether it is for or against, how
- *  many agreed, who and when. A symbol links to the original post, only
+/** One comment as evidence: who and when, what was said, whether it is for or
+ *  against and how many agreed. A symbol links to the original post, only
  *  while that is still there. */
 export const CommentCard = memo(function CommentCard({ mention: m, name, terms = NO_TERMS, whole: words = false, turn = 0, dev, full = false }: CardProps) {
-  const [whole, setWhole] = useState(false);
-  const [long, setLong] = useState(false);
   const [extraction, setExtraction] = useState(false);
-  const text = useRef<HTMLParagraphElement>(null);
-  // How tall the cut text was, for the whole of it to grow from and go back to.
-  const short = useRef(0);
-
   const body = useMemo(() => plain(m.body ?? ""), [m.body]);
   // Cut to where the words looked for are, when they are past the first lines.
-  const from = whole ? 0 : foldStart(body, terms, FOLD, 60);
-  useEffect(() => {
-    const el = text.current;
-    if (!el || whole) return;
-    const size = new ResizeObserver(() => el.clientHeight && setLong(from > 0 || el.scrollHeight > el.clientHeight + 4));
-    size.observe(el);
-    return () => size.disconnect();
-  }, [whole, from, body, extraction]);
-
-  const glide = (el: HTMLElement, a: number, b: number) =>
-    el.animate([{ height: `${a}px`, overflow: "hidden" }, { height: `${b}px`, overflow: "hidden" }], { duration: GROW_MS, easing: EASE });
-  useLayoutEffect(() => {
-    const el = text.current;
-    if (el && whole && short.current && !calm()) glide(el, short.current, el.offsetHeight);
-  }, [whole]);
-  const flip = () => {
-    const el = text.current;
-    if (!el) return;
-    if (!whole) {
-      short.current = el.offsetHeight;
-      setWhole(true);
-    } else if (calm()) setWhole(false);
-    else glide(el, el.offsetHeight, short.current).onfinish = () => setWhole(false);
-  };
+  const from = foldStart(body, terms, FOLD, 60);
 
   // A list asked for with its extractions carries each row's own (null for a
   // row an older prompt wrote); a search's evidence does not.
   const inline = dev && m.extraction !== undefined;
-  const author = m.author && m.author !== "[deleted]" ? m.author : null;
   const url = m.was_deleted_later ? null : redditUrl(m.permalink);
   const told = m.voice ? VOICED[m.voice] : m.said;
   const said = told ? SAID[told] : null;
   return (
     <li className={["cmt", said?.tone].filter(Boolean).join(" ")} data-key={m.mention_id} style={{ "--i": turn } as CSSProperties}>
+      <CommentHead author={m.author} iso={m.created_utc} when={ago(m.created_utc)} />
       {extraction ? <ExtractionView itemId={m.comment_id} full={full} /> : (
-        <p className={whole ? "cmt-b" : "cmt-b cut"} ref={text}>
-          {from > 0 && "…"}<Said text={from ? body.slice(from) : body} terms={terms} words={words} names={[name ?? "", m.restaurant_raw ?? ""]} />
-        </p>
+        <CommentText of={body} ahead={from > 0}>
+          {(all) => <>{from > 0 && !all && "…"}<Said text={all ? body : body.slice(from)} terms={terms} words={words} names={[name ?? "", m.restaurant_raw ?? ""]} /></>}
+        </CommentText>
       )}
       <p className="cmt-f">
         {said && <span className="cmt-s" role="img" aria-label={said.word} data-tip={said.word}><Icon name={said.icon} size={15} /></span>}
         {m.score != null && (
           <span className="up" aria-label={plural(m.score, "upvote", "upvotes")}><Icon name="up" size={13} stroke={2.4} /><span>{m.score.toLocaleString()}</span></span>
         )}
-        {m.created_utc && <time dateTime={m.created_utc}>{ago(m.created_utc)}</time>}
-        {author && <span className="cmt-who">{author}</span>}
-        {long && !extraction && <button type="button" className="cmt-more" aria-expanded={whole} onClick={flip}>{whole ? "Less" : "More"}</button>}
         {url ? (
           <a className="src" href={url} target="_blank" rel="noopener noreferrer" aria-label={m.thread_title ? `Original post, ${m.thread_title}` : "Original post"} data-tip="Original post">
             <Icon name="snoo" size={18} stroke={1.8} />

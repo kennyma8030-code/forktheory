@@ -22,8 +22,8 @@
 .said-h { display: flex; align-items: center }
 .card .said-h .who { margin-right: 0 }
 .said .cmt { padding: 10px 0 0 2px }
-.said .cmt-b { white-space: pre-line; overflow: hidden }
-.said :is(.cmt-more, .src) { position: relative; z-index: 1 }
+.said .cmt-b { white-space: pre-line }
+.said .src { position: relative; z-index: 1 }
 .said-also { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; line-height: 20px }
 
 /* ---- Not yet ---- */
