@@ -13,8 +13,9 @@ export const people = (r: { pos: number; neg: number }) => r.pos + r.neg;
  *  minimum number of people has no score to show. */
 export const isRankable = (r: Rating | null | undefined): boolean => !!r && r.rankable && r.pct_pos != null;
 
-/** A whole percent as a score out of ten: 74 reads 7.4, and 100 reads 10. */
-export const outOfTen = (percent: number): string => (percent >= 100 ? "10" : (percent / 10).toFixed(1));
+/** A whole percent as a score out of ten: 74 reads 7.4, and 100
+ *  reads 10.0, so a round score lines up with the rest. */
+export const outOfTen = (percent: number): string => (percent / 10).toFixed(1);
 
 /** The colour of a percentage, as an inline style: `--q` is the whole
  *  percent, and `.q` (styles/global.css) turns it into a hue from red at 0

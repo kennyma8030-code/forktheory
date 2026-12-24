@@ -17,7 +17,7 @@ test("not rankable means no score", () => {
 });
 
 test("a score is out of ten with one decimal, and a perfect one is a plain 10", () => {
-  assert.deepEqual([0, 9, 70, 74, 99, 100].map(outOfTen), ["0.0", "0.9", "7.0", "7.4", "9.9", "10"]);
+  assert.deepEqual([0, 9, 70, 74, 99, 100].map(outOfTen), ["0.0", "0.9", "7.0", "7.4", "9.9", "10.0"]);
 });
 
 test("a score's colour is asked for by its whole percent, held to the scale", () => {
