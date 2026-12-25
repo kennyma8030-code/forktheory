@@ -151,23 +151,15 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1 }
 .dd-menu .sb { right: 0 }
 @media (pointer: coarse) { .sb { display: none } }
 
-/* ---- A food's picture, a score's ring, a face ---- */
+/* ---- A food's picture, a score, a face ---- */
 .tile { flex-shrink: 0; width: var(--size); height: var(--size); display: flex; align-items: center; justify-content: center }
 .tile svg.food { transition: transform .4s var(--spring) }
 .pal-r:hover .tile svg.food { transform: scale(1.08) rotate(-4deg) }
-/* Coloured as every score is, by --q against the city's average (global.css .q). */
-.ring { position: relative; flex-shrink: 0; width: var(--size); height: var(--size); display: flex; align-items: center; justify-content: center }
-.ring svg { position: absolute; inset: 0; transform: rotate(-90deg) }
-.ring circle { fill: none }
-.ring-t { stroke: var(--track) }
-.ring-v { stroke: var(--q-color); stroke-linecap: round; stroke-dasharray: var(--full); stroke-dashoffset: var(--off-at); animation: ring-in 1s .1s var(--out) backwards; transition: stroke-dashoffset .8s var(--out), stroke var(--move) }
-@keyframes ring-in { from { stroke-dashoffset: var(--full) } }
-.ring b { color: var(--ink); font-size: calc(var(--size) * .31); font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums }
-.ring.none b { color: var(--off) }
+/* Coloured by --q against the city's average (global.css .q). */
 .score { font-weight: 650; letter-spacing: -.01em; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums lining-nums }
 .score.none { color: var(--off) }
 :root[data-theme="day"] .score { filter: brightness(.86) }
-/* The one number on a card. By night a low score is mixed with white, or its red
+/* The one number beside a name. By night a low score is mixed with white, or its red
    sinks into the card; by day every one is mixed with black. */
 .score.big { flex-shrink: 0; font-size: 22px; font-weight: 620; line-height: 26px; letter-spacing: -.025em }
 .score.big.q.q { color: color-mix(in oklab, var(--q-color) calc(70% + var(--q-low) * 30%), #fff); transition: color .2s }

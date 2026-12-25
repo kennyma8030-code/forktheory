@@ -17,7 +17,7 @@ import { Dropdown, Option } from "../ui/Dropdown";
 import { Facts } from "../ui/Facts";
 import { Food, Tile } from "../ui/Food";
 import { Pane } from "../ui/Pane";
-import { Ring } from "../ui/Score";
+import { Score } from "../ui/Score";
 import { FlowPanel } from "./FlowPanel";
 import "./Ask.css";
 
@@ -398,7 +398,7 @@ function Hit({ href, onClick, place: p, current }: { href: string; onClick: (e: 
   return (
     <a className="hit" href={href} onClick={onClick} aria-current={current || undefined}>
       <span className="who"><span className="name">{p.name}</span><Facts of={[p.cuisine && cuisineLabel(p.cuisine), p.area]} /></span>
-      <Ring pct={p.pct} size={44} width={3.5} />
+      <Score big pct={p.pct} />
     </a>
   );
 }

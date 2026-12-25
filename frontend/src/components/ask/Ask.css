@@ -49,7 +49,7 @@
 .pick-c > p { margin-top: 12px; color: var(--ink-2); font-size: 14.5px; line-height: 22px; text-wrap: pretty; overflow-wrap: anywhere }
 .named { display: flex; flex-direction: column; gap: 10px }
 .named .pick-c { padding: 11px 17px }
-.hit { color: var(--ink); display: flex; align-items: center; text-decoration: none; border-radius: 8px }
+.hit { color: var(--ink); display: flex; align-items: flex-start; text-decoration: none; border-radius: 8px }
 .hit .name { display: block }
 .hit:hover .name { text-decoration: underline; text-decoration-color: var(--rim-2); text-underline-offset: 4px }
 

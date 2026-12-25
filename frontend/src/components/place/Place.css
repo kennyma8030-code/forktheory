@@ -35,11 +35,12 @@
 .place-scroll { animation: place-in .28s var(--out) }
 @keyframes place-in { from { opacity: 0; transform: translateY(8px) } }
 .place-main { padding: 4px var(--edge) 0 }
-.place-head { min-height: 56px; display: flex; align-items: center }
+.place-head { min-height: 56px; display: flex; align-items: flex-start }
+.place-head .score.big { font-size: 28px; line-height: 33px }
 .place-head h1.name { font-size: 27px; line-height: 33px; white-space: normal; text-wrap: balance; overflow-wrap: anywhere; outline: none }
 .place-head .meta { margin-top: 2px; font-size: 14px; line-height: 20px }
 .place-shut { color: var(--neg); font-size: 14px; font-weight: 600; line-height: 20px; animation: rise .28s var(--out) }
-.place-score { flex-shrink: 0; padding: 0; border: 0; border-radius: 50%; background: none; transition: transform .24s var(--spring) }
+.place-score { flex-shrink: 0; padding: 0; border: 0; border-radius: 8px; background: none; transition: transform .24s var(--spring) }
 .place-score:hover { transform: scale(1.06) }
 .place .tabs { position: sticky; top: 0; z-index: 3; margin-top: 12px; padding: 0 var(--edge); border: 0; background: var(--sheet); justify-content: center }
 .place .tabs::after { content: ""; position: absolute; inset: auto var(--edge) 0; height: 1px; background: var(--rim) }
@@ -48,7 +49,7 @@
 
 .place-wait { padding: 4px var(--edge) 0 }
 .place-wait .place-head { margin-bottom: 92px }
-.place-wait .place-head > .skel { flex-shrink: 0; width: 46px; height: 46px; border-radius: 50% }
+.place-wait .place-head > .skel { flex-shrink: 0; width: 42px; height: 22px; margin-top: 5px }
 .place-wait .who .skel { width: 62%; height: 18px }
 .place-wait .who .skel + .skel { width: 40%; height: 12px; margin-top: 10px }
 .place-wait > .skel { height: 10px; margin-bottom: 24px }
@@ -129,6 +130,7 @@
 }
 .sim:hover, .sim.on { background: var(--face-on) }
 .sim-h { display: flex; align-items: center; justify-content: space-between }
+.sim-h .score.big { font-size: 19px }
 .sim .name { margin-top: 10px; font-size: 15px; line-height: 20px }
 /* The words sit at the foot of every card, however many lines the longest takes. */
 .sim-why { position: relative; z-index: 1; margin: 8px -8px 0; padding: 6px 8px; border: 0; border-radius: 9px; background: none; color: var(--ink-2); display: flex; align-items: flex-start; gap: 6px; font-size: 13px; line-height: 18px; text-align: left; transition: background-color var(--move), color var(--move) }

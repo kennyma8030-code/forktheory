@@ -11,7 +11,7 @@ import { currentCity } from "../../state/city";
 import { Icon } from "../Icon";
 import { Facts } from "../ui/Facts";
 import { Saves, type Keepable } from "../ui/Saves";
-import { Ring, Score } from "../ui/Score";
+import { Score } from "../ui/Score";
 import { Scroller } from "../ui/Scroller";
 import { Tabs } from "../ui/Tabs";
 import { About } from "./About";
@@ -159,7 +159,7 @@ function Body({ item, place, detail, match, onOpen, dev, heading, tab, onTab, or
   const onTopic = (topic: RatedKey) => show({ topic, by: "high" });
 
   const rated = item.rating ? people(item.rating) : 0;
-  const ring = <Ring pct={place.pct} />;
+  const score = <Score big pct={place.pct} />;
   return (
     <Scroller className="scroll place-scroll" box={box} onScroll={(e) => onPast(e.currentTarget.scrollTop > PAST)}>
       <div className="place-main" ref={main}>
@@ -170,8 +170,8 @@ function Body({ item, place, detail, match, onOpen, dev, heading, tab, onTab, or
             {known?.summary.closed && <p className="place-shut">Closed</p>}
           </div>
           {rated > 0 ? (
-            <button type="button" className="place-score" data-tip={`${plural(rated, "person", "people")} rated it`} onClick={() => onTopic("overall")}>{ring}</button>
-          ) : ring}
+            <button type="button" className="place-score" data-tip={`${plural(rated, "person", "people")} rated it`} onClick={() => onTopic("overall")}>{score}</button>
+          ) : score}
         </div>
       </div>
       <Tabs tabs={TABS} value={tab} onChange={onTab} label={item.name} />

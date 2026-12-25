@@ -10,7 +10,7 @@ import { currentCity } from "../../state/city";
 import { Icon } from "../Icon";
 import { Facts } from "../ui/Facts";
 import { Tile } from "../ui/Food";
-import { Ring } from "../ui/Score";
+import { Score } from "../ui/Score";
 import { CommentCard } from "./Comments";
 
 /** How long it takes to fold away (styles/ui.css .fold). */
@@ -51,7 +51,7 @@ export function Similar({ entityKey, name, ready, onOpen }: Props) {
             return (
               <li key={p.entity_key} className={open ? "sim on" : "sim"} style={{ "--i": i } as CSSProperties}>
                 <button type="button" className="card-go" aria-label={p.name} onClick={() => onOpen(p.entity_key)} />
-                <div className="sim-h"><Tile kind={cuisineKind(p.cuisine)} size={34} /><Ring pct={p.pct} size={40} width={3.5} /></div>
+                <div className="sim-h"><Tile kind={cuisineKind(p.cuisine)} size={34} /><Score big pct={p.pct} /></div>
                 <h3 className="name">{p.name}</h3>
                 <Facts of={[p.cuisine && cuisineLabel(p.cuisine), p.area]} />
                 <button type="button" className="sim-why" aria-expanded={open} aria-controls={id} aria-label={whyLabel(p)} data-tip="Comments that say this" onClick={() => setAsked(open ? null : p)}>
