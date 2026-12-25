@@ -41,11 +41,11 @@
 .td-go b { text-decoration: underline transparent; text-underline-offset: 4px; transition: text-decoration-color var(--move) }
 .tr:hover .td-go b { text-decoration-color: var(--rim-2) }
 .td-gone { color: var(--muted) }
-.td-note, .td-where { color: var(--muted); font-size: 13px; font-weight: 500; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.td-note { color: var(--muted); font-size: 13px; font-weight: 500; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 /* Unfolded, the note is read in full below, so its one line goes. */
 .td-note { height: 18px; transition: height .36s var(--out), opacity var(--move) }
 .open .td-note { height: 0; opacity: 0 }
-.td-where, .td-fold.icon-btn { display: none }
+.facts.td-where, .td-fold.icon-btn { display: none }
 :is(.td-city, .td-cui) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .tr .score { padding: 0; font-size: 16px; text-align: left }
 .td-l { display: flex; align-items: center; gap: 8px }
@@ -109,7 +109,7 @@
   .tbl { --cols: minmax(0, 1fr) 64px 104px 72px }
   .tbl.want { --cols: minmax(0, 1fr) 64px 72px }
   :is(.td-city, .td-cui) { display: none }
-  .td-where { display: block }
+  .facts.td-where { display: flex }
   .td-note { display: none }
 }
 @media (hover: none) {

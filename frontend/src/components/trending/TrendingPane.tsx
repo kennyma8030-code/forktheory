@@ -3,11 +3,12 @@ import type { FeedItem, LedgerItem } from "../../api/types";
 import { RISE_DAYS, type TrendTab, type Trending } from "../../hooks/useTrending";
 import { cuisineLabel } from "../../lib/cuisine";
 import { marked } from "../../lib/find";
-import { plural, redditUrl, whereLine } from "../../lib/format";
+import { plural, redditUrl } from "../../lib/format";
 import { calm } from "../../lib/motion";
 import { agoWords, barsOf, riseOf, riseTip } from "../../lib/trending";
 import { Icon } from "../Icon";
 import { CommentHead, CommentText } from "../ui/Comment";
+import { Facts } from "../ui/Facts";
 import { Food } from "../ui/Food";
 import { Pane } from "../ui/Pane";
 import { Price } from "../ui/Price";
@@ -134,7 +135,7 @@ function Card({ className, place, label, turn, open, hot, onOpen, onHot, childre
   const mouse = (key: string | null) => (e: PointerEvent) => e.pointerType === "mouse" && onHot(key);
   return (
     <li
-      className={`card bare ${className}${open ? " open" : ""}${hot ? " hot" : ""}`} data-key={place} style={{ "--i": turn } as CSSProperties}
+      className={`card ${className}${open ? " open" : ""}${hot ? " hot" : ""}`} data-key={place} style={{ "--i": turn } as CSSProperties}
       onPointerEnter={mouse(place)} onPointerLeave={mouse(null)}
     >
       <button
@@ -153,8 +154,8 @@ const RiseCard = memo(function RiseCard({ item, onOpen, ...card }: CardProps & {
     <Card className="trend" place={item.entity_key} label={`${item.name}, ${tip}`} onOpen={onOpen} {...card}>
       <div className="card-head">
         <div className="who">
-          <h2 className="name">{item.name}</h2>
-          <div className="meta-l"><p className="meta">{whereLine(item.cuisine && cuisineLabel(item.cuisine), item.neighborhood ?? item.borough) || " "}</p><Price tier={item.price_tier} /></div>
+          <div className="name-l"><h2 className="name">{item.name}</h2><Price tier={item.price_tier} /></div>
+          <Facts of={[item.cuisine && cuisineLabel(item.cuisine), item.neighborhood ?? item.borough]} />
         </div>
         {/* Lifted over the card's button so that it can have a tip, and so
             it opens the place itself. The button is the one for the keyboard. */}
@@ -181,7 +182,7 @@ const SaidCard = memo(function SaidCard({ comment: c, onOpen, ...card }: CardPro
       <div className="said-h">
         <div className="who">
           <h2 className="name">{place.name}</h2>
-          {(place.cuisine || place.neighborhood) && <p className="meta">{whereLine(place.cuisine && cuisineLabel(place.cuisine), place.neighborhood)}</p>}
+          {(place.cuisine || place.neighborhood) && <Facts of={[place.cuisine && cuisineLabel(place.cuisine), place.neighborhood]} />}
         </div>
       </div>
       <article className="cmt">
@@ -207,7 +208,7 @@ function Skeletons({ tab }: { tab: TrendTab }) {
   return (
     <>
       {Array.from({ length: tab === "rising" ? 9 : 5 }, (_, i) => (
-        <li key={i} className={`card bare soon ${tab === "rising" ? "trend" : "said"}`} aria-hidden="true" style={{ "--i": i } as CSSProperties}>
+        <li key={i} className={`card soon ${tab === "rising" ? "trend" : "said"}`} aria-hidden="true" style={{ "--i": i } as CSSProperties}>
           <div className={tab === "rising" ? "card-head" : "said-h"}>
             <div className="who"><span className="skel" /><span className="skel" /></div>
             {tab === "rising" && <span className="skel soon-n" />}

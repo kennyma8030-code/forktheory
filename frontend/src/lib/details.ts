@@ -1,7 +1,7 @@
 // A restaurant's own details as its page says them (place/Details.tsx): its
 // hours as a week, its links, its price in a word. Pure and free of runtime
 // imports, so it can be tested on its own (frontend/tests).
-import type { Looked, Researched, Week, Weekday } from "../api/types";
+import type { Week, Weekday } from "../api/types";
 
 export const WEEKDAYS: { key: Weekday; label: string }[] = [
   { key: "mon", label: "Monday" }, { key: "tue", label: "Tuesday" }, { key: "wed", label: "Wednesday" }, { key: "thu", label: "Thursday" },
@@ -58,32 +58,8 @@ export function webLink(text: string): { href: string; host: string } | null {
 
 const PRICES = ["Inexpensive", "Moderate", "Expensive", "Very expensive"];
 
-/** "$$" in a word. Not in dollars: a set menu's tier is not a main's price. */
+/** "$$" in a word, for a screen reader. Not in dollars: a set menu's tier is not a main's price. */
 export const priceWord = (tier: string): string | null => (/^\${1,4}$/.test(tier) ? PRICES[tier.length - 1] : null);
-
-export interface Checked {
-  /** "Dec 23, 2026" */
-  day: string;
-  /** What was read that day, and the page each was read on. */
-  of: { what: string; href: string; host: string }[];
-}
-
-const SOURCED: [keyof Researched, string][] = [["hours", "hours"], ["phone", "phone"], ["price_tier", "price"], ["dishes", "menu"]];
-
-/** Where the details were read and when, a line for each day they were read
- *  on. The website is left out: it is its own source. So are the dishes,
- *  unless the page lists them (`menu`). */
-export function sources(r: Researched, menu: boolean): Checked[] {
-  const days = new Map<string, Checked["of"]>();
-  for (const [field, what] of SOURCED) {
-    const found: Looked<unknown> | null = field === "dishes" && !menu ? null : r[field];
-    const at = found && webLink(found.source_url);
-    if (!at) continue;
-    const day = new Date(found.checked_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-    days.set(day, [...(days.get(day) ?? []), { what, ...at }]);
-  }
-  return [...days].map(([day, of]) => ({ day, of }));
-}
 
 /** Whether an address is the only one the page shows for the place, by its
  *  number: a licence and a website spell the rest of a street differently. */

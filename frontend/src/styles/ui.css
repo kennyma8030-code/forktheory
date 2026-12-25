@@ -12,18 +12,20 @@ svg.i, svg.food { display: block; flex-shrink: 0 }
    number and its word are never a bold figure and a thin label. ---- */
 .meta, .count, .people { color: var(--muted); font-size: 13px; font-weight: 500; letter-spacing: .002em }
 .meta { line-height: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+/* Facts beside each other, with space for a separator. The last gives way. */
+.facts { display: flex; gap: 12px }
+.facts > span { flex-shrink: 0 }
+.facts > span:last-child { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis }
 .count, .people { display: inline-flex; align-items: center; gap: 6px; line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums }
 .count svg.i, .people svg.i { opacity: .85 }
 .name { min-width: 0; font-family: var(--display); font-size: 19px; font-weight: 650; line-height: 26px; letter-spacing: -.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .who { flex: 1; min-width: 0; margin: 0 14px }
 /* Nothing before it: the name starts where the text around it does. */
 .who:first-child { margin-left: 0 }
-/* Where a place is, and its price after it: the words give way, the price does not. */
-.meta-l { display: flex; align-items: baseline; gap: 10px }
-.meta-l .meta { min-width: 0 }
+/* A name and its price after it: the name gives way, the price does not. */
+.name-l { height: 26px; display: flex; align-items: baseline; gap: 9px }
 .price { flex-shrink: 0; font-weight: 600 }
-.price i { color: var(--off); font-style: normal; font-weight: 500; opacity: .6 }
-.meta-l .price { font-size: 13px; line-height: 19px; color: var(--ink-2) }
+.name-l .price { color: var(--ink-2); font-size: 13.5px; font-weight: 500 }
 
 /* ---- Buttons ---- */
 .btn {
@@ -165,6 +167,12 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1 }
 .score { font-weight: 650; letter-spacing: -.01em; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums lining-nums }
 .score.none { color: var(--off) }
 :root[data-theme="day"] .score { filter: brightness(.86) }
+/* The one number on a card. By night a low score is mixed with white, or its red
+   sinks into the card; by day every one is mixed with black. */
+.score.big { flex-shrink: 0; font-size: 22px; font-weight: 620; line-height: 26px; letter-spacing: -.025em }
+.score.big.q.q { color: color-mix(in oklab, var(--q-color) calc(70% + var(--q-low) * 30%), #fff); transition: color .2s }
+:root[data-theme="day"] .score.big { filter: none }
+:root[data-theme="day"] .score.big.q { color: color-mix(in oklab, var(--q-color) 71%, #000) }
 .smile { flex-shrink: 0; display: block; fill: none; stroke: var(--f); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
 .smile circle { fill: color-mix(in oklab, var(--f) 16%, transparent) }
 .great { --f: var(--dot-great) } .good { --f: var(--dot-good) } .fine { --f: var(--dot-fine) } .poor { --f: var(--dot-poor) } .bad { --f: var(--dot-bad) }
@@ -187,14 +195,16 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1 }
 @keyframes save-pop { 0% { transform: scale(.5) } 60% { transform: scale(1.22) } }
 @keyframes burst { from { opacity: .7; transform: scale(.6) } to { opacity: 0; transform: scale(1.35) } }
 
-/* ---- A card on a panel: a restaurant, wherever one is listed ---- */
+/* ---- A card on a panel: a restaurant, wherever one is listed. It is
+   matte: one flat tone with no outline or lit edge, on a wide faint shadow. ---- */
 .cards { padding: 2px var(--edge) 4px; display: flex; flex-direction: column; gap: 10px }
 .card {
-  position: relative; padding: 15px 17px 15px 7px; border-radius: var(--r-card); background: var(--card); box-shadow: var(--lift); cursor: pointer;
-  transition: background-color .2s; animation: card-in .5s calc(var(--i, 0) * 45ms) var(--out) backwards;
+  --pad: 17px; position: relative; padding: 14px var(--pad); border-radius: 17px; background: var(--soft); box-shadow: var(--soft-lift); cursor: pointer;
+  transition: background-color .2s, box-shadow .28s; animation: card-in .5s calc(var(--i, 0) * 45ms) var(--out) backwards;
 }
 @keyframes card-in { from { opacity: 0; transform: translateY(14px) } }
-.card:hover, .card.hot { background: var(--card-up) }
+.card:hover, .card.hot { background: var(--soft-up); box-shadow: var(--soft-lift-up) }
+.card .name { font-size: 19.5px; font-weight: 600; letter-spacing: -.016em }
 .card.open { --muted: var(--ink-2); background: var(--pick) }
 
 /* ---- What somebody said (ui/Comment.tsx) ---- */

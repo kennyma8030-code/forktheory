@@ -1,22 +1,19 @@
 import { memo, type CSSProperties, type ReactNode } from "react";
 import type { RatedKey } from "../../api/types";
 import { cuisineLabel } from "../../lib/cuisine";
-import { whereLine } from "../../lib/format";
 import { Price } from "../ui/Price";
 import { Saves, type Keepable } from "../ui/Saves";
-import { Ring } from "../ui/Score";
+import { Score } from "../ui/Score";
 
 interface Props {
   place: Keepable;
-  /** Its place in the list; absent where the list is in no order of merit. */
-  rank?: number;
   /** Where it is: its neighborhood, or the wider area when that is all there is. */
   area: string | null | undefined;
-  /** The score in the ring, when it is not the place's own as a whole. */
+  /** The score it shows, when it is not the place's own as a whole. */
   score?: { pct: number | null; of: RatedKey };
   /** Its price tier, on a ranked list. */
   price?: string | null;
-  /** One line under the name. */
+  /** A line or two under the name. */
   why?: ReactNode;
   /** Its place among the ones that arrive together, which it waits its turn by. */
   turn?: number;
@@ -30,18 +27,21 @@ interface Props {
 }
 
 /**
- * A restaurant as a list shows it: what it is, one line on why, and its
- * score. Memoised because a list runs to hundreds of cards and the pointer
- * moving over them changes only two.
+ * A restaurant as a list shows it: its name, price and score, a line or two
+ * on why, and at its foot what it is, where it is and the reader's two marks.
+ * Without a why there is no line to stand under, so the foot moves up to the
+ * name, and with nothing to put in a foot the marks join the name or the why.
+ * Memoised because a list runs to hundreds of cards and the pointer moving
+ * over them changes only two.
  *
  * The whole card opens the place. It holds buttons of its own, and a button
  * cannot hold another, so what opens it is a button laid under them.
  */
-export const PlaceCard = memo(function PlaceCard({ place, rank, area, score, price, why, turn = 0, open, hot, gone, onOpen, onHot }: Props) {
-  const key = place.entity_key;
+export const PlaceCard = memo(function PlaceCard({ place, area, score, price, why, turn = 0, open, hot, gone, onOpen, onHot }: Props) {
+  const key = place.entity_key, cuisine = place.cuisine && cuisineLabel(place.cuisine), foot = !!(cuisine || area);
   return (
     <li
-      className={`card${open ? " open" : ""}${hot ? " hot" : ""}${gone ? " gone" : ""}${rank == null ? " bare" : ""}`} data-key={key} style={{ "--i": turn } as CSSProperties}
+      className={`card${open ? " open" : ""}${hot ? " hot" : ""}${gone ? " gone" : ""}${why ? "" : foot ? " brief" : " only"}`} data-key={key} style={{ "--i": turn } as CSSProperties}
       onPointerEnter={(e) => e.pointerType === "mouse" && onHot(key)} onPointerLeave={(e) => e.pointerType === "mouse" && onHot(null)}
     >
       {!gone && (
@@ -51,14 +51,19 @@ export const PlaceCard = memo(function PlaceCard({ place, rank, area, score, pri
         />
       )}
       <div className="card-head">
-        {rank != null && <span className="rank">{rank}</span>}
-        <div className="who">
-          <div className="name-l"><h2 className="name">{place.name}</h2><Saves place={place} /></div>
-          <div className="meta-l"><p className="meta">{whereLine(place.cuisine && cuisineLabel(place.cuisine), area) || " "}</p><Price tier={price} /></div>
-        </div>
-        <Ring pct={score ? score.pct : place.pct} of={score?.of} />
+        <div className="name-l"><h2 className="name">{place.name}</h2><Price tier={price} /></div>
+        {!why && !foot && <Saves place={place} />}
+        <Score big pct={score ? score.pct : place.pct} of={score?.of} />
       </div>
-      {why && <p className="why">{why}</p>}
+      {why && (foot ? <p className="why">{why}</p> : <div className="why-l"><p className="why">{why}</p><Saves place={place} /></div>)}
+      {foot && (
+        <div className="card-foot">
+          {/* Where both do not fit, a long cuisine gives way before the neighborhood. */}
+          {cuisine && <span className={cuisine.length > 9 ? "cui long" : "cui"}>{cuisine}</span>}
+          {area && <span className="area">{area}</span>}
+          <Saves place={place} />
+        </div>
+      )}
     </li>
   );
 });

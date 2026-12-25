@@ -1,9 +1,10 @@
-import { Fragment, useId, useState } from "react";
+import { useId, useState } from "react";
 import type { Looked, Researched, Week } from "../../api/types";
-import { WEEKDAYS, dayLines, priceWord, sameAllWeek, sources, todayIn, webLink } from "../../lib/details";
+import { WEEKDAYS, dayLines, priceWord, sameAllWeek, todayIn, webLink } from "../../lib/details";
 import { street } from "../../lib/format";
 import { currentCity } from "../../state/city";
 import { Icon } from "../Icon";
+import { Price } from "../ui/Price";
 
 interface Props {
   found: Researched;
@@ -22,7 +23,7 @@ function said(branch: string): string {
 export function Details({ found, known }: Props) {
   const { hours, phone } = found;
   const site = found.website && webLink(found.website.value);
-  const price = found.price_tier && priceWord(found.price_tier.value);
+  const tier = found.price_tier?.value;
   const at = (of: Looked<unknown> | null) => (of?.branch_address && !known(of.branch_address) ? said(of.branch_address) : null);
   // One branch's hours and phone say so once. For two branches each says its
   // own, so that one address never stands over both.
@@ -46,15 +47,7 @@ export function Details({ found, known }: Props) {
           <span className="info-at"><a className="info-v" href={site.href} target="_blank" rel="noopener noreferrer nofollow">{site.host}</a></span>
         </li>
       )}
-      {price && found.price_tier && (
-        <li>
-          <Icon name="wallet" size={17} />
-          <span>
-            <span className="price" aria-hidden="true">{found.price_tier.value}<i>{"$".repeat(4 - found.price_tier.value.length)}</i></span>
-            {price}
-          </span>
-        </li>
-      )}
+      {tier && priceWord(tier) && <li><Icon name="wallet" size={17} /><span><Price tier={tier} /></span></li>}
     </>
   );
 }
@@ -92,22 +85,3 @@ function Hours({ week, branch }: { week: Week; branch: string | null }) {
 }
 
 const inLine = (ranges: string[]) => dayLines(ranges).join(", ").replace(/^(Closed|Open)/, (w) => w.toLowerCase());
-
-/** When the details were read, each word a link to the page it was read on. */
-export function Sources({ found, menu }: { found: Researched; menu: boolean }) {
-  return (
-    <>
-      {sources(found, menu).map(({ day, of }) => (
-        <p key={day} className="info-src">
-          Checked {day}:{" "}
-          {of.map(({ what, href, host }, i) => (
-            <Fragment key={what}>
-              {i > 0 && ", "}
-              <a href={href} target="_blank" rel="noopener noreferrer nofollow" data-tip={host} aria-label={`${what}, read on ${host}`}>{what}</a>
-            </Fragment>
-          ))}
-        </p>
-      ))}
-    </>
-  );
-}

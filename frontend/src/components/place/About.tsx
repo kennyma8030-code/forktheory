@@ -7,7 +7,7 @@ import { people, quality } from "../../lib/rating";
 import { shareOf } from "../../lib/sorts";
 import { Icon } from "../Icon";
 import { Score } from "../ui/Score";
-import { Details, Sources } from "./Details";
+import { Details } from "./Details";
 
 interface Props {
   item: LedgerItem;
@@ -127,7 +127,6 @@ function Info({ item, detail, onFind }: Pick<Props, "item" | "detail" | "onFind"
         )}
         {menu.length > 0 && <li><Icon name="fork" size={17} /><span>On the menu: {menu.join(", ")}</span></li>}
       </ul>
-      {found && <Sources found={found} menu={menu.length > 0} />}
     </>
   );
 }

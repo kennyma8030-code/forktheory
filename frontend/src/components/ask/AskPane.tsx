@@ -8,12 +8,13 @@ import { afterStop, layAnswer, looks, looksNow, unplaced, type Look, type Part }
 import { citationOrder, glue, parseAnswer, resolve, type Glued, type Inline } from "../../lib/askMarkup";
 import { cuisineLabel } from "../../lib/cuisine";
 import type { FoodKind } from "../../lib/food";
-import { capitalize, whereLine } from "../../lib/format";
+import { capitalize } from "../../lib/format";
 import { calm } from "../../lib/motion";
 import { Icon } from "../Icon";
 import type { Scope } from "../Search";
 import { CommentCard } from "../place/Comments";
 import { Dropdown, Option } from "../ui/Dropdown";
+import { Facts } from "../ui/Facts";
 import { Food, Tile } from "../ui/Food";
 import { Pane } from "../ui/Pane";
 import { Ring } from "../ui/Score";
@@ -396,7 +397,7 @@ function Answer({ text, reply, names, placeHref, hot, onHot, selected, onOpen, d
 function Hit({ href, onClick, place: p, current }: { href: string; onClick: (e: React.MouseEvent) => void; place: { name: string; cuisine: string | null; area: string | null | undefined; pct: number | null }; current: boolean }) {
   return (
     <a className="hit" href={href} onClick={onClick} aria-current={current || undefined}>
-      <span className="who"><span className="name">{p.name}</span><span className="meta">{whereLine(p.cuisine && cuisineLabel(p.cuisine), p.area)}</span></span>
+      <span className="who"><span className="name">{p.name}</span><Facts of={[p.cuisine && cuisineLabel(p.cuisine), p.area]} /></span>
       <Ring pct={p.pct} size={44} width={3.5} />
     </a>
   );

@@ -5,10 +5,10 @@ import { useEdges } from "../../hooks/useEdges";
 import { useFetch } from "../../hooks/useFetch";
 import { useLinger } from "../../hooks/useLinger";
 import { cuisineKind, cuisineLabel } from "../../lib/cuisine";
-import { whereLine } from "../../lib/format";
 import { sharedWords, whyLabel, wordsOf } from "../../lib/similar";
 import { currentCity } from "../../state/city";
 import { Icon } from "../Icon";
+import { Facts } from "../ui/Facts";
 import { Tile } from "../ui/Food";
 import { Ring } from "../ui/Score";
 import { CommentCard } from "./Comments";
@@ -53,7 +53,7 @@ export function Similar({ entityKey, name, ready, onOpen }: Props) {
                 <button type="button" className="card-go" aria-label={p.name} onClick={() => onOpen(p.entity_key)} />
                 <div className="sim-h"><Tile kind={cuisineKind(p.cuisine)} size={34} /><Ring pct={p.pct} size={40} width={3.5} /></div>
                 <h3 className="name">{p.name}</h3>
-                <p className="meta">{whereLine(p.cuisine && cuisineLabel(p.cuisine), p.area) || " "}</p>
+                <Facts of={[p.cuisine && cuisineLabel(p.cuisine), p.area]} />
                 <button type="button" className="sim-why" aria-expanded={open} aria-controls={id} aria-label={whyLabel(p)} data-tip="Comments that say this" onClick={() => setAsked(open ? null : p)}>
                   <span>{sharedWords(p.reasons)}</span><Icon name="down" size={14} />
                 </button>

@@ -126,6 +126,12 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
             );
           }}
         </Dropdown>
+        {/* What a place is good for, each a switch of its own: any of them can be on together. */}
+        <div className="goods" role="group" aria-label="Good for">
+          {NEEDS.map((n) => (
+            <button key={n.k} type="button" className="chip" aria-pressed={route.needs.includes(n.k)} onClick={() => go({ needs: toggle(route.needs, n.k) })}>{n.label}</button>
+          ))}
+        </div>
         {/* A link can still name a topic or a complaint. It is said, so that it can be taken off. */}
         {route.topic && <Told label={route.topic} onDrop={() => go({ topic: "" })} />}
         {route.flaws.map((f) => <Told key={f} label={flawLabel(f)} onDrop={() => go({ flaws: route.flaws.filter((x) => x !== f) })} />)}
@@ -136,12 +142,6 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
         >
           <Icon name="close" size={15} />
         </button>
-      </div>
-      {/* What a place is good for, each a switch of its own: any of them can be on together. */}
-      <div className="goods" role="group" aria-label="Good for">
-        {NEEDS.map((n) => (
-          <button key={n.k} type="button" className="chip" aria-pressed={route.needs.includes(n.k)} onClick={() => go({ needs: toggle(route.needs, n.k) })}>{n.label}</button>
-        ))}
       </div>
     </>
   );
@@ -163,8 +163,6 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
         </div>
       ) : (
         <Glide by={ranking.lead.map((i) => i.entity_key).join("|")} className="cards" busy={!current && items.length > 0}>
-          {/* A place left out keeps its number: the rank is the city's, and
-              the gap says something was passed over. */}
           {items.map((item, n) => !hidden.has(item.entity_key) && (
             <Row key={item.entity_key} item={item} n={n} of={sort.of} open={selected === item.entity_key} hot={hot === item.entity_key} onOpen={onOpen} onHot={onHot} />
           ))}
@@ -197,7 +195,7 @@ function Row({ item, n, of, open, hot, onOpen, onHot }: {
   if (of !== "overall" && score?.of !== of) SCORES.set(item, (score = { pct: shareOf(item, of), of }));
   return (
     <PlaceCard
-      place={keepable(item)} rank={n + 1} area={item.neighborhood ?? item.borough} score={score} price={item.price_tier} why={item.brief}
+      place={keepable(item)} area={item.neighborhood ?? item.borough} score={score} price={item.price_tier} why={item.brief}
       turn={n < TURNS ? n : 0} open={open} hot={hot} onOpen={onOpen} onHot={onHot}
     />
   );

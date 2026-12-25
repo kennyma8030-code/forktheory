@@ -50,7 +50,7 @@
 .named { display: flex; flex-direction: column; gap: 10px }
 .named .pick-c { padding: 11px 17px }
 .hit { color: var(--ink); display: flex; align-items: center; text-decoration: none; border-radius: 8px }
-.hit .name, .hit .meta { display: block }
+.hit .name { display: block }
 .hit:hover .name { text-decoration: underline; text-decoration-color: var(--rim-2); text-underline-offset: 4px }
 
 /* A number for the comment behind the words. It reaches past itself for a

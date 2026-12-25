@@ -123,7 +123,7 @@ export function SearchPane({ query, search, hot, onHot, selected, onOpen, onClos
           <Glide by={cards.map((c) => c.place.entity_key).join("|")} className="cards" busy={closer && cards.length > 0}>
             {cards.map((c, n) => (
               <PlaceCard
-                key={c.place.entity_key} place={c.place} rank={n + 1} area={c.area} why={c.why} turn={n < 6 ? n : 0}
+                key={c.place.entity_key} place={c.place} area={c.area} why={c.why} turn={n < 6 ? n : 0}
                 open={selected === c.place.entity_key} hot={hot === c.place.entity_key} onOpen={onOpen} onHot={onHot}
               />
             ))}

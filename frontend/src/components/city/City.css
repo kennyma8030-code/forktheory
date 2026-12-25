@@ -42,11 +42,11 @@
 .kind-on { position: absolute; left: 0; bottom: 0; z-index: 1; height: 3px; border-radius: 3px 3px 0 0; background: var(--ink); transition: transform .4s var(--out), width .4s var(--out) }
 .kind-skel .skel { width: 34px; height: 34px; border-radius: 50% }
 
-.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 6px }
 .tools .chip { max-width: 190px }
-/* One row at every width: the bubbles share out what their words leave. */
-.goods { margin-top: 8px; display: flex; gap: 6px }
-.goods .chip { flex: 1 1 auto; padding: 0; justify-content: center; font-size: 13px }
+/* One run of bubbles with the neighborhood's, which breaks where the width does. */
+.goods { display: contents }
+.goods .chip { padding: 0 14px }
 .dd-group { display: flex; flex-direction: column; gap: 2px }
 .told-chip { padding-right: 12px; animation: rise .28s var(--out) }
 .eye { width: 36px; padding: 0; justify-content: center }
@@ -62,28 +62,49 @@
 .card .saves, .card .textlink { position: relative; z-index: 1 }
 .card.gone { cursor: default }
 .card.gone .name { color: var(--muted) }
-.card-head { min-height: 50px; display: flex; align-items: center }
-.rank { flex: 0 0 34px; color: var(--muted); font-size: 13.5px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums }
-.rank:where(:not(:empty)) { letter-spacing: -.02em }
-.rank + .who { margin-left: 8px }
-.name-l { height: 26px; display: flex; align-items: center; gap: 4px }
-/* The line under the head, set in line with the name. */
-.why { margin: 4px 0 0 42px; color: var(--ink-2); font-size: 13.5px; line-height: 19px; text-wrap: pretty }
-.card.bare { padding-left: 17px }
-.card.bare .why { margin-left: 0 }
+.card-head { display: flex; align-items: center }
+.card-head > .name-l { flex: 1; min-width: 0; margin-right: 14px }
+.why { margin-top: 3px; color: var(--ink-2); font-size: 13.5px; line-height: 20px; text-wrap: pretty }
+/* What it is at the left, and where it is at the right end, just before the marks. */
+.card-foot { height: 36px; margin-top: 10px; border-top: 1px solid var(--soft-line); color: var(--ink-2); display: flex; align-items: center; gap: 16px; font-size: 13.5px; line-height: 19px; white-space: nowrap; transition: border-color .28s }
+.card:has(> .card-foot) { padding-bottom: 0 }
+.card:hover .card-foot, .card.hot .card-foot { border-color: var(--rim-2) }
+.card.open .card-foot { border-color: var(--off) }
+.cui { flex: 0 1000 auto; min-width: max-content; overflow: hidden; text-overflow: ellipsis }
+.cui.long { min-width: 60px }
+.area { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis }
+/* Nothing said of it: no line across, and the facts stand straight under the name. */
+.card.brief { padding-bottom: 9px }
+.brief .card-foot { height: 28px; margin-top: 1px; border-top: 0 }
+.why-l { display: flex; align-items: flex-end; gap: 14px }
+.why-l .why { flex: 1; min-width: 0 }
+/* The check's own tip stands on the card's right edge, and the room to press it hangs outside. */
+.card { --mk: 16px; --tap: 28px; --up: -4px }
+.card .saves { margin: calc((26px - var(--tap)) / 2) calc((var(--tap) - var(--mk)) / -2 - var(--mk) / 6) calc((26px - var(--tap)) / 2) 0 }
+.card .cui:nth-last-child(2) + .saves { margin-left: auto }
+.card.only .saves { margin-right: 8px }
+.why-l .saves { margin-bottom: calc((20px - var(--tap)) / 2) }
+.card .save { width: var(--tap); height: var(--tap) }
+.card .save::before { content: ""; position: absolute; inset: var(--up) 0 }
+.card .save:not([aria-pressed="true"]) { opacity: .8 }
+.card:is(:hover, .open) .save, .card .save:focus-visible { opacity: 1 }
+.card .save:hover { background: none }
+.card .save .save-i { transition: transform .3s var(--spring), translate .3s var(--out) }
+/* Pressed, the check becomes a disc, wider than it was, and moves in to keep the same edge. */
+.card .save.been[aria-pressed="true"] .save-i { translate: calc(var(--mk) / -6 - 1px) 0 }
+@media (pointer: coarse) { .card { --tap: 36px; --up: 0px } }
 .own-said { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; font-weight: 500 }
 .own-note { flex-basis: 100%; color: var(--muted); font-weight: 400; overflow-wrap: anywhere }
-.ghost-card { height: 100px; box-shadow: none; cursor: default }
-.ghost-card .skel { position: absolute; left: 16px; top: 25px; width: 16px; height: 12px; border-radius: 6px }
-.ghost-card .skel + .skel { left: 49px; top: 23px; width: 46%; height: 16px; border-radius: 8px }
-.ghost-card .skel + .skel + .skel { top: 50px; width: 62%; height: 10px }
+.ghost-card { height: 129px; cursor: default }
+.ghost-card .skel { position: absolute; left: var(--pad); top: 20px; width: 46%; height: 16px; border-radius: 8px }
+.ghost-card .skel + .skel { top: 50px; width: 82%; height: 10px }
+.ghost-card .skel + .skel + .skel { top: 70px; width: 58% }
 .list-end { height: 40px; display: flex; align-items: center; justify-content: center }
 .list-end .skel { width: 80px; height: 6px }
 
 @media (max-width: 1380px) {
   .title { font-size: 22px }
-  .rank { flex-basis: 30px }
-  .card { padding-right: 15px }
+  .card { --pad: 15px }
   .card .who { margin-right: 8px }
-  .why { margin-left: 38px }
+  .card-head > .name-l { margin-right: 10px }
 }

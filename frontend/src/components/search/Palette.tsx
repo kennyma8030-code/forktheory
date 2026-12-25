@@ -3,13 +3,14 @@ import { api } from "../../api/client";
 import type { SearchVocabulary } from "../../api/types";
 import { cuisineKind, cuisineLabel } from "../../lib/cuisine";
 import { dishFood } from "../../lib/food";
-import { capitalize, whereLine } from "../../lib/format";
+import { capitalize } from "../../lib/format";
 import type { IconName } from "../../lib/icons";
 import { addRecent, loadRecent, type Recent } from "../../lib/recent";
 import { loadNames, search, suggest, type Entry } from "../../lib/search";
 import { matchTerms, type TermKind } from "../../lib/terms";
 import { Icon } from "../Icon";
 import type { Scope } from "../Search";
+import { Facts } from "../ui/Facts";
 import { Tile } from "../ui/Food";
 import { Score } from "../ui/Score";
 import { Scroller } from "../ui/Scroller";
@@ -30,7 +31,7 @@ interface Row {
   id: string;
   mark: ReactNode;
   name: string;
-  more?: string;
+  more?: (string | null | undefined)[];
   end?: ReactNode;
   pick: () => void;
 }
@@ -113,7 +114,7 @@ export function Palette({ open, onClose, scope, onPlace, onSearch, onAsk }: Prop
     const keep = (r: Recent) => addRecent(store(), city, r);
     const place = (e: Pick<Entry, "key" | "name" | "cuisine" | "hood" | "borough" | "closed" | "pct">, group = "p"): Row => ({
       id: `${group}|${e.key}`, name: e.name, mark: <Tile kind={cuisineKind(e.cuisine)} size={36} />,
-      more: [whereLine(e.cuisine && cuisineLabel(e.cuisine), e.hood ?? e.borough), e.closed ? "closed" : ""].filter(Boolean).join(", "),
+      more: [e.cuisine && cuisineLabel(e.cuisine), e.hood ?? e.borough, e.closed ? "Closed" : null],
       end: e.pct == null ? null : <Score pct={e.pct} />,
       pick: () => {
         keep({ kind: "place", key: e.key });
@@ -121,7 +122,7 @@ export function Palette({ open, onClose, scope, onPlace, onSearch, onAsk }: Prop
       },
     });
     const look = (q: string, mark: ReactNode, more = "", group = "q"): Row => ({
-      id: `${group}|${more}|${q}`, name: capitalize(q), mark, more,
+      id: `${group}|${more}|${q}`, name: capitalize(q), mark, more: [more],
       pick: () => {
         keep({ kind: "search", text: q });
         onSearch(q);
@@ -225,7 +226,7 @@ export function Palette({ open, onClose, scope, onPlace, onSearch, onAsk }: Prop
                     >
                       {r.mark}
                       <span className="pal-n">{r.name}</span>
-                      <span className="pal-m">{r.more}</span>
+                      <span className="pal-m">{r.more?.some(Boolean) && <Facts of={r.more} />}</span>
                       {r.end}
                     </button>
                   );

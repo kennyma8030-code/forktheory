@@ -6,9 +6,6 @@
 .sought-tools { flex-wrap: nowrap; animation: rise .28s var(--out) }
 .sought-tools .chip { flex-shrink: 0; padding: 0 14px 0 12px }
 .sought-note { padding: 0 var(--edge) 12px; color: var(--muted); font-size: 13px; font-weight: 500; line-height: 19px; text-wrap: pretty; animation: rise .28s var(--out) }
-/* How many people, under the picture and in line with the words beside it. */
-.found { position: absolute; left: 41px; z-index: 1; width: 42px; height: 19px; justify-content: center; gap: 4px }
-
-@media (max-width: 1380px) {
-  .found { left: 37px }
-}
+/* How many people, at the head of the line that says why. Lifted over the
+   card's button so that it can have a tip. */
+.found { position: relative; z-index: 1; margin-right: 9px; gap: 4px; line-height: 20px; vertical-align: top }

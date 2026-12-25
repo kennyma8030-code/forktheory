@@ -1,12 +1,12 @@
 import { useMemo, useState, type CSSProperties, type MouseEvent } from "react";
 import type { City, MyPlace } from "../../api/types";
 import { cuisineLabel } from "../../lib/cuisine";
-import { whereLine } from "../../lib/format";
 import { NO_RATINGS, PARTS, asKept, dayShort, inOrder, isoDay, keptDay, levelLabel, saysMore, type KeptOrder } from "../../lib/mine";
 import { calm } from "../../lib/motion";
 import { HOME_ROUTE, formatRoute, type Route } from "../../state/route";
 import { keep, unkeep, useEveryCity, useMine } from "../../state/mine";
 import { Icon } from "../Icon";
+import { Facts } from "../ui/Facts";
 import { Food } from "../ui/Food";
 import { Glide } from "../ui/Glide";
 import { tellIfRefused, tellRated } from "../ui/RatePop";
@@ -167,7 +167,7 @@ interface RowProps {
  *  buttons lie over it. */
 function PlaceRow({ place: p, been, turn, open, leaving, onGo, onOpen, onRate, onRemove }: RowProps) {
   const said = levelLabel(p.ratings.overall), more = been && saysMore(p);
-  const where = p.on_board ? whereLine(p.cuisine && cuisineLabel(p.cuisine), cityName(p)) : GONE;
+  const where = p.on_board ? [p.cuisine && cuisineLabel(p.cuisine), cityName(p)] : [GONE];
   const day = dayShort(keptDay(p), new Date().getFullYear());
   const parts = PARTS.some(({ key }) => p.ratings[key] != null);
   const rate = been ? "Edit" : "Mark as visited";
@@ -187,7 +187,7 @@ function PlaceRow({ place: p, been, turn, open, leaving, onGo, onOpen, onRate, o
             {p.on_board
               ? <a className="td-go" href={formatRoute({ ...HOME_ROUTE, screen: "city", city: p.city.subreddit, place: p.entity_key })} onClick={follow}><b>{p.name}</b></a>
               : <b className="td-gone">{p.name}</b>}
-            <span className="td-where">{where}</span>
+            <Facts className="td-where" of={where} />
             {!p.on_board ? <span className="td-note">{GONE}</span> : p.note && <span className="td-note">{p.note}</span>}
           </span>
         </span>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Looked, Researched, Week } from "../src/api/types.ts";
-import { dayLines, priceWord, sameAllWeek, sameDoor, sources, todayIn, webLink } from "../src/lib/details.ts";
+import type { Week } from "../src/api/types.ts";
+import { dayLines, priceWord, sameAllWeek, sameDoor, todayIn, webLink } from "../src/lib/details.ts";
 
 const every = (ranges: string[]): Week => ({ mon: ranges, tue: ranges, wed: ranges, thu: ranges, fri: ranges, sat: ranges, sun: ranges });
 
@@ -31,19 +31,6 @@ test("only a plain web link is given to a reader", () => {
 
 test("a price tier has a word, and anything else none", () => {
   assert.deepEqual(["$", "$$$$", "$$$$$", "cheap"].map(priceWord), ["Inexpensive", "Very expensive", null, null]);
-});
-
-test("details read on two days say each its own", () => {
-  const looked = <T>(value: T, source_url: string, checked_at: string): Looked<T> => ({ value, source_url, checked_at, branch_address: null });
-  const found: Researched = {
-    website: looked("https://diner.example/", "https://diner.example/", "2026-12-23T12:00:00Z"),
-    hours: looked(every([]), "https://diner.example/visit", "2026-12-23T12:00:00Z"),
-    phone: looked("212-555-0123", "javascript:alert(1)", "2026-12-23T12:00:00Z"),
-    price_tier: looked("$$", "https://diner.example/menu", "2026-12-25T12:00:00Z"),
-    dishes: looked(["Pie"], "https://diner.example/menu", "2026-12-25T12:00:00Z"),
-  };
-  assert.deepEqual(sources(found, false).map(({ day, of }) => [day, of.map((o) => o.what)]), [["Dec 23, 2026", ["hours"]], ["Dec 25, 2026", ["price"]]]);
-  assert.deepEqual(sources(found, true)[1].of.map((o) => o.what), ["price", "menu"]);
 });
 
 test("one door is told by its number", () => {

@@ -46,6 +46,12 @@
   --q-l: 57%;
 
   --lift: inset 0 1px 0 rgba(255, 240, 226, .085), inset 0 0 0 1px rgba(255, 240, 226, .03), 0 1px 0 rgba(0, 0, 0, .5), 0 2px 4px rgba(0, 0, 0, .24), 0 7px 14px -5px rgba(0, 0, 0, .38);
+  /* A restaurant's card (ui.css .card), and as it is pointed at. */
+  --soft: #272523;
+  --soft-up: #2A2826;
+  --soft-lift: 0 6px 16px -8px rgba(0, 0, 0, .42);
+  --soft-lift-up: 0 9px 20px -8px rgba(0, 0, 0, .5);
+  --soft-line: rgba(255, 240, 226, .065);
   --cut: inset 0 1px 3px rgba(0, 0, 0, .42), inset 0 0 0 1px rgba(0, 0, 0, .22), 0 1px 0 rgba(255, 240, 226, .05);
   --in: inset 0 2px 8px rgba(0, 0, 0, .34), inset 0 0 0 1px rgba(0, 0, 0, .2);
   --lip: 0 1px 0 rgba(255, 240, 226, .06);
@@ -97,6 +103,11 @@
   --q-l: 42%;
 
   --lift: inset 0 1px 0 #FFF, inset 0 0 0 1px rgba(70, 54, 30, .07), 0 1px 0 rgba(70, 54, 30, .14), 0 2px 4px rgba(70, 54, 30, .05), 0 7px 14px -6px rgba(70, 54, 30, .16);
+  --soft: #F7F5F1;
+  --soft-up: #F9F7F4;
+  --soft-lift: 0 0 1px rgba(70, 54, 30, .18), 0 6px 16px -8px rgba(70, 54, 30, .17);
+  --soft-lift-up: 0 0 1px rgba(70, 54, 30, .22), 0 9px 20px -8px rgba(70, 54, 30, .23);
+  --soft-line: rgba(52, 45, 32, .085);
   --cut: inset 0 1px 3px rgba(70, 54, 30, .13), inset 0 0 0 1px rgba(70, 54, 30, .09), 0 1px 0 #FFF;
   --in: inset 0 1px 5px rgba(70, 54, 30, .1), inset 0 0 0 1px rgba(70, 54, 30, .075);
   --lip: 0 1px 0 #FFFFFF;
