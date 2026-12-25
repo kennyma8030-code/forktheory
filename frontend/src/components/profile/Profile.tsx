@@ -121,6 +121,7 @@ function SettingsPage({ cities, themeChoice, onThemeChoice }: Pick<Props, "citie
       </SetRow>
       <SetRow icon="eyeoff" label="Hide visited"><Switch label="Hide visited" on={s.hideVisited} onChange={(hideVisited) => setSettings({ hideVisited })} /></SetRow>
       <SetRow icon="pin" label="My ratings on the map"><Switch label="My ratings on the map" on={s.myRatingsOnMap} onChange={(myRatingsOnMap) => setSettings({ myRatingsOnMap })} /></SetRow>
+      <SetRow icon="snow" label="Snow"><Switch label="Snow" on={s.snow} onChange={(snow) => setSettings({ snow })} /></SetRow>
     </div>
   );
 }

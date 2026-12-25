@@ -15,12 +15,14 @@ export interface Settings {
   sort: SortId;
   /** Whether a city opens without the places the reader has been to. */
   hideVisited: boolean;
-  /** Whether a pin the reader has rated is coloured by their rating. */
+  /** Whether a pin the reader has rated says their rating. */
   myRatingsOnMap: boolean;
+  /** Whether snow falls behind the page (components/snow). */
+  snow: boolean;
 }
 
 export const SETTINGS_KEY = "settings";
-export const DEFAULT_SETTINGS: Settings = { homeCity: HOME, sort: DEFAULT_SORT, hideVisited: false, myRatingsOnMap: false };
+export const DEFAULT_SETTINGS: Settings = { homeCity: HOME, sort: DEFAULT_SORT, hideVisited: false, myRatingsOnMap: false, snow: true };
 
 /** The settings kept in `store`. Anything missing or not of its kind is the
  *  default, one setting at a time, and so is all of it where the store
@@ -35,6 +37,8 @@ export function loadSettings(store: ThemeStore | null | undefined): Settings {
       sort: SORT_IDS.includes(k.sort as SortId) ? (k.sort as SortId) : DEFAULT_SETTINGS.sort,
       hideVisited: k.hideVisited === true,
       myRatingsOnMap: k.myRatingsOnMap === true,
+      // On until it is switched off, which settings kept before it was there never did.
+      snow: k.snow !== false,
     };
   } catch {
     return DEFAULT_SETTINGS;

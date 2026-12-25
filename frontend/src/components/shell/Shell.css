@@ -20,6 +20,9 @@
   visibility: hidden; opacity: 0; transform: translateX(-20px); transition: transform var(--slow), opacity .24s, visibility 0s .46s;
 }
 .place.on { visibility: visible; opacity: 1; transform: none; transition: transform var(--slow), opacity .3s .08s }
+/* Where nothing but the ground is behind a panel, the snow falling there is
+   seen through it, faintly enough to read over. */
+.shell:not(.phone) :is(.col, .full), .shell:not(.phone, .over) .place { background: var(--sheet-thin) }
 /* No room beside the list: the restaurant lies over it. */
 .over .place { z-index: 4; left: var(--side-w); width: var(--list-w); border-radius: var(--r-outer) var(--r-inner) var(--r-inner) var(--r-outer) }
 .mapwin { z-index: 1; left: var(--map-x); right: var(--g); border-radius: var(--r-inner) var(--r-outer) var(--r-outer) var(--r-inner); transition: left var(--slow) }

@@ -2,7 +2,7 @@
    the theme's ground that eases away over its last stretch; its second has
    nothing behind it, so the cities sit straight on the bare map. Because the
    veil has reached nothing by the join, there is no edge to see. */
-.home { position: relative; z-index: 1; --p: 0; --veil: color-mix(in srgb, var(--ground) 72%, transparent); transition: opacity .5s ease, visibility 0s linear 0s }
+.home { position: relative; --p: 0; --veil: color-mix(in srgb, var(--ground) 72%, transparent); transition: opacity .5s ease, visibility 0s linear 0s }
 .home.gone {
   position: fixed; left: 0; right: 0; opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity .5s ease, visibility 0s linear .5s;
@@ -11,9 +11,15 @@
 
 /* The ground is a veil, not a wall: the map comes up through it. It holds
    its strength for three quarters of the screen, then eases to nothing by
-   the bottom edge, where the cities' bare map begins. */
-.hero {
-  position: relative; height: 100vh; height: 100svh; min-height: 640px; overflow: hidden;
+   the bottom edge, where the cities' bare map begins. It lies apart from what
+   the screen says, so that the snow (components/snow) falls between them:
+   over the veil and the wall, behind the title, the search and the cities. */
+.hero, .hero-veil { height: 100vh; height: 100svh; min-height: 640px }
+.hero { position: relative; overflow: hidden }
+.wall { z-index: 0 }
+.hero :is(.hero-front, .hero-bar, .hero-cue, .legal), .cities { z-index: 2 }
+.hero-veil {
+  position: absolute; inset: 0 0 auto; pointer-events: none;
   background: linear-gradient(to bottom, var(--veil) 0, var(--veil) 72%, transparent 100%);
 }
 
@@ -178,7 +184,7 @@
   .wall-layer.near { display: none }
   /* The wall leaves the map bare around the title here, so the ground is let through less of it. */
   .home { --veil: color-mix(in srgb, var(--ground) 95%, transparent) }
-  .hero { background: linear-gradient(to bottom, var(--veil) 0, var(--veil) 84%, transparent 100%) }
+  .hero-veil { background: linear-gradient(to bottom, var(--veil) 0, var(--veil) 84%, transparent 100%) }
   /* Too narrow for cards beside the title, so they keep to bands above and below it. */
   .wall {
     -webkit-mask-image: linear-gradient(180deg, #000 0, transparent 24%, transparent 70%, #000 100%);

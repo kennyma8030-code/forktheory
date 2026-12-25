@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api } from "./api/client";
 import type { LedgerItem, MyPlace, SearchItem } from "./api/types";
 import type { MatchView } from "./components/place/Comments";
@@ -45,6 +45,7 @@ import { commentTotal } from "./lib/results";
 import { arriving, enters, levelPercent, onRanking, returning } from "./lib/settings";
 import { shareOf, sortOf } from "./lib/sorts";
 import { adopt, boxParam, listCamera, reframe, zoneFor, type DefaultView, type Holding, type MapLook, type Zone } from "./lib/zone";
+import { calm } from "./lib/motion";
 import MapView, { type MapControls, type MapPin, type MapTarget } from "./map/MapView";
 import { HOME, setCurrentCity } from "./state/city";
 import { readAgain, useMine } from "./state/mine";
@@ -61,6 +62,8 @@ const NOT_HOLDING: Holding = { leaving: null, held: null };
 const LEAVE_MS = 460;
 
 const NO_HITS: SearchItem[] = [];
+// Apart from the page, which is on screen before it is asked for.
+const Snow = lazy(() => import("./components/snow/Snow"));
 const NO_PINS: MapPin[] = [];
 /** What a pin says a place is: its food's picture, and the word for it. */
 const facts = (cuisine: string | null | undefined) => ({ icon: cuisineKind(cuisine), cuisine: cuisine ? cuisineLabel(cuisine) : null });
@@ -531,6 +534,8 @@ export default function App() {
           onHot={hotPin} onPick={pickPin}
         />
       </div>
+
+      {settings.snow && !calm() && <Suspense fallback={null}><Snow theme={theme} /></Suspense>}
 
       <Home
         cities={cities.data} pool={wall.pool} citiesError={cities.error} active={preview} onActive={setPreview}

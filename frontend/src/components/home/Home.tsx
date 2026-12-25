@@ -299,6 +299,7 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
 
   return (
     <div className={hidden ? "home gone" : "home"} ref={root} aria-hidden={hidden}>
+      <div className="hero-veil" aria-hidden="true" />
       <section className="hero" ref={hero}>
         <Wall pool={pool} />
         <div className="hero-bar bar-tools">

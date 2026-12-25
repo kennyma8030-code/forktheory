@@ -47,6 +47,9 @@
 
   --lift: inset 0 1px 0 rgba(255, 240, 226, .085), inset 0 0 0 1px rgba(255, 240, 226, .03), 0 1px 0 rgba(0, 0, 0, .5), 0 2px 4px rgba(0, 0, 0, .24), 0 7px 14px -5px rgba(0, 0, 0, .38);
   /* A restaurant's card (ui.css .card), and as it is pointed at. */
+  /* The sheet over the ground, and thin enough to show the snow between them:
+     the two together come to --sheet. */
+  --sheet-thin: rgba(24, 22, 21, .8);
   --soft: #272523;
   --soft-up: #2A2826;
   --soft-lift: 0 6px 16px -8px rgba(0, 0, 0, .42);
@@ -104,6 +107,7 @@
   --q-l: 42%;
 
   --lift: inset 0 1px 0 #FFF, inset 0 0 0 1px rgba(70, 54, 30, .07), 0 1px 0 rgba(70, 54, 30, .14), 0 2px 4px rgba(70, 54, 30, .05), 0 7px 14px -6px rgba(70, 54, 30, .16);
+  --sheet-thin: rgba(255, 255, 255, .8);
   --soft: #F7F5F1;
   --soft-up: #F9F7F4;
   --soft-lift: 0 0 1px rgba(70, 54, 30, .18), 0 6px 16px -8px rgba(70, 54, 30, .17);
