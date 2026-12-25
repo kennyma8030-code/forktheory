@@ -36,7 +36,7 @@ test("the side bar keeps its words until the window is narrow", () => {
 });
 
 test("the panels and the text's edge widen with the window, and never the other way", () => {
-  assert.deepEqual([1280, 1440, 1920].map((w) => cityLayout(w).list), [412, 452, 500]);
+  assert.deepEqual([1280, 1440, 1920].map((w) => cityLayout(w).list), [424, 504, 520]);
   assert.deepEqual([1280, 1440, 1920].map((w) => cityLayout(w).place), [368, 400, 440]);
   assert.deepEqual([1280, 1440, 1920].map((w) => cityLayout(w).edge), [18, 22, 24]);
   for (let i = 1; i < WIDTHS.length; i++) {

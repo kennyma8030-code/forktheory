@@ -1,7 +1,6 @@
 import type { Facets, HoodGroup } from "../../api/types";
-import type { MineView } from "../../lib/mine";
 import { GOODS, NEEDS, PRICES } from "../../state/filters";
-import { filterCount, flawLabel, toggle, type Route } from "../../state/route";
+import { flawLabel, toggle, type Route } from "../../state/route";
 import { Icon } from "../Icon";
 import { Dropdown, Option } from "../ui/Dropdown";
 
@@ -10,15 +9,13 @@ interface Props {
   go: (patch: Partial<Route>) => void;
   facets: Facets | null;
   hoods: HoodGroup[];
-  signedIn: boolean;
 }
 
 export const NOTHING: Partial<Route> = { topic: "", cuisine: "", borough: "", hood: "", price: "", openNow: false, goods: [], needs: [], flaws: [] };
 
 /** What narrows the ranking besides its cuisine: a bubble each, over as many
  *  rows as they need, so that all of them are in sight. */
-export function Filters({ route, go, facets, hoods, signedIn }: Props) {
-  const filtered = filterCount(route) > 0;
+export function Filters({ route, go, facets, hoods }: Props) {
   const area = route.hood || route.borough;
   const areaWord = hoods.length ? "Neighborhood" : "Area";
   // Every borough is offered, under its neighborhoods' heading or by itself.
@@ -66,15 +63,7 @@ export function Filters({ route, go, facets, hoods, signedIn }: Props) {
       {/* A link can still name a topic or a complaint. It is said, so that it can be taken off. */}
       {route.topic && <Told label={route.topic} onDrop={() => go({ topic: "" })} />}
       {route.flaws.map((f) => <Told key={f} label={flawLabel(f)} onDrop={() => go({ flaws: route.flaws.filter((x) => x !== f) })} />)}
-      {signedIn && <HideVisited view={route.mine} onChange={(mine) => go({ mine })} />}
-      <span className="tools-end">
-        <button
-          type="button" className={filtered ? "reset on" : "reset"} aria-label="Clear filters" data-tip="Clear filters" tabIndex={filtered ? 0 : -1}
-          onClick={() => go(NOTHING)}
-        >
-          <Icon name="close" size={15} />
-        </button>
-      </span>
+      <span className="tools-end" aria-hidden="true" />
     </div>
   );
 }
@@ -86,14 +75,5 @@ function Bubble({ on, onFlip, children }: { on: boolean; onFlip: () => void; chi
 function Told({ label, onDrop }: { label: string; onDrop: () => void }) {
   return (
     <button type="button" className="chip on told-chip" aria-label={`Remove ${label}`} onClick={onDrop}><span>{label}</span><Icon name="close" size={13} /></button>
-  );
-}
-
-function HideVisited({ view, onChange }: { view: MineView; onChange: (v: MineView) => void }) {
-  const on = view === "hide", word = on ? "Show visited" : "Hide visited";
-  return (
-    <button type="button" className="chip eye" aria-pressed={on} aria-label="Hide visited" data-tip={word} onClick={() => onChange(on ? "" : "hide")}>
-      <Icon name="eyeoff" size={16} />
-    </button>
   );
 }

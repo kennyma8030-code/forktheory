@@ -10,6 +10,8 @@
 .title.ranks { margin-left: -10px; padding: 4px 8px 4px 10px; border-radius: 12px; transition: background-color var(--move) }
 .title.ranks:hover, .title.ranks[aria-expanded="true"] { background: var(--wash) }
 .title.ranks svg.i { margin-top: 2px; color: var(--muted) }
+.head-end { display: flex; align-items: center; gap: 4px }
+.head-end .count { margin-left: 6px }
 .sorts.sorts { min-width: 236px; left: -10px }
 .sorts .dd-opt { height: 40px }
 
@@ -42,23 +44,26 @@
 .kind-on { position: absolute; left: 0; bottom: 0; z-index: 1; height: 3px; border-radius: 3px 3px 0 0; background: var(--ink); transition: transform .4s var(--out), width .4s var(--out) }
 .kind-skel .skel { width: 34px; height: 34px; border-radius: 50% }
 
-.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 6px }
+.tools { margin-bottom: -8px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px }
+.tools > :not(.tools-end) { margin-bottom: 8px }
 .tools .chip { max-width: 190px }
 .tools .bub { padding: 0 14px }
 /* The bubbles of a full row share what is left of it, so that every row ends
-   at the column's edge. The last keeps their own widths: its end takes the rest. */
+   at the column's edge. A last row with room to spare keeps their own widths:
+   its end takes the rest. With little to spare that end falls to a line of no
+   height, and the row fills like the others. */
 .tools > .dd, .tools > .bub { flex-grow: 1 }
 .tools > .dd > .chip { width: 100% }
 .tools > .dd > .chip, .tools > .bub { justify-content: center }
-.tools-end { flex: 999 0 30px }
+.tools-end { flex: 999 0 60px; height: 0 }
 .prices.dd-menu { min-width: 120px }
 /* On a phone the bar along the foot is the end of the room there is. */
 .phone .tools .dd-menu .dd-list { max-height: max(150px, calc(var(--sheet-h) - 275px)) }
 .dd-group { display: flex; flex-direction: column; gap: 2px }
 .told-chip { padding-right: 12px; animation: rise .28s var(--out) }
-.eye { width: 36px; padding: 0; justify-content: center }
 .reset { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; opacity: 0; transform: scale(.6); pointer-events: none; transition: opacity var(--move), transform .3s var(--spring), background-color var(--move), color var(--move) }
 .reset.on { opacity: 1; transform: none; pointer-events: auto }
+.eye[aria-pressed="true"], .eye[aria-pressed="true"]:hover { background: var(--ink); color: var(--sheet) }
 .reset:hover { background: var(--wash); color: var(--ink) }
 
 /* ---- A restaurant on a card (PlaceCard.tsx) ---- */

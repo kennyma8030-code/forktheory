@@ -90,10 +90,27 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
             <Option key={s.id} icon={s.icon} chosen={s.id === route.sort} onPick={() => go({ sort: s.id })}>{s.label}</Option>,
           ])}
         </Dropdown>
-        {(items.length > 0 || current) && !error && <Count n={total} />}
+        {/* What acts on the whole list stands with its count, and not among the filters, where it could be left a row to itself. */}
+        <div className="head-end">
+          <button
+            type="button" className={filtered ? "reset on" : "reset"} aria-label="Clear filters" data-tip="Clear filters" tabIndex={filtered ? 0 : -1}
+            onClick={() => go(NOTHING)}
+          >
+            <Icon name="close" size={15} />
+          </button>
+          {signedIn && (
+            <button
+              type="button" className="reset on eye" aria-pressed={route.mine === "hide"} aria-label="Hide visited"
+              data-tip={route.mine === "hide" ? "Show visited" : "Hide visited"} onClick={() => go({ mine: route.mine === "hide" ? "" : "hide" })}
+            >
+              <Icon name="eyeoff" size={17} />
+            </button>
+          )}
+          {(items.length > 0 || current) && !error && <Count n={total} />}
+        </div>
       </div>
       <CuisineRail cuisines={facets?.cuisines ?? null} value={route.cuisine} onPick={(cuisine) => go({ cuisine })} />
-      <Filters route={route} go={go} facets={facets} hoods={hoods} signedIn={signedIn} />
+      <Filters route={route} go={go} facets={facets} hoods={hoods} />
     </>
   );
 

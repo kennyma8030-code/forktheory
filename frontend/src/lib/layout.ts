@@ -46,7 +46,8 @@ export function cityLayout(width: number): CityLayout {
     return { phone: true, icons: false, side: 0, list: width, place: width, edge: 18, over: true, mapLeft: 0, mapLeftOpen: 0 };
   }
   const icons = width < ICONS_ONLY;
-  const [side, list, place, edge] = width >= 1700 ? [248, 500, 440, 24] : width > 1380 ? [232, 452, 400, 22] : [icons ? 68 : 232, 412, 368, 18];
+  // From 1381 on the list is wide enough for its filters to stand in two rows.
+  const [side, list, place, edge] = width >= 1700 ? [248, 520, 440, 24] : width > 1380 ? [232, 504, 400, 22] : icons ? [68, 412, 368, 18] : [232, 424, 368, 18];
   const mapLeft = side + list + GAP;
   const over = width - MARGIN - (mapLeft + place + GAP) < MAP_LEAST;
   return { phone: false, icons, side, list, place, edge, over, mapLeft, mapLeftOpen: over ? mapLeft : mapLeft + place + GAP };
