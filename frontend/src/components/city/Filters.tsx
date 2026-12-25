@@ -67,12 +67,14 @@ export function Filters({ route, go, facets, hoods, signedIn }: Props) {
       {route.topic && <Told label={route.topic} onDrop={() => go({ topic: "" })} />}
       {route.flaws.map((f) => <Told key={f} label={flawLabel(f)} onDrop={() => go({ flaws: route.flaws.filter((x) => x !== f) })} />)}
       {signedIn && <HideVisited view={route.mine} onChange={(mine) => go({ mine })} />}
-      <button
-        type="button" className={filtered ? "reset on" : "reset"} aria-label="Clear filters" data-tip="Clear filters" tabIndex={filtered ? 0 : -1}
-        onClick={() => go(NOTHING)}
-      >
-        <Icon name="close" size={15} />
-      </button>
+      <span className="tools-end">
+        <button
+          type="button" className={filtered ? "reset on" : "reset"} aria-label="Clear filters" data-tip="Clear filters" tabIndex={filtered ? 0 : -1}
+          onClick={() => go(NOTHING)}
+        >
+          <Icon name="close" size={15} />
+        </button>
+      </span>
     </div>
   );
 }

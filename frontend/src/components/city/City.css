@@ -45,6 +45,12 @@
 .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 6px }
 .tools .chip { max-width: 190px }
 .tools .bub { padding: 0 14px }
+/* The bubbles of a full row share what is left of it, so that every row ends
+   at the column's edge. The last keeps their own widths: its end takes the rest. */
+.tools > .dd, .tools > .bub { flex-grow: 1 }
+.tools > .dd > .chip { width: 100% }
+.tools > .dd > .chip, .tools > .bub { justify-content: center }
+.tools-end { flex: 999 0 30px }
 .prices.dd-menu { min-width: 120px }
 /* On a phone the bar along the foot is the end of the room there is. */
 .phone .tools .dd-menu .dd-list { max-height: max(150px, calc(var(--sheet-h) - 275px)) }
