@@ -4,7 +4,7 @@
 // no shop or station icons, no highway shields. The restaurants are the only
 // things on it that ask to be looked at: each is a dot in its score's colour,
 // drawn here because there are thousands of them, and the few with room for
-// it wear a face laid over the map instead (MapView.tsx).
+// it wear a pin laid over the map instead (MapView.tsx).
 //
 // Tiles are OpenFreeMap's public vector tiles (the OpenMapTiles schema),
 // which need no key.
@@ -59,9 +59,14 @@ const NAME = ["coalesce", ["get", "name:en"], ["get", "name:latin"], ["get", "na
 const classIn = (...classes: string[]) => ["match", ["get", "class"], classes, true, false];
 const grow = (...stops: number[]) => ["interpolate", ["exponential", 1.6], ["zoom"], ...stops];
 
-/** The dots' source, and the layer that draws them. */
+/** The dots' source, and the layer that draws those with a score. */
 export const PLACES = "places";
-/** The layers that name a part of the city, which no face covers. */
+/** Those with too few voices for one. They are most of a city, so from high up
+ *  they would only be grain over the ones worth looking at: they come up as
+ *  the reader gets down among the streets. */
+export const QUIET = "places-quiet";
+const QUIET_FROM = 13;
+/** The layers that name a part of the city, which no pin covers. */
 export const AREA_NAMES = ["neighbourhood", "town", "city"];
 
 export type PlaceDots = Extract<GeoJSONSourceSpecification["data"], { type: "FeatureCollection" }>;
@@ -87,7 +92,7 @@ const FAR_FADE = ["interpolate", ["linear"], ["zoom"], 9.5, 1, 10.5, 0];
 
 const isDay = () => document.documentElement.getAttribute("data-theme") === "day";
 
-/** How strongly the dots are drawn, less than a face so that a face leads. */
+/** How strongly the dots are drawn, less than a pin so that a pin leads. */
 export const dotOpacity = () => (isDay() ? 0.8 : 0.75);
 
 /** The style in the theme that is on <html> now, with the dots it is to
@@ -109,7 +114,7 @@ export function mapStyle(places: PlaceDots): Style {
   const road2 = token("--map-road-2", "rgba(255, 255, 255, .07)");
   const halo = { "text-halo-color": land, "text-halo-width": 1.4 };
 
-  // A dot under a face is put away (MapView.tsx), its edge with it.
+  // A dot under a pin is put away (MapView.tsx), its edge with it.
   const unlessFaced = (size: number) => ["case", ["boolean", ["feature-state", "face"], false], 0, size];
 
   // Each class of road is one of the theme's two road colours, so the big
@@ -201,9 +206,20 @@ export function mapStyle(places: PlaceDots): Style {
     },
     // Above the ground and its water, under the names of the city's parts.
     {
-      id: PLACES, type: "circle", source: PLACES,
+      id: QUIET, type: "circle", source: PLACES, minzoom: QUIET_FROM, filter: ["!", ["has", "h"]],
       paint: {
-        "circle-color": ["case", ["has", "h"], ["to-color", ["concat", "hsl(", ["to-string", ["get", "h"]], isDay() ? ", 46%, 44%)" : ", 42%, 47%)"]], quiet],
+        "circle-color": quiet,
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], QUIET_FROM, 0, QUIET_FROM + 1, unlessFaced(3), 16, unlessFaced(5.5)],
+        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], QUIET_FROM, 0, 14, unlessFaced(1.5)],
+        "circle-stroke-color": land,
+        "circle-opacity": dotOpacity(), "circle-opacity-transition": { duration: 200 },
+        "circle-stroke-opacity": dotOpacity(), "circle-stroke-opacity-transition": { duration: 200 },
+      },
+    },
+    {
+      id: PLACES, type: "circle", source: PLACES, filter: ["has", "h"],
+      paint: {
+        "circle-color": ["to-color", ["concat", "hsl(", ["to-string", ["get", "h"]], isDay() ? ", 46%, 44%)" : ", 42%, 47%)"]],
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, unlessFaced(1.4), 12, unlessFaced(2.4), 14, unlessFaced(4), 16, unlessFaced(7)],
         "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 11, unlessFaced(0.5), 14, unlessFaced(1.5)],
         "circle-stroke-color": land,

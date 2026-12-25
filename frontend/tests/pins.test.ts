@@ -1,7 +1,7 @@
 // Run with: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MOST_FACES, corners, openBox, pinBudget, pinRoom, poolToDraw, scoreHue, type Box, type PoolState, type Spot } from "../src/lib/pins.ts";
+import { MOST_FACES, corners, nameBox, openBox, pinBudget, pinNames, pinRoom, poolToDraw, scoreHue, type Box, type PoolState, type Spot } from "../src/lib/pins.ts";
 
 const WINDOW: Box = { left: 0, top: 0, right: 1000, bottom: 800 };
 
@@ -40,16 +40,16 @@ const at = (x: number, y: number): Spot => ({ x, y });
 
 test("a face stands inside the window the frame leaves of the map", () => {
   // A desk: the list on the left, the frame's margin on the other three sides.
-  assert.deepEqual(openBox(1440, 900, { top: 62, right: 54, bottom: 54, left: 731 }), { left: 717, top: 48, right: 1400, bottom: 860 });
+  assert.deepEqual(openBox(1440, 900, { top: 62, right: 54, bottom: 54, left: 731 }), { left: 725, top: 56, right: 1392, bottom: 852 });
   // No frame, no margin: never a box larger than the map.
   assert.deepEqual(openBox(390, 844, { top: 0, right: 0, bottom: 0, left: 0 }), { left: 0, top: 0, right: 390, bottom: 844 });
 });
 
-test("a bigger view has room for more faces, about thirty on a laptop", () => {
+test("a bigger view has room for more faces, about two dozen on a laptop", () => {
   const phone = pinBudget({ left: 14, top: 90, right: 376, bottom: 300 });
   const laptop = pinBudget({ left: 717, top: 48, right: 1400, bottom: 860 });
   assert.ok(phone >= 8 && phone < laptop);
-  assert.ok(laptop >= 24 && laptop <= 32);
+  assert.ok(laptop >= 20 && laptop <= 28);
   // However big the screen, a list never shows more than a short answer may.
   assert.ok(pinBudget({ left: 0, top: 0, right: 9000, bottom: 9000 }) < MOST_FACES);
   assert.equal(pinBudget({ left: 0, top: 0, right: 0, bottom: 0 }), 8);
@@ -83,10 +83,34 @@ test("the open place wears a face wherever it is and whatever is beside it", () 
 
 test("no face covers a name or the zoom buttons, unless it was there first", () => {
   const name: Box = { left: 480, top: 380, right: 520, bottom: 420 };
-  const spots = [at(500, 400), at(530, 400), at(970, 700)];
+  const spots = [at(500, 400), at(530, 400), at(960, 700)];
   // The place on the name gives its room to its neighbour.
   assert.deepEqual(pinRoom(spots, WINDOW, 60, { taken: [name, ...corners(WINDOW)] }), [1]);
   assert.deepEqual(pinRoom(spots, WINDOW, 60, { taken: [name], worn: (i) => i === 0 }), [0, 2]);
+});
+
+test("two pins may stand one over the other nearer than side by side", () => {
+  assert.deepEqual(pinRoom([at(500, 400), at(500, 445), at(550, 490)], WINDOW, 60), [0, 1, 2]);
+  assert.deepEqual(pinRoom([at(500, 400), at(550, 400), at(575, 400)], WINDOW, 60), [0, 2]);
+});
+
+test("the open place's name is lain on by nothing, even what was there first", () => {
+  const spots = [at(500, 400), at(590, 400), at(590, 450)];
+  assert.deepEqual(pinRoom(spots, WINDOW, 60, { keep: 0 }), [0, 1, 2]);
+  assert.deepEqual(pinRoom(spots, WINDOW, 60, { keep: 0, held: nameBox(spots[0], "Balthazar"), worn: () => true }), [0, 2]);
+});
+
+test("a pin says its name where that lies on no other pin, name or street sign", () => {
+  const say = () => "Balthazar";
+  // Alone it does; with another close at its side neither has the room.
+  assert.deepEqual(pinNames([0], [at(500, 400)], say, WINDOW), [0]);
+  assert.deepEqual(pinNames([0, 1], [at(500, 400), at(580, 400)], say, WINDOW), []);
+  // Room for one name between them, which the better place gets.
+  assert.deepEqual(pinNames([0, 1], [at(500, 400), at(630, 400)], say, WINDOW), [0]);
+  assert.deepEqual(pinNames([0, 1], [at(500, 400), at(500, 460)], say, WINDOW), [0, 1]);
+  assert.deepEqual(pinNames([0], [at(500, 400)], say, WINDOW, [{ left: 520, top: 380, right: 600, bottom: 420 }]), []);
+  // Nor does one whose name the window's edge would cut.
+  assert.deepEqual(pinNames([0], [at(30, 400)], say, WINDOW), []);
 });
 
 test("a list of thousands is thinned to what the view holds", () => {
@@ -96,10 +120,11 @@ test("a list of thousands is thinned to what the view holds", () => {
   const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
   for (let i = 0; i < 3000; i++) spots.push(at(300 + next() * 400, 200 + next() * 400));
   const got = pinRoom(spots, WINDOW, 30);
-  assert.equal(got.length, 30);
+  // As many as lie clear of each other in that crowd, and never more than asked.
+  assert.ok(got.length > 20 && got.length <= 30);
   for (const a of got) {
     for (const b of got) {
-      if (a !== b) assert.ok(Math.hypot(spots[a].x - spots[b].x, spots[a].y - spots[b].y) >= 42);
+      if (a !== b) assert.ok(Math.abs(spots[a].x - spots[b].x) >= 74 || Math.abs(spots[a].y - spots[b].y) >= 44);
     }
   }
 });

@@ -182,13 +182,14 @@ def ledger(
 PIN_POOL = 3000
 
 
-def _pins(conn, sub, placed):
+def _pins(conn, sub, placed, category=None):
     """queries.ledger_top or board_top rows as the compact rows the map
     reads: [position, key, name, lat, lng, percent, cuisine], for the places
     with coordinates (app/geo.py), pinned where a ledger row is. percent is
-    the place's percent positive, which the map colours its pin by, or null
-    for a place with too few voices to show one; cuisine is its cuisine
-    label, which the map picks the pin's icon by, or null.
+    the place's percent positive, which its pin shows, or null for a place
+    with too few voices to show one: for `category` where the list ranks by
+    one, as its rows show; cuisine is its cuisine label, which the map picks
+    the pin's icon by, or null.
 
     Cached by the browser no more than the rows are (they say nothing, so
     not at all): the map numbers the pins against the rows it was given with
@@ -202,7 +203,7 @@ def _pins(conn, sub, placed):
                          display_name(r["official_name"], r["entity_key"]),
                          places[0]["lat"], places[0]["lng"]])
     keys = [row[1] for row in rows]
-    percents = queries.pin_percents(conn, sub, keys, fetch_all)
+    percents = queries.pin_percents(conn, sub, keys, fetch_all, category)
     cuisines = queries.pin_cuisines(conn, sub, keys, fetch_all)
     for row in rows:
         row.append(percents.get(row[1]))
@@ -399,7 +400,7 @@ def board_pins(
     placed = rating_only(conn, lambda: queries.board_top(conn, sub, board, cuisine, borough,
                                                          PIN_POOL, fetch_all, fetch_value,
                                                          within=within, needs=needs))
-    return _pins(conn, sub, placed)
+    return _pins(conn, sub, placed, board if board in queries.RATING_CATEGORIES else None)
 
 
 # What a place with category voices and no overall one reports overall.

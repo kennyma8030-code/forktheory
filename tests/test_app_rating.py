@@ -332,6 +332,15 @@ class Rating(AppCase):
             # A board's own places only, and a filter that empties it empties the map.
             self.assertEqual([p[1] for p in self.client.get("/api/boards/pins?board=taste").json()],
                              ["alpha"])
+            # What it is ranked by is what its pin says, as its row does: ten
+            # liked the food and one did not, whatever they made of the place.
+            food = self.client.get("/api/boards?board=taste").json()["items"][0]["rating"]["categories"]["taste"]
+            self.assertTrue(food["rankable"])
+            self.assertEqual(self.client.get("/api/boards/pins?board=taste").json()[0][5], round(food["pct_pos"] * 100))
+            with mock.patch.object(queries, "pin_percents", return_value={}) as asked:
+                self.client.get("/api/boards/pins?board=taste")
+                self.client.get("/api/boards/pins?board=top")
+            self.assertEqual([c.args[4] for c in asked.call_args_list], ["taste", None])
             self.assertEqual(self.client.get("/api/boards/pins?board=top&cuisine=Nothing").json(), [])
         # A place with no coordinates keeps its position and gets no pin.
         with mock.patch.dict(geo._LOCATIONS, {subreddits.HOME: {"alpha": where["alpha"]}}):

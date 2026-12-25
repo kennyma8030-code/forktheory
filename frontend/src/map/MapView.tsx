@@ -9,18 +9,21 @@ import type { CuisineKind } from "../lib/cuisine";
 import { FOOD_ART } from "../lib/food";
 import { PHONE, type Edges } from "../lib/layout";
 import { calm } from "../lib/motion";
-import { MOST_FACES, corners, openBox, pinBudget, pinRoom, type Box } from "../lib/pins";
+import { priceWord } from "../lib/details";
+import { MOST_FACES, PIN_HALF, corners, nameBox, openBox, pinBudget, pinNames, pinRoom, type Box } from "../lib/pins";
 import { outOfTen, quality } from "../lib/rating";
 import type { Theme } from "../lib/theme";
 import { ZONE_SETTLE_MS, moveWatch, visibleRect, type MapLook } from "../lib/zone";
-import { AREA_NAMES, PLACES, dotOpacity, fontRequest, mapStyle, placeDots, type PlaceDots } from "./style";
+import { AREA_NAMES, PLACES, QUIET, dotOpacity, fontRequest, mapStyle, placeDots, type PlaceDots } from "./style";
 import "./map.css";
 
 setWorkerUrl(workerUrl);
 
 /** A place on the map. It is a dot in its score's colour, drawn by the map
  *  itself (map/style.ts), or, for the few the view has room for, a face: a
- *  button laid over the map, ringed in that colour, with its food's picture. */
+ *  button laid over the map, with its food's picture and its score as the
+ *  list writes it, that points at where the place is. Close up, one with
+ *  room says its name too. */
 export interface MapPin {
   key: string;
   /** Its place in the list beside it; null is an open place the list does
@@ -38,9 +41,16 @@ export interface MapPin {
   /** The percent it is coloured by instead, where that is the reader's own
    *  rating. What it says it scores is still `pct`. */
   tint?: number;
+  /** The reader's own word for it, said in place of the score. */
+  word?: string;
   /** The kind of cuisine whose picture the face shows; absent for a pin with
    *  none (a city). */
   icon?: CuisineKind;
+  /** What its card says under its name: always the cuisine, and the rest for
+   *  a place whose row has been read. */
+  cuisine?: string | null;
+  area?: string | null;
+  price?: string | null;
 }
 
 /** Where the camera should be. `id` names the view: the map moves when it
@@ -135,7 +145,10 @@ function wear(m: MapLibre, faces: Map<string, Face>, handlers: Handlers, p: MapP
     const el = document.createElement("button");
     el.type = "button";
     el.className = "pin";
-    el.innerHTML = '<span class="pin-in"><span class="pin-face"></span><span class="pin-tag"><span></span><b class="score"></b></span></span>';
+    el.innerHTML = p.icon === undefined
+      ? '<span class="pin-in"><span class="pin-face"></span><span class="pin-tag"></span></span>'
+      : '<span class="pin-in"><span class="pin-body"><span class="pin-food"></span><span class="pin-n"><span></span></span><b class="pin-s score"></b></span></span>'
+        + '<span class="pin-card"><span class="pin-card-h"><b></b><span class="price"></span></span><span class="meta facts"></span></span>';
     const key = p.key;
     el.addEventListener("mouseenter", () => handlers.current.onHot(key));
     el.addEventListener("mouseleave", () => handlers.current.onHot(null));
@@ -146,18 +159,29 @@ function wear(m: MapLibre, faces: Map<string, Face>, handlers: Handlers, p: MapP
       handlers.current.onPick(key);
     });
     el.style.setProperty("--i", String(Math.min(order, 14)));
-    f = { el, pin: p, guest, marker: new Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(m) };
+    f = { el, pin: p, guest, marker: new Marker({ element: el, anchor: p.icon === undefined ? "center" : "bottom" }).setLngLat([p.lng, p.lat]).addTo(m) };
     faces.set(key, f);
   } else if (f.pin.lng !== p.lng || f.pin.lat !== p.lat) {
     f.marker.setLngLat([p.lng, p.lat]);
   }
   const { el } = f;
-  if (fresh || f.pin.icon !== p.icon) el.querySelector(".pin-face")!.innerHTML = p.icon ? picture(p.icon) : "";
+  const say = (what: string, words: string) => { el.querySelector(what)!.textContent = words; };
+  if (p.icon === undefined) say(".pin-tag", p.name);
+  else {
+    if (fresh || f.pin.icon !== p.icon) el.querySelector(".pin-food")!.innerHTML = picture(p.icon);
+    say(".pin-n span", p.name);
+    say(".pin-s", p.word ?? (p.pct == null ? "" : outOfTen(p.pct)));
+    say(".pin-card b", p.name);
+    say(".pin-card .price", p.price && priceWord(p.price) ? p.price : "");
+    el.querySelector(".pin-card .facts")!.replaceChildren(...[p.cuisine, p.area].filter(Boolean).map((said) => {
+      const fact = document.createElement("span");
+      fact.textContent = said as string;
+      return fact;
+    }));
+  }
   f.pin = p;
   f.guest = guest;
   el.setAttribute("aria-label", p.label);
-  el.querySelector(".pin-tag span")!.textContent = p.name;
-  el.querySelector(".pin-tag b")!.textContent = p.pct == null ? "" : outOfTen(p.pct);
   el.classList.toggle("city", p.icon === undefined);
   el.classList.toggle("guest", guest);
   const shade = p.tint ?? p.pct;
@@ -169,18 +193,21 @@ function wear(m: MapLibre, faces: Map<string, Face>, handlers: Handlers, p: MapP
   return fresh;
 }
 
-/** Hangs a face's name where the map's window shows all of it: moved along at
- *  a side, and over the face at the foot. On the way somewhere it hangs
- *  straight, since where the face is now is not where it will be. */
+/** Hangs a face's card where the map's window shows all of it: over the face,
+ *  clear of the pointer and of the street below, moved along at a side, and
+ *  under it at the top. On the way somewhere it hangs straight, since where
+ *  the face is now is not where it will be. */
 function hang(m: MapLibre, f: Face, padding: Edges, flying: boolean) {
   const size = m.getContainer();
   const open = openBox(size.clientWidth, size.clientHeight, padding);
   const at = m.project([f.pin.lng, f.pin.lat]);
-  const half = f.el.querySelector<HTMLElement>(".pin-tag")!.offsetWidth / 2;
+  const card = f.el.querySelector<HTMLElement>(".pin-card");
+  if (!card) return;
+  const half = card.offsetWidth / 2;
   const shift = flying || at.x < open.left || at.x > open.right ? 0
     : Math.max(0, open.left - (at.x - half)) - Math.max(0, at.x + half - open.right);
   f.el.style.setProperty("--shift", `${Math.round(shift)}px`);
-  f.el.classList.toggle("above", !flying && at.y > open.bottom - 40);
+  f.el.classList.toggle("under", !flying && at.y - PIN_TALL - card.offsetHeight < open.top - 12);
 }
 
 // How long a pin takes to leave (map.css .bye).
@@ -208,10 +235,18 @@ const ZOOM_STEP = 0.8;
 // they keep clear of.
 const NAMES_MS = 1500;
 /** How near a dot, in px, the pointer or a finger has to come to mean it. */
-const REACH = { mouse: 7, touch: 18 };
-/** The room a neighbourhood's name takes, from its middle, with half a face
+const REACH = { mouse: 10, touch: 18 };
+/** The room a neighbourhood's name takes, from its middle, with half a pin
  *  added: about what it is long, up to where it is broken into two lines. */
-const nameRoom = (name: string) => ({ x: 18 + Math.min(name.length, 14) * 4, y: 26 });
+const areaRoom = (name: string) => ({ x: PIN_HALF.x + Math.min(name.length, 14) * 4, y: PIN_HALF.y + 9 });
+/** A face from its tip to its top, and how far over its place its middle is
+ *  (map.css .pin). */
+const PIN_TALL = 38;
+const PIN_RISE = PIN_TALL - PIN_HALF.y;
+/** The zoom from which faces with room for it say their names: a
+ *  neighbourhood fills the window there, and the reader is choosing among
+ *  what is in it. Further out, a name here and there would mean nothing. */
+const NAMED_FROM = 13.4;
 
 /** Whether the camera is already at `center` and `zoom`, so going there would
  *  be an animation of nothing. A zone's camera is where the reader left the
@@ -289,6 +324,9 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
     }
   }, []);
 
+  // With a place open the rest stand back, so that it is found at a glance.
+  const strength = useCallback(() => dotOpacity() * (asked.current.selected === null ? 1 : 0.45), []);
+
   // Chooses which places wear a face, by key: ones that stay are updated in
   // place, so a face under the pointer survives a new sort.
   const lay = useCallback(() => {
@@ -298,6 +336,7 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
     const up = faces.current;
     const worn = (key: string) => up.get(key)?.guest === false;
     let show = now.pins;
+    let named: Set<string> | null = null;
     if (now.live && (flight.current.on || !laid.current.ready)) {
       // On the way somewhere the open place shows and the rest hold still:
       // the ones for where the camera lands are chosen when it has.
@@ -314,14 +353,21 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
         for (const f of m.queryRenderedFeatures({ layers: AREA_NAMES })) {
           if (f.geometry.type !== "Point") continue;
           const { x, y } = m.project(f.geometry.coordinates as [number, number]);
-          const room = nameRoom(String(f.properties.name ?? ""));
+          const room = areaRoom(String(f.properties.name ?? ""));
           taken.push({ left: x - room.x, right: x + room.x, top: y - room.y, bottom: y + room.y });
         }
       }
-      show = pinRoom(now.pins.map((p) => m.project([p.lng, p.lat])), open, now.thin ? pinBudget(open) : MOST_FACES, {
-        keep: now.selected === null ? -1 : now.pins.findIndex((p) => p.key === now.selected),
-        taken, worn: (i) => still && worn(now.pins[i].key),
-      }).map((i) => now.pins[i]);
+      const spots = now.pins.map((p) => {
+        const { x, y } = m.project([p.lng, p.lat]);
+        return { x, y: y - PIN_RISE };
+      });
+      const keep = now.selected === null ? -1 : now.pins.findIndex((p) => p.key === now.selected);
+      const chosen = pinRoom(spots, open, now.thin ? pinBudget(open) : MOST_FACES, {
+        keep, taken, held: keep < 0 ? undefined : nameBox(spots[keep], now.pins[keep].name),
+        worn: (i) => still && worn(now.pins[i].key),
+      });
+      show = chosen.map((i) => now.pins[i]);
+      named = new Set(zoom < NAMED_FROM ? [] : pinNames(chosen, spots, (i) => now.pins[i].name, open, taken).map((i) => now.pins[i].key));
     }
     const wanted = new Set(show.map((p) => p.key));
     for (const [key, f] of up) {
@@ -330,7 +376,10 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
       leave(f.marker);
     }
     let order = 0;
-    for (const p of show) if (wear(m, up, handlers, p, false, order)) order++;
+    for (const p of show) {
+      if (wear(m, up, handlers, p, false, order)) order++;
+      if (named) up.get(p.key)!.el.classList.toggle("named", named.has(p.key));
+    }
     greet();
   }, [greet]);
 
@@ -355,12 +404,12 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
     window.clearTimeout(fading.current);
     const show = () => {
       map.current?.getSource<GeoJSONSource>(PLACES)?.setData(sown.current.data);
-      fade(m, dotOpacity());
+      fade(m, strength());
     };
     if (calm() || shared > now.length / 2) return show();
     fade(m, 0);
     fading.current = window.setTimeout(show, BYE_MS);
-  }, []);
+  }, [strength]);
 
   // The latest cover and onLook, read when a look is reported rather than
   // when the listeners were added; whose moves are whose (lib/zone.ts); and
@@ -479,7 +528,7 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
       const area: [PointLike, PointLike] = [[at.x - reach, at.y - reach], [at.x + reach, at.y + reach]];
       let best: string | null = null;
       let least = reach + 1;
-      for (const f of m.queryRenderedFeatures(area, { layers: [PLACES] })) {
+      for (const f of m.queryRenderedFeatures(area, { layers: [PLACES, QUIET] })) {
         if (f.geometry.type !== "Point") continue;
         const p = m.project(f.geometry.coordinates as [number, number]);
         const away = Math.hypot(p.x - at.x, p.y - at.y);
@@ -566,7 +615,13 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
     if (!m || styled.current === theme) return;
     styled.current = theme;
     m.setStyle(mapStyle(sown.current.data));
-  }, [theme]);
+    if (m.getLayer(PLACES)) fade(m, strength());
+  }, [theme, strength]);
+
+  useEffect(() => {
+    const m = map.current;
+    if (m?.getLayer(PLACES)) fade(m, strength());
+  }, [selected, strength]);
 
   // Move when the view named by target.id changes. The first view is set
   // without an animation: there is nowhere to arrive from.
@@ -655,13 +710,15 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
     });
   }, [dots]);
 
-  return <div ref={box} className={live ? "map live" : "map"} aria-label="Map" />;
+  return <div ref={box} className={live ? "map live" : "map"} data-picked={(live && selected !== null) || undefined} aria-label="Map" />;
 }
 
 /** Turns every dot up or down together. */
 function fade(m: MapLibre, to: number) {
-  m.setPaintProperty(PLACES, "circle-opacity", to);
-  m.setPaintProperty(PLACES, "circle-stroke-opacity", to);
+  for (const layer of [PLACES, QUIET]) {
+    m.setPaintProperty(layer, "circle-opacity", to);
+    m.setPaintProperty(layer, "circle-stroke-opacity", to);
+  }
 }
 
 /** Setting off gently and landing gently, and landing alone. */

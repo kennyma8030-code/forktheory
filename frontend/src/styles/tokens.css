@@ -58,6 +58,7 @@
   --cast: 0 1px 2px rgba(0, 0, 0, .3);
   --cast-up: 0 2px 4px rgba(0, 0, 0, .28), 0 10px 24px rgba(0, 0, 0, .24);
   --cast-pop: 0 4px 12px rgba(0, 0, 0, .3), 0 20px 48px rgba(0, 0, 0, .42);
+  --pin-cast: 0 1px 2px rgba(0, 0, 0, .35), 0 5px 14px -4px rgba(0, 0, 0, .6);
   --slot: #000;
   --slot-k: 34%;
   --veil: rgba(6, 8, 11, .5);
@@ -114,6 +115,7 @@
   --cast: 0 1px 2px rgba(40, 30, 18, .06);
   --cast-up: 0 2px 4px rgba(40, 30, 18, .05), 0 10px 24px rgba(40, 30, 18, .1);
   --cast-pop: 0 4px 12px rgba(40, 30, 18, .08), 0 20px 48px rgba(40, 30, 18, .17);
+  --pin-cast: 0 0 1px rgba(70, 54, 30, .35), 0 5px 13px -4px rgba(70, 54, 30, .4);
   --slot: #4A3414;
   --slot-k: 13%;
   --veil: rgba(58, 44, 24, .28);

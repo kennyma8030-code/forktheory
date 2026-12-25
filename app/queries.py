@@ -1057,20 +1057,25 @@ def city_averages(conn, fetch_all):
         return []
 
 
-def pin_percents(conn, sub, keys, fetch_all):
+def pin_percents(conn, sub, keys, fetch_all, category=None):
     """{entity_key: percent positive, 0 to 100} for the places of `sub`
     among `keys` with enough voices to show a percentage: what the map
-    colours a pin by. `keys` None is every such place of the city, about a
+    scores a pin by. Of the place as a whole, or of one `category`, so that
+    a pin on Best value says the number its row does. `keys` None is every such place of the city, about a
     thousand. Empty while the rating's views are missing, so the pins still
     come, uncoloured."""
     if keys is not None and not keys:
         return {}
-    among = "" if keys is None else "and entity_key = any(%s)"
+    source, params = "entity_rating where subreddit = %s", [sub]
+    if category is not None:
+        source, params = "entity_category_rating where subreddit = %s and category = %s", [sub, category]
+    if keys is not None:
+        source += " and entity_key = any(%s)"
+        params.append(list(keys))
     try:
         rows = fetch_all(conn, f"""
-            select entity_key, pct_pos from entity_rating
-            where subreddit = %s {among} and rankable and pct_pos is not null
-        """, (sub,) if keys is None else (sub, list(keys)))
+            select entity_key, pct_pos from {source} and rankable and pct_pos is not null
+        """, params)
     except RATING_MISSING:
         conn.rollback()
         return {}

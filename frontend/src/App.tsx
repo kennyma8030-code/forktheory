@@ -35,7 +35,7 @@ import { useTrending } from "./hooks/useTrending";
 import { useViewport } from "./hooks/useViewport";
 import { useWall } from "./hooks/useWall";
 import { cityLineup, cityView, pinBounds } from "./lib/cities";
-import { cuisineKind } from "./lib/cuisine";
+import { cuisineKind, cuisineLabel } from "./lib/cuisine";
 import { plural } from "./lib/format";
 import { FOOT, TOPBAR, cityLayout, mapFrame, mapPadding, sheetHeight, type Edges } from "./lib/layout";
 import { hiddenKeys, isOwnList, levelLabel, type MineView } from "./lib/mine";
@@ -43,7 +43,7 @@ import { PIN_LIMIT } from "./lib/paging";
 import { outOfTen } from "./lib/rating";
 import { commentTotal } from "./lib/results";
 import { arriving, enters, levelPercent, onRanking, returning } from "./lib/settings";
-import { shareOf } from "./lib/sorts";
+import { shareOf, sortOf } from "./lib/sorts";
 import { adopt, boxParam, listCamera, reframe, zoneFor, type DefaultView, type Holding, type MapLook, type Zone } from "./lib/zone";
 import MapView, { type MapControls, type MapPin, type MapTarget } from "./map/MapView";
 import { HOME, setCurrentCity } from "./state/city";
@@ -62,6 +62,10 @@ const LEAVE_MS = 460;
 
 const NO_HITS: SearchItem[] = [];
 const NO_PINS: MapPin[] = [];
+/** What a pin says a place is: its food's picture, and the word for it. */
+const facts = (cuisine: string | null | undefined) => ({ icon: cuisineKind(cuisine), cuisine: cuisine ? cuisineLabel(cuisine) : null });
+/** And, for one whose row has been read, where it is and what it costs. */
+const rowFacts = (i: LedgerItem) => ({ ...facts(i.cuisine), area: i.neighborhood ?? i.borough, price: i.price_tier });
 const NO_DOTS: { lat: number; lng: number }[] = [];
 const NO_PLACES: MyPlace[] = [];
 const PROFILE_TITLES = { account: "Account", visited: "Visited", wishlist: "Wishlist", settings: "Settings" } as const;
@@ -267,11 +271,14 @@ export default function App() {
   // puts up one pin and leaves the others alone.
   const names = useNames(route.city, inCity && (searching || asking));
   const pointedRow = rowOf(hot);
+  // What the pins score: whatever the list beside them ranks by, so that a pin
+  // and its row never say two numbers. Everywhere else, the place as a whole.
+  const scored = listing ? sortOf(route.sort).of : "overall";
   const pointedPin: MapPin | null = useMemo(
     () => (inCity && pointedRow?.location
-      ? { key: pointedRow.entity_key, rank: null, name: pointedRow.name, lat: pointedRow.location.lat, lng: pointedRow.location.lng, label: pointedRow.name, pct: shareOf(pointedRow), icon: cuisineKind(pointedRow.cuisine) }
+      ? { key: pointedRow.entity_key, rank: null, name: pointedRow.name, lat: pointedRow.location.lat, lng: pointedRow.location.lng, label: pointedRow.name, pct: shareOf(pointedRow, scored), ...rowFacts(pointedRow) }
       : null),
-    [inCity, pointedRow],
+    [inCity, pointedRow, scored],
   );
   const pins: MapPin[] = useMemo(() => {
     if (onProfile) return NO_PINS;
@@ -284,38 +291,38 @@ export default function App() {
     }
     // A row's own words, for a pin whose row has been read.
     const said = (i: LedgerItem, rank: number) => {
-      const p = shareOf(i);
+      const p = shareOf(i, scored);
       return `${rank}. ${i.name}${p == null ? "" : `, ${outOfTen(p)} out of 10`}`;
     };
     // Neither a search nor an answer says how its places score; the names do.
     const scoreOf = (k: string) => names?.get(k)?.pct ?? null;
     // A search's answer is short enough to pin whole, in its own order.
     const out: MapPin[] = trends
-      ? trending.pins.map((p, n) => ({ key: p.key, rank: n + 1, name: p.name, lat: p.lat, lng: p.lng, label: p.name, pct: p.pct, icon: cuisineKind(p.cuisine) }))
+      ? trending.pins.map((p, n) => ({ key: p.key, rank: n + 1, name: p.name, lat: p.lat, lng: p.lng, label: p.name, pct: p.pct, ...facts(p.cuisine) }))
       : asking
       // An answer's places, unnumbered: it ranks nothing.
-      ? askHits.map((p) => ({ key: p.entity_key, rank: null, name: p.name, lat: p.location.lat, lng: p.location.lng, label: p.name, pct: scoreOf(p.entity_key), icon: cuisineKind(p.cuisine) }))
+      ? askHits.map((p) => ({ key: p.entity_key, rank: null, name: p.name, lat: p.location.lat, lng: p.location.lng, label: p.name, pct: scoreOf(p.entity_key), ...facts(p.cuisine) }))
       : ownList
       ? own.flatMap((p, n) => (p.location && p.on_board
-        ? [{ key: p.entity_key, rank: n + 1, name: p.name, lat: p.location.lat, lng: p.location.lng, label: `${n + 1}. ${p.name}`, pct: p.pct, icon: cuisineKind(p.cuisine) }]
+        ? [{ key: p.entity_key, rank: n + 1, name: p.name, lat: p.location.lat, lng: p.location.lng, label: `${n + 1}. ${p.name}`, pct: p.pct, ...facts(p.cuisine) }]
         : []))
       : searching
       ? hits.flatMap((i, n) => (i.location
-        ? [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: `${n + 1}. ${i.name}, ${plural(i.people, "person", "people")}`, pct: scoreOf(i.entity_key), icon: cuisineKind(i.cuisine) }]
+        ? [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: `${n + 1}. ${i.name}, ${plural(i.people, "person", "people")}`, pct: scoreOf(i.entity_key), ...facts(i.cuisine) }]
         : []))
       : ranking.pool
         ? ranking.pool.map(([rank, k, name, lat, lng, percent, cuisine]) => {
           const shown = percent ?? null;
-          const icon = cuisineKind(cuisine);
           // A pool held over from the last list (or ahead of its rows) keeps
           // the map full but says no number: its positions are another list's.
-          if (!ranking.poolNumbered) return { key: k, rank, name, lat, lng, label: name, pct: shown, icon };
           const row = ranking.items[places.get(k) ?? -1];
-          return { key: k, rank, name, lat, lng, label: row ? said(row, rank) : `${rank}. ${name}`, pct: shown, icon };
+          const about = row ? rowFacts(row) : facts(cuisine);
+          if (!ranking.poolNumbered) return { key: k, rank, name, lat, lng, label: name, pct: shown, ...about };
+          return { key: k, rank, name, lat, lng, label: row ? said(row, rank) : `${rank}. ${name}`, pct: shown, ...about };
         })
         // The places did not come (or have not yet): the rows read so far.
         : ranking.items.slice(0, PIN_LIMIT).flatMap((i, n) => (i.location
-          ? [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: said(i, n + 1), pct: shareOf(i), icon: cuisineKind(i.cuisine) }]
+          ? [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: said(i, n + 1), pct: shareOf(i, scored), ...rowFacts(i) }]
           : []));
     // Where the reader has been, when they asked the list to leave it out,
     // leaves the map with its row. Only the ranking leaves any out.
@@ -323,17 +330,17 @@ export default function App() {
     // A place opened from search, or from further down than the map is
     // given, has no pin of its own, but is still somewhere.
     if (item?.location && !shown.some((p) => p.key === item.entity_key)) {
-      shown.push({ key: item.entity_key, rank: null, name: item.name, lat: item.location.lat, lng: item.location.lng, label: item.name, pct: shareOf(item), icon: cuisineKind(item.cuisine) });
+      shown.push({ key: item.entity_key, rank: null, name: item.name, lat: item.location.lat, lng: item.location.lng, label: item.name, pct: shareOf(item, scored), ...rowFacts(item) });
     }
-    // A pin the reader has rated takes their rating's colour in place of
-    // the subreddit's, when they have asked for that. Only the colour: the
+    // A pin the reader has rated says their own word for it, in its colour,
+    // in place of the subreddit's score, when they have asked for that. The
     // list and the restaurant still say what the subreddit says.
     if (!settings.myRatingsOnMap || mine.byKey.size === 0 || mine.city !== route.city) return shown;
     return shown.map((p) => {
       const level = mine.byKey.get(p.key)?.ratings.overall;
-      return level == null ? p : { ...p, tint: levelPercent(level), label: `${p.label}, you said ${levelLabel(level)}` };
+      return level == null ? p : { ...p, tint: levelPercent(level), word: levelLabel(level) ?? undefined, label: `${p.label}, you said ${levelLabel(level)}` };
     });
-  }, [inCity, onProfile, names, cities.data, trends, trending.pins, asking, askHits, ownList, own, listing, hidden, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, item, settings.myRatingsOnMap, mine.byKey, mine.city, route.city]);
+  }, [inCity, onProfile, names, cities.data, trends, trending.pins, asking, askHits, ownList, own, listing, hidden, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, item, settings.myRatingsOnMap, mine.byKey, mine.city, route.city, scored]);
 
   const dots = useMemo(
     () => (key && detail.data?.locations && detail.data.locations.length > 1 ? detail.data.locations.slice(1) : NO_DOTS),
@@ -508,6 +515,8 @@ export default function App() {
     "--side-w": `${layout.side}px`, "--list-w": `${layout.list}px`, "--place-w": `${layout.place}px`, "--edge": `${layout.edge}px`,
     "--map-x": `${key && !view.phone ? layout.mapLeftOpen : layout.mapLeft}px`, "--sheet-h": `${sheet}px`, ...averages,
   } as CSSProperties;
+  // The map reads its colours against the average of what its pins score.
+  const mapWidths = scored === "overall" ? widths : { ...widths, "--avg-overall": averages[`--avg-${scored}`] ?? 70 } as CSSProperties;
   const bars = {
     route, go, cities: cities.data, cityName: scope.name, mine, mineView, askOn, onFind: find, theme, onTheme: flipTheme,
   };
@@ -515,7 +524,7 @@ export default function App() {
 
   return (
     <>
-      <div className={framed && !view.phone ? "map-stage framed" : "map-stage"} style={widths}>
+      <div className={framed && !view.phone ? "map-stage framed" : "map-stage"} style={mapWidths}>
         <MapView
           controls={controls} target={target} padding={padding} pins={pins} extra={pointedPin} dots={dots} hot={lit} selected={key} live={inCity}
           thin={listing} theme={theme} cover={cover} onLook={listing && !key ? onLook : undefined}
