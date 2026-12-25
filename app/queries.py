@@ -517,6 +517,69 @@ def price_tiers(conn, sub, keys, fetch_all, fetch_value):
     return {r["entity_key"]: r["value"] for r in rows}
 
 
+def priced(conn, sub, tier, fetch_all, fetch_value):
+    """The keys of the places whose price was looked up and is `tier`."""
+    if not fetch_value(conn, "select to_regclass('restaurant_details') is not null", default=False):
+        return frozenset()
+    return frozenset(r["entity_key"] for r in fetch_all(conn, """
+        select entity_key from restaurant_details
+        where subreddit = %s and field = 'price_tier' and value = %s
+    """, (sub, tier)))
+
+
+def opening_weeks(conn, sub, fetch_all, fetch_value):
+    """{entity_key: its week of hours} for the places whose hours were looked
+    up, as load_details.py checked them."""
+    if not fetch_value(conn, "select to_regclass('restaurant_details') is not null", default=False):
+        return {}
+    return {r["entity_key"]: json.loads(r["value"]) for r in fetch_all(conn, """
+        select entity_key, value from restaurant_details
+        where subreddit = %s and field = 'hours'
+    """, (sub,))}
+
+
+def city_clock(conn, zone, fetch_one):
+    """The day (0 is Monday) and the time ("HH:MM") it is in `zone`."""
+    return fetch_one(conn, """
+        select extract(isodow from t)::int - 1 as day, to_char(t, 'HH24:MI') as at
+        from (select now() at time zone %s as t) here
+    """, (zone,))
+
+
+# What people say they go to a place for, read from the tags of their
+# comments: words of their own, so each is a pattern of the ways it is put.
+GOODS = {
+    "drinks": r"cocktail|wine bar|natural wine|\mbeers?\M|happy hour|speakeasy|day drinking"
+              r"|^((cheap|good|great|quick|after|pre|post)[ -]?(\w+ )?)?drinks?$",
+    "date": r"\mdate[ -](night|spot|place)|^(first |good |great )?date$|romantic"
+            r"|anniversary|special occasion|celebrat|birthday",
+}
+# One person's word is one person's evening.
+GOOD_PEOPLE = 2                                              # TUNE
+
+
+def good_for(conn, sub, fetch_all):
+    """{good: the keys of the places that enough people tagged so}, for every
+    one of GOODS in one pass over the city's mentions. The same mentions the
+    rating counts, without the ones that speak against the place."""
+    found = {good: set() for good in GOODS}
+    names = list(GOODS)
+    values = ", ".join(["(%s, x.tag ~* %s)"] * len(names))
+    for r in fetch_all(conn, f"""
+        select r.entity_key, g.good
+        from rating_mentions r
+        join mentions m on m.id = r.mention_id
+        cross join lateral jsonb_array_elements_text(
+          case when jsonb_typeof(m.tags) = 'array' then m.tags else '[]'::jsonb end) x(tag)
+        cross join lateral (values {values}) g(good, said)
+        where r.subreddit = %s and g.said and r.voice is distinct from 'neg'
+        group by 1, 2
+        having count(distinct r.person) >= %s
+    """, (*(v for n in names for v in (n, GOODS[n])), sub, GOOD_PEOPLE)):
+        found[r["good"]].add(r["entity_key"])
+    return {good: frozenset(keys) for good, keys in found.items()}
+
+
 def official_record(conn, sub, entity_key, fetch_one):
     """The city's own record of the place, from its city's list (`places`,
     scoring.sql). `boroughs` is the list's areas, under the name the board

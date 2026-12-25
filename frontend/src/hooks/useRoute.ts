@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { opened } from "../lib/settings";
 import { applyPatch, formatRoute, parseRoute, type Route } from "../state/route";
+import { settingsNow } from "../state/settings";
+
+const read = () => opened(parseRoute(window.location.search), settingsNow());
 
 /**
  * The route, kept in the URL so any view can be shared or reloaded.
@@ -10,13 +14,13 @@ import { applyPatch, formatRoute, parseRoute, type Route } from "../state/route"
  * does not have to be pressed once per chip.
  */
 export function useRoute() {
-  const [route, setRoute] = useState<Route>(() => parseRoute(window.location.search));
+  const [route, setRoute] = useState<Route>(read);
   // The latest route, so two changes in one tick build on each other.
   const latest = useRef(route);
 
   useEffect(() => {
     const onPop = () => {
-      latest.current = parseRoute(window.location.search);
+      latest.current = read();
       setRoute(latest.current);
     };
     window.addEventListener("popstate", onPop);
@@ -25,7 +29,7 @@ export function useRoute() {
 
   const go = useCallback((patch: Partial<Route>) => {
     const from = latest.current;
-    const next = applyPatch(from, patch);
+    const next = opened(applyPatch(from, patch), settingsNow());
     latest.current = next;
     const url = formatRoute(next) || window.location.pathname;
     // A question is somewhere to go back from too: Back after asking returns

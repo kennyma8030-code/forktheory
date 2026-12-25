@@ -26,9 +26,9 @@ export interface SortDef {
 // The window of a board only sets the mention counts shown in a
 // restaurant's numbers, never the ranking.
 export const SORTS: SortDef[] = [
+  { id: "talked", label: "Most talked about", full: "Most talked about", icon: "ask", board: null, window: 365, of: "overall" },
   { id: "loved", label: "Highest rated", full: "Highest rated", icon: "star", board: "top", window: 365, of: "overall" },
   { id: "popular", label: "Most recommended", full: "Most recommended", icon: "thumb", board: "popular", window: 365, of: "overall" },
-  { id: "talked", label: "Most talked about", full: "Most talked about", icon: "ask", board: null, window: 365, of: "overall" },
   { id: "gems", label: "Hidden gems", full: "Hidden gem", icon: "gem", board: "gems", window: 365, of: "overall" },
   { id: "taste", label: "Best food", full: "Best food", icon: "fork", board: "taste", window: 365, of: "taste" },
   { id: "value", label: "Best value", full: "Best value", icon: "wallet", board: "value", window: 365, of: "value" },

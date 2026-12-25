@@ -6,7 +6,6 @@ import { BRAND_NAME } from "./brand";
 import { AskPane } from "./components/ask/AskPane";
 import { ListPane } from "./components/city/ListPane";
 import { OwnPane } from "./components/city/OwnPane";
-import { Home } from "./components/home/Home";
 import { PlacePanel } from "./components/place/PlacePanel";
 import { Profile } from "./components/profile/Profile";
 import type { Scope } from "./components/Search";
@@ -24,7 +23,6 @@ import { useFacets, useHoods } from "./hooks/useFacets";
 import { useFetch } from "./hooks/useFetch";
 import { useLinger } from "./hooks/useLinger";
 import { useLoadingScreen } from "./hooks/useLoadingScreen";
-import { usePrefetch } from "./hooks/usePrefetch";
 import { useNames } from "./hooks/useNames";
 import { useRanking } from "./hooks/useRanking";
 import { useRestaurant } from "./hooks/useRestaurant";
@@ -33,8 +31,7 @@ import { useSearch } from "./hooks/useSearch";
 import { useTheme } from "./hooks/useTheme";
 import { useTrending } from "./hooks/useTrending";
 import { useViewport } from "./hooks/useViewport";
-import { useWall } from "./hooks/useWall";
-import { cityLineup, cityView, pinBounds } from "./lib/cities";
+import { cityView, pinBounds } from "./lib/cities";
 import { cuisineKind, cuisineLabel } from "./lib/cuisine";
 import { plural } from "./lib/format";
 import { FOOT, TOPBAR, cityLayout, mapFrame, mapPadding, sheetHeight, type Edges } from "./lib/layout";
@@ -47,7 +44,7 @@ import { shareOf, sortOf } from "./lib/sorts";
 import { adopt, boxParam, listCamera, reframe, zoneFor, type DefaultView, type Holding, type MapLook, type Zone } from "./lib/zone";
 import { calm } from "./lib/motion";
 import MapView, { type MapControls, type MapPin, type MapTarget } from "./map/MapView";
-import { HOME, setCurrentCity } from "./state/city";
+import { setCurrentCity } from "./state/city";
 import { readAgain, useMine } from "./state/mine";
 import { formatRoute, type Route } from "./state/route";
 import { useSettings } from "./state/settings";
@@ -74,11 +71,11 @@ const NO_PLACES: MyPlace[] = [];
 const PROFILE_TITLES = { account: "Account", visited: "Visited", wishlist: "Wishlist", settings: "Settings" } as const;
 
 /**
- * One map for the whole app, fixed behind everything, and two things drawn
- * over it: the landing page, which scrolls and veils the map with its first
- * screen rather than covering it, and a city, which is a frame the map shows
- * through: the side bar, a list, the restaurant beside it, and the map's
- * window. Moving between them, and onto a restaurant, moves the map's camera
+ * One map for the whole app, fixed behind everything, and a frame over it that
+ * it shows through: the side bar, a list, the restaurant beside it, and the
+ * map's window. The bare address opens the reader's home city (lib/settings.ts
+ * opened): there is no landing page for now. The one there was is kept,
+ * unused, in components/home, hooks/useWall.ts and hooks/usePrefetch.ts. Moving between them, and onto a restaurant, moves the map's camera
  * rather than swapping one map for another.
  */
 export default function App() {
@@ -88,8 +85,6 @@ export default function App() {
   setCurrentCity(route.city);
   const inCity = route.screen === "city";
   const onProfile = route.screen === "profile";
-  // The frame stands around a city and around the reader's own page alike.
-  const framed = inCity || onProfile;
   const view = useViewport();
   // Night or day, for the page and the map together.
   const { theme, choice: themeChoice, flip: flipTheme, choose: chooseTheme } = useTheme();
@@ -97,27 +92,8 @@ export default function App() {
   const settings = useSettings();
 
   const cities = useCities();
-  // The city highlighted on the landing page, which the map behind it shows.
-  // A city the landing page names but the API has no board for is shown on
-  // the map with no pins: there is no list of its places to ask for. Until
-  // the cities have answered, the highlight can only be New York (the list
-  // of names is drawn from that answer), so its pins are asked for alongside
-  // the cities rather than after them, and still come if the cities fail.
-  const [preview, setPreview] = useState(settings.homeCity || HOME);
-  // Another home city chosen in the settings is the one it opens on next.
-  useEffect(() => setPreview(settings.homeCity || HOME), [settings.homeCity]);
-
-  // What the landing page draws behind its title: the wall's cards, the
-  // cities, and the pins above. The loading screen (index.html) holds until
-  // each has answered, however it answered.
-  const wall = useWall(!framed);
-  const lifted = useLoadingScreen(framed ? "other" : "home", {
-    wall: wall.settled, cities: !cities.loading, pins: true,
-  });
-  // With the screen down and the landing page showing, each city's default
-  // ranking is read ahead, so opening one has its list already.
-  const boards = useMemo(() => cities.data?.map((c) => c.subreddit) ?? null, [cities.data]);
-  usePrefetch(boards, preview, lifted && !framed);
+  // A city draws its own loading states, so the loading screen lifts at once.
+  useLoadingScreen("other", { wall: true, cities: true, pins: true });
 
   const facets = useFacets(inCity ? route.city : null);
   const hoods = useHoods(inCity ? route.city : null);
@@ -284,14 +260,7 @@ export default function App() {
     [inCity, pointedRow, scored],
   );
   const pins: MapPin[] = useMemo(() => {
-    if (onProfile) return NO_PINS;
-    if (!inCity) {
-      // The landing page shows the whole country, with one pin per city.
-      return cityLineup(cities.data ?? []).map((c) => {
-        const [lng, lat] = cityView(c.subreddit).center;
-        return { key: c.subreddit, rank: null, name: c.name, lat, lng, label: c.board ? `Open ${c.name}` : `${c.name}, coming soon` };
-      });
-    }
+    if (!inCity) return NO_PINS;
     // A row's own words, for a pin whose row has been read.
     const said = (i: LedgerItem, rank: number) => {
       const p = shareOf(i, scored);
@@ -373,12 +342,7 @@ export default function App() {
 
   const target: MapTarget = useMemo(() => {
     // Behind the reader's own page the map waits where it was.
-    if (onProfile) return { id: "profile", still: true };
-    if (!inCity) {
-      // Over the highlighted city from high up, with its region around it;
-      // choosing the city is what zooms in.
-      return { id: `home|${preview}`, center: cityView(preview).center, zoom: view.phone ? 5 : 6 };
-    }
+    if (!inCity) return { id: "profile", still: true };
     if (key) {
       // From its pin where its row has yet to be fetched, so that a press on
       // the map moves it at once.
@@ -392,16 +356,9 @@ export default function App() {
     if (cam.kind === "zone") return { id: cam.id, center: cam.center, zoom: cam.zoom };
     if (cam.kind === "still") return { id: cam.id, still: true };
     return { id: frame.id, ...frame.view };
-  }, [inCity, onProfile, preview, pins, view.phone, key, item, route.city, zone, ranking.areaRows, ranking.error, frame, held]);
+  }, [inCity, pins, key, item, route.city, zone, ranking.areaRows, ranking.error, frame, held]);
 
-  const padding: Edges = useMemo(() => {
-    if (!framed) {
-      return view.phone
-        ? { top: 80, right: 20, bottom: 40, left: 20 }
-        : { top: 140, right: 40, bottom: 60, left: Math.round(view.width * 0.38) };
-    }
-    return mapPadding(view.width, frameOf(key !== null && !view.phone));
-  }, [framed, view.phone, view.width, key, frameOf]);
+  const padding: Edges = useMemo(() => mapPadding(view.width, frameOf(key !== null && !view.phone)), [view.phone, view.width, key, frameOf]);
   // What of the map the frame hides: the area a reader asks for is only the
   // part they can see.
   const cover = useMemo(() => frameOf(false), [frameOf]);
@@ -451,7 +408,6 @@ export default function App() {
     // Back to the card it was opened from, for whoever is using the keyboard.
     if (was) requestAnimationFrame(() => document.querySelector<HTMLElement>(`.card[data-key="${CSS.escape(was)}"] .card-go`)?.focus({ preventScroll: true }));
   }, [go, route.place]);
-  const openCity = useCallback((city: string) => go({ city }), [go]);
   // The list the restaurant was opened from, as the panel steps through it.
   const order = useMemo(() => {
     const all = trends ? trending.pins.map((p) => p.key) : asking ? askHits.map((p) => p.entity_key) : searching ? hits.map((i) => i.entity_key)
@@ -469,10 +425,6 @@ export default function App() {
   const find = useCallback(() => setFinding(true), []);
   const unfind = useCallback(() => setFinding(false), []);
   useEffect(() => {
-    if (!framed) setFinding(false);
-  }, [framed]);
-  useEffect(() => {
-    if (!framed) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable], dialog");
@@ -483,19 +435,7 @@ export default function App() {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [framed, finding, key, closePlace]);
-
-  const pickPin = useCallback((place: string) => {
-    if (inCity) return openPlace(place);
-    // On the landing page a pin is a city: one with a board opens, and one
-    // without is only highlighted, as its name in the list would be.
-    setPreview(place);
-    if (cities.data?.some((c) => c.subreddit === place)) openCity(place);
-  }, [inCity, openPlace, openCity, cities.data]);
-  const hotPin = useCallback((k: string | null) => {
-    if (inCity) setHot(k);
-    else if (k) setPreview(k);
-  }, [inCity]);
+  }, [finding, key, closePlace]);
 
   useEffect(() => setHot(null), [route.city, route.sort, route.page, route.screen]);
 
@@ -505,7 +445,6 @@ export default function App() {
     document.title = title ? `${title} | ${BRAND_NAME}` : BRAND_NAME;
   }, [inCity, onProfile, route.profile, item, key, scope.name]);
 
-  const lit = framed ? hot : preview;
   const controls = useRef<MapControls | null>(null);
   // The city's averages, as --avg-overall, --avg-taste and so on: what the
   // percentages inside are coloured against (styles/global.css .q). Held
@@ -523,82 +462,71 @@ export default function App() {
   const bars = {
     route, go, cities: cities.data, cityName: scope.name, mine, mineView, askOn, onFind: find, theme, onTheme: flipTheme,
   };
-  const pane = { hot: lit, onHot: setHot, selected: key, onOpen: openPlace };
+  const pane = { hot, onHot: setHot, selected: key, onOpen: openPlace };
 
   return (
     <>
-      <div className={framed && !view.phone ? "map-stage framed" : "map-stage"} style={mapWidths}>
+      <div className={!view.phone ? "map-stage framed" : "map-stage"} style={mapWidths}>
         <MapView
-          controls={controls} target={target} padding={padding} pins={pins} extra={pointedPin} dots={dots} hot={lit} selected={key} live={inCity}
+          controls={controls} target={target} padding={padding} pins={pins} extra={pointedPin} dots={dots} hot={hot} selected={key} live={inCity}
           thin={listing} theme={theme} cover={cover} onLook={listing && !key ? onLook : undefined}
-          onHot={hotPin} onPick={pickPin}
+          onHot={setHot} onPick={openPlace}
         />
       </div>
 
       {settings.snow && !calm() && <Suspense fallback={null}><Snow theme={theme} /></Suspense>}
 
-      <Home
-        cities={cities.data} pool={wall.pool} citiesError={cities.error} active={preview} onActive={setPreview}
-        onOpen={openCity} onPlace={(city, place) => go({ city, place })} onSearch={(city, q) => go({ city, q })}
-        onAsk={askOn ? askFrom : undefined}
-        hidden={framed} theme={theme} onTheme={flipTheme}
-      />
-
-      {framed && (
-        <div className={["shell", layout.phone ? "phone" : "", layout.icons ? "icons" : "", layout.over ? "over" : "", key ? "placed" : ""].filter(Boolean).join(" ")} style={widths}>
-          {view.phone ? <PhoneBars {...bars} /> : <Sidebar {...bars} />}
-          {onProfile ? (
-            <main className="full"><Profile cities={cities.data} onCities={cities.error ? cities.retry : undefined} page={route.profile} go={go} themeChoice={themeChoice} onThemeChoice={chooseTheme} /></main>
-          ) : (
-            <>
-              <main className={tall ? "col tall" : "col"} aria-label={scope.name}>
-                {view.phone && !tall && (
-                  <button type="button" className="grab" aria-expanded={!peek} aria-label={peek ? "Show the list" : "Show more of the map"} onClick={() => setPeek((p) => !p)} />
-                )}
-                {trends ? (
-                  <TrendingPane key={route.city} trending={trending} {...pane} />
-                ) : asking ? (
-                  <AskPane
-                    scope={scope} ask={ask} enabled={askOn} dev={route.dev} onAsk={(question) => askFrom(route.city, question)} onNew={() => go({ page: "ask", ask: "" })} onPast={(question) => go({ page: "ask", ask: question })}
-                    placeHref={(place) => formatRoute({ ...route, place }) || "/"} {...pane}
-                  />
-                ) : searching ? (
-                  <SearchPane query={route.q} search={search} {...pane} onClose={() => go({ q: "" })} onAsk={askOn ? () => askFrom(route.city, route.q) : undefined} />
-                ) : ownList && isOwnList(mineView) ? (
-                  <OwnPane key={mineView} view={mineView} places={own} loaded={mine.city === route.city && mine.loaded} failed={mine.city === route.city && mine.failed} onRetry={readAgain} {...pane} />
-                ) : (
-                  <ListPane
-                    key={route.city} route={route} go={go} facets={facets.current ? facets.data : null} hoods={hoods} ranking={ranking}
-                    inZone={zone !== null} onWholeCity={wholeCity} signedIn={signedIn} hidden={hidden} {...pane}
-                  />
-                )}
-              </main>
-              <section className={key ? "place on" : "place"} aria-label={shownItem?.name ?? "Restaurant"} aria-hidden={key ? undefined : true}>
-                {shownKey && (
-                  <PlacePanel
-                    key={route.city}
-                    entityKey={shownKey} item={shownItem} detail={detail.data} error={!shownItem ? lone.error : null} match={match}
-                    onStep={steps ? step : undefined} onClose={closePlace} onOpen={openPlace} onRetry={() => setTries((n) => n + 1)} dev={route.dev}
-                  />
-                )}
-              </section>
-              <MapWindow
-                controls={controls} onHome={wholeCity} offered={offered !== null && listing && !key} inZone={zone !== null && !key}
-                onArea={searchArea} onLeaveArea={leaveArea}
-              />
-            </>
-          )}
-        </div>
-      )}
-      {framed && (
-        // Its scores are coloured against this city's averages, as the panels' are.
-        <div style={averages as CSSProperties}>
-          <Palette
-            open={finding} onClose={unfind} scope={scope} onPlace={(place) => go({ screen: "city", place })} onSearch={(q) => go({ screen: "city", q, place: null })}
-            onAsk={askOn ? (question) => askFrom(route.city, question) : undefined}
-          />
-        </div>
-      )}
+      <div className={["shell", layout.phone ? "phone" : "", layout.icons ? "icons" : "", layout.over ? "over" : "", key ? "placed" : ""].filter(Boolean).join(" ")} style={widths}>
+        {view.phone ? <PhoneBars {...bars} /> : <Sidebar {...bars} />}
+        {onProfile ? (
+          <main className="full"><Profile cities={cities.data} onCities={cities.error ? cities.retry : undefined} page={route.profile} go={go} themeChoice={themeChoice} onThemeChoice={chooseTheme} /></main>
+        ) : (
+          <>
+            <main className={tall ? "col tall" : "col"} aria-label={scope.name}>
+              {view.phone && !tall && (
+                <button type="button" className="grab" aria-expanded={!peek} aria-label={peek ? "Show the list" : "Show more of the map"} onClick={() => setPeek((p) => !p)} />
+              )}
+              {trends ? (
+                <TrendingPane key={route.city} trending={trending} {...pane} />
+              ) : asking ? (
+                <AskPane
+                  scope={scope} ask={ask} enabled={askOn} dev={route.dev} onAsk={(question) => askFrom(route.city, question)} onNew={() => go({ page: "ask", ask: "" })} onPast={(question) => go({ page: "ask", ask: question })}
+                  placeHref={(place) => formatRoute({ ...route, place }) || "/"} {...pane}
+                />
+              ) : searching ? (
+                <SearchPane query={route.q} search={search} {...pane} onClose={() => go({ q: "" })} onAsk={askOn ? () => askFrom(route.city, route.q) : undefined} />
+              ) : ownList && isOwnList(mineView) ? (
+                <OwnPane key={mineView} view={mineView} places={own} loaded={mine.city === route.city && mine.loaded} failed={mine.city === route.city && mine.failed} onRetry={readAgain} {...pane} />
+              ) : (
+                <ListPane
+                  key={route.city} route={route} go={go} facets={facets.current ? facets.data : null} hoods={hoods} ranking={ranking}
+                  inZone={zone !== null} onWholeCity={wholeCity} signedIn={signedIn} hidden={hidden} {...pane}
+                />
+              )}
+            </main>
+            <section className={key ? "place on" : "place"} aria-label={shownItem?.name ?? "Restaurant"} aria-hidden={key ? undefined : true}>
+              {shownKey && (
+                <PlacePanel
+                  key={route.city}
+                  entityKey={shownKey} item={shownItem} detail={detail.data} error={!shownItem ? lone.error : null} match={match}
+                  onStep={steps ? step : undefined} onClose={closePlace} onOpen={openPlace} onRetry={() => setTries((n) => n + 1)} dev={route.dev}
+                />
+              )}
+            </section>
+            <MapWindow
+              controls={controls} onHome={wholeCity} offered={offered !== null && listing && !key} inZone={zone !== null && !key}
+              onArea={searchArea} onLeaveArea={leaveArea}
+            />
+          </>
+        )}
+      </div>
+      {/* Its scores are coloured against this city's averages, as the panels' are. */}
+      <div style={averages as CSSProperties}>
+        <Palette
+          open={finding} onClose={unfind} scope={scope} onPlace={(place) => go({ screen: "city", place })} onSearch={(q) => go({ screen: "city", q, place: null })}
+          onAsk={askOn ? (question) => askFrom(route.city, question) : undefined}
+        />
+      </div>
       <RatePop />
       <Tips />
       <Toaster />

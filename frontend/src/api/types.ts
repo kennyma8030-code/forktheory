@@ -3,6 +3,10 @@ export type AspectKey = "food" | "value" | "service" | "atmosphere" | "wait";
 export type Category = "top" | "gems" | "rising";
 export type WindowDays = 7 | 14 | 30 | 90 | 180 | 365;
 export type Need = "food" | "value" | "atmosphere" | "service" | "wait";
+/** A price as looked up from a menu. */
+export type Price = "$" | "$$" | "$$$" | "$$$$";
+/** What people go to a place for. */
+export type Good = "drinks" | "date";
 /** An aspect a place does badly on: the bottom tenth of scored places. */
 export type Flaw = AspectKey;
 /** A row of /api/names: [key, name|null, cuisine, borough, mentions, aliases|null, flags, percent|null, neighborhood|null].
@@ -89,6 +93,9 @@ export interface LedgerResponse {
   borough: string | null;
   needs: Need[];
   flaws: Flaw[];
+  price: Price | null;
+  open_now: boolean;
+  goods: Good[];
   /** The map's area the rows were kept to, [west, south, east, north]; null for the whole city. */
   bbox: number[] | null;
   total: number;

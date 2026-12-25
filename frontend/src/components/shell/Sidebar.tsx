@@ -111,7 +111,7 @@ export function Sidebar(props: Props) {
   return (
     <aside className="side">
       <div className="side-top">
-        <a className="logo wordmark" href="/" aria-label="forktheory, all cities" onClick={(e) => follow(e, () => go({ screen: "home" }))}>
+        <a className="logo wordmark" href="/" aria-label="forktheory" onClick={(e) => follow(e, () => go({ screen: "home" }))}>
           <span className="logo-w"><Brand /></span>
           <span className="logo-k" aria-hidden="true"><Icon name="fork" size={22} /></span>
         </a>
@@ -166,7 +166,7 @@ export function PhoneBars(props: Props) {
   return (
     <>
       <header className="top-bar">
-        <a className="logo wordmark" href="/" aria-label="forktheory, all cities" onClick={(e) => follow(e, () => go({ screen: "home" }))}><Brand /></a>
+        <a className="logo wordmark" href="/" aria-label="forktheory" onClick={(e) => follow(e, () => go({ screen: "home" }))}><Brand /></a>
         <CityMenu route={route} go={go} cities={cities} cityName={cityName} />
         <span className="top-end">
           <button type="button" className="icon-btn" aria-label="Search" onClick={onFind}><Icon name="search" size={19} /></button>

@@ -4,12 +4,12 @@
 // have no column for it. Pure apart from the storage it is handed, so it can
 // be tested (frontend/tests).
 import { HOME } from "../state/city.ts";
-import { DEFAULT_SORT, SORT_IDS, applyPatch, type Route, type SortId } from "../state/route.ts";
+import { DEFAULT_SORT, HOME_ROUTE, SORT_IDS, applyPatch, type Route, type SortId } from "../state/route.ts";
 import { isOwnList } from "./mine.ts";
 import type { ThemeStore } from "./theme";
 
 export interface Settings {
-  /** The city the landing page opens on. */
+  /** The city the site opens on. */
   homeCity: string;
   /** The ranking a city opens on. */
   sort: SortId;
@@ -34,7 +34,9 @@ export function loadSettings(store: ThemeStore | null | undefined): Settings {
     const k = kept as Record<string, unknown>;
     return {
       homeCity: typeof k.homeCity === "string" && k.homeCity ? k.homeCity : DEFAULT_SETTINGS.homeCity,
-      sort: SORT_IDS.includes(k.sort as SortId) ? (k.sort as SortId) : DEFAULT_SETTINGS.sort,
+      // Every setting is kept together, so "loved" beside no word of the snow
+      // is only the default of the days before both, and not a choice.
+      sort: k.sort === "loved" && k.snow === undefined ? DEFAULT_SETTINGS.sort : SORT_IDS.includes(k.sort as SortId) ? (k.sort as SortId) : DEFAULT_SETTINGS.sort,
       hideVisited: k.hideVisited === true,
       myRatingsOnMap: k.myRatingsOnMap === true,
       // On until it is switched off, which settings kept before it was there never did.
@@ -60,6 +62,13 @@ export function saveSettings(store: ThemeStore | null | undefined, settings: Set
 export function arrival(settings: Settings, signedIn: boolean): Partial<Route> {
   return { sort: settings.sort, ...(signedIn && settings.hideVisited ? { mine: "hide" as const } : {}) };
 }
+
+/** A route as it is shown. There is no landing page for now, so the bare
+ *  address is the reader's home city, opened as their settings say. Whether
+ *  they are signed in is not known this early, and leaving out where they
+ *  have been means nothing until they are. */
+export const opened = (r: Route, settings: Settings): Route =>
+  r.screen === "home" ? { ...HOME_ROUTE, dev: r.dev, screen: "city", city: settings.homeCity, ...arrival(settings, true) } : r;
 
 /** Whether a move enters a city: from another screen, or from another city. */
 export const enters = (from: Route, patch: Partial<Route>): boolean =>

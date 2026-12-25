@@ -140,6 +140,13 @@ const ASK_SESSION: string = (() => {
 const FIXTURE: string = import.meta.env.DEV ? import.meta.env.VITE_ASK_FIXTURE ?? "" : "";
 const ASK_FIXTURE = import.meta.env.DEV && (FIXTURE === "1" || FIXTURE === "off");
 
+/** What every list takes alike, a rating board or the ledger. */
+function narrowTo(p: URLSearchParams, f: Pick<Filters, "price" | "openNow" | "goods">): void {
+  if (f.price) p.set("price", f.price);
+  if (f.openNow) p.set("open_now", "true");
+  f.goods.forEach((n) => p.append("good", n));
+}
+
 export function ledgerParams(f: Filters, limit = 50, offset = 0): string {
   const p = new URLSearchParams({
     algo: f.algo, category: f.category, window: String(f.window), limit: String(limit),
@@ -149,6 +156,7 @@ export function ledgerParams(f: Filters, limit = 50, offset = 0): string {
   if (f.cuisine) p.set("cuisine", f.cuisine);
   if (f.borough) p.set("borough", f.borough);
   if (f.hood) p.set("hood", f.hood);
+  narrowTo(p, f);
   f.needs.forEach((n) => p.append("need", n));
   f.flaws.forEach((n) => p.append("flaw", n));
   return p.toString();
@@ -242,13 +250,14 @@ export const ledgerPath = (f: Filters, limit = 50, offset = 0, bbox = "") =>
   `/api/ledger?${ledgerParams(f, limit, offset)}${bbox ? `&bbox=${encodeURIComponent(bbox)}` : ""}`;
 
 /** What a rating board can be narrowed by. */
-export type BoardFilters = Pick<Filters, "cuisine" | "borough" | "hood" | "needs">;
-export const NO_BOARD_FILTERS: BoardFilters = { cuisine: "", borough: "", hood: "", needs: [] };
+export type BoardFilters = Pick<Filters, "cuisine" | "borough" | "hood" | "price" | "openNow" | "goods" | "needs">;
+export const NO_BOARD_FILTERS: BoardFilters = { cuisine: "", borough: "", hood: "", price: "", openNow: false, goods: [], needs: [] };
 
 function narrow(p: URLSearchParams, f: BoardFilters): void {
   if (f.cuisine) p.set("cuisine", f.cuisine);
   if (f.borough) p.set("borough", f.borough);
   if (f.hood) p.set("hood", f.hood);
+  narrowTo(p, f);
   f.needs.forEach((n) => p.append("need", n));
 }
 

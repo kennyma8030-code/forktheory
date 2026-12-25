@@ -75,7 +75,7 @@ const keyOf = (i: LedgerItem) => i.entity_key;
 // (hooks/usePrefetch.ts); anything the reader has narrowed, and every page
 // after the first, is asked for as it always was.
 const isDefault = (r: Route) =>
-  r.sort === DEFAULT_SORT && r.window === null && !r.topic && !r.cuisine && !r.borough && !r.hood && !r.needs.length && !r.flaws.length;
+  r.sort === DEFAULT_SORT && r.window === null && !r.topic && !r.cuisine && !r.borough && !r.hood && !r.price && !r.openNow && !r.goods.length && !r.needs.length && !r.flaws.length;
 
 // One Ranked per answer, so the list a memo hit draws and the one the load
 // returns for the same answer are the same objects and nothing downstream

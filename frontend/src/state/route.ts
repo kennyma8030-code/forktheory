@@ -1,7 +1,7 @@
 // Where the app is, as a query string, and the rules for moving between
 // places in it. Pure and free of React so the rules can be tested on their
 // own (frontend/tests); hooks/useRoute.ts is the part that touches history.
-import type { Flaw, Need, WindowDays } from "../api/types";
+import type { Flaw, Good, Need, Price, WindowDays } from "../api/types";
 import { HOME } from "./city.ts";
 import { FLAWS, filtersFromQuery, isWindow, type Filters } from "./filters.ts";
 import { isMineView, isOwnList, type MineView } from "../lib/mine.ts";
@@ -20,7 +20,8 @@ export const PROFILE_PAGES = ["account", "visited", "wishlist", "settings"] as c
 export type ProfilePage = (typeof PROFILE_PAGES)[number];
 
 export interface Route {
-  /** home is the landing page and the list of cities; city is the map;
+  /** home is the bare address, which opens the reader's home city
+   *  (lib/settings.ts opened) while there is no landing page; city is the map;
    *  profile is the signed-in reader's own page, which belongs to no city. */
   screen: "home" | "city" | "profile";
   /** Which of the profile's pages. It means nothing on another screen. */
@@ -47,6 +48,10 @@ export interface Route {
   borough: string;
   /** A neighborhood. It and the borough are one choice: either ends the other. */
   hood: string;
+  price: Price | "";
+  /** Only places open at this moment. */
+  openNow: boolean;
+  goods: Good[];
   needs: Need[];
   flaws: Flaw[];
   /** What a signed-in reader's own places do to the list (lib/mine.ts):
@@ -59,8 +64,8 @@ export interface Route {
   dev: boolean;
 }
 
-export const SORT_IDS: SortId[] = ["loved", "popular", "talked", "gems", "taste", "value", "service", "atmosphere", "wait"];
-export const DEFAULT_SORT: SortId = "loved";
+export const SORT_IDS: SortId[] = ["talked", "loved", "popular", "gems", "taste", "value", "service", "atmosphere", "wait"];
+export const DEFAULT_SORT: SortId = "talked";
 
 /** Whether the ledger answers this sort, and so whether a topic or a
  *  complaint can filter it. The rating boards take a cuisine, an area and
@@ -69,7 +74,7 @@ export const isLedgerSort = (s: SortId) => s === "talked";
 
 export const HOME_ROUTE: Route = {
   screen: "home", profile: "account", city: HOME, page: "", sort: DEFAULT_SORT, window: null, topic: "", q: "", ask: "", cuisine: "", borough: "", hood: "",
-  needs: [], flaws: [], mine: "", place: null, dev: false,
+  price: "", openNow: false, goods: [], needs: [], flaws: [], mine: "", place: null, dev: false,
 };
 
 // Links from the old interface: ?category= named a ledger list and
@@ -85,7 +90,7 @@ function legacySort(p: URLSearchParams): SortId | null {
 }
 
 // Any of these in a link means a city is open. A bare URL is the landing page.
-const CITY_PARAMS = ["subreddit", "r", "page", "sort", "topic", "q", "ask", "cuisine", "borough", "hood", "need", "flaw", "window", "category", "view", "mine"];
+const CITY_PARAMS = ["subreddit", "r", "page", "sort", "topic", "q", "ask", "cuisine", "borough", "hood", "price", "open", "good", "need", "flaw", "window", "category", "view", "mine"];
 
 // A link's ?mine=. One of the reader's own lists, a search and a question
 // all take the ranking's place, so a link naming a list and either of the
@@ -127,6 +132,9 @@ export function parseRoute(search: string): Route {
     cuisine: f.cuisine,
     borough: hood ? "" : f.borough,
     hood,
+    price: f.price,
+    openNow: f.openNow,
+    goods: f.goods,
     needs: f.needs,
     flaws: f.flaws,
     mine: own(p.get("mine"), q || page),
@@ -156,6 +164,9 @@ export function formatRoute(r: Route): string {
     if (r.cuisine) p.set("cuisine", r.cuisine);
     if (r.borough) p.set("borough", r.borough);
     if (r.hood) p.set("hood", r.hood);
+    if (r.price) p.set("price", r.price);
+    if (r.openNow) p.set("open", "1");
+    r.goods.forEach((n) => p.append("good", n));
     r.needs.forEach((n) => p.append("need", n));
     r.flaws.forEach((n) => p.append("flaw", n));
     if (r.mine) p.set("mine", r.mine);
@@ -178,7 +189,7 @@ function settle(r: Route, keep: SortId | null): Route {
   return { ...r, sort: "talked" };
 }
 
-const RANKING_KEYS = ["sort", "window", "topic", "cuisine", "borough", "hood", "needs", "flaws"] as const;
+const RANKING_KEYS = ["sort", "window", "topic", "cuisine", "borough", "hood", "price", "openNow", "goods", "needs", "flaws"] as const;
 
 /** The route after a change. Changing city starts that city clean: a
  *  cuisine, an area or a key from one city names nothing in another. An
@@ -227,13 +238,13 @@ export function applyPatch(r: Route, patch: Partial<Route>): Route {
 export const toggle = <T,>(xs: T[], x: T): T[] => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]);
 
 export const filterCount = (r: Route) =>
-  (r.topic ? 1 : 0) + (r.cuisine ? 1 : 0) + (r.borough || r.hood ? 1 : 0) + r.needs.length + r.flaws.length;
+  (r.topic ? 1 : 0) + (r.cuisine ? 1 : 0) + (r.borough || r.hood ? 1 : 0) + (r.price ? 1 : 0) + (r.openNow ? 1 : 0) + r.goods.length + r.needs.length + r.flaws.length;
 
 /** The ledger's own filter object for a ledger sort over `window`. */
 export function ledgerFilters(r: Route, window: WindowDays): Filters {
   return {
     algo: "v1", topic: r.topic, category: "top", window,
-    cuisine: r.cuisine, borough: r.borough, hood: r.hood, needs: r.needs, flaws: r.flaws,
+    cuisine: r.cuisine, borough: r.borough, hood: r.hood, price: r.price, openNow: r.openNow, goods: r.goods, needs: r.needs, flaws: r.flaws,
   };
 }
 

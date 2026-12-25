@@ -44,26 +44,13 @@ export function CuisineRail({ cuisines, value, onPick }: Props) {
     for (const c of el.children) size.observe(c);
     return () => size.disconnect();
   }, [kinds, value]);
-  const { edge, slide } = useEdges(rail, kinds);
+  const { edge, slide } = useEdges(rail, kinds, true);
 
   // The chosen one is brought into sight, however it came to be chosen.
   useEffect(() => {
     const el = rail.current, b = el?.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (el && b) el.scrollTo({ left: b.offsetLeft - (el.clientWidth - b.offsetWidth) / 2, behavior: calm() ? "auto" : "smooth" });
   }, [value, kinds.length]);
-
-  // A wheel slides the row. By hand, because React's own wheel listeners cannot stop the page's.
-  useEffect(() => {
-    const el = rail.current;
-    if (!el) return;
-    const wheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
-      el.scrollLeft += e.deltaY;
-      e.preventDefault();
-    };
-    el.addEventListener("wheel", wheel, { passive: false });
-    return () => el.removeEventListener("wheel", wheel);
-  }, []);
 
   return (
     <div className="rail-wrap">

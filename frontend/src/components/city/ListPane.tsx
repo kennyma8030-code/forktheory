@@ -3,10 +3,8 @@ import type { Facets, HoodGroup, LedgerItem } from "../../api/types";
 import type { Ranking } from "../../hooks/useRanking";
 import { useReveal } from "../../hooks/useReveal";
 import { cuisineKind } from "../../lib/cuisine";
-import type { MineView } from "../../lib/mine";
 import { SORTS, WHOLE_SORTS, shareOf, sortOf } from "../../lib/sorts";
-import { NEEDS } from "../../state/filters";
-import { filterCount, flawLabel, toggle, type Route } from "../../state/route";
+import { filterCount, type Route } from "../../state/route";
 import { Icon } from "../Icon";
 import { Count } from "../ui/Count";
 import { Dropdown, Option } from "../ui/Dropdown";
@@ -14,6 +12,7 @@ import { Food } from "../ui/Food";
 import { Glide } from "../ui/Glide";
 import { Pane } from "../ui/Pane";
 import { CuisineRail } from "./CuisineRail";
+import { Filters, NOTHING } from "./Filters";
 import { CardSkeletons, PlaceCard } from "./PlaceCard";
 
 interface Props {
@@ -34,8 +33,6 @@ interface Props {
   /** Places the ranking leaves out: where the reader has been, if they asked. */
   hidden: Set<string>;
 }
-
-const NOTHING: Partial<Route> = { topic: "", cuisine: "", borough: "", hood: "", needs: [], flaws: [] };
 
 /** A page's worth of cards arrives one after another; from there on they are
  *  below the fold and simply there. */
@@ -81,12 +78,6 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
   useReveal(box, selected);
 
   const filtered = filterCount(route) > 0;
-  const area = route.hood || route.borough;
-  const areaWord = hoods.length ? "Neighborhood" : "Area";
-  const boroughs = facets?.boroughs ?? [];
-  // Every borough is offered, under its neighborhoods' heading or by itself.
-  const loose = boroughs.filter((b) => !hoods.some((g) => g.area === b.name));
-
   const head = (
     <>
       <div className="head-top">
@@ -102,47 +93,7 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
         {(items.length > 0 || current) && !error && <Count n={total} />}
       </div>
       <CuisineRail cuisines={facets?.cuisines ?? null} value={route.cuisine} onPick={(cuisine) => go({ cuisine })} />
-      <div className="tools">
-        <Dropdown
-          label={areaWord} className={area ? "chip on" : "chip"} find={hoods.length ? "Find a neighborhood" : undefined}
-          button={<><span>{area || areaWord}</span><Icon name="down" size={14} /></>}
-        >
-          {(typed) => {
-            const has = (name: string) => name.toLowerCase().includes(typed);
-            const groups = hoods.map((g) => ({ ...g, hoods: g.hoods.filter((h) => has(h.name) || has(g.area)) })).filter((g) => g.hoods.length);
-            const wide = loose.filter((b) => has(b.name));
-            return (
-              <>
-                {!typed && <Option chosen={!area} onPick={() => go({ hood: "", borough: "" })}>Any</Option>}
-                {groups.map((g) => (
-                  <div key={g.area} className="dd-group">
-                    {g.area && <Option className="head" chosen={route.borough === g.area} onPick={() => go({ borough: g.area })}>{g.area}</Option>}
-                    {g.hoods.map((h) => <Option key={h.name} chosen={route.hood === h.name} onPick={() => go({ hood: h.name })}>{h.name}</Option>)}
-                  </div>
-                ))}
-                {wide.map((b) => <Option key={b.name} chosen={route.borough === b.name} onPick={() => go({ borough: b.name })}>{b.name}</Option>)}
-                {!groups.length && !wide.length && <p className="dd-none">{typed || facets ? "No match" : "Loading"}</p>}
-              </>
-            );
-          }}
-        </Dropdown>
-        {/* What a place is good for, each a switch of its own: any of them can be on together. */}
-        <div className="goods" role="group" aria-label="Good for">
-          {NEEDS.map((n) => (
-            <button key={n.k} type="button" className="chip" aria-pressed={route.needs.includes(n.k)} onClick={() => go({ needs: toggle(route.needs, n.k) })}>{n.label}</button>
-          ))}
-        </div>
-        {/* A link can still name a topic or a complaint. It is said, so that it can be taken off. */}
-        {route.topic && <Told label={route.topic} onDrop={() => go({ topic: "" })} />}
-        {route.flaws.map((f) => <Told key={f} label={flawLabel(f)} onDrop={() => go({ flaws: route.flaws.filter((x) => x !== f) })} />)}
-        {signedIn && <HideVisited view={route.mine} onChange={(mine) => go({ mine })} />}
-        <button
-          type="button" className={filtered ? "reset on" : "reset"} aria-label="Clear filters" data-tip="Clear filters" tabIndex={filtered ? 0 : -1}
-          onClick={() => go(NOTHING)}
-        >
-          <Icon name="close" size={15} />
-        </button>
-      </div>
+      <Filters route={route} go={go} facets={facets} hoods={hoods} signedIn={signedIn} />
     </>
   );
 
@@ -198,20 +149,5 @@ function Row({ item, n, of, open, hot, onOpen, onHot }: {
       place={keepable(item)} area={item.neighborhood ?? item.borough} score={score} price={item.price_tier} why={item.brief}
       turn={n < TURNS ? n : 0} open={open} hot={hot} onOpen={onOpen} onHot={onHot}
     />
-  );
-}
-
-function Told({ label, onDrop }: { label: string; onDrop: () => void }) {
-  return (
-    <button type="button" className="chip on told-chip" aria-label={`Remove ${label}`} onClick={onDrop}><span>{label}</span><Icon name="close" size={13} /></button>
-  );
-}
-
-function HideVisited({ view, onChange }: { view: MineView; onChange: (v: MineView) => void }) {
-  const on = view === "hide", word = on ? "Show visited" : "Hide visited";
-  return (
-    <button type="button" className="chip eye" aria-pressed={on} aria-label="Hide visited" data-tip={word} onClick={() => onChange(on ? "" : "hide")}>
-      <Icon name="eyeoff" size={16} />
-    </button>
   );
 }

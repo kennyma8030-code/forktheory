@@ -1,4 +1,4 @@
-import type { Algo, Category, Flaw, Need, WindowDays } from "../api/types";
+import type { Algo, Category, Flaw, Good, Need, Price, WindowDays } from "../api/types";
 
 /** What /api/ledger ranks under. The city view builds one of these from the
  *  route (state/route.ts) for the sorts the ledger answers. */
@@ -10,6 +10,10 @@ export interface Filters {
   cuisine: string;
   borough: string;
   hood: string;
+  price: Price | "";
+  /** Open at this moment, by the city's clock. */
+  openNow: boolean;
+  goods: Good[];
   needs: Need[];
   flaws: Flaw[];
 }
@@ -36,6 +40,14 @@ export const NEEDS: { k: Need; label: string }[] = [
   { k: "wait", label: "Short wait" },
 ];
 
+export const PRICES: Price[] = ["$", "$$", "$$$", "$$$$"];
+
+/** What people go to a place for, from their own words for the evening. */
+export const GOODS: { k: Good; label: string }[] = [
+  { k: "drinks", label: "Drinks" },
+  { k: "date", label: "Date night" },
+];
+
 // Opposites of NEEDS. The API keeps the worst tenth of places for
 // each, measured live, since the scores do not sit evenly around zero.
 export const FLAWS: { k: Flaw; label: string }[] = [
@@ -47,7 +59,7 @@ export const FLAWS: { k: Flaw; label: string }[] = [
 ];
 
 export const DEFAULT_FILTERS: Filters = {
-  algo: "v1", topic: "", category: "top", window: 7, cuisine: "", borough: "", hood: "", needs: [], flaws: [],
+  algo: "v1", topic: "", category: "top", window: 7, cuisine: "", borough: "", hood: "", price: "", openNow: false, goods: [], needs: [], flaws: [],
 };
 
 export const windowOf = (d: WindowDays) => WINDOWS.find((w) => w.d === d) ?? WINDOWS[0];
@@ -71,6 +83,9 @@ export function filtersFromQuery(search: string, stored: Algo | null): Filters {
     cuisine: p.get("cuisine") ?? "",
     borough: p.get("borough") ?? "",
     hood: p.get("hood") ?? "",
+    price: PRICES.find((x) => x === p.get("price")) ?? "",
+    openNow: p.get("open") === "1",
+    goods: uniq(p.getAll("good").filter((n): n is Good => GOODS.some((x) => x.k === n))),
     needs: uniq(p.getAll("need").filter((n): n is Need => NEEDS.some((x) => x.k === n))),
     flaws: uniq(p.getAll("flaw").filter((n): n is Flaw => FLAWS.some((x) => x.k === n))),
   };

@@ -23,6 +23,7 @@ test("a route survives the URL", () => {
   assert.deepEqual(parseRoute(formatRoute(r)), r);
   for (const other of [
     { ...nyc, sort: "wait", hood: "Greenwich Village", needs: ["value", "service"], mine: "hide" },
+    { ...nyc, sort: "loved", price: "$$", openNow: true, goods: ["drinks", "date"] },
     { ...nyc, page: "trending", place: "raku" },
     { ...nyc, page: "ask" },
     { ...nyc, page: "ask", ask: "where for a birthday?" },
@@ -37,8 +38,8 @@ test("links from the old interface still open New York", () => {
   assert.equal(parseRoute("?category=top&window=30").window, 30);
   assert.equal(parseRoute("?view=boards&board=gems").sort, "gems");
   // Trending is gone; a link to it opens the city on its usual list.
-  assert.equal(parseRoute("?category=trending").sort, "loved");
-  assert.equal(parseRoute("?subreddit=FoodNYC&sort=trending").sort, "loved");
+  assert.equal(parseRoute("?category=trending").sort, "talked");
+  assert.equal(parseRoute("?subreddit=FoodNYC&sort=trending").sort, "talked");
   // The period in such a link was Trending's, so it goes with it.
   assert.deepEqual(parseRoute("?subreddit=FoodNYC&sort=trending&window=7"), nyc);
   assert.equal(parseRoute("?category=trending&window=7").window, null);
@@ -57,7 +58,7 @@ test("a topic or a complaint moves a rating board to a list that can filter by i
 });
 
 test("a cuisine, an area and what a place is good for filter every list, so the sort stays", () => {
-  for (const patch of [{ cuisine: "Thai" }, { borough: "Queens" }, { hood: "Astoria" }, { needs: ["value"] }] as Partial<Route>[]) {
+  for (const patch of [{ cuisine: "Thai" }, { borough: "Queens" }, { hood: "Astoria" }, { needs: ["value"] }, { price: "$" }, { openNow: true }, { goods: ["date"] }] as Partial<Route>[]) {
     assert.equal(applyPatch({ ...nyc, sort: "gems" }, patch).sort, "gems", JSON.stringify(patch));
   }
   assert.equal(parseRoute("?subreddit=FoodNYC&sort=taste&need=value").sort, "taste");
@@ -154,7 +155,13 @@ test("a page belongs to a city: another city opens on its ranking, and the profi
 });
 
 test("the ledger is asked for exactly what the route says", () => {
-  const f = ledgerFilters({ ...nyc, sort: "talked", topic: "ramen", hood: "Astoria", needs: ["value"] }, 7);
-  assert.deepEqual(f, { algo: "v1", topic: "ramen", category: "top", window: 7, cuisine: "", borough: "", hood: "Astoria", needs: ["value"], flaws: [] });
+  const f = ledgerFilters({ ...nyc, sort: "talked", topic: "ramen", hood: "Astoria", price: "$$", openNow: true, goods: ["date"], needs: ["value"] }, 7);
+  assert.deepEqual(f, { algo: "v1", topic: "ramen", category: "top", window: 7, cuisine: "", borough: "", hood: "Astoria", price: "$$", openNow: true, goods: ["date"], needs: ["value"], flaws: [] });
   assert.equal(ledgerFilters({ ...nyc, sort: "talked" }, 365).category, "top");
+});
+
+test("a price nobody has and a use nobody named are no filter", () => {
+  const r = parseRoute("?subreddit=FoodNYC&price=cheap&open=yes&good=lunch&good=date&good=date");
+  assert.deepEqual([r.price, r.openNow, r.goods, filterCount(r)], ["", false, ["date"], 1]);
+  assert.equal(filterCount({ ...nyc, price: "$", openNow: true, goods: ["date", "drinks"] }), 4);
 });

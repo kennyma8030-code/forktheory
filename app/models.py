@@ -554,6 +554,10 @@ class JobAccepted(BaseModel):
 LedgerCategory = Literal["top", "gems", "rising"]
 LedgerWindow = Literal[7, 14, 30, 90, 180, 365]
 LedgerNeed = Literal["food", "value", "atmosphere", "service", "wait"]
+# A price as looked up from a menu, and what people go to a place for
+# (queries.GOODS).
+PriceTier = Literal["$", "$$", "$$$", "$$$$"]
+Good = Literal["drinks", "date"]
 # The aspect a place does badly on.
 LedgerFlaw = Literal["food", "value", "service", "atmosphere", "wait"]
 # v1 is scoring.sql; v2 is scoring_v2.sql (recent people, negatives 2x,
@@ -662,6 +666,10 @@ class Ledger(BaseModel):
     bbox: Optional[list[float]] = None
     # The neighborhood the rows were kept to, as it was asked for.
     hood: Optional[str] = None
+    # What else they were kept to (app/narrow.py).
+    price: Optional[str] = None
+    open_now: bool = False
+    goods: list[str] = Field(default_factory=list)
     # The number of places that match, on every page, a page past the end
     # included.
     total: int
@@ -684,6 +692,9 @@ class Board(BaseModel):
     # each null for none.
     bbox: Optional[list[float]] = None
     hood: Optional[str] = None
+    price: Optional[str] = None
+    open_now: bool = False
+    goods: list[str] = Field(default_factory=list)
     lines: RatingLines
     total: int
     limit: int

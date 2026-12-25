@@ -16,6 +16,8 @@ const subscribe = (l: () => void) => {
   return () => void listeners.delete(l);
 };
 const snapshot = () => state;
+/** The settings as they are now, for what is not drawn from them. */
+export const settingsNow = snapshot;
 
 export function setSettings(patch: Partial<Settings>): void {
   state = { ...state, ...patch };

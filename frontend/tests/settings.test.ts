@@ -2,8 +2,8 @@
 // opening a city. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_SETTINGS, SETTINGS_KEY, arrival, arriving, enters, levelPercent, loadSettings, returning, saveSettings } from "../src/lib/settings.ts";
-import { HOME_ROUTE, applyPatch, type Route } from "../src/state/route.ts";
+import { DEFAULT_SETTINGS, SETTINGS_KEY, arrival, arriving, enters, levelPercent, loadSettings, returning, saveSettings, opened } from "../src/lib/settings.ts";
+import { HOME_ROUTE, applyPatch, parseRoute, type Route } from "../src/state/route.ts";
 import type { ThemeStore } from "../src/lib/theme.ts";
 
 const memory = (): ThemeStore & { kept: Map<string, string> } => {
@@ -90,4 +90,21 @@ test("a level is a percent a pin can be coloured by, better levels higher", () =
   const all = [-2, -1, 0, 1, 2].map(levelPercent);
   assert.deepEqual(all, [...all].sort((a, b) => a - b));
   assert.equal(levelPercent(2), 100);
+});
+
+test("the bare address is the home city, opened as the settings say", () => {
+  const set = { ...DEFAULT_SETTINGS, homeCity: "austinfood", sort: "gems" as const };
+  const r = opened(parseRoute("?dev=1"), set);
+  assert.deepEqual([r.screen, r.city, r.sort, r.mine, r.dev], ["city", "austinfood", "gems", "", true]);
+  assert.equal(opened(parseRoute(""), DEFAULT_SETTINGS).sort, "talked");
+  // A link says where it goes by itself.
+  const link = parseRoute("?subreddit=FoodNYC&sort=taste");
+  assert.equal(opened(link, set), link);
+});
+
+test("the ranking kept from before the default changed was never a choice", () => {
+  const old = (kept: object) => loadSettings({ getItem: () => JSON.stringify(kept), setItem: () => undefined });
+  assert.equal(old({ homeCity: "FoodNYC", sort: "loved", hideVisited: true }).sort, "talked");
+  assert.equal(old({ homeCity: "FoodNYC", sort: "gems" }).sort, "gems");
+  assert.equal(old({ sort: "loved", snow: true }).sort, "loved");
 });
