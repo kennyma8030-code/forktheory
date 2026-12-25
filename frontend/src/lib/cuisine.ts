@@ -6,7 +6,7 @@
 
 export type CuisineKind =
   | "american" | "mexican" | "japanese" | "chinese" | "korean" | "thai" | "vietnamese" | "filipino" | "hawaiian" | "seasian"
-  | "indian" | "mediterranean" | "middleeastern" | "greek" | "italian" | "pizza" | "french" | "spanish" | "european"
+  | "indian" | "mediterranean" | "middleeastern" | "greek" | "italian" | "pizza" | "french" | "spanish" | "european" | "pub"
   | "latin" | "caribbean" | "african" | "bakery" | "donut" | "icecream" | "bagel" | "sandwich" | "burger" | "steak"
   | "barbecue" | "seafood" | "chicken" | "vegetarian" | "coffee" | "bar" | "other";
 
@@ -31,7 +31,9 @@ const KINDS: Record<Exclude<CuisineKind, "other">, string[]> = {
   pizza: ["Pizza"],
   french: ["French", "New French", "Haute Cuisine"],
   spanish: ["Spanish", "Tapas", "Basque", "Portuguese"],
-  european: ["Irish", "English", "German", "Eastern European", "Polish", "Russian", "Scandinavian", "Czech"],
+  european: ["German", "Eastern European", "Polish", "Russian", "Scandinavian", "Czech"],
+  // A pint of stout.
+  pub: ["Irish", "English"],
   latin: ["Latin American", "Peruvian", "Brazilian", "Chimichurri"],
   caribbean: ["Caribbean"],
   african: ["African", "Ethiopian"],

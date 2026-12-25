@@ -30,8 +30,8 @@ const DISH_ART = {
 
 export type FoodKind = CuisineKind | keyof typeof CUISINE_ART | keyof typeof DISH_ART;
 
-// The cuisines are drawn on a grid four times as fine.
-const fitted = Object.fromEntries(Object.entries(CUISINE_ART).map(([k, art]) => [k, `<g transform="scale(.25)">${art}</g>`])) as Record<keyof typeof CUISINE_ART, string>;
+// The cuisines are drawn on a grid twice as fine.
+const fitted = Object.fromEntries(Object.entries(CUISINE_ART).map(([k, art]) => [k, `<g transform="scale(.5)">${art}</g>`])) as Record<keyof typeof CUISINE_ART, string>;
 
 export const FOOD_ART: Record<FoodKind, string> = { ...fitted, ...DISH_ART };
 
