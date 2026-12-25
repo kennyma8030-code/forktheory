@@ -42,27 +42,17 @@
 .kind-on { position: absolute; left: 0; bottom: 0; z-index: 1; height: 3px; border-radius: 3px 3px 0 0; background: var(--ink); transition: transform .4s var(--out), width .4s var(--out) }
 .kind-skel .skel { width: 34px; height: 34px; border-radius: 50% }
 
-/* What else narrows it: one row of bubbles, sliding as the cuisines do. */
-.tools { position: relative; display: flex; align-items: center; margin: 0 calc(var(--edge) * -1); padding-right: var(--edge) }
-.tools .rail-in { flex: 1; min-width: 0; height: 38px; margin-right: calc(var(--edge) * -1); transition: margin-right .3s var(--out) }
-.tools:has(> .eye) .rail-in, .tools:has(> .reset.on) .rail-in { margin-right: 6px }
-.tools .rail { align-items: center; gap: 6px; padding: 0 var(--edge) }
-.tools .rail > * { flex-shrink: 0 }
-.tools .rail-in.l .rail { --fade-l: 72px }
-.tools .rail-in.r .rail { --fade-r: 72px }
-.tools .rail-b { top: 3px }
-.tools:has(> .eye) .rail-b.right, .tools:has(> .reset.on) .rail-b.right { right: 0 }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 6px }
 .tools .chip { max-width: 190px }
-.bub { display: inline-flex }
-.bub > .chip:not(.told-chip) { padding: 0 14px }
-/* On a phone the bar along the foot is the end of the room there is. */
-.phone .tools > .dd-menu .dd-list { max-height: max(150px, calc(var(--sheet-h) - 275px)) }
+.tools .bub { padding: 0 14px }
 .prices.dd-menu { min-width: 120px }
+/* On a phone the bar along the foot is the end of the room there is. */
+.phone .tools .dd-menu .dd-list { max-height: max(150px, calc(var(--sheet-h) - 275px)) }
 .dd-group { display: flex; flex-direction: column; gap: 2px }
 .told-chip { padding-right: 12px; animation: rise .28s var(--out) }
-.eye { flex-shrink: 0; width: 36px; padding: 0; justify-content: center }
-.reset { flex-shrink: 0; margin-left: -30px; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; opacity: 0; transform: scale(.6); pointer-events: none; transition: margin-left .3s var(--out), opacity var(--move), transform .3s var(--spring), background-color var(--move), color var(--move) }
-.reset.on { margin-left: 0; opacity: 1; transform: none; pointer-events: auto }
+.eye { width: 36px; padding: 0; justify-content: center }
+.reset { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; opacity: 0; transform: scale(.6); pointer-events: none; transition: opacity var(--move), transform .3s var(--spring), background-color var(--move), color var(--move) }
+.reset.on { opacity: 1; transform: none; pointer-events: auto }
 .reset:hover { background: var(--wash); color: var(--ink) }
 
 /* ---- A restaurant on a card (PlaceCard.tsx) ---- */

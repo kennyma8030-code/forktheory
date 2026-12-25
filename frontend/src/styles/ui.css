@@ -87,7 +87,7 @@ svg.i, svg.food { display: block; flex-shrink: 0 }
 .dd-menu.right { left: auto; right: 0; transform-origin: top right }
 .dd-menu.up { top: auto; bottom: calc(100% + 6px); transform-origin: bottom left }
 .dd-menu.up.right { transform-origin: bottom right }
-.dd-menu[data-open="true"] { visibility: visible; opacity: 1; transform: none; transition: opacity var(--move), transform var(--move) }
+.dd[data-open="true"] > .dd-menu { visibility: visible; opacity: 1; transform: none; transition: opacity var(--move), transform var(--move) }
 .dd-menu { --sheet-rod: var(--raise) }
 .dd-list { position: relative; max-height: 320px; padding: 6px; overflow: hidden auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px }
 .dd-menu.tall .dd-list { max-height: min(480px, calc(100vh - 160px)) }
