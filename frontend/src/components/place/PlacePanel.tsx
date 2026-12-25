@@ -2,14 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { api } from "../../api/client";
 import type { LedgerItem, RatedKey, RestaurantDetail } from "../../api/types";
 import { useFetch } from "../../hooks/useFetch";
-import { cuisineLabel } from "../../lib/cuisine";
 import { plural } from "../../lib/format";
 import { EASE, calm } from "../../lib/motion";
 import { people } from "../../lib/rating";
 import { shareOf } from "../../lib/sorts";
 import { currentCity } from "../../state/city";
 import { Icon } from "../Icon";
-import { Facts } from "../ui/Facts";
 import { Saves, type Keepable } from "../ui/Saves";
 import { Score } from "../ui/Score";
 import { Scroller } from "../ui/Scroller";
@@ -166,7 +164,6 @@ function Body({ item, place, detail, match, onOpen, dev, heading, tab, onTab, or
         <div className="place-head">
           <div className="who">
             <h1 className="name" tabIndex={-1} ref={heading}>{item.name}</h1>
-            <Facts of={[item.cuisine && cuisineLabel(item.cuisine), item.neighborhood ?? item.borough]} />
             {known?.summary.closed && <p className="place-shut">Closed</p>}
           </div>
           {rated > 0 ? (
@@ -195,7 +192,7 @@ function Waiting() {
   return (
     <div className="place-wait" aria-busy="true">
       <div className="place-head">
-        <div className="who"><span className="skel" /><span className="skel" /></div>
+        <div className="who"><span className="skel" /></div>
         <span className="skel" />
       </div>
       {[0, 1, 2, 3, 4].map((i) => <span key={i} className="skel" />)}

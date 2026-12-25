@@ -35,10 +35,9 @@
 .place-scroll { animation: place-in .28s var(--out) }
 @keyframes place-in { from { opacity: 0; transform: translateY(8px) } }
 .place-main { padding: 4px var(--edge) 0 }
-.place-head { min-height: 56px; display: flex; align-items: flex-start }
+.place-head { min-height: 40px; display: flex; align-items: flex-start }
 .place-head .score.big { font-size: 28px; line-height: 33px }
 .place-head h1.name { font-size: 27px; line-height: 33px; white-space: normal; text-wrap: balance; overflow-wrap: anywhere; outline: none }
-.place-head .meta { margin-top: 2px; font-size: 14px; line-height: 20px }
 .place-shut { color: var(--neg); font-size: 14px; font-weight: 600; line-height: 20px; animation: rise .28s var(--out) }
 .place-score { flex-shrink: 0; padding: 0; border: 0; border-radius: 8px; background: none; transition: transform .24s var(--spring) }
 .place-score:hover { transform: scale(1.06) }
@@ -50,8 +49,7 @@
 .place-wait { padding: 4px var(--edge) 0 }
 .place-wait .place-head { margin-bottom: 92px }
 .place-wait .place-head > .skel { flex-shrink: 0; width: 42px; height: 22px; margin-top: 5px }
-.place-wait .who .skel { width: 62%; height: 18px }
-.place-wait .who .skel + .skel { width: 40%; height: 12px; margin-top: 10px }
+.place-wait .who .skel { width: 62%; height: 20px; margin-top: 6px }
 .place-wait > .skel { height: 10px; margin-bottom: 24px }
 
 /* ---- What the reader made of it ---- */
