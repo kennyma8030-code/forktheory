@@ -14,11 +14,11 @@ test("a label folded into nothing, or no label, is the plain fork and knife", ()
 });
 
 test("foods nobody would take for each other have icons of their own", () => {
-  const apart = ["Bagels/Pretzels", "Sandwiches", "French", "Spanish", "Bar", "Thai", "Vietnamese", "Donuts", "Frozen Desserts", "Bakery Products/Desserts", "Barbecue", "Steakhouse", "American", "Hamburgers"];
+  const apart = ["Bagels/Pretzels", "Sandwiches", "French", "Spanish", "Bar", "Thai", "Vietnamese", "Donuts", "Frozen Desserts", "Bakery Products/Desserts", "Barbecue", "Steakhouse", "American", "New American", "Hamburgers", "Fusion"];
   assert.equal(new Set(apart.map((c) => FOOD_ART[cuisineKind(c)])).size, apart.length);
   assert.deepEqual(["Everything bagel", "Pastrami sandwich", "Pork ribs", "Ribeye steak", "Pho"].map((d) => dishFood(d)), ["bagel", "sandwich", "barbecue", "steak", "vietnamese"]);
 });
 
 test("every kind has an icon", () => {
-  for (const c of ["American", "Japanese", "Bar", "Ethiopian", null]) assert.ok(FOOD_ART[cuisineKind(c)].startsWith("<"));
+  for (const c of ["American", "Japanese", "Bar", "Ethiopian", "New American", null]) assert.ok(FOOD_ART[cuisineKind(c)].startsWith("<"));
 });

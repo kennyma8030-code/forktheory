@@ -5,15 +5,16 @@
 // tested (frontend/tests).
 
 export type CuisineKind =
-  | "american" | "mexican" | "japanese" | "chinese" | "korean" | "thai" | "vietnamese" | "filipino" | "hawaiian" | "seasian"
+  | "american" | "newamerican" | "mexican" | "japanese" | "chinese" | "korean" | "thai" | "vietnamese" | "filipino" | "hawaiian" | "seasian"
   | "indian" | "mediterranean" | "middleeastern" | "greek" | "italian" | "pizza" | "french" | "spanish" | "european" | "pub"
   | "latin" | "caribbean" | "african" | "bakery" | "donut" | "icecream" | "bagel" | "sandwich" | "burger" | "steak"
   | "barbecue" | "seafood" | "chicken" | "vegetarian" | "coffee" | "bar" | "other";
 
 const KINDS: Record<Exclude<CuisineKind, "other">, string[]> = {
   // A hot dog, so hot dogs are here too.
-  american: ["American", "New American", "Soul Food", "Creole/Cajun", "Creole", "Cajun", "Southwestern", "Californian", "Continental", "Australian",
-    "Hotdogs", "Hotdogs/Pretzels"],
+  american: ["American", "Soul Food", "Creole/Cajun", "Creole", "Cajun", "Southwestern", "Australian", "Hotdogs", "Hotdogs/Pretzels"],
+  // A silver dome: these are the dressed-up rooms, and a hot dog says the opposite.
+  newamerican: ["New American", "Contemporary American", "Contemporary", "Californian", "Continental"],
   mexican: ["Mexican", "Tex-Mex"],
   japanese: ["Japanese"],
   chinese: ["Chinese", "Chinese/Japanese", "Chinese/Cuban"],

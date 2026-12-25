@@ -6,6 +6,12 @@
 import type { CuisineKind } from "./cuisine";
 import { CUISINE_ART } from "./cuisineArt.ts";
 
+// The two that name no one food: every cuisine at once, and a place with none.
+const PLAIN_ART = {
+  all: "<circle cx=\"8\" cy=\"8\" r=\"5.2\" fill=\"#F3EEE4\" stroke=\"#CFC6B6\" stroke-width=\".5\"/><circle cx=\"8\" cy=\"8\" r=\"3.3\" fill=\"#E4DCCD\"/><g fill=\"#A9ADB3\"><path d=\"M.7 2.2h.6v3h.5v-3h.6v3h.5v-3h.6v3.6a1.3 1.3 0 0 1-.9 1.3v6.5H1.6V7.1A1.3 1.3 0 0 1 .7 5.8z\"/><path d=\"M13.5 2.2c1.3.6 1.9 2.2 1.9 4.6h-.8v6.8h-1.1z\"/></g>",
+  other: "<g fill=\"#A9ADB3\"><path d=\"M3.4 1.8h.9v3.4H5V1.8h.9v3.4h.7V1.8h.9v4a1.8 1.8 0 0 1-1.2 1.7v6.7H5V7.5a1.8 1.8 0 0 1-1.6-1.7z\"/><path d=\"M10 1.8c1.8.6 2.7 2.8 2.7 6h-1.3v6.4H10z\"/></g>",
+};
+
 const DISH_ART = {
   fries: "<g fill=\"#F5C04D\"><rect x=\"3.6\" y=\"2.4\" width=\"1.7\" height=\"8\" rx=\".5\" transform=\"rotate(-9 4.4 6)\"/><rect x=\"5.7\" y=\"1.3\" width=\"1.7\" height=\"8\" rx=\".5\"/><rect x=\"8\" y=\"2\" width=\"1.7\" height=\"8\" rx=\".5\"/><rect x=\"10.3\" y=\"2.2\" width=\"1.7\" height=\"8\" rx=\".5\" transform=\"rotate(8 11 6)\"/></g><g fill=\"#E0A132\"><rect x=\"7.3\" y=\"3.4\" width=\".8\" height=\"6\"/><rect x=\"9.7\" y=\"4\" width=\".8\" height=\"6\"/></g><path fill=\"#D6392B\" d=\"M2.9 6.8c1.5 1.3 3.2 1.9 5.1 1.9s3.6-.6 5.1-1.9l-1.2 7.3a1 1 0 0 1-1 .8H5.1a1 1 0 0 1-1-.8z\"/><path fill=\"#EF7A5E\" d=\"M6.7 10.5h2.6v2.4H6.7z\"/>",
   croissant: "<path fill=\"#D9924A\" d=\"M1.2 10.8C1.3 6 4.3 3 8 3s6.7 3 6.8 7.8c0 1.2-1.5 1.5-2.1.5-.9-1.8-2.5-2.9-4.7-2.9s-3.8 1.1-4.7 2.9c-.6 1-2.1.7-2.1-.5z\"/><path fill=\"#EDB266\" d=\"M5.9 3.4c1.3-.5 2.9-.5 4.2 0l-.8 5c-.9-.2-1.7-.2-2.6 0z\"/><path d=\"M3 5.9l2.4 3.2M13 5.9l-2.4 3.2\" stroke=\"#B3702F\" stroke-width=\".8\" stroke-linecap=\"round\"/>",
@@ -28,12 +34,12 @@ const DISH_ART = {
   plate: "<circle cx=\"8\" cy=\"8\" r=\"6.6\" fill=\"#F3EEE4\" stroke=\"#CFC6B6\" stroke-width=\".5\"/><circle cx=\"8\" cy=\"8\" r=\"4.3\" fill=\"#E4DCCD\"/><path fill=\"#D6392B\" d=\"M5.7 8.7c0-1.6 1-2.7 2.4-2.7s2.3 1 2.3 2.6-1 1.9-2.3 1.9-2.4-.2-2.4-1.8z\"/><path fill=\"#4E9A4B\" d=\"M8.3 6c.1-1.2 1-1.9 2.3-1.8 0 1.2-.9 2-2.3 1.8z\"/>",
 };
 
-export type FoodKind = CuisineKind | keyof typeof CUISINE_ART | keyof typeof DISH_ART;
+export type FoodKind = CuisineKind | keyof typeof CUISINE_ART | keyof typeof PLAIN_ART | keyof typeof DISH_ART;
 
 // The cuisines are drawn on a grid twice as fine.
 const fitted = Object.fromEntries(Object.entries(CUISINE_ART).map(([k, art]) => [k, `<g transform="scale(.5)">${art}</g>`])) as Record<keyof typeof CUISINE_ART, string>;
 
-export const FOOD_ART: Record<FoodKind, string> = { ...fitted, ...DISH_ART };
+export const FOOD_ART: Record<FoodKind, string> = { ...fitted, ...PLAIN_ART, ...DISH_ART };
 
 // Which picture a dish gets, read off its name. The first match wins, so the
 // more particular words come first: an ice cream sandwich is an ice cream. A
