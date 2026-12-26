@@ -8,9 +8,14 @@
      --card    a thing on a panel           --pick   whatever is open or chosen
    Both themes sit on <html> itself, so every var() below resolves against the
    theme that is set there. Night is the default: with no attribute (a script
-   that has not run yet) the page is night, never half of each. */
+   that has not run yet) the page is night, never half of each. A part of the
+   page can be put in either palette whatever the page is in, by .as-night or
+   .as-day: the pictures the theme is chosen by are (profile/ThemePick.tsx).
+   Only the tokens of these two blocks turn there, not the ones made from them
+   at the end. */
 :root,
-:root[data-theme="night"] {
+:root[data-theme="night"],
+.as-night {
   color-scheme: dark;
   /* index.html repeats --ground and --ink for the first paint. */
   --ground: #282624;
@@ -76,7 +81,8 @@
   --map-water-ink: #6F8799;
 }
 
-:root[data-theme="day"] {
+:root[data-theme="day"],
+.as-day {
   color-scheme: light;
   --ground: #F2EFE9;
   --sheet: #FEFDFB;

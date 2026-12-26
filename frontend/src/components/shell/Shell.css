@@ -8,7 +8,8 @@
 
 /* The page's one map shows through a window in the frame. It is clipped, not
    resized: moving the frame's edge must not make the map draw itself again. */
-.map-stage { clip-path: inset(0 0 0 0 round 0px); transition: clip-path var(--slow) }
+.map-stage { clip-path: inset(0 0 0 0 round 0px); transition: clip-path var(--slow), opacity .24s, visibility 0s }
+.map-stage.away { visibility: hidden; opacity: 0; transition: clip-path var(--slow), opacity .24s, visibility 0s .24s }
 .map-stage.framed { clip-path: inset(var(--g) var(--g) var(--g) var(--map-x) round var(--r-inner) var(--r-outer) var(--r-outer) var(--r-inner)) }
 
 /* Every panel is let into the ground: a shadow inside its top edge, light on its lip. */
@@ -21,14 +22,16 @@
 }
 .place.on { visibility: visible; opacity: 1; transform: none; transition: transform var(--slow), opacity .3s .08s }
 /* Where nothing but the ground is behind a panel, the snow falling there is
-   seen through it, faintly enough to read over. */
-.shell:not(.phone) :is(.col, .full), .shell:not(.phone, .over) .place { background: var(--sheet-thin) }
+   seen through it, faintly enough to read over. The reader's own page lies
+   over the map, which is put away (.map-stage.away) so that its names do not
+   show through as well. */
+.full, .shell:not(.phone) .col, .shell:not(.phone, .over) .place { background: var(--sheet-thin) }
 /* No room beside the list: the restaurant lies over it. */
 .over .place { z-index: 4; left: var(--side-w); width: var(--list-w); border-radius: var(--r-outer) var(--r-inner) var(--r-inner) var(--r-outer) }
 .mapwin { z-index: 1; left: var(--map-x); right: var(--g); border-radius: var(--r-inner) var(--r-outer) var(--r-outer) var(--r-inner); transition: left var(--slow) }
 .shell > .mapwin { pointer-events: none }
 .mapwin > * { pointer-events: auto }
-.full { z-index: 7; left: var(--side-w); right: var(--g); border-radius: var(--r-outer); background: var(--sheet); overflow: hidden; animation: settle .24s ease backwards }
+.full { z-index: 7; left: var(--side-w); right: var(--g); border-radius: var(--r-outer); overflow: hidden; animation: settle .24s ease backwards }
 
 /* ---- The side bar: one grid for every row, an icon's column then the word ---- */
 .side { position: absolute; inset: 0 auto 0 0; z-index: 5; width: var(--side-w); padding: 0 12px 14px; display: flex; flex-direction: column }

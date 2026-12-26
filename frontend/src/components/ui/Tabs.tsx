@@ -1,4 +1,8 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { calm } from "../../lib/motion";
+
+/** How much of the next word is left in sight when the row slides. */
+const PEEK = 40;
 
 interface Choice<T extends string> {
   id: T;
@@ -36,6 +40,13 @@ interface TabsProps<T extends string> {
 /** Tabs, with a line that slides under the chosen word. */
 export function Tabs<T extends string>({ tabs, value, onChange, label }: TabsProps<T>) {
   const { row, style } = useUnder(value, " span");
+  // On a phone there can be more of them than fit, and then the row slides.
+  useEffect(() => {
+    const el = row.current, on = el?.querySelector<HTMLElement>(`[data-id="${value}"]`);
+    if (!el || !on || el.scrollWidth <= el.clientWidth) return;
+    const left = Math.min(el.scrollLeft, on.offsetLeft - PEEK), right = on.offsetLeft + on.offsetWidth + PEEK - el.clientWidth;
+    el.scrollTo({ left: Math.max(left, right), behavior: calm() ? "auto" : "smooth" });
+  }, [value, row]);
   const walk = (e: KeyboardEvent) => {
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;

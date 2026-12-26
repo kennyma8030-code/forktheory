@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api } from "../../api/client";
 import type { City } from "../../api/types";
 import { spread } from "../../hooks/useTheme";
+import { GOODS, NEEDS, PRICES } from "../../state/filters";
 import type { IconName } from "../../lib/icons";
 import { monthWords } from "../../lib/mine";
 import { SORTS } from "../../lib/sorts";
-import { DEVICE_LIGHT, THEME_CHOICES, themeOf, type ThemeChoice } from "../../lib/theme";
-import type { ProfilePage, Route } from "../../state/route";
+import { DEVICE_LIGHT, themeOf, type ThemeChoice } from "../../lib/theme";
+import { toggle, type ProfilePage, type Route } from "../../state/route";
 import { EXPORT_HREF, SIGN_OUT_HREF, forgetMe, signInHref, useMine } from "../../state/mine";
 import { setSettings, useSettings } from "../../state/settings";
 import { Icon } from "../Icon";
@@ -15,6 +16,7 @@ import { Face } from "../ui/Face";
 import { Scroller } from "../ui/Scroller";
 import { Seg, Switch, Tabs } from "../ui/Tabs";
 import { Places } from "./Places";
+import { ThemePick } from "./ThemePick";
 import "./Profile.css";
 
 interface Props {
@@ -22,6 +24,8 @@ interface Props {
   /** Asks for the cities again, where they could not be read. */
   onCities?: () => void;
   page: ProfilePage;
+  /** The city the side bar is on. */
+  city: string;
   go: (patch: Partial<Route>) => void;
   themeChoice: ThemeChoice;
   onThemeChoice: (choice: ThemeChoice) => void;
@@ -30,6 +34,7 @@ interface Props {
 const PAGES: { id: ProfilePage; label: string }[] = [
   { id: "visited", label: "Visited" },
   { id: "wishlist", label: "Wishlist" },
+  { id: "preferences", label: "Preferences" },
   { id: "settings", label: "Settings" },
   { id: "account", label: "Account" },
   { id: "about", label: "About" },
@@ -39,12 +44,11 @@ const plainName = (name: string) => name.replace(/ City$/, "");
 
 /**
  * The signed-in reader's own page: where they have been and where they want
- * to go, in every city together, their settings, their account, and the
- * site's terms and how to get in touch.
+ * to go, in every city together, what Explore opens with, how the site looks,
+ * their account, and the site's terms and how to get in touch.
  */
-export function Profile({ cities, onCities, page, go, themeChoice, onThemeChoice }: Props) {
+export function Profile({ cities, onCities, page, city, go, themeChoice, onThemeChoice }: Props) {
   const mine = useMine();
-  const { homeCity } = useSettings();
   const email = mine.me?.email ?? null;
   const [since, setSince] = useState<string | null>(null);
   useEffect(() => {
@@ -57,24 +61,21 @@ export function Profile({ cities, onCities, page, go, themeChoice, onThemeChoice
 
   if (!mine.me) return null;
   if (!email) return <SignedOut offered={mine.me.sign_in} />;
-  const home = cities?.find((c) => c.subreddit === homeCity);
   return (
     <Scroller className="full-in">
       <div className="pro">
         <header className="pro-h">
           <Face email={email} picture={mine.me.picture} className="pro-face" />
-          <div>
-            <h1>Profile</h1>
-            <p>{home && `Eating around ${plainName(home.name)}${since ? ` since ${since}` : ""}`}</p>
-          </div>
+          <h1>Profile</h1>
         </header>
         <Tabs tabs={PAGES} value={page} label="Profile" onChange={(profile) => go({ screen: "profile", profile })} />
         {/* Keyed by the page, so each one comes in afresh rather than swapping in place. */}
         <div className="pro-b" key={page} role="tabpanel" aria-label={PAGES.find((p) => p.id === page)?.label}>
-          {page === "settings" ? <SettingsPage cities={cities} themeChoice={themeChoice} onThemeChoice={onThemeChoice} />
+          {page === "preferences" ? <PreferencesPage cities={cities} />
+            : page === "settings" ? <SettingsPage themeChoice={themeChoice} onThemeChoice={onThemeChoice} />
             : page === "account" ? <AccountPage email={email} since={since} />
             : page === "about" ? <AboutPage />
-            : <Places been={page === "visited"} cities={cities} onCities={onCities} go={go} />}
+            : <Places been={page === "visited"} cities={cities} onCities={onCities} city={city} go={go} />}
         </div>
       </div>
     </Scroller>
@@ -91,25 +92,18 @@ function SignedOut({ offered }: { offered: boolean }) {
   );
 }
 
-function SetRow({ icon, label, children }: { icon: IconName; label: string; children: ReactNode }) {
-  return <div className="set-r"><Icon name={icon} size={18} /><span>{label}</span>{children}</div>;
+function SetRow({ icon, label, className = "", children }: { icon: IconName; label: string; className?: string; children: ReactNode }) {
+  return <div className={`set-r ${className}`}><Icon name={icon} size={20} /><span>{label}</span>{children}</div>;
 }
 
-const THEMES = THEME_CHOICES.map((id) => ({ id, label: { night: "Night", day: "Day", system: "System" }[id] }));
-
-/** How this browser opens the site (lib/settings.ts), and its theme. Each
- *  takes effect as it is set: there is nothing to save. */
-function SettingsPage({ cities, themeChoice, onThemeChoice }: Pick<Props, "cities" | "themeChoice" | "onThemeChoice">) {
+/** What Explore opens with (lib/settings.ts arrival). Everything here can
+ *  still be changed there, for that visit. */
+function PreferencesPage({ cities }: Pick<Props, "cities">) {
   const s = useSettings();
-  const pickTheme = (choice: ThemeChoice) => {
-    const same = themeOf(choice, window.matchMedia(DEVICE_LIGHT).matches) === document.documentElement.dataset.theme;
-    spread(same ? null : document.querySelector(`.sets .seg [data-id="${choice}"]`), () => onThemeChoice(choice));
-  };
   const home = cities?.find((c) => c.subreddit === s.homeCity);
   const ranking = SORTS.find((o) => o.id === s.sort) ?? SORTS[0];
   return (
     <div className="sets">
-      <SetRow icon="moon" label="Theme"><Seg tabs={THEMES} value={themeChoice} label="Theme" onChange={pickTheme} /></SetRow>
       <SetRow icon="home" label="Home city">
         <Dropdown label={`Home city: ${home?.name ?? ""}`} className="pick" align="right" button={<><span>{home ? plainName(home.name) : ""}</span><Icon name="down" size={14} /></>}>
           {() => (cities ?? []).map((c) => (
@@ -122,9 +116,36 @@ function SettingsPage({ cities, themeChoice, onThemeChoice }: Pick<Props, "citie
           {() => SORTS.map((o) => <Option key={o.id} icon={o.icon} chosen={o.id === s.sort} onPick={() => setSettings({ sort: o.id })}>{o.label}</Option>)}
         </Dropdown>
       </SetRow>
+      <SetRow icon="wallet" label="Price"><Seg tabs={PRICE_TABS} value={s.price || "any"} label="Price" onChange={(p) => setSettings({ price: p === "any" ? "" : p })} /></SetRow>
+      <SetRow icon="thumb" label="Good for" className="many">
+        <div className="set-chips" role="group" aria-label="Good for">
+          {NEEDS.map(({ k, label }) => <button key={k} type="button" className="chip" aria-pressed={s.needs.includes(k)} onClick={() => setSettings({ needs: toggle(s.needs, k) })}>{label}</button>)}
+          {GOODS.map(({ k, label }) => <button key={k} type="button" className="chip" aria-pressed={s.goods.includes(k)} onClick={() => setSettings({ goods: toggle(s.goods, k) })}>{label}</button>)}
+        </div>
+      </SetRow>
       <SetRow icon="eyeoff" label="Hide visited"><Switch label="Hide visited" on={s.hideVisited} onChange={(hideVisited) => setSettings({ hideVisited })} /></SetRow>
-      <SetRow icon="pin" label="My ratings on the map"><Switch label="My ratings on the map" on={s.myRatingsOnMap} onChange={(myRatingsOnMap) => setSettings({ myRatingsOnMap })} /></SetRow>
+    </div>
+  );
+}
+
+const PRICE_TABS = [{ id: "any" as const, label: "Any" }, ...PRICES.map((p) => ({ id: p, label: p }))];
+
+/** How the site looks in this browser. Each takes effect as it is set: there
+ *  is nothing to save. */
+function SettingsPage({ themeChoice, onThemeChoice }: Pick<Props, "themeChoice" | "onThemeChoice">) {
+  const s = useSettings();
+  const pickTheme = (choice: ThemeChoice) => {
+    const same = themeOf(choice, window.matchMedia(DEVICE_LIGHT).matches) === document.documentElement.dataset.theme;
+    spread(same ? null : document.querySelector(`.themes [data-id="${choice}"]`), () => onThemeChoice(choice));
+  };
+  return (
+    <div className="sets">
+      <div className="set-theme">
+        <div className="set-r"><Icon name="moon" size={20} /><span>Theme</span></div>
+        <ThemePick value={themeChoice} onChange={pickTheme} />
+      </div>
       <SetRow icon="snow" label="Snow"><Switch label="Snow" on={s.snow} onChange={(snow) => setSettings({ snow })} /></SetRow>
+      <SetRow icon="pin" label="My ratings on the map"><Switch label="My ratings on the map" on={s.myRatingsOnMap} onChange={(myRatingsOnMap) => setSettings({ myRatingsOnMap })} /></SetRow>
     </div>
   );
 }
@@ -134,8 +155,8 @@ function SettingsPage({ cities, themeChoice, onThemeChoice }: Pick<Props, "citie
 function AboutPage() {
   return (
     <div className="sets">
-      <a className="set-r" href="/terms.html"><Icon name="note" size={18} /><span>Terms of use</span><Icon name="right" size={16} /></a>
-      <a className="set-r" href="/contact.html"><Icon name="mail" size={18} /><span>Contact</span><Icon name="right" size={16} /></a>
+      <a className="set-r" href="/terms.html"><Icon name="note" size={20} /><span>Terms of use</span><Icon name="right" size={18} /></a>
+      <a className="set-r" href="/contact.html"><Icon name="mail" size={20} /><span>Contact</span><Icon name="right" size={18} /></a>
     </div>
   );
 }

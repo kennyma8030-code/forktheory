@@ -1,8 +1,9 @@
 import { useMemo, useState, type CSSProperties, type MouseEvent } from "react";
 import type { City, MyPlace } from "../../api/types";
 import { cuisineLabel } from "../../lib/cuisine";
-import { NO_RATINGS, PARTS, asKept, dayShort, inOrder, isoDay, keptDay, levelLabel, saysMore, type KeptOrder } from "../../lib/mine";
+import { NO_RATINGS, PARTS, asKept, dayShort, inOrder, isoDay, keptDay, levelLabel, saysMore, withStatus, type KeptOrder } from "../../lib/mine";
 import { calm } from "../../lib/motion";
+import type { NameHit } from "../../lib/search";
 import { HOME_ROUTE, formatRoute, type Route } from "../../state/route";
 import { keep, unkeep, useEveryCity, useMine } from "../../state/mine";
 import { Icon } from "../Icon";
@@ -13,6 +14,7 @@ import { tellIfRefused, tellRated } from "../ui/RatePop";
 import { Score } from "../ui/Score";
 import { Smile } from "../ui/Smile";
 import { toast } from "../ui/Toast";
+import { AddPlace } from "./AddPlace";
 import { Dots } from "./Levels";
 import { RateDialog } from "./RateDialog";
 
@@ -22,6 +24,8 @@ interface Props {
   cities: City[] | null;
   /** Asks for the cities again, where they could not be read. */
   onCities?: () => void;
+  /** The city the side bar is on, which places are added from and Explore opens. */
+  city: string;
   go: (patch: Partial<Route>) => void;
 }
 
@@ -51,9 +55,9 @@ const FIRST_DOWN: Record<KeptOrder, boolean> = { name: false, city: false, cuisi
  * One of the reader's two lists with every city in it, a place to a row and a
  * column for each thing worth comparing. The heading of a column puts the
  * list in its order, then the other way round, then back as it was. What else
- * was said of a visit unfolds under its row.
+ * was said of a visit unfolds under its row. Over them is the way to add one.
  */
-export function Places({ been, cities, onCities, go }: Props) {
+export function Places({ been, cities, onCities, city: near, go }: Props) {
   const { kept, missed } = useMine();
   const again = useEveryCity(useMemo(() => cities?.map((c) => c.subreddit) ?? null, [cities]));
   const [order, setOrder] = useState(NEWEST);
@@ -61,6 +65,9 @@ export function Places({ been, cities, onCities, go }: Props) {
   const [leaving, setLeaving] = useState<Record<string, { how: Leaving; row: Row }>>({});
   // The place being rated: one just ticked off the wishlist, or one visited before.
   const [rating, setRating] = useState<Row | null>(null);
+  // One being added, asked about in the same way. It is on neither list yet,
+  // so it is kept apart from the rows until it is saved.
+  const [adding, setAdding] = useState<Row | null>(null);
 
   const rows = useMemo(() => {
     // All of them or none, so that the list is not put together before the reader's eyes.
@@ -91,6 +98,15 @@ export function Places({ been, cities, onCities, go }: Props) {
     toast(been ? "visited" : "wishlist", been ? "Removed from visited" : "Removed from wishlist", p.on_board ? () => tellIfRefused(keep(p.entity_key, asKept(p), p, city)) : undefined);
   });
 
+  const add = (h: NameHit, city: City) => {
+    const now = new Date().toISOString();
+    const base = { name: h.name, cuisine: h.cuisine, location: null, pct: h.pct };
+    // A visit is asked about first; a wish has nothing more to say.
+    if (been) return setAdding({ ...base, entity_key: h.key, on_board: true, status: "been", visited_on: null, ratings: NO_RATINGS, note: null, created_at: now, updated_at: now, city });
+    tellIfRefused(keep(h.key, withStatus(null, "want", ""), base, city.subreddit));
+    toast("wishlist", "Added to your wishlist", () => tellIfRefused(unkeep(h.key, city.subreddit)));
+  };
+
   const sortBy = (by: KeptOrder) => setOrder((o) => (o.by !== by ? { by, down: FIRST_DOWN[by] } : o.down === FIRST_DOWN[by] ? { by, down: !o.down } : NEWEST));
   const heading = (by: KeptOrder, words: string, className?: string) => (
     <button
@@ -104,48 +120,62 @@ export function Places({ been, cities, onCities, go }: Props) {
   if (!cities && onCities) {
     return <div className="tbl-miss" role="alert"><span>Your places could not be loaded</span><button type="button" className="btn" onClick={onCities}><Icon name="refresh" />Try again</button></div>;
   }
-  if (rows && rows.length === 0 && missed.length === 0) {
-    return <div className="empty"><Food kind="plate" size={56} /><h2>Nothing here yet</h2></div>;
-  }
+  const asked = rating ?? adding;
+  const nearby = cities?.find((c) => c.subreddit === near);
   return (
-    <div className={been ? "tbl been" : "tbl want"}>
-      <div className="tr th">
-        {heading("name", "Restaurant")}
-        {heading("city", "City", "td-city")}
-        {heading("cuisine", "Cuisine", "td-cui")}
-        {heading("pct", "Reddit")}
-        {been && heading("level", "You")}
-        {heading("day", been ? "Visited" : "Added", "td-day")}
-      </div>
-      <Glide by={rows?.map(rowKey).join("\n") ?? ""}>
-        {rows?.map((p, i) => (
-          <PlaceRow
-            key={rowKey(p)} place={p} been={been} turn={Math.min(i, 9)} open={open === rowKey(p)} leaving={leaving[rowKey(p)]?.how}
-            onGo={() => go({ city: p.city.subreddit, place: p.entity_key })} onOpen={() => setOpen((k) => (k === rowKey(p) ? null : rowKey(p)))}
-            onRate={() => setRating(p)} onRemove={() => remove(p)}
-          />
-        ))}
-        {!rows && Array.from({ length: 6 }, (_, i) => (
-          <li key={i} className="tr-w" aria-hidden="true"><div className="tr tr-skel"><span className="td-n"><i className="skel" /></span></div></li>
-        ))}
-      </Glide>
-      {rows && missed.length > 0 && (
-        <div className="tbl-miss" role="alert"><span>Some cities could not be read</span><button type="button" className="btn" onClick={again}><Icon name="refresh" />Try again</button></div>
+    <>
+      {cities && cities.length > 0 && <AddPlace been={been} cities={cities} start={near} onPick={add} />}
+      {rows && rows.length === 0 && missed.length === 0 ? (
+        <div className="empty">
+          <Food kind="plate" size={56} />
+          <h2>Nothing here yet</h2>
+          <p>{been ? "Add a place above, or mark one as visited while you explore." : "Add a place above, or save one while you explore."}</p>
+          <button type="button" className="btn" onClick={() => go({ screen: "city", city: near, page: "", q: "", ask: "", mine: "", place: null })}>
+            <Icon name="compass" />{nearby ? `Explore ${nearby.name.replace(/ City$/, "")}` : "Explore"}
+          </button>
+        </div>
+      ) : (
+        <div className={been ? "tbl been" : "tbl want"}>
+          <div className="tr th">
+            {heading("name", "Restaurant")}
+            {heading("city", "City", "td-city")}
+            {heading("cuisine", "Cuisine", "td-cui")}
+            {heading("pct", "Reddit")}
+            {been && heading("level", "You")}
+            {heading("day", been ? "Visited" : "Added", "td-day")}
+          </div>
+          <Glide by={rows?.map(rowKey).join("\n") ?? ""}>
+            {rows?.map((p, i) => (
+              <PlaceRow
+                key={rowKey(p)} place={p} been={been} turn={Math.min(i, 9)} open={open === rowKey(p)} leaving={leaving[rowKey(p)]?.how}
+                onGo={() => go({ city: p.city.subreddit, place: p.entity_key })} onOpen={() => setOpen((k) => (k === rowKey(p) ? null : rowKey(p)))}
+                onRate={() => setRating(p)} onRemove={() => remove(p)}
+              />
+            ))}
+            {!rows && Array.from({ length: 6 }, (_, i) => (
+              <li key={i} className="tr-w" aria-hidden="true"><div className="tr tr-skel"><span className="td-n"><i className="skel" /></span></div></li>
+            ))}
+          </Glide>
+          {rows && missed.length > 0 && (
+            <div className="tbl-miss" role="alert"><span>Some cities could not be read</span><button type="button" className="btn" onClick={again}><Icon name="refresh" />Try again</button></div>
+          )}
+        </div>
       )}
-      {rating && (
+      {asked && (
         <RateDialog
-          key={rowKey(rating)} was={been ? rating : { visited_on: isoDay(new Date()), ratings: NO_RATINGS, note: null }}
-          onSave={(visit) => keep(rating.entity_key, visit, rating, rating.city.subreddit).then((refused) => {
-            if (refused === null) tellRated(rating.name, visit.ratings.overall);
+          key={rowKey(asked)} was={rating && been ? rating : { visited_on: isoDay(new Date()), ratings: NO_RATINGS, note: null }}
+          onSave={(visit) => keep(asked.entity_key, visit, asked, asked.city.subreddit).then((refused) => {
+            if (refused === null) tellRated(asked.name, visit.ratings.overall);
             return refused;
           })}
           onClose={(saved) => {
             setRating(null);
-            if (saved && !been) leave(rating, "visit", () => undefined);
+            setAdding(null);
+            if (rating && saved && !been) leave(rating, "visit", () => undefined);
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 

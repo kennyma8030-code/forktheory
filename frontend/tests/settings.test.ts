@@ -24,11 +24,13 @@ test("nothing kept, or storage that throws, is the defaults", () => {
 
 test("what is saved is what the next load reads, and a bad value is only its own default", () => {
   const store = memory();
-  const mine = { homeCity: "austinfood", sort: "gems" as const, hideVisited: true, myRatingsOnMap: true, snow: false };
+  const mine = { homeCity: "austinfood", sort: "gems" as const, price: "$$" as const, needs: ["food" as const, "wait" as const], goods: ["date" as const], hideVisited: true, myRatingsOnMap: true, snow: false };
   saveSettings(store, mine);
   assert.deepEqual(loadSettings(store), mine);
   store.setItem(SETTINGS_KEY, JSON.stringify({ ...mine, sort: "trending", hideVisited: "yes" }));
   assert.deepEqual(loadSettings(store), { ...mine, sort: DEFAULT_SETTINGS.sort, hideVisited: false });
+  store.setItem(SETTINGS_KEY, JSON.stringify({ ...mine, price: "cheap", needs: ["wait", "parking", "food"], goods: "date" }));
+  assert.deepEqual(loadSettings(store), { ...mine, price: "", goods: [] });
   // Kept before there was snow: it falls until it is switched off.
   store.setItem(SETTINGS_KEY, JSON.stringify({ ...mine, snow: undefined }));
   assert.equal(loadSettings(store).snow, true);
@@ -44,6 +46,15 @@ test("arriving in a city takes the reader's ranking, and hides visited places on
   assert.deepEqual([opened.screen, opened.sort, opened.mine], ["city", "talked", "hide"]);
   // What the move itself names wins: a card for one ranking opens that ranking.
   assert.equal(applyPatch(HOME_ROUTE, { ...arrival(set, true), city: "austinfood", sort: "gems" }).sort, "gems");
+});
+
+test("a city opens with the filters a reader prefers, and what a move names wins", () => {
+  const set = { ...DEFAULT_SETTINGS, price: "$$" as const, needs: ["value" as const], goods: ["drinks" as const] };
+  const r = opened(parseRoute(""), set);
+  assert.deepEqual([r.price, r.needs, r.goods, r.sort], ["$$", ["value"], ["drinks"], "talked"]);
+  assert.equal(applyPatch(HOME_ROUTE, arriving({ city: "austinfood", price: "$" }, set, false)).price, "$");
+  // A link opens what it says, and nothing the reader would have to notice.
+  assert.equal(opened(parseRoute("?subreddit=FoodNYC"), set).price, "");
 });
 
 test("only a move into a city is an arrival", () => {

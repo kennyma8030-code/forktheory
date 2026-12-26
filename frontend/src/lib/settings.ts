@@ -1,9 +1,11 @@
-// What a reader has set on the profile's settings page, apart from the theme
+// What a reader has set on the profile's preferences and settings, apart from the theme
 // (lib/theme.ts). Kept in the browser's storage, like the theme: it is about
 // how this browser opens the site, and the tables that hold a reader's places
 // have no column for it. Pure apart from the storage it is handed, so it can
 // be tested (frontend/tests).
 import { HOME } from "../state/city.ts";
+import type { Good, Need, Price } from "../api/types";
+import { GOODS, NEEDS, PRICES } from "../state/filters.ts";
 import { DEFAULT_SORT, HOME_ROUTE, SORT_IDS, applyPatch, type Route, type SortId } from "../state/route.ts";
 import { isOwnList } from "./mine.ts";
 import type { ThemeStore } from "./theme";
@@ -13,6 +15,10 @@ export interface Settings {
   homeCity: string;
   /** The ranking a city opens on. */
   sort: SortId;
+  /** The filters a city opens with, each a bubble that can be put out there. */
+  price: Price | "";
+  needs: Need[];
+  goods: Good[];
   /** Whether a city opens without the places the reader has been to. */
   hideVisited: boolean;
   /** Whether a pin the reader has rated says their rating. */
@@ -22,7 +28,10 @@ export interface Settings {
 }
 
 export const SETTINGS_KEY = "settings";
-export const DEFAULT_SETTINGS: Settings = { homeCity: HOME, sort: DEFAULT_SORT, hideVisited: false, myRatingsOnMap: false, snow: true };
+export const DEFAULT_SETTINGS: Settings = { homeCity: HOME, sort: DEFAULT_SORT, price: "", needs: [], goods: [], hideVisited: false, myRatingsOnMap: false, snow: true };
+
+/** Those of `known` that `kept` names, in the order they are shown. */
+const among = <T,>(known: { k: T }[], kept: unknown): T[] => (Array.isArray(kept) ? known.flatMap(({ k }) => (kept.includes(k) ? [k] : [])) : []);
 
 /** The settings kept in `store`. Anything missing or not of its kind is the
  *  default, one setting at a time, and so is all of it where the store
@@ -37,6 +46,9 @@ export function loadSettings(store: ThemeStore | null | undefined): Settings {
       // Every setting is kept together, so "loved" beside no word of the snow
       // is only the default of the days before both, and not a choice.
       sort: k.sort === "loved" && k.snow === undefined ? DEFAULT_SETTINGS.sort : SORT_IDS.includes(k.sort as SortId) ? (k.sort as SortId) : DEFAULT_SETTINGS.sort,
+      price: PRICES.find((p) => p === k.price) ?? "",
+      needs: among(NEEDS, k.needs),
+      goods: among(GOODS, k.goods),
       hideVisited: k.hideVisited === true,
       myRatingsOnMap: k.myRatingsOnMap === true,
       // On until it is switched off, which settings kept before it was there never did.
@@ -56,11 +68,12 @@ export function saveSettings(store: ThemeStore | null | undefined, settings: Set
 }
 
 /** What the settings add to a move into a city. Only arriving takes them: a
- *  link says what it says, and a sort chosen inside a city is the reader's
- *  for that visit. Leaving out where they have been means something only to
+ *  link says what it says, and a sort or a filter chosen inside a city is the
+ *  reader's for that visit. Leaving out where they have been means something only to
  *  someone signed in. */
 export function arrival(settings: Settings, signedIn: boolean): Partial<Route> {
-  return { sort: settings.sort, ...(signedIn && settings.hideVisited ? { mine: "hide" as const } : {}) };
+  const { sort, price, needs, goods } = settings;
+  return { sort, ...(price && { price }), ...(needs.length && { needs }), ...(goods.length && { goods }), ...(signedIn && settings.hideVisited ? { mine: "hide" as const } : {}) };
 }
 
 /** A route as it is shown. There is no landing page for now, so the bare

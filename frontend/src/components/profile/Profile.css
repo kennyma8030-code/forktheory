@@ -3,25 +3,30 @@
    with the width of that column, not the window's, because the side bar takes
    more or less of it. */
 .full-in { height: 100%; overflow: hidden auto; overscroll-behavior: contain }
-.pro { max-width: 976px; margin: 0 auto; padding: 48px 32px; container: pro / inline-size }
-.pro-h { margin-bottom: 28px; display: flex; align-items: center; gap: 20px }
+/* Every page is this one width, so that the line under the tabs, the rows of a
+   list and the rows of the settings all begin and end at the same two edges. */
+.pro { max-width: 864px; margin: 0 auto; padding: 48px 32px; container: pro / inline-size }
+.pro-h { margin-bottom: 24px; display: flex; align-items: center; gap: 20px }
 .me-face.pro-face { width: 72px; height: 72px; font-size: 30px }
-.pro-h h1 { font-size: 28px; line-height: 34px }
-.pro-h p { min-height: 22px; margin-top: 2px; color: var(--muted); font-weight: 500; line-height: 22px }
+.pro-h h1 { font-size: 32px; line-height: 40px }
 .pro .tabs { gap: 32px }
+.pro .tabs button { height: 52px; font-size: 16.5px }
 .pro-b { padding-top: 12px; animation: rise .28s var(--out) }
+.pro .empty { padding: 72px 24px }
+.pro .empty h2 { font-size: 20px; line-height: 26px }
+.pro .empty p { max-width: 340px; font-size: 15.5px; line-height: 22px }
 .pro-out { height: 100%; justify-content: center }
 .pro-out h1 { font-size: 22px; line-height: 28px }
 
 /* ---- Visited and Wishlist: a place to a row, every row the same grid, so
    that a column is one width all the way down ---- */
-.tbl { --cols: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr) 80px 104px 72px }
-.tbl.want { --cols: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr) 80px 72px }
-.tr { position: relative; height: 63px; display: grid; grid-template-columns: var(--cols); align-items: center; column-gap: 16px; font-size: 14.5px }
+.tbl { --cols: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr) 68px 112px 92px }
+.tbl.want { --cols: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr) 68px 92px }
+.tr { position: relative; height: 67px; display: grid; grid-template-columns: var(--cols); align-items: center; column-gap: 16px; font-size: 15.5px }
 .tr > * { min-width: 0 }
 .tr-w { border-bottom: 1px solid var(--rim); animation: rise .4s calc(var(--i, 0) * 30ms) var(--out) backwards }
 .th { height: 44px; border-bottom: 1px solid var(--rim) }
-.th-b { height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: flex-start; gap: 4px; font-size: 13px; font-weight: 600; transition: color var(--move) }
+.th-b { height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: flex-start; gap: 4px; font-size: 14px; font-weight: 600; transition: color var(--move) }
 .th-b:hover, .th-b.on { color: var(--ink) }
 /* The arrow takes no room, so that a heading lies over its column whether or not it has one. */
 .th-b svg.i { margin-right: -17px; opacity: 0; transition: opacity var(--move), transform .3s var(--out) }
@@ -32,7 +37,7 @@
 
 .td-n { display: flex; align-items: center; gap: 14px }
 .td-w { min-width: 0; display: flex; flex-direction: column }
-.td-w b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16.5px; font-weight: 600; line-height: 22px }
+.td-w b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 600; line-height: 24px }
 /* The link is drawn out over the whole row. */
 .td-go { min-width: 0; color: inherit; display: flex; text-decoration: none }
 .td-go::after { content: ""; position: absolute; inset: 0; border-radius: 10px }
@@ -41,13 +46,13 @@
 .td-go b { text-decoration: underline transparent; text-underline-offset: 4px; transition: text-decoration-color var(--move) }
 .tr:hover .td-go b { text-decoration-color: var(--rim-2) }
 .td-gone { color: var(--muted) }
-.td-note { color: var(--muted); font-size: 13px; font-weight: 500; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.td-note { color: var(--muted); font-size: 14px; font-weight: 500; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 /* Unfolded, the note is read in full below, so its one line goes. */
 .td-note { height: 18px; transition: height .36s var(--out), opacity var(--move) }
 .open .td-note { height: 0; opacity: 0 }
 .facts.td-where, .td-fold.icon-btn { display: none }
 :is(.td-city, .td-cui) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.tr .score { padding: 0; font-size: 16px; text-align: left }
+.tr .score { padding: 0; font-size: 17px; text-align: left }
 .td-l { display: flex; align-items: center; gap: 8px }
 .td-more.icon-btn { position: relative; width: 24px; height: 24px; margin-left: -4px }
 .td-rate { position: relative; height: 32px; padding: 0; border: 0; background: none; color: var(--muted); font-weight: 600; transition: color var(--move) }
@@ -73,9 +78,31 @@
 @keyframes row-off { to { opacity: 0; transform: translateX(-20px) } }
 @keyframes ticked { 50% { transform: scale(1.16) } }
 
+/* ---- Adding a place: a field over the list, and what it finds under it ---- */
+.add { position: relative; z-index: 6; margin: 8px 0 10px }
+.add-f { height: 52px; padding: 0 8px 0 16px; border: 1px solid var(--rim-2); border-radius: 14px; background: var(--well); display: flex; align-items: center; gap: 12px; cursor: text; transition: border-color var(--move) }
+.add-f:hover, .add-f:focus-within { border-color: var(--off) }
+.add-f > svg.i { color: var(--muted) }
+.add-f input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: none; font-size: 16.5px; font-weight: 500; text-overflow: ellipsis }
+.add-f .pick { font-size: 15px }
+.add-menu {
+  position: absolute; inset: calc(100% + 6px) 0 auto; padding: 6px; border: 1px solid var(--rim); border-radius: 16px; background: var(--raise); box-shadow: var(--cast-pop);
+  visibility: hidden; opacity: 0; transform: translateY(-6px); transition: opacity var(--move), transform var(--move), visibility 0s .2s;
+}
+.add-menu.on { visibility: visible; opacity: 1; transform: none; transition: opacity var(--move), transform var(--move) }
+.add-menu p { padding: 10px 12px; color: var(--muted); font-size: 15px; font-weight: 500 }
+.add-menu > .skel { height: 40px; margin: 6px }
+.add-r { width: 100%; height: 54px; padding: 0 12px; border: 0; border-radius: 12px; background: none; display: flex; align-items: center; gap: 14px; text-align: left; transition: background-color .12s }
+.add-r[aria-selected="true"] { background: var(--wash) }
+.add-r[aria-disabled="true"] { cursor: default }
+.add-r[aria-disabled="true"] > :not(.add-has) { opacity: .5 }
+.add-n { flex-shrink: 0; max-width: 60%; font-size: 16.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.add-m { flex: 1; min-width: 0; color: var(--muted); font-size: 14.5px; font-weight: 500; overflow: hidden; white-space: nowrap }
+.add-has { flex-shrink: 0; color: var(--muted); display: flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 500 }
+
 /* What else was said of a visit, set in line with the name. */
 .td-said { padding: 2px 0 18px; display: flex; flex-direction: column; gap: 12px }
-.td-said p { max-width: 68ch; color: var(--ink-2); font-size: 14.5px; line-height: 21px; overflow-wrap: anywhere; text-wrap: pretty }
+.td-said p { max-width: 68ch; color: var(--ink-2); font-size: 15.5px; line-height: 23px; overflow-wrap: anywhere; text-wrap: pretty }
 .td-parts { display: flex; flex-wrap: wrap; gap: 10px 32px }
 .td-parts li { color: var(--muted); display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; line-height: 18px }
 .td-foot { display: none }
@@ -83,13 +110,32 @@
 .tr-skel .skel { width: 45%; height: 14px; border-radius: 7px }
 .tbl-miss { padding: 20px 0; color: var(--muted); display: flex; align-items: center; justify-content: space-between; gap: 16px; font-weight: 500 }
 
-/* ---- Settings, Account and About: a line to each ---- */
-.sets { max-width: 640px }
-.set-r { height: 64px; border-bottom: 1px solid var(--rim); display: flex; align-items: center; gap: 14px; font-weight: 500 }
+/* ---- Preferences, Settings, Account and About: a line to each ---- */
+.set-r { height: 68px; border-bottom: 1px solid var(--rim); display: flex; align-items: center; gap: 14px; font-size: 17px; font-weight: 500 }
 .set-r > svg.i { color: var(--muted) }
 .set-r > :last-child { margin-left: auto }
 .set-r b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; white-space: nowrap }
-.set-r .pick { margin-right: -8px }
+.set-r .pick { margin-right: -8px; font-size: 15.5px }
+.set-r .seg button { font-size: 15px }
+.set-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px }
+.set-chips .chip { padding: 0 14px; font-size: 14.5px }
+/* The theme, as the pages it gives. */
+.set-theme { padding-bottom: 22px; border-bottom: 1px solid var(--rim) }
+.set-theme .set-r { height: 60px; border: 0 }
+.set-theme .set-r > span { margin: 0 }
+.themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px }
+.themes button { min-width: 0; padding: 0; border: 0; border-radius: 16px; background: none; color: var(--muted); font-size: 16px; font-weight: 600; transition: color var(--move) }
+.themes svg:not(.i) { display: block; width: 100%; height: auto; border-radius: 14px; outline: 1px solid var(--rim-2); outline-offset: -1px; transition: outline-color .24s, transform .36s var(--out) }
+.themes button:hover { color: var(--ink) }
+.themes button:hover svg:not(.i) { transform: translateY(-2px) }
+.themes button[aria-pressed="true"] { color: var(--ink) }
+/* Drawn inside the picture, which ends where the lines do. */
+.themes button[aria-pressed="true"] svg:not(.i) { outline: 3px solid var(--ink); outline-offset: -3px }
+.themes button > span { height: 24px; margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 6px }
+/* The tick takes no room, so that the word stays under the middle of its picture. */
+.themes span svg.i { margin-right: -22px; opacity: 0; transform: scale(.4); transition: opacity var(--move), transform .3s var(--spring) }
+.themes button[aria-pressed="true"] span svg.i { opacity: 1; transform: none }
+.theme-cut { fill: none; stroke: var(--accent); stroke-width: 2 }
 a.set-r { color: inherit; text-decoration: none }
 a.set-r svg.i { transition: color var(--move), transform .3s var(--out) }
 a.set-r:hover svg.i { color: var(--ink) }
@@ -100,8 +146,8 @@ a.set-r:hover svg.i:last-child { transform: translateX(4px) }
 
 /* Where nothing hovers, the buttons stand beside the day. */
 @media (hover: none) {
-  .tbl { --cols: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr) 80px 104px 144px }
-  .tbl.want { --cols: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr) 80px 144px }
+  .tbl { --cols: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr) 60px 100px 156px }
+  .tbl.want { --cols: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr) 60px 156px }
   .td-end { padding-right: 64px }
   .tr .td-end .td-day { opacity: 1 }
   .td-acts { opacity: 1; transform: none }
@@ -109,22 +155,27 @@ a.set-r:hover svg.i:last-child { transform: translateX(4px) }
 
 /* As the column narrows the city and the cuisine go under the name. */
 @container pro (max-width: 760px) {
-  .tbl { --cols: minmax(0, 1fr) 64px 104px 72px }
-  .tbl.want { --cols: minmax(0, 1fr) 64px 72px }
+  .tbl { --cols: minmax(0, 1fr) 64px 112px 92px }
+  .tbl.want { --cols: minmax(0, 1fr) 64px 92px }
   :is(.td-city, .td-cui) { display: none }
   .facts.td-where { display: flex }
   .td-note { display: none }
 }
 @media (hover: none) {
   @container pro (max-width: 760px) {
-    .tbl { --cols: minmax(0, 1fr) 64px 104px 144px }
-    .tbl.want { --cols: minmax(0, 1fr) 64px 144px }
+    .tbl { --cols: minmax(0, 1fr) 64px 112px 156px }
+    .tbl.want { --cols: minmax(0, 1fr) 64px 156px }
   }
+}
+/* Too many for the end of a line: they stand under their name. */
+@container pro (max-width: 740px) {
+  .set-r.many { height: auto; padding: 20px 0; flex-wrap: wrap }
+  .set-r.many > .set-chips { width: 100%; margin: 0; justify-content: flex-start }
 }
 /* On a phone the face stands for its word, and the rest is unfolded. */
 @container pro (max-width: 520px) {
-  .tbl { --cols: minmax(0, 1fr) 40px 32px 24px; }
-  .tbl.want { --cols: minmax(0, 1fr) 40px 24px }
+  .tbl { --cols: minmax(0, 1fr) 44px 36px 24px }
+  .tbl.want { --cols: minmax(0, 1fr) 44px 24px }
   .tr { column-gap: 10px }
   .td-n { gap: 12px }
   .td-end, .td-l > span, .td-more.icon-btn, .th .td-day { display: none }
@@ -140,10 +191,19 @@ a.set-r:hover svg.i:last-child { transform: translateX(4px) }
   .pro { padding: 24px 18px 40px }
   .pro-h { margin-bottom: 16px; gap: 14px }
   .me-face.pro-face { width: 52px; height: 52px; font-size: 22px }
-  .pro-h h1 { font-size: 22px; line-height: 28px }
-  .pro-h p { margin-top: 0; font-size: 14px }
-  .pro .tabs { justify-content: space-between; gap: 12px }
+  .pro-h h1 { font-size: 26px; line-height: 32px }
+  /* All six in sight on any phone of today; on a narrower one the row slides. */
+  .pro .tabs { gap: 7px; justify-content: space-between; overflow: auto hidden; scrollbar-width: none }
+  .pro .tabs::-webkit-scrollbar { display: none }
+  .pro .tabs button { height: 48px; font-size: clamp(12.5px, 3.5vw, 15.5px) }
+  .pro .tab-on { bottom: 0 }
   .pro-b { padding-top: 6px }
-  .set-r { height: 60px }
+  .set-r { height: 62px; font-size: 16px }
+  .themes { gap: 12px }
+  .themes button { font-size: 14.5px }
+  .themes svg:not(.i) { border-radius: 9px }
+  .set-r .seg button { padding: 0 9px; font-size: 14px }
+  .add-m { display: none }
+  .add-n { flex: 1; max-width: none }
   .set-acts .btn { flex: 1 1 100%; height: 44px }
 }

@@ -68,7 +68,7 @@ const facts = (cuisine: string | null | undefined) => ({ icon: cuisineKind(cuisi
 const rowFacts = (i: LedgerItem) => ({ ...facts(i.cuisine), area: i.neighborhood ?? i.borough, price: i.price_tier });
 const NO_DOTS: { lat: number; lng: number }[] = [];
 const NO_PLACES: MyPlace[] = [];
-const PROFILE_TITLES = { account: "Account", visited: "Visited", wishlist: "Wishlist", settings: "Settings", about: "About" } as const;
+const PROFILE_TITLES = { account: "Account", visited: "Visited", wishlist: "Wishlist", preferences: "Preferences", settings: "Settings", about: "About" } as const;
 
 /**
  * One map for the whole app, fixed behind everything, and a frame over it that
@@ -466,7 +466,7 @@ export default function App() {
 
   return (
     <>
-      <div className={!view.phone ? "map-stage framed" : "map-stage"} style={mapWidths}>
+      <div className={["map-stage", view.phone ? "" : "framed", onProfile ? "away" : ""].filter(Boolean).join(" ")} style={mapWidths}>
         <MapView
           controls={controls} target={target} padding={padding} pins={pins} extra={pointedPin} dots={dots} hot={hot} selected={key} live={inCity}
           thin={listing} theme={theme} cover={cover} onLook={listing && !key ? onLook : undefined}
@@ -479,7 +479,7 @@ export default function App() {
       <div className={["shell", layout.phone ? "phone" : "", layout.icons ? "icons" : "", layout.over ? "over" : "", key ? "placed" : ""].filter(Boolean).join(" ")} style={widths}>
         {view.phone ? <PhoneBars {...bars} /> : <Sidebar {...bars} />}
         {onProfile ? (
-          <main className="full"><Profile cities={cities.data} onCities={cities.error ? cities.retry : undefined} page={route.profile} go={go} themeChoice={themeChoice} onThemeChoice={chooseTheme} /></main>
+          <main className="full"><Profile cities={cities.data} onCities={cities.error ? cities.retry : undefined} page={route.profile} city={route.city} go={go} themeChoice={themeChoice} onThemeChoice={chooseTheme} /></main>
         ) : (
           <>
             <main className={tall ? "col tall" : "col"} aria-label={scope.name}>
