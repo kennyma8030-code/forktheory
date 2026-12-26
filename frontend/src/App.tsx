@@ -68,7 +68,7 @@ const facts = (cuisine: string | null | undefined) => ({ icon: cuisineKind(cuisi
 const rowFacts = (i: LedgerItem) => ({ ...facts(i.cuisine), area: i.neighborhood ?? i.borough, price: i.price_tier });
 const NO_DOTS: { lat: number; lng: number }[] = [];
 const NO_PLACES: MyPlace[] = [];
-const PROFILE_TITLES = { account: "Account", visited: "Visited", wishlist: "Wishlist", settings: "Settings" } as const;
+const PROFILE_TITLES = { account: "Account", visited: "Visited", wishlist: "Wishlist", settings: "Settings", about: "About" } as const;
 
 /**
  * One map for the whole app, fixed behind everything, and a frame over it that

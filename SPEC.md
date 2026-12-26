@@ -919,8 +919,9 @@ believes is closed.
 - **Sign-in is the OAuth code flow with OpenID Connect**, scope
   `openid email profile`; `profile` is asked for only for the account's
   picture, and the name that comes with it is not kept. `/auth/login` sends
-  the visitor to Google with a random `state` kept in a ten-minute cookie of its own, so tabs signing in side by
-  side all finish (at most five at once per browser; the oldest gives way).
+  the visitor to Google with a random `state` kept in a ten-minute cookie of
+  its own, so tabs signing in side by side all finish (at most five at once
+  per browser; the oldest gives way).
   `/auth/callback` checks the state and spends only the cookie it matches,
   trades the code at Google's token endpoint server-to-server, and reads the
   ID token. The token's signature is not verified, because it came straight

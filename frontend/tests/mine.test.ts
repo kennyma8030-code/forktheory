@@ -104,6 +104,7 @@ test("the profile page has a link of its own, and leaving it starts clean", () =
   const settings = parseRoute("?profile=settings");
   assert.equal(settings.profile, "settings");
   assert.equal(formatRoute(settings), "?profile=settings");
+  assert.equal(formatRoute(parseRoute("?profile=about")), "?profile=about");
   assert.equal(parseRoute("?profile=billing").profile, "account");
   assert.equal(applyPatch(profile, { screen: "profile", profile: "visited" }).profile, "visited");
   assert.equal(applyPatch(settings, { screen: "home" }).profile, "account");

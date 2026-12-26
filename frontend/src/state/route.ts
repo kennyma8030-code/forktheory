@@ -15,8 +15,8 @@ export type SortId = "loved" | "popular" | "talked" | "gems" | "taste" | "value"
  *  sort or filter belongs to. */
 export type PageId = "" | "trending" | "ask";
 
-/** The profile's four pages, in the order its side bar lists them. */
-export const PROFILE_PAGES = ["account", "visited", "wishlist", "settings"] as const;
+/** The profile's pages. Its tabs have an order of their own (Profile.tsx). */
+export const PROFILE_PAGES = ["account", "visited", "wishlist", "settings", "about"] as const;
 export type ProfilePage = (typeof PROFILE_PAGES)[number];
 
 export interface Route {

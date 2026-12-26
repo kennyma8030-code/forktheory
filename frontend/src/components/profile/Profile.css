@@ -83,14 +83,17 @@
 .tr-skel .skel { width: 45%; height: 14px; border-radius: 7px }
 .tbl-miss { padding: 20px 0; color: var(--muted); display: flex; align-items: center; justify-content: space-between; gap: 16px; font-weight: 500 }
 
-/* ---- Settings and Account: a line to each ---- */
+/* ---- Settings, Account and About: a line to each ---- */
 .sets { max-width: 640px }
-.sets .legal { margin: 20px 0 0 -8px }
 .set-r { height: 64px; border-bottom: 1px solid var(--rim); display: flex; align-items: center; gap: 14px; font-weight: 500 }
 .set-r > svg.i { color: var(--muted) }
 .set-r > :last-child { margin-left: auto }
 .set-r b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; white-space: nowrap }
 .set-r .pick { margin-right: -8px }
+a.set-r { color: inherit; text-decoration: none }
+a.set-r svg.i { transition: color var(--move), transform .3s var(--out) }
+a.set-r:hover svg.i { color: var(--ink) }
+a.set-r:hover svg.i:last-child { transform: translateX(4px) }
 .set-acts { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 10px; animation: rise .28s var(--out) }
 .set-acts p { flex-basis: 100%; margin-bottom: 6px; font-weight: 500 }
 .set-acts .set-no { margin: 6px 0 0; color: var(--neg); font-size: 14px }

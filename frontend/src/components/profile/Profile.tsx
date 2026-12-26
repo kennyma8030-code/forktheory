@@ -10,7 +10,6 @@ import type { ProfilePage, Route } from "../../state/route";
 import { EXPORT_HREF, SIGN_OUT_HREF, forgetMe, signInHref, useMine } from "../../state/mine";
 import { setSettings, useSettings } from "../../state/settings";
 import { Icon } from "../Icon";
-import { Legal } from "../Legal";
 import { Dropdown, Option } from "../ui/Dropdown";
 import { Face } from "../ui/Face";
 import { Scroller } from "../ui/Scroller";
@@ -33,13 +32,15 @@ const PAGES: { id: ProfilePage; label: string }[] = [
   { id: "wishlist", label: "Wishlist" },
   { id: "settings", label: "Settings" },
   { id: "account", label: "Account" },
+  { id: "about", label: "About" },
 ];
 
 const plainName = (name: string) => name.replace(/ City$/, "");
 
 /**
  * The signed-in reader's own page: where they have been and where they want
- * to go, in every city together, their settings, and their account.
+ * to go, in every city together, their settings, their account, and the
+ * site's terms and how to get in touch.
  */
 export function Profile({ cities, onCities, page, go, themeChoice, onThemeChoice }: Props) {
   const mine = useMine();
@@ -72,6 +73,7 @@ export function Profile({ cities, onCities, page, go, themeChoice, onThemeChoice
         <div className="pro-b" key={page} role="tabpanel" aria-label={PAGES.find((p) => p.id === page)?.label}>
           {page === "settings" ? <SettingsPage cities={cities} themeChoice={themeChoice} onThemeChoice={onThemeChoice} />
             : page === "account" ? <AccountPage email={email} since={since} />
+            : page === "about" ? <AboutPage />
             : <Places been={page === "visited"} cities={cities} onCities={onCities} go={go} />}
         </div>
       </div>
@@ -127,6 +129,17 @@ function SettingsPage({ cities, themeChoice, onThemeChoice }: Pick<Props, "citie
   );
 }
 
+/** The terms and how to get in touch: plain files (public/terms.html), which
+ *  open without the app and without signing in. */
+function AboutPage() {
+  return (
+    <div className="sets">
+      <a className="set-r" href="/terms.html"><Icon name="note" size={18} /><span>Terms of use</span><Icon name="right" size={16} /></a>
+      <a className="set-r" href="/contact.html"><Icon name="mail" size={18} /><span>Contact</span><Icon name="right" size={16} /></a>
+    </div>
+  );
+}
+
 /** Who is signed in and since when, the way out, and the two things they can
  *  do with what is kept: take a copy, or delete all of it. Deleting asks once
  *  more in place, since it cannot be undone, and never through a browser dialog. */
@@ -161,7 +174,6 @@ function AccountPage({ email, since }: { email: string; since: string | null }) 
           {failed && <p className="set-no" role="alert">It was not deleted: {failed}</p>}
         </div>
       )}
-      <Legal />
     </div>
   );
 }
