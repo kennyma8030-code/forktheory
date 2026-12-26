@@ -6,7 +6,8 @@ like any other, and signing out leaves the site open to the same browser.
 The OAuth authorization-code flow with OpenID Connect, done by hand because
 it is three small steps and the alternative is a dependency: send the
 visitor to Google with a random `state`, take the `code` Google sends back,
-and trade it server-to-server for an ID token that names their address.
+and trade it server-to-server for an ID token that names their address and
+their account's picture.
 
 The ID token's signature is not checked. It is read straight off Google's
 token endpoint over TLS, which is what vouches for it, and OpenID Connect
@@ -153,8 +154,8 @@ def login(request: Request, config: Gate, next_path: Annotated[Optional[str], Qu
     client chose, and Google must be told the one address registered with it.
     """
     state = secrets.token_urlsafe(32)
-    params = {"response_type": "code", "scope": "openid email", "client_id": config.client_id,
-              "redirect_uri": config.redirect_uri, "state": state}
+    params = {"response_type": "code", "scope": "openid email profile",
+              "client_id": config.client_id, "redirect_uri": config.redirect_uri, "state": state}
     if switch:
         params["prompt"] = "select_account"
     response = RedirectResponse(AUTHORIZE_URL + "?" + urlencode(params), status_code=302,
@@ -237,7 +238,8 @@ def callback(request: Request, config: Gate, code: Optional[str] = None,
                                 "cannot be used to sign in here.", SWITCH), spent)
 
     response = RedirectResponse(target, status_code=302, headers=auth.NO_STORE)
-    response.set_cookie(auth.SESSION_COOKIE, auth.sign_session(config, email),
+    response.set_cookie(auth.SESSION_COOKIE, auth.sign_session(
+                            config, email, picture=auth.google_picture(claims.get("picture"))),
                         max_age=config.session_seconds, **auth.cookie_attrs())
     log.info("sign-in: %s", email)
     return finish(response, spent)

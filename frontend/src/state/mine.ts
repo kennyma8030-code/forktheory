@@ -64,7 +64,7 @@ let asked = false;
 function loadMe(): void {
   if (asked) return;
   asked = true;
-  api.me().then((me) => set({ me }), () => set({ me: { sign_in: false, email: null } }));
+  api.me().then((me) => set({ me }), () => set({ me: { sign_in: false, email: null, picture: null } }));
 }
 
 /** One city's places behind what is shown of them. */

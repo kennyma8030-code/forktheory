@@ -227,7 +227,7 @@ class Gated(unittest.TestCase):
         self.assertEqual(url.scheme + "://" + url.netloc + url.path, auth_routes.AUTHORIZE_URL)
         self.assertEqual(q["redirect_uri"], "https://eats.example/auth/callback")
         self.assertEqual((q["response_type"], q["scope"], q["client_id"]),
-                         ("code", "openid email", CONFIG.client_id))
+                         ("code", "openid email profile", CONFIG.client_id))
         self.assertGreaterEqual(len(q["state"]), 32)
         self.assertNotIn("prompt", q)
         cookie = r.headers["set-cookie"].lower()
@@ -494,6 +494,22 @@ class Gated(unittest.TestCase):
                       forged, "", ".", "a.b.c", good + "x", other, "\u00e9.\u00e9"):
             self.assertIsNone(auth.read_session(CONFIG, value), value)
         self.assertEqual(auth.read_session(CONFIG, good), "owner@example.com")
+
+    def test_a_sign_in_carries_googles_picture_and_only_googles(self):
+        self.let_in()
+        ours = "https://lh3.googleusercontent.com/a/abc=s96-c"
+        for given, kept in ((ours, ours), (None, None), (7, None),
+                            ("http://lh3.googleusercontent.com/a", None),
+                            ("https://evil.example/a.png", None),
+                            ("https://googleusercontent.com.evil.example/a", None),
+                            ("https://evil.example/?.googleusercontent.com", None),
+                            ("https://[.googleusercontent.com", None),
+                            (ours + "a" * 2000, None)):
+            self.assertEqual(self.sign_in(token=id_token(picture=given)).status_code, 302)
+            cookies = {auth.SESSION_COOKIE: self.client.cookies[auth.SESSION_COOKIE]}
+            self.assertEqual(auth.picture(cookies), kept, given)
+            self.assertEqual(auth.signed_in(cookies), "owner@example.com")
+        self.assertIsNone(auth.picture({}))
 
     def test_a_session_runs_out(self):
         week = 7 * 86400

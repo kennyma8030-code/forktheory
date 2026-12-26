@@ -12,6 +12,7 @@ import { setSettings, useSettings } from "../../state/settings";
 import { Icon } from "../Icon";
 import { Legal } from "../Legal";
 import { Dropdown, Option } from "../ui/Dropdown";
+import { Face } from "../ui/Face";
 import { Scroller } from "../ui/Scroller";
 import { Seg, Switch, Tabs } from "../ui/Tabs";
 import { Places } from "./Places";
@@ -60,7 +61,7 @@ export function Profile({ cities, onCities, page, go, themeChoice, onThemeChoice
     <Scroller className="full-in">
       <div className="pro">
         <header className="pro-h">
-          <span className="me-face pro-face" aria-hidden="true">{email[0].toUpperCase()}</span>
+          <Face email={email} picture={mine.me.picture} className="pro-face" />
           <div>
             <h1>Profile</h1>
             <p>{home && `Eating around ${plainName(home.name)}${since ? ` since ${since}` : ""}`}</p>

@@ -104,11 +104,12 @@ def _places(conn, email, sub):
 
 
 @router.get("", response_model=Me, summary="Who is signed in")
-def me(email: Reader, response: Response):
+def me(email: Reader, request: Request, response: Response):
     """Never touches the database: the session cookie says who, and a person
     who has kept nothing has no row to look up."""
     private(response)
-    return Me(sign_in=auth.CONFIG is not None, email=email)
+    return Me(sign_in=auth.CONFIG is not None, email=email,
+              picture=auth.picture(request.cookies))
 
 
 @router.get("/account", response_model=Account, summary="When I first kept a place")

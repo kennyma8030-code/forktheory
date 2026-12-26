@@ -62,6 +62,7 @@ OPEN_TO_ALL = "*"
 # has Path=/ and names no Domain, so a sibling subdomain of the host (every
 # Railway site shares one) cannot plant a session or a sign-in state here.
 SESSION_COOKIE = "__Host-nyceats_session"
+PICTURE_MAX = 1024      # characters of a picture's address; Google's are about 100
 # That the password was given. Apart from the session, so that signing in or
 # out of Google neither opens the site nor closes it.
 ACCESS_COOKIE = "__Host-nyceats_access"
@@ -221,18 +222,42 @@ def _signature(config: Config, payload: str) -> str:
     return _b64(hmac.new(config.secret, b"session." + payload.encode("ascii"), hashlib.sha256).digest())
 
 
-def sign_session(config: Config, email: str, now: Optional[float] = None) -> str:
+def google_picture(url) -> Optional[str]:
+    """The address of a Google account's picture, or None for anything else.
+
+    The page puts it in an <img>, so it is only ever taken from the host
+    Google keeps these on. A very long one is dropped, because it travels in
+    a cookie on every request and a browser refuses a cookie over 4 KB, which
+    would lose the sign-in for the sake of the picture.
+    """
+    if not isinstance(url, str) or len(url) > PICTURE_MAX:
+        return None
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+    except ValueError:
+        return None
+    return url if parts.scheme == "https" and host.endswith(".googleusercontent.com") else None
+
+
+def sign_session(config: Config, email: str, now: Optional[float] = None,
+                 picture: Optional[str] = None) -> str:
     """The session cookie's value: who signed in and until when, and an HMAC
     over both. It is readable by its holder, which is fine: it says nothing
-    they do not know. What they cannot do is change it."""
+    they do not know. What they cannot do is change it.
+
+    The picture's address rides along here because signing in writes nothing
+    to the database, so there is nowhere else to keep it."""
     expires = int((time.time() if now is None else now) + config.session_seconds)
-    payload = _b64(json.dumps({"email": email.lower(), "exp": expires},
-                              separators=(",", ":")).encode("utf-8"))
+    data = {"email": email.lower(), "exp": expires}
+    if picture:
+        data["picture"] = picture
+    payload = _b64(json.dumps(data, separators=(",", ":")).encode("utf-8"))
     return payload + "." + _signature(config, payload)
 
 
-def read_session(config: Config, value: Optional[str], now: Optional[float] = None) -> Optional[str]:
-    """The email a session cookie vouches for, or None.
+def _session(config: Config, value: Optional[str], now: Optional[float] = None) -> Optional[dict]:
+    """What a session cookie says, or None.
 
     None for anything that is not exactly a value sign_session made with
     this secret and that has not run out.
@@ -256,7 +281,13 @@ def read_session(config: Config, value: Optional[str], now: Optional[float] = No
         return None
     if expires <= (time.time() if now is None else now):
         return None
-    return email
+    return data
+
+
+def read_session(config: Config, value: Optional[str], now: Optional[float] = None) -> Optional[str]:
+    """The email a session cookie vouches for, or None."""
+    data = _session(config, value, now)
+    return data["email"] if data else None
 
 
 def signed_in(cookies: Mapping[str, str]) -> Optional[str]:
@@ -270,6 +301,14 @@ def signed_in(cookies: Mapping[str, str]) -> Optional[str]:
     if config is None:
         return None
     return read_session(config, cookies.get(SESSION_COOKIE))
+
+
+def picture(cookies: Mapping[str, str]) -> Optional[str]:
+    """The address of the signed-in person's Google picture, or None: nobody
+    is signed in, or they did so before the site asked Google for it."""
+    config = CONFIG
+    data = _session(config, cookies.get(SESSION_COOKIE)) if config else None
+    return google_picture(data.get("picture")) if data else None
 
 
 def password_matches(config: Config, given: str) -> bool:

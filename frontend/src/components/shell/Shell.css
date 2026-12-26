@@ -65,7 +65,9 @@
 .side-foot .me { flex: 1; min-width: 0; padding: 0 8px }
 .side-foot .me[aria-current] { background: var(--nav) }
 .me-none { flex: 1 }
-.me-face { flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in oklab, var(--accent) 22%, var(--sheet)); color: var(--accent-text); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700 }
+.me-face { position: relative; overflow: hidden; flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in oklab, var(--accent) 22%, var(--sheet)); color: var(--accent-text); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700 }
+.me-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s var(--out) }
+.me-face img.on { opacity: 1 }
 .theme-flip svg.i { transition: transform .4s var(--spring) }
 .theme-flip:hover svg.i { transform: rotate(24deg) }
 

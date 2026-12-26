@@ -917,8 +917,9 @@ believes is closed.
 - **The form is refused from another site** (`Origin`, `Sec-Fetch-Site`),
   and its body is read no further than 32 KB.
 - **Sign-in is the OAuth code flow with OpenID Connect**, scope
-  `openid email`. `/auth/login` sends the visitor to Google with a random
-  `state` kept in a ten-minute cookie of its own, so tabs signing in side by
+  `openid email profile`; `profile` is asked for only for the account's
+  picture, and the name that comes with it is not kept. `/auth/login` sends
+  the visitor to Google with a random `state` kept in a ten-minute cookie of its own, so tabs signing in side by
   side all finish (at most five at once per browser; the oldest gives way).
   `/auth/callback` checks the state and spends only the cookie it matches,
   trades the code at Google's token endpoint server-to-server, and reads the
@@ -927,8 +928,12 @@ believes is closed.
   saves a dependency. Its claims are: `aud` is our client, `iss` is Google,
   `exp` is ahead, `email_verified` is true, and there is an `email`. Any
   address that passes may sign in.
-- **The session cookie** is the address and an expiry, signed the same way
-  with the secret. `/auth/logout` removes it and goes back to the site.
+- **The session cookie** is the address, the address of the account's picture
+  and an expiry, signed the same way with the secret. The picture is there
+  because signing in writes nothing to the database. `/api/me` hands it to the
+  page, which loads it from Google and shows the email's first letter where
+  there is none or it does not load. A new picture at Google shows after the
+  next sign-in. `/auth/logout` removes it and goes back to the site.
 - **`X-Admin-Token` passes the gate**, so scripts that use the admin routes
   keep working with no browser. Those routes still check the token
   themselves.

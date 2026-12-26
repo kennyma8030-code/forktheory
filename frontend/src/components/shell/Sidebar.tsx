@@ -10,6 +10,7 @@ import { Icon } from "../Icon";
 import { Legal } from "../Legal";
 import { ThemeButton } from "../ThemeButton";
 import { Dropdown, Option } from "../ui/Dropdown";
+import { Face } from "../ui/Face";
 
 interface Props {
   route: Route;
@@ -151,7 +152,7 @@ function Me({ route, go, mine, at }: Pick<Props, "route" | "go" | "mine"> & { at
       className="nav me" href={formatRoute(applyPatch(route, to))} aria-label="Profile" aria-current={at === "profile" ? "page" : undefined}
       onClick={(e) => follow(e, () => go(to))}
     >
-      <span className="me-face" aria-hidden="true">{mine.me.email[0].toUpperCase()}</span><span className="nav-w">Profile</span>
+      <Face email={mine.me.email} picture={mine.me.picture} /><span className="nav-w">Profile</span>
     </a>
   );
 }

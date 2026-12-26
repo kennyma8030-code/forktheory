@@ -4,6 +4,7 @@ import { SIGN_OUT_HREF, signInHref, useMine } from "../state/mine";
 import { HOME_ROUTE, formatRoute, type ProfilePage } from "../state/route";
 import { Icon } from "./Icon";
 import { Dropdown } from "./ui/Dropdown";
+import { Face } from "./ui/Face";
 import "./ProfileMenu.css";
 
 /** Goes to a page of the profile without loading the site again. The landing
@@ -31,7 +32,7 @@ export function ProfileMenu() {
   if (!me?.sign_in) return null;
   if (!me.email) return <a className="me-in" href={signInHref()}>Sign in</a>;
   return (
-    <Dropdown label="Profile" className="me-b" menuClass="me-menu" align="right" button={<span className="me-face" aria-hidden="true">{me.email[0].toUpperCase()}</span>}>
+    <Dropdown label="Profile" className="me-b" menuClass="me-menu" align="right" button={<Face email={me.email} picture={me.picture} />}>
       {() => (
         <>
           {PAGES.map(({ page, icon, label }) => {

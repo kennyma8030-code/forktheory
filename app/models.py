@@ -871,6 +871,8 @@ class Me(BaseModel):
     about keeping."""
     sign_in: bool
     email: Optional[str] = None
+    # Their Google account's picture, as an address the page loads it from.
+    picture: Optional[str] = None
 
 
 class Account(BaseModel):

@@ -61,11 +61,19 @@ class Keeping(MeCase):
     def test_me_says_who_is_signed_in_and_is_never_stored(self):
         self.sign_in()
         r = self.client.get("/api/me")
-        self.assertEqual(r.json(), {"sign_in": True, "email": "owner@example.com"})
+        self.assertEqual(r.json(), {"sign_in": True, "email": "owner@example.com", "picture": None})
         self.assertEqual(r.headers["cache-control"], "no-store")
         # Signing in and looking is not keeping: no row for a reader.
         self.client.get("/api/me/places")
         self.assertEqual(self.q("select count(*) from users"), [(0,)])
+
+    def test_me_hands_over_the_picture_the_session_carries(self):
+        url = "https://lh3.googleusercontent.com/a/abc=s96-c"
+        self.client.cookies.set(auth.SESSION_COOKIE,
+                                auth.sign_session(self.config, "owner@example.com", picture=url),
+                                domain="eats.example")
+        self.assertEqual(self.client.get("/api/me").json(),
+                         {"sign_in": True, "email": "owner@example.com", "picture": url})
 
     def test_a_kept_place_comes_back_with_what_the_board_knows(self):
         self.sign_in()
@@ -249,7 +257,7 @@ class SignedOut(MeCase):
         # Past the gate with the admin token, which is nobody's session.
         with mock.patch.object(admin, "ADMIN_TOKEN", "t" * 20):
             h = {"X-Admin-Token": "t" * 20}
-            self.assertEqual(self.client.get("/api/me", headers=h).json(), {"sign_in": True, "email": None})
+            self.assertEqual(self.client.get("/api/me", headers=h).json(), {"sign_in": True, "email": None, "picture": None})
             self.assertEqual(self.client.get("/api/me/places", headers=h).json(), [])
             for call in (lambda: self.client.put("/api/me/places/cellos", json=BEEN, headers=h),
                          lambda: self.client.delete("/api/me/places/cellos", headers=h),
@@ -273,14 +281,14 @@ class SignedOut(MeCase):
         r = self.client.delete("/api/me")
         self.assertEqual(r.status_code, 204)
         self.assertNotIn(auth.ACCESS_COOKIE, r.headers["set-cookie"])
-        self.assertEqual(self.client.get("/api/me").json(), {"sign_in": True, "email": None})
+        self.assertEqual(self.client.get("/api/me").json(), {"sign_in": True, "email": None, "picture": None})
 
 
 class NoSignIn(MeCase):
     config = None
 
     def test_without_sign_in_there_is_nobody_and_nothing_to_keep(self):
-        self.assertEqual(self.client.get("/api/me").json(), {"sign_in": False, "email": None})
+        self.assertEqual(self.client.get("/api/me").json(), {"sign_in": False, "email": None, "picture": None})
         self.assertEqual(self.client.get("/api/me/places").json(), [])
         self.assertEqual(self.client.put("/api/me/places/cellos", json=BEEN).status_code, 401)
 
@@ -290,7 +298,7 @@ class OpenSite(MeCase):
 
     def test_anyone_reads_without_signing_in(self):
         self.assertEqual(self.client.get("/api/ledger?category=top&window=7").status_code, 200)
-        self.assertEqual(self.client.get("/api/me").json(), {"sign_in": True, "email": None})
+        self.assertEqual(self.client.get("/api/me").json(), {"sign_in": True, "email": None, "picture": None})
         self.assertEqual(self.client.put("/api/me/places/cellos", json=BEEN).status_code, 401)
 
     def test_any_address_that_signs_in_can_keep_places(self):

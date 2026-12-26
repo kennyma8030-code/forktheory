@@ -500,6 +500,8 @@ export interface SearchResponse {
 export interface Me {
   sign_in: boolean;
   email: string | null;
+  /** The address of their Google account's picture, where there is one. */
+  picture: string | null;
 }
 
 export type MyStatus = "been" | "want";
