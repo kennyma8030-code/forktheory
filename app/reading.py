@@ -1185,7 +1185,7 @@ def _rule_out(units, j, cue, r, lx):
         r.exclude.append(("restaurant", lx.vocab.labels.get(key, key), lx.family(key)))
     elif u.kind in ("word", "unknown"):
         keys = m.described(u.raw)
-        if keys:
+        if keys or any(t.startswith(u.raw + " ") for t in lx.vocab.terms["dish"]):      # see _not_that_kind
             r.exclude.append(("tag", u.raw, keys))
         else:
             r.ignored.append(u.raw)
@@ -1278,6 +1278,7 @@ def _wishes(units, r, lx, now):
     _settle(r, m, out)
     _spoil(r, m, out)
     r.text, r.terms = _text(out, units, lx)
+    _not_that_kind(r, m)
     known = [m._tagged(t) for t in r.terms if t[0] in lexicon.CAFE_TERMS]
     if known:
         # A tea house known for its matcha, and a bakery with tables for its pastries.
@@ -1296,19 +1297,45 @@ def _wishes(units, r, lx, now):
 _MEAT_TOO = re.compile(r"\b(?:(?:eats?|loves?|wants?|likes?|needs?) (?:only |mostly |basically |his |her |their )*meat|meat (?:eaters?|lovers?)|carnivores?|omnivores?|mixed (?:group|party|table|crowd))\b")
 
 
+THAT_KIND = 0.3              # TUNE: of those who name the food at a place, how many name that kind of it
+
+
+def _not_that_kind(r, m):
+    """"Burgers but not smash" means the places whose burger is a smash burger.
+    Hardly anybody calls a place just "smash", so the word is looked for
+    together with the food it was said of."""
+    foods = {t[0].split()[-1] for t in r.terms if len(t) == 1 or t[0] in m.cuisine_words} | {w for k, n, _ in r.include if k == "cuisine" for w in lexicon.CUISINES[n][1]}
+    for i, (kind, word, keys) in enumerate(r.exclude):
+        if kind != "tag":
+            continue
+        for food in foods - {word}:
+            of = m.counted((food, food + "s", food.removesuffix("s")))
+            named = m.counted(tuple(f"{word}{gap}{f}" for f in (food, food + "s", food.removesuffix("s")) for gap in (" ", "")))
+            if named:
+                alone = m.counted((word,))
+                keys = keys | {k for k, n in of.items() if max(named.get(k, 0), alone.get(k, 0)) >= max(3, THAT_KIND * n)}
+        r.exclude[i] = (kind, word, keys)
+    r.ignored += [word for kind, word, keys in r.exclude if kind == "tag" and not keys]
+    r.exclude = [f for f in r.exclude if f[0] != "tag" or f[2]]
+
+
 def _tell(r, m, out):
     """The places where somebody says of each thing that they have it. One
     person is enough: nine in ten places that nobody says it of do not have
     it, however near their comments come to the words."""
     wishes = {tuple(lexicon.WISHES[u.value][1]) for u in out if u.kind == "wish"}
+    if any(u.kind == "wish" and u.value == "pizza by the slice" for u in out):
+        r.unlike |= m.lacking("slice")
     for t in r.terms:
         if len(t) == 1 and tuple(t) not in wishes and t[0] not in lexicon.PLAIN_TERMS and t[0] not in NO_TERMS:
-            has = frozenset(m.counted(t))
+            lack = m.lacking(t[0])
+            r.unlike |= lack
+            has = frozenset(m.counted(t)) - lack
             r.tell.append(has)
             # Short of a "gluten free pizza" somebody at least has to say pizza.
             whole = t[0].split()[-1]
             if whole != t[0] and whole not in lexicon.PLAIN_TERMS and (some := m.counted((whole,))):
-                r.tell.append(has.union(some))
+                r.tell.append(has.union(some) - lack)
     r.tell += [frozenset(m.counted(lexicon.DIETS[u.value[1]][1])) | m.diets[u.value[1]] for u in out if u.kind == "text" and u.value and u.value[0] == "diet"]
     # A cuisine that nobody there has was made into words (_settle).
     r.tell += [frozenset(m.counted(lexicon.CUISINES[u.value[1]][1] + lexicon.CUISINES[u.value[1]][2])) | m.cuisines[u.value[1]]
@@ -1360,7 +1387,7 @@ def _akin(r, m, cheap):
             gone |= m.dearer(tier + 1)
     if r.similar not in m.spoiled("counter"):
         gone |= m.spoiled("counter")
-    r.unlike = frozenset(gone)
+    r.unlike |= gone
 
 
 def _spoil(r, m, out):
@@ -1494,6 +1521,8 @@ def _thin(r, lx):
             r.include.append(f)
             if f[0] == "hours":     # none of these is known to be shut: once is enough to say it
                 r.exclude = [x for x in r.exclude if x[0] != "hours" or not x[1].startswith("closed " + f[1].removeprefix("open ")) and x[1] != "closed at " + f[1].removeprefix("open ")]
+        elif f[0] == "diet":
+            r.notes.append(f"Hardly anybody says of a place here that fits that it is {f[1]}, so ask before you go.")
 
 
 def _say(r, m):

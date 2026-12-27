@@ -32,7 +32,7 @@ import re
 import neighborhoods
 import subreddits
 
-from . import geo, hoods, lexicon
+from . import geo, heard, hoods, lexicon
 from .heard import ALL_NIGHT, UNTIL
 from .narrow import DAYS, open_at
 
@@ -187,6 +187,7 @@ class Meaning:
         self._spoiled = {}
         self._around_of = {}
         self.heard = {w: {k: n for k, n in said.items() if k in self.people} for w, said in (extra.get("heard") or {}).items()}
+        self._lacks = {w.removeprefix(heard.LACKS): said for w, said in self.heard.items() if w.startswith(heard.LACKS)}
         self.diets = {name: self._tagged(tags) | self._labelled(places, labels)
                       for name, (_, tags, labels) in lexicon.DIETS.items()}
         self.gone = frozenset(k for k, said in (extra.get("closed") or {}).items() if _gone(*said))
@@ -267,6 +268,18 @@ class Meaning:
                          and good.get(k, 0) < max(2, .02 * self.people[k])}
             self._spoiled[what] = frozenset(keys)
         return self._spoiled[what]
+
+    def lacking(self, dish):
+        """The places that more people say do not have the dish, or no longer
+        have it, than say that they do."""
+        from .search import _variants
+        said = collections.Counter()
+        for w in _variants(dish):
+            for phrase in (p for p in self._lacks if p == w or p.startswith(w + " ") and p[len(w) + 1:].split()[0] in _AFTER):
+                for k, n in self._lacks[phrase].items():
+                    said[k] = max(said[k], n)
+        has = self.counted(_variants(dish)) if said else {}
+        return frozenset(k for k, n in said.items() if n > has.get(k, 0))
 
     def meatless(self):
         """The places with no meat at all, as far as their commenters say."""
@@ -422,6 +435,11 @@ class Meaning:
 
     def shut_on(self, day):
         return frozenset(k for k, week in self.hours.items() if not week.get(DAYS[day]))
+
+
+# What may follow a dish in "they do not have oysters any more"; after "gluten
+# free" comes the bread they do not have, and not all that is gluten free.
+_AFTER = frozenset("recently yet anymore any now currently there here on at in during when for and or but last this a".split())
 
 
 def _gone(shut, since, apart=2, after=0):

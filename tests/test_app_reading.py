@@ -38,10 +38,11 @@ def city():
              "hours": {**{f"italian {i}": WEEK for i in range(12)}, **{f"sushi {i}": LATE for i in range(10)}},
              "pinned": {}, "closed": {"shut cafe": [9, 12], "ichiran": [3, 300], "burst": [8, 12, 1, 4]},
              "heard": {"loud": {"italian 3": 5, "italian 5": 1, "italian 6": 4}, "quiet": {"italian 6": 9}, "packed": {"via carota": 60},
-                       "tasting menu only": {"sushi 7": 9}, "open until 2": {"taverna 1": 1}}}
+                       "tasting menu only": {"sushi 7": 9}, "does not have birria tacos": {"sushi 4": 2, "sushi 12": 3},
+                       "does not have birria tacos broth": {"sushi 5": 4}, "open until 2": {"taverna 1": 1}}}
     posts = {"omakase": [(f"sushi {i}", 40) for i in range(5)], "romantic": [("italian 3", 30)],
              "vegan": [(f"italian {i}", 25) for i in range(9)], "fine dining": [("sushi 7", 45)],
-             "food truck": [("taverna 2", 30)], "sit down": [("taverna 3", 9)], "soup dumplings": [("sushi 4", 3), ("sushi 12", 1)]}
+             "food truck": [("taverna 2", 30)], "sit down": [("taverna 3", 9)], "burger": [("pie 1", 20), ("pie 2", 40)], "smash burger": [("pie 1", 9), ("pie 2", 4)], "birria tacos": [("sushi 4", 3), ("sushi 12", 1)], "soup dumplings": [("sushi 4", 3), ("sushi 12", 1)]}
     rows = {"places": places, "areas": [{"entity_key": k, "term": t, "n": 9} for k, t in areas], "extra": extra}
     m = Meaning(subreddits.HOME, rows, lambda term: posts.get(term, []))
     names, labels = {}, {}
@@ -53,7 +54,7 @@ def city():
         return {fold(t): Term(kind, t, n) for t, n in found}
     text = {"tag": terms("tag", (("omakase", 900), ("romantic", 300), ("live music", 50), ("crowded", 20), ("cozy", 90))),
             "dish": terms("dish", (("sushi", 5000), ("ramen", 4000), ("soup dumplings", 400), ("birria tacos", 300),
-                                   ("salt and pepper shrimp", 40)))}
+                                   ("burger", 900), ("smash burger", 60), ("salt and pepper shrimp", 40)))}
     vocab = Vocabulary(sub=subreddits.HOME, version=1, terms={"cuisine": {}, "area": {}, **text}, names=names,
                        labels=labels, boroughs=["Brooklyn", "Manhattan"])
     return reading.Lexicon(vocab, m)
@@ -307,6 +308,22 @@ class Reading(unittest.TestCase):
         r = read("pizza, but not a slice joint")
         self.assertIn(("cuisine", "Pizza"), named(r.include))
         self.assertNotIn(("cuisine", "Pizza"), named(r.exclude))
+
+    def test_a_dish_that_more_people_miss_than_find(self):
+        # Two say sushi 4 no longer has them and three that it has; at sushi
+        # 12 one has them and three did not find any.
+        r = read("birria tacos")
+        self.assertEqual({"sushi 4", "sushi 12"} & r.unlike, {"sushi 12"})
+        self.assertNotIn("sushi 12", r.tell[0])
+        # Who lacks the bread that goes with it does not lack the dish.
+        self.assertNotIn("sushi 5", r.unlike)
+
+    def test_not_that_kind_of_a_food(self):
+        # Nobody calls pie 1 "smash"; what they say is "smash burger".
+        r = read("burger, not smash")
+        gone = keys_of(r.exclude, "tag")
+        self.assertIn("pie 1", gone)
+        self.assertNotIn("pie 2", gone)             # one in ten who name its burger
 
     def test_a_portion_and_a_pie(self):
         self.assertEqual(read("a slice of cheesecake").include, [])

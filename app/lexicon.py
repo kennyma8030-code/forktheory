@@ -188,6 +188,9 @@ AREA_ALIASES = {
         "the domain": "domain", "clarksville": "west austin", "tarrytown": "west austin", "bouldin": "south austin",
         "bouldin creek": "south austin", "travis heights": "south austin", "circle c": "south austin", "rundberg": "north austin",
         "cherrywood": "east austin", "dirty sixth": "6th street", "warehouse district": "downtown", "2nd street": "downtown",
+        "southwest austin": "south austin", "southeast austin": "south austin", "sola": "south lamar", "second street district": "downtown", "2nd street district": "downtown",
+        "university of texas": "campus", "ut austin": "campus", "mount bonnell": "west austin", "quarry lake": "arboretum",
+        **dict.fromkeys(("east 7th", "e 7th", "east 11th", "e 11th", "east 12th", "e 12th", "east 5th", "e 5th", "78702"), "east austin"), "78704": "south austin", "78701": "downtown", "78705": "campus",
         "lake travis": "lakeway", "e austin": "east austin", "s austin": "south austin", "n austin": "north austin",
     },
     "chicagofood": {
@@ -207,6 +210,9 @@ AREA_ALIASES = {
         "tennyson street": "tennyson", "tennyson st": "tennyson", "federal blvd": "federal",
         "federal boulevard": "federal", "south federal": "federal", "s federal": "federal",
         "colfax ave": "colfax", "colfax avenue": "colfax", "old town arvada": "olde town arvada",
+        "whittier": "five points", "art district on santa fe": "santa fe", "santa fe art district": "santa fe", "la alma": "santa fe", "observatory park": "du", "anschutz": "aurora",
+        "barnum": "federal", "pepsi center": "ball arena", "elitch gardens": "ball arena", "dairy block": "lodo", "south gaylord": "washington park", "bonnie brae": "washington park",
+        "hilltop": "cherry creek", "mayfair": "lowry", "montclair": "lowry", "elyria swansea": "globeville", "ken caryl": "littleton", "flatirons": "broomfield",
     },
     "FoodToronto": {
         "leafs game": "scotiabank arena", "raptors game": "scotiabank arena", "raps game": "scotiabank arena", "jays game": "rogers centre", "blue jays game": "rogers centre",
@@ -276,6 +282,7 @@ _AREA_PARTS = {
         "south denver": "platt park, south broadway, washington park, dtc, university hills, virginia village, hampden",
         "suburbs": "aurora, lakewood, arvada, littleton, englewood, westminster, centennial, golden, broomfield, thornton, wheat ridge, parker, lone tree, highlands ranch, northglenn, greenwood village, castle rock",
         "arvada": "olde town arvada",
+        "red rocks": "morrison, golden, lakewood",
         "littleton": "downtown littleton",
     },
     "FoodToronto": {
