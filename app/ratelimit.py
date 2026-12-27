@@ -42,7 +42,7 @@ from urllib.parse import parse_qs
 from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse
 
-from . import auth
+from . import auth, ready
 from .routers import admin
 from .routers import auth as auth_routes
 
@@ -349,6 +349,8 @@ class ReadLimit:
         def say(what, limit):
             _say(what, key, limit, scope["method"], scope["path"])
 
+        if kind == "heavy" and ready.ANSWERS.get((scope["path"], scope.get("query_string", b""))) is not None:
+            kind = "read"           # kept and finished: it costs the database nothing
         wait = reads.buckets[kind].take(key)
         if wait:
             say("refused" if on else "would refuse", kind)

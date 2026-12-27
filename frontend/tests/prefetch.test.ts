@@ -1,7 +1,7 @@
 // The order cities' rankings are read ahead in, without a browser. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Prefetcher, mayPrefetch, nextCity } from "../src/lib/prefetch.ts";
+import { Purse, Prefetcher, mayPrefetch, nextCity } from "../src/lib/prefetch.ts";
 
 const CITIES = ["FoodNYC", "FoodLosAngeles", "FoodChicago"];
 
@@ -103,4 +103,16 @@ test("nothing is read before the cities are known or while it is off", async () 
   p.update({ cities: CITIES, on: false });
   await tick();
   assert.deepEqual(asked, []);
+});
+
+test("a pointer drawn down a long menu spends its own purse and no more", () => {
+  let now = 0;
+  const purse = new Purse(20, 0.5, () => now);
+  let read = 0;
+  for (let i = 0; i < 60; i++, now += 160) if (purse.take(2)) read += 2;
+  // Ten seconds of it: well under the 60 a caller may ask for at once.
+  assert.ok(read >= 20 && read <= 26, String(read));
+  now += 60_000;
+  assert.ok(purse.take(20));
+  assert.ok(!purse.take());
 });
