@@ -489,7 +489,7 @@ are answered by the web process itself, not by a query. After each refresh
 worker loads them at boot and whenever a newer one is there (it looks every
 five seconds, from a thread of its own), and ranks in Python
 (`app/lists.py`, `app/pack.py`). It is a **cache**, like every score:
-dropping the tables loses only the time to build them, half a minute.
+dropping the tables loses only the time to build them, a few minutes.
 
 * **The definitions stay in SQL.** What a pack holds comes from the scoring
   views. Only the counting, ordering and filtering that a request asks for is
@@ -505,12 +505,30 @@ dropping the tables loses only the time to build them, half a minute.
 * **A tie in the rising list** goes to the higher count, then the name. The
   old ranking took a rounded square root, so of two equal rises one could
   come out larger by a rounding error.
-* **A topic** (`?topic=`) is looked up in `mention_words` and `topic_packs`,
+* **A topic** (`?topic=`) is looked up in `list_places` and `topic_packs`,
   which are read when asked for and not held.
-* **Without the packs** (not built yet, another format, hours behind the
-  views, `LISTS=off`) the same routes ask the scoring views, slower. **Without
-  the database** the lists go on as they were last read, and `/healthz` says
-  `degraded` with status 200: restarting a worker would lose what it holds.
+* **What a mention says is read once.** `list_places` holds, a row a place,
+  what the lists need of `mentions` that the scoring tables do not carry (the
+  words a topic is looked for in, the neighborhoods named, the tags behind
+  "date night" and "drinks"). A refresh reads only the mentions that are new; the
+  first build reads them all, a city at a time and ten thousand at a time.
+* **How old is too old.** Each city's pack is judged by the scores it was made
+  from: `serving_cities.scored_at` against `scoring_clock.as_of`. Not by the
+  newest mention, because scores fade and are worked out again on days when
+  nothing new is written. Scores more than three hours old that the pack is
+  not of mean nobody is making packs, and that city alone is answered from
+  the views.
+* **Without the packs** (not built yet, another format, unreadable, too old,
+  `LISTS=off`) the same routes ask the scoring views, slower. **Without the
+  database** the lists go on as they were last read. Both, and a database that
+  has said nothing for 30 seconds, make `/healthz` say `degraded` and name the
+  city or the cause, with status 200: restarting a worker would lose what it
+  holds.
+* **A deleted comment** leaves the feed's first page at the next look (five
+  seconds), and the pages below with the places' pages (`app/pagecache.py`).
+* **To check** a change on a copy of the real data:
+  `tests/lists_compare.py` puts random questions to the lists and to the
+  views and prints where they differ.
 
 ---
 
