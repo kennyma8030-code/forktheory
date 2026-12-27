@@ -27,9 +27,12 @@ class HomeLiteral(unittest.TestCase):
 
     def test_restaurants_is_homes_list(self):
         # `restaurants` has no subreddit column; the places view says whose it is.
-        self.assertRegex(code(read("scoring.sql")),
+        self.assertRegex(code(read("scoring_mentions.sql")),
                          rf"create view places as\s+select '{subreddits.HOME}'::text as subreddit,"
                          rf"[^;]*?\bfrom restaurants\s+union all")
+
+    def test_a_loaded_list_is_noted_as_homes(self):
+        self.assertIn(f"values ('names', '{subreddits.HOME}')", code(read("changes.sql")))
 
     def test_schema_default_seed_and_index(self):
         sql = code(read("schema.sql"))
@@ -49,7 +52,7 @@ class HomeLiteral(unittest.TestCase):
     def test_no_other_city_literal_in_sql(self):
         # Any quoted subreddit name in the SQL must be HOME's.
         names = "|".join(map(re.escape, subreddits.SUBREDDITS))
-        for name in ("schema.sql", "scoring.sql", "scoring_v2.sql", "resolve.sql"):
+        for name in ("schema.sql", "changes.sql", "serving.sql", "scoring_mentions.sql", "scoring.sql", "scoring_v2.sql", "resolve.sql"):
             found = set(re.findall(rf"'({names})'", code(read(name)), flags=re.I))
             self.assertLessEqual(found, {subreddits.HOME}, name)
 

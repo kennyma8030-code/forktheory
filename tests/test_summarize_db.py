@@ -101,8 +101,9 @@ class SummaryCase(pgtest.PgCase):
         return [self.mention(key, start + i, **kw) for i in range(count)]
 
     def build(self):
-        """entity_alias and the rest of the views, as a refresh leaves them."""
+        """The scoring tables, as a refresh leaves them."""
         refresh.apply_sql(self.conn, verbose=False)
+        refresh.refresh_views(self.conn, verbose=False, pause=0)
         self.conn.commit()
 
     def places(self, n=10):
@@ -508,6 +509,7 @@ class Writes(SummaryCase):
             out = real(conn, keys, since, sub)
             if not landed:
                 landed.append(self.mention("alpha", 0, body="LANDED MID-READ"))
+                self.build()            # and a refresh takes it in
             return out
         with mock.patch.object(S, "qualifying_ids", side_effect=ids_then_land):
             _, api, _ = self.write()

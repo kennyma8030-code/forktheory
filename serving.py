@@ -122,19 +122,25 @@ def _failed(conn, area, what, e):
         conn.rollback()
 
 
+def apply_shared(conn, waits=db.LOCK_RETRY_WAITS):
+    """serving.sql: the bookkeeping, the version and serving_merge, which the
+    scoring functions use too."""
+    with open(os.path.join(HERE, SHARED_FILE), encoding="utf-8") as f:
+        shared = f.read()
+    if not db._read(conn, "select to_regprocedure('serving_merge(regclass,regclass,text,text[])') is not null "
+                          "and obj_description(to_regclass('serving_files')) = %s", (_sha(shared),))[0][0]:
+        def run_shared(cur):
+            cur.execute(shared)
+            cur.execute("comment on table serving_files is %s", (_sha(shared),))
+        db.with_lock_retry(conn, f"apply {SHARED_FILE}", run_shared, waits)
+
+
 def apply(conn, verbose=True, force=False, folder=HERE, waits=db.LOCK_RETRY_WAITS):
     """Run the files whose text changed, or all of them with force (after the
     scoring files were rebuilt, which takes anything built on them along).
     Never raises for one area's file: the site has its plain queries. Returns
     the names applied."""
-    with open(os.path.join(HERE, SHARED_FILE), encoding="utf-8") as f:
-        shared = f.read()
-    if force or not db._read(conn, "select to_regprocedure('serving_merge(regclass,regclass,text,text[])') is not null "
-                                   "and obj_description(to_regclass('serving_files')) = %s", (_sha(shared),))[0][0]:
-        def run_shared(cur):
-            cur.execute(shared)
-            cur.execute("comment on table serving_files is %s", (_sha(shared),))
-        db.with_lock_retry(conn, f"apply {SHARED_FILE}", run_shared, waits)
+    apply_shared(conn, waits)
     known = dict(db._read(conn, "select area, sha from serving_files", ()))
     applied = []
     for area in areas(folder):
@@ -143,9 +149,11 @@ def apply(conn, verbose=True, force=False, folder=HERE, waits=db.LOCK_RETRY_WAIT
 
         def run(cur, area=area):
             cur.execute(area.sql)
+            # Forced, the scores under it are new ones: whole again as well.
             cur.execute("""insert into serving_files (area, sha) values (%s, %s)
                            on conflict (area) do update set sha = excluded.sha, applied_at = now(), error = null,
-                             stale = serving_files.stale or serving_files.sha <> excluded.sha""", (area.name, area.sha))
+                             stale = serving_files.stale or %s or serving_files.sha <> excluded.sha""",
+                        (area.name, area.sha, force))
         try:
             db.with_lock_retry(conn, f"apply serving_{area.name}.sql", run, waits)
         except Exception as e:
@@ -205,7 +213,10 @@ def rebuild(conn, changes=None, only=None, verbose=True, folder=HERE, pause=0.0)
         if verbose:
             print(f"  serving_{area.name}: {wrote:,} row(s) over {len(todo)} "
                   f"cit{'y' if len(todo) == 1 else 'ies'} ({time.time() - began:.1f}s)", flush=True)
-    bump(conn, cities(conn) if changes is None or every is not None else list(changes))
+    if changes is None or every is not None:
+        bump(conn, cities(conn))
+    elif changes:
+        bump(conn, list(changes))
     return failed
 
 

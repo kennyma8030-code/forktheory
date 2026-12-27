@@ -1008,22 +1008,23 @@ def stats(conn, sub, fetch_one):
 
 
 def view_health(conn, fetch_all):
-    """Which materialized views exist and hold data.
+    """Which scoring tables exist and hold data.
 
-    A view that has never been populated is the difference between an empty
+    One that was never filled is the difference between an empty
     leaderboard and a broken one, and the API should be able to say which.
-    The list is refresh.VIEWS, the one refresh.py rebuilds, so a view added
-    there is reported here without anyone remembering to; a missing one
-    reads as False rather than vanishing from the answer.
+    The list is refresh.TABLES, so a table added there is reported here without
+    anyone remembering to; a missing one reads as False rather than vanishing
+    from the answer. A materialized view of the same name counts too: that is
+    what they were, and still are until the poller has booted once.
     """
-    names = [name for name, _ in refresh.VIEWS]
+    names = list(refresh.TABLES)
     rows = fetch_all(conn, """
-        select matviewname as name, ispopulated
-        from pg_matviews
-        where schemaname = current_schema() and matviewname = any(%s)
+        select relname as name, relkind = 'r' or relispopulated as filled
+        from pg_class
+        where relnamespace = current_schema()::regnamespace and relkind in ('r', 'm') and relname = any(%s)
     """, (names,))
-    populated = {r["name"]: bool(r["ispopulated"]) for r in rows}
-    return {name: populated.get(name, False) for name in names}
+    filled = {r["name"]: bool(r["filled"]) for r in rows}
+    return {name: filled.get(name, False) for name in names}
 
 
 def unresolved(conn, sub, limit, offset, fetch_all, fetch_value):

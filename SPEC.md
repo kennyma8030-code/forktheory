@@ -338,8 +338,8 @@ different signals: stated opinions make the rating, and a bare endorse is
 volume only. It can never change the rating, not even by being someone's
 latest word.
 
-**Window and exclusions** (`rating_mentions`, one materialized row per
-mention, shared by everything below). The last 365 days (`window_days`),
+**Window and exclusions** (`rating_mentions`, one row per mention, shared by
+everything below). The last 365 days (`window_days`),
 everything `live_mentions` already leaves out,
 `excluded_entities`, and mentions the model marked `status = 'closed'`
 ("RIP Florent" nostalgia was ranking shut places). AutoModerator is dropped;
@@ -432,7 +432,7 @@ shares of, `voice=recommenders` its recommenders), with permalinks suppressed
 where `was_deleted_later` is set.
 
 **Rollout order.** The web app reads these views and never builds them.
-Apply `scoring.sql` first (`refresh.py --apply`, or the poller's boot), then
+Apply the scoring files first (`refresh.py --apply`, or the poller's boot), then
 deploy the web app. A web app that finds them missing (deployed first, or
 after a rollback dropped them) serves `rating: null` on the ledger and the
 detail page and 503 on `/api/boards` and `/voices`, rather than failing. It

@@ -88,8 +88,8 @@ def upsert_alias(body: AliasIn, sub: Sub, conn=Depends(get_conn)):
     reason. Only a person can tell them apart, and this is where they say so.
 
     The override wins outright over both the exact and the fuzzy match
-    (scoring.sql, entity_alias). It takes effect on the next refresh, not
-    immediately -- entity_alias is materialized.
+    (scoring_mentions.sql, alias_rows). It takes effect on the next refresh,
+    within half an hour, not immediately.
     """
     row = queries.upsert_alias(conn, sub, body.entity_key.strip(),
                                body.resolved_key.strip(), body.note, fetch_one)
@@ -109,7 +109,7 @@ def delete_alias(entity_key: str, sub: Sub, conn=Depends(get_conn)):
 def _run_refresh(conn):
     """Runs after the response, on the connection that already holds the lock.
 
-    Its own connection, not a pooled one: a full refresh takes minutes and
+    Its own connection, not a pooled one: a refresh can take minutes and
     must not hold a slot the request path needs.
     """
     try:
@@ -127,22 +127,15 @@ def _run_refresh(conn):
 
 @router.post("/refresh", response_model=JobAccepted, status_code=202,
              dependencies=[Depends(require_token)],
-             summary="Rebuild the materialized scoring layer")
+             summary="Bring the scores up to date")
 def refresh_views(background: BackgroundTasks):
-    """Recompute entity_alias, mention_weights, momentum_windows and
-    entity_leaderboard, in that order.
+    """Take in what changed since the last refresh: new mentions, a merge or
+    an exclusion just decided, a list loaded. refresh.py finds out what that
+    is and owns the order it is done in.
 
-    The order is not optional: mention_weights reads entity_alias and the
-    board reads all three, so refreshing out of order scores current mentions
-    against a previous run's identities. refresh.py owns that ordering and
-    this reuses it rather than restating it.
-
-    One admin refresh at a time across the web workers: two concurrent
-    REFRESH MATERIALIZED VIEW runs queue on the same locks and double the
-    time everything is stale. The advisory lock (app/locks.py) is taken here,
-    before answering, so `started` says whether this call is the one running.
-    It does not yet see a refresh the poller or refresh.py is running; those
-    do not take the lock (see app/locks.py).
+    One refresh at a time, whoever runs it. The advisory lock (app/locks.py)
+    is taken here, before answering, so `started` says whether this call is
+    the one running.
     """
     conn = pipeline_db.connect()
     try:

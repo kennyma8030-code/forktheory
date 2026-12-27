@@ -119,14 +119,14 @@ class ApplySql(pgtest.PgCase):
 
     def test_a_view_rebuilt_elsewhere_is_noticed(self):
         quiet(refresh.apply_sql, self.conn)
-        # resolve.sql's view lost its marker (rebuilt by an older worker):
+        # The last file's table lost its marker (rebuilt by an older worker):
         # only that file runs.
-        self.q("comment on materialized view mention_resolution is null; select 1")
-        self.assertEqual(quiet(refresh.apply_sql, self.conn), ["resolve.sql"])
-        # scoring_v2's views dropped by a CASCADE: it and every file after it.
-        self.q("drop materialized view mention_v2 cascade; select 1")
+        self.q("comment on table entity_leaderboard_v2 is null; select 1")
+        self.assertEqual(quiet(refresh.apply_sql, self.conn), ["scoring_v2.sql"])
+        # Something dropped by hand: its file and every one after it.
+        self.q("drop table entity_rating cascade; select 1")
         self.assertEqual(quiet(refresh.apply_sql, self.conn),
-                         ["scoring_v2.sql", "resolve.sql"])
+                         ["scoring.sql", "scoring_v2.sql"])
         self.assertIsNotNone(self.oid("entity_leaderboard_v2"))
 
     def test_a_changed_file_reruns_it_and_everything_after(self):
@@ -135,7 +135,7 @@ class ApplySql(pgtest.PgCase):
 
         def edited(path, *a, **k):
             f = real(path, *a, **k)
-            if os.path.basename(str(path)) == "scoring.sql":
+            if os.path.basename(str(path)) == "scoring_mentions.sql":
                 text = f.read() + "\n-- edited\n"
                 f.close()
                 return io.StringIO(text)
@@ -154,6 +154,32 @@ class ApplySql(pgtest.PgCase):
                           "from unnest(%s::text[]) v where to_regclass(v) is not null", views)
             self.assertEqual(len(rows), len(views), name)
             self.assertTrue(all(d and d.startswith(f"nyceats {name} sha256:") for _, d in rows))
+
+    def test_the_first_boot_replaces_the_materialized_views(self):
+        """Production as it stands: the old files' views under the same names,
+        ask's views on top of them, and an orphan nothing makes any more."""
+        import scoring_compare
+        with open(os.path.join(ROOT, "ask_role_schema.sql"), encoding="utf-8") as f:
+            self.q(f.read() + "; select 1")
+        for name in ("scoring.sql", "scoring_v2.sql", "resolve.sql"):
+            with open(os.path.join(scoring_compare.HERE, "oracle_scoring", name), encoding="utf-8") as f, \
+                    self.conn.cursor() as cur:
+                cur.execute("""select relkind, relname from pg_class where relnamespace = 'public'::regnamespace
+                               and relkind in ('v', 'm')""")
+                before = set(cur.fetchall())
+                cur.execute(f.read())
+                cur.execute("""select relkind, relname from pg_class where relnamespace = 'public'::regnamespace
+                               and relkind in ('v', 'm')""")
+                for kind, rel in set(cur.fetchall()) - before:
+                    cur.execute(f"comment on {refresh.KINDS[kind]} {rel} is 'nyceats {name} sha256:0123456789abcdef'")
+            self.conn.commit()
+        quiet(refresh.apply_ask_views, self.conn)
+        self.assertEqual(quiet(refresh.apply_sql, self.conn), list(refresh.SQL_FILES))
+        self.assertEqual(self.q("select relname from pg_class where relnamespace = 'public'::regnamespace "
+                                "and relkind = 'm'"), [])
+        self.assertEqual(self.q("select to_regclass('entity_volume'), to_regclass('entity_longevity')"), [(None, None)])
+        self.assertEqual(self.q("select count(*) from pg_class where relnamespace = 'ask'::regnamespace"), [(9,)])
+        self.assertEqual(quiet(refresh.apply_sql, self.conn), [])
 
     def test_the_board_never_disappears_mid_apply(self):
         quiet(refresh.apply_sql, self.conn)
@@ -226,8 +252,8 @@ class AskViews(pgtest.PgCase):
         self.assertEqual(self.views(), 9)
         self.assertEqual(self.q("select has_table_privilege('nyceats_ask', 'ask.places', 'select')"), [(True,)])
         self.assertFalse(quiet(refresh.apply_ask_views, self.conn))     # current: skipped
-        self.q("drop materialized view entity_rating cascade; select 1")   # takes ask.places
-        self.assertEqual(quiet(refresh.apply_sql, self.conn), list(refresh.SQL_FILES))
+        self.q("drop table entity_rating cascade; select 1")   # takes ask.places
+        self.assertEqual(quiet(refresh.apply_sql, self.conn), ["scoring.sql", "scoring_v2.sql"])
         self.assertEqual(self.views(), 9)
         self.assertEqual(self.q("select has_table_privilege('nyceats_ask', 'ask.places', 'select')"), [(True,)])
 
@@ -332,14 +358,9 @@ class Longevity(pgtest.PgCase):
         self.conn.commit()
         quiet(refresh.apply_sql, self.conn)
         self.q(OLD_LONGEVITY + "; select 1")
-        cols = "entity_key, first_seen, last_seen, total_mentions, months_active, longest_gap_months"
-        new = self.q(f"select {cols} from entity_longevity order by 1")
-        old = self.q(f"select {cols} from entity_longevity_old order by 1")
+        cols = "entity_key, first_seen, last_seen, {}, months_active, longest_gap_months"
+        new = self.q(f"select {cols.format('raw_mentions')} from entity_leaderboard order by 1")
+        old = self.q(f"select {cols.format('total_mentions')} from entity_longevity_old order by 1")
         self.assertEqual(new, old)
         self.assertEqual(len(new), 5)
-        self.assertEqual(self.q("select count(*) from entity_longevity where longest_gap_months > 0"),
-                         [(3,)])
-        # The old one has no subreddit: it predates a second city, and here there is one.
-        types = "select atttypid::regtype::text from pg_attribute where attrelid = %s::regclass " \
-                "and attnum > 0 and attname <> 'subreddit' order by attnum"
-        self.assertEqual(self.q(types, "entity_longevity"), self.q(types, "entity_longevity_old"))
+        self.assertEqual(sum(row[-1] > 0 for row in new), 3)
