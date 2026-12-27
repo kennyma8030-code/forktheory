@@ -11,15 +11,8 @@ memory, and a part nobody asks for is never read from the disk.
 
 import json
 import mmap
-import os
 
-# One thread for each matrix product. The pieces here are small, and a
-# container that may use four processors but sees twenty has the idle threads
-# spend its whole share on waiting for one another: a search took 98 ms with
-# them and takes 8 without. Read by numpy when it is first imported.
-os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
-
-import numpy as np  # noqa: E402
+import numpy as np
 
 ALIGN = 64
 

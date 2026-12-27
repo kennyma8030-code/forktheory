@@ -27,6 +27,7 @@ memory of the site is paid by the hour, and seven cities' codes are most of
 what search needs of it.
 """
 
+import ctypes
 import json
 import logging
 import mmap
@@ -212,8 +213,9 @@ class City:
     def _fit(self, ask, places):
         """How near what is said about each place is to the query, against
         what is said about any: 0 for a place too few people mention."""
-        z = self.j["profile"][places].astype(np.float32) @ (ask.along * self.j["profile_step"])
-        return np.where(self.j["profiled"][places], z, 0)
+        row = self.j["place_profile"][places]
+        z = self.j["profile"][row].astype(np.float32) @ (ask.along * self.j["profile_step"])
+        return np.where(row >= 0, z, 0)
 
     def near(self, ask, ok, limit, wishes=()):
         """The places whose comments are nearest the query in meaning, by how
@@ -266,25 +268,9 @@ class City:
         ranked = sorted(found.items(), key=lambda x: (-len(x[1][0]), -x[1][1], self.keys[x[0]]))
         return [Match(p, len(g[0]), g[2], list(g[3].values())) for p, g in ranked[:limit]], len(ranked)
 
-    def like(self, place, ok, limit):
-        """The places whose comments together are most like this one's, as
-        indexes, nearest first. None where there is nothing to compare."""
-        if not self.meaning or not self.j["profiled"][place]:
-            return None
-        self.used = time.monotonic()
-        step = self.j["profile_step"]
-        # In the codes' own directions, a step of each weighs what it weighs
-        # in a query's score.
-        p = self.j["profile"].astype(np.float32) * step * self.j["profile_weight"]
-        p /= np.linalg.norm(p, axis=1, keepdims=True) + 1e-9
-        score = np.where(ok & self.j["profiled"], p @ p[place], -9)
-        score[place] = -9
-        best = np.argsort(-score, kind="stable")[:limit]
-        return [int(i) for i in best if score[i] > -9]
-
     # -- words as typed, for a city whose comments have no codes
 
-    def typed(self, words, ok, loose):
+    def typed(self, words, ok, loose, need=None):
         """What queries.text_matches finds: the mentions that use every word
         in the thread's title or among their dishes and descriptors or, with
         `loose`, as many of them as any does together. (mentions, need)."""
@@ -299,7 +285,7 @@ class City:
             count += mark | titled[a["m_thread"]]
         count[~ok[a["m_place"]]] = 0
         most = int(count.max()) if len(count) else 0
-        need = most if loose else len(words)
+        need = need or (most if loose else len(words))
         return (np.flatnonzero(count >= need) if need and most >= need else np.empty(0, np.int64)), need or len(words)
 
     def by_words(self, words, ok, loose, limit, ids):
@@ -315,6 +301,17 @@ class City:
         ranked = sorted(found.items(), key=lambda x: (-len(x[1][0]), self.keys[x[0]]))
         return ([Match(p, len(g[0]), None, list(g[1].values())[:ids], len(g[1])) for p, g in ranked[:limit]],
                 len(ranked), need)
+
+    def page(self, words, need, place, offset, limit):
+        """One page of the mentions by_words counts for a place, in the order
+        its first ones were named in."""
+        ok = np.zeros(self.places, bool)
+        ok[place] = True
+        m, _ = self.typed(words, ok, False, need)
+        ids = {}
+        for row in self._liked(m).tolist():
+            ids.setdefault(int(np.searchsorted(self.a["comment_at"], row, "right")), int(self.a["m_id"][row]))
+        return list(ids.values())[offset:offset + limit]
 
     def _liked(self, m):
         a = self.a
@@ -367,39 +364,55 @@ def join(serve, runs, codec, pause=0.0):
     comment_row = np.full(n + 1, -1, np.int32)
     comment_row[row_comment] = np.arange(len(ids))
     said = np.diff(at)
-    total, weight = np.zeros((places, searchcodec.KEPT), np.float32), np.zeros(places, np.float32)
+    # Only for places with two mentions or more, which is half of them: one
+    # comment is no profile.
+    has = np.flatnonzero(np.bincount(serve["m_place"], minlength=places) >= 2)
+    place_profile = np.full(places, -1, np.int32)
+    place_profile[has] = np.arange(len(has))
+    mean, weight = np.zeros((len(has), searchcodec.KEPT), np.float32), np.zeros(len(has), np.float32)
     first = 0
     for r in runs:
-        rows = np.arange(first, first + len(r["ids"]))
-        c = row_comment[rows]
-        on = np.flatnonzero((c < n) & (comment_row[c] == rows))
-        first += len(rows)
-        m = arrays.spans(at, c[on])
-        own = np.repeat(on, said[c[on]])
-        w = (1 / said[row_comment[rows[own]]]).astype(np.float32)
-        p = serve["m_place"][m]
-        o = np.argsort(p, kind="stable")
-        if len(o):
-            p, w = p[o], w[o]
-            start = np.flatnonzero(np.r_[True, p[1:] != p[:-1]])
-            z = codec.decode(r["fine"])
-            total[p[start]] += np.add.reduceat(z[own[o]] * w[:, None], start)
-            weight[p[start]] += np.add.reduceat(w, start)
-        time.sleep(pause)
-    profiled = np.bincount(serve["m_place"], minlength=places) >= 2
-    profiled &= weight > 0
-    mean = total / np.maximum(weight, 1e-9)[:, None]
-    back = np.linalg.pinv(codec.doc)
-    mean /= (np.linalg.norm(mean @ back, axis=1, keepdims=True) + 1e-9)
-    if profiled.any():
-        mean -= mean[profiled].mean(0)
-    mean[~profiled] = 0
-    step = (np.abs(mean).max(0) / 127 + 1e-12).astype(np.float32)
+        for a in range(0, len(r["ids"]), BLOCK):
+            rows = np.arange(first + a, first + min(a + BLOCK, len(r["ids"])))
+            c = row_comment[rows]
+            on = np.flatnonzero((c < n) & (comment_row[c] == rows))
+            m = arrays.spans(at, c[on])
+            own = np.repeat(on, said[c[on]])
+            p = place_profile[serve["m_place"][m]]
+            o = np.argsort(p, kind="stable")
+            o = o[np.searchsorted(p[o], 0):]
+            if len(o):
+                p, own = p[o], own[o]
+                w = (1 / said[c[own]]).astype(np.float32)
+                start = np.flatnonzero(np.r_[True, p[1:] != p[:-1]])
+                z = codec.decode(r["fine"][a:a + BLOCK])[own]
+                z *= w[:, None]
+                mean[p[start]] += np.add.reduceat(z, start)
+                weight[p[start]] += np.add.reduceat(w, start)
+            time.sleep(pause / 8)
+        first += len(r["ids"])
+    # Each at unit length, as the vectors were before they were laid along the
+    # kept directions: the length of z in there is that of z @ pinv(doc).
+    mean /= np.maximum(weight, 1e-9)[:, None]
+    length = np.linalg.inv(codec.doc.T.astype(np.float64) @ codec.doc).astype(np.float32)
+    for a in range(0, len(mean), BLOCK):
+        z = mean[a:a + BLOCK]
+        z /= np.sqrt(np.maximum(((z @ length) * z).sum(1, keepdims=True), 1e-9))
+    # What is left is how each differs from the middle of them all. A place
+    # none of whose comments has a vector is the middle.
+    if (weight > 0).any():
+        mean -= mean[weight > 0].mean(0)
+    mean[weight == 0] = 0
+    step = np.maximum(mean.max(0, initial=0), -mean.min(0, initial=0)) / 127 + 1e-12
+    mean /= step
     return arrays.pack({
         "row_comment": row_comment, "comment_row": comment_row[:-1],
         "m_comment": np.repeat(np.arange(n, dtype=np.int32), said),
-        "profile": np.round(mean / step).astype(np.int8), "profile_step": step,
-        "profile_weight": np.linalg.norm(codec.query, axis=0).astype(np.float32), "profiled": profiled})
+        "place_profile": place_profile, "profile": np.rint(mean, out=mean).astype(np.int8),
+        "profile_step": step.astype(np.float32)})
+
+
+BLOCK = 2048                      # comments whose codes are spread out at once: 5 MB of numbers
 
 
 class _File:
@@ -442,6 +455,30 @@ def _one_at_a_time():
 
 
 # --- keeping up --------------------------------------------------------------
+
+def _libc():
+    try:
+        return ctypes.CDLL("libc.so.6")
+    except OSError:                         # not Linux, or not glibc
+        return None
+
+
+def _give_back():
+    """Return what loading a city freed to the system. glibc keeps it for the
+    next allocation otherwise, a hundred megabytes that nobody uses again."""
+    libc = _libc()
+    if libc is not None:
+        libc.malloc_trim(0)
+
+
+def _large_blocks_apart():
+    """Have every allocation over four megabytes taken from the system and
+    given back when it is freed. By default the first few such teach glibc to
+    keep them in its heap instead, where they leave holes."""
+    libc = _libc()
+    if libc is not None:
+        libc.mallopt(-3, 4 << 20)           # M_MMAP_THRESHOLD
+
 
 _cities = {}                      # sub -> City; replaced whole, never changed
 _files = {}                       # path -> _File in use
@@ -577,6 +614,7 @@ def sync(conn, pause=0.0):
                 for fn in _listeners:
                     fn(sub)
                 _tidy(sub, city)
+                _give_back()
             _first.set()
     finally:
         _first.set()
@@ -596,6 +634,7 @@ def _rest(city):
 
 def _watch(connect):
     down = 0
+    _large_blocks_apart()
     while not _stop.is_set():
         try:
             conn = connect()

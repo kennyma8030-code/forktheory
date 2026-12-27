@@ -6,33 +6,31 @@ Three steps, and a model is in at most one of them.
      the commenters' own descriptors -- is sent whole, like /api/names, and
      matched locally on every keystroke.
 
-  2. Understand (understand). When the vocabulary explains every word of a
-     query, no model runs: "romantic italian in brooklyn" is two filters and
-     a phrase. When a word is left over, a small model reads the query into
-     a fixed shape (app/parse.py) and code resolves every name it returns
-     against the same vocabulary. Its answer is kept for good, so the same
-     words never pay twice.
+  2. Understand (understand). Code reads the query (app/reading.py) into
+     filters, exclusions and wishes, in a fraction of a millisecond. A model
+     is asked only for a query with words the code can make nothing of, only
+     where there is a key for one, and never by the first answer.
 
-  3. Retrieve and rank (retrieve). Filters and exclusions are SQL. The rest
-     of the query is embedded and the nearest comments found; comments that
-     knock a place are dropped; what is left is grouped by place and ranked
-     by ONE number: how many different people wrote a matching comment.
-     Every result carries that number and the comments it counts: the
-     first few in full, and the id of every one, so the whole count can be
-     opened (comments()). With nothing to embed, the rank is the board's
-     own people count. Where the text cannot be matched by meaning (a city
-     whose comments are not embedded, a provider or an index that did not
-     answer) its words are matched as text instead, as the ledger's topic
-     is, so what was typed still filters the list in every city. Asked as
-     a sentence, the words are rarely all in one comment, so the match is
-     on as many of them as any comment uses together, and the answer says
-     which. A query that timed out is never followed by a second scan in
-     the same request: that search is the plain board, with a note.
+  3. Retrieve and rank (retrieve). What a city's commenters said is in this
+     process as arrays, packed after every refresh (app/searchpack.py). The
+     query becomes a vector here too (app/queryvec.py), so neither another
+     company nor a table scan is waited for. The comments nearest to it in
+     meaning count, those a little further when they say the query's own
+     words or when the rest of what is said about the place fits; comments
+     that knock a place never do. What counts is grouped by place and ranked
+     by ONE number: how many different people wrote a comment that counts.
+     Every result carries that number and the comments behind it: the first
+     few in full, and the id of every one, so the whole count can be opened
+     (comments()). With nothing to match, the rank is the board's own people
+     count. Where a city's comments have no vectors the words are matched as
+     text, as the ledger's topic is, on as many of them as any comment uses
+     together, and the answer says which. Before a city's arrays are here at
+     all (a new database, the first seconds of a process) the live tables
+     are asked the same thing, more slowly.
 
 Rules that hold throughout: results never wait on a model (mode=fast answers
 from the vocabulary and from readings already kept, and the client asks for
-mode=full only when a model could read more); a list ranked on words nobody
-read says so (AS_TYPED);
+mode=full only when a model could read more);
 a model interprets and never picks or ranks; nothing here is evidence
 (search_parses and search_log are a cache and a log); the query and the
 comments are untrusted text, bound into SQL and wrapped as data for the
@@ -45,6 +43,7 @@ not been measured against real searches yet.
 import difflib
 import logging
 import os
+import queue
 import re
 import threading
 import time
@@ -56,14 +55,10 @@ from dataclasses import dataclass, field
 import psycopg2
 import psycopg2.errors
 
-import embedding
-import subreddits
-
 from . import brief, geo
 from . import parse as model_parse
-from . import queries
-from .db import (POOL_TIMEOUT, STATEMENT_TIMEOUT_MS, connection, fetch_all, fetch_value,
-                 transaction)
+from . import queries, queryvec, searchcodec, searchpack
+from .db import POOL_TIMEOUT, STATEMENT_TIMEOUT_MS, PoolTimeout, connection, fetch_all, fetch_value
 from .rankcache import RankCache
 from .ratelimit import Window
 
@@ -83,14 +78,6 @@ AREA_SHARE = 0.2
 # Breads Bakery's 293 said pizza).                                         TUNE
 CUISINE_TAG_MIN = 2
 CUISINE_TAG_SHARE = 0.1
-# How many nearest comments one search reads. A place's count can never
-# exceed what falls inside this, so a very popular match is understated
-# rather than the long tail read on every search.                          TUNE
-NEAREST = int(os.environ.get("SEARCH_NEAREST", "500"))
-# Comments less similar than this do not count as matching. Not calibrated:
-# 0.0 keeps all NEAREST, so the cut is only the nearest-K until it is set
-# from real query vectors (SEARCH_MIN_SIMILARITY).                         TUNE
-MIN_SIMILARITY = float(os.environ.get("SEARCH_MIN_SIMILARITY", "0"))
 EVIDENCE_PER_PLACE = 3
 # How many of a place's matching comments a text match names by id. The count
 # beside the place is of all of them; the rest are read a page at a time
@@ -104,6 +91,8 @@ MAX_WORDS = 4                     # the longest vocabulary phrase looked for
 
 # How long a vocabulary is served before asking whether the scoring views
 # moved, and how long at most whatever they say (public.FACETS_MAX_AGE).
+# For a city whose search data is here neither is asked: its vocabulary is
+# replaced when that data is (_city_changed).
 VOCAB_CHECK = 60
 VOCAB_MAX_AGE = 1800
 
@@ -122,7 +111,7 @@ FILLER = frozenset("""
 # Words of a question that say nothing about a place. Only the text match
 # (text_words) leaves them out: it looks for words literally, and "where
 # should i take my parents for dinner" asked that way matches no comment at
-# all. The model and the embedding still get the query whole.
+# all. The model and the network still get the query whole.
 TEXT_STOP = frozenset("""
     i me my mine we us our you your they them their he she it its
     is are was were be been am do does did can could should would will
@@ -400,11 +389,30 @@ def _limited(conn, ms):
                 cur.execute("reset statement_timeout")
 
 
+def _packed(city):
+    """The vocabulary from the rows a refresh counted, with no query."""
+    return build_vocabulary(city.sub, city.version, searchpack.vocab_rows(city), city.term_places)
+
+
+def _city_changed(sub):
+    """On the thread that watches the search data: its words are ready before
+    anybody asks, at boot as after a refresh."""
+    city = searchpack.current(sub)
+    if city is not None:
+        _VOCAB.put(sub, _packed(city))
+
+
+searchpack.on_change(_city_changed)
+
+
 def _load(sub):
     """The first build, inside a request. Where the scans take longer than
     VOCAB_FIRST_MS it settles for what the board alone gives, so that search
     works at once if with fewer words of its own (the rest of a query is still
-    matched by meaning), and vocabulary() has the whole one built behind it."""
+    matched), and vocabulary() has the whole one built behind it."""
+    city = searchpack.current(sub)
+    if city is not None:
+        return _packed(city)
     with connection() as conn:
         version = queries.facets_version(conn, fetch_value)
         try:
@@ -448,8 +456,11 @@ def vocabulary(sub):
     the city's mentions) and every request that arrives meanwhile waits for
     that one build and gets what it got, its failure included, instead of
     queueing to run the scans again. After that a stale copy is served while
-    a thread replaces it, so no later search waits on those scans."""
+    a thread replaces it, so no later search waits on those scans. Where the
+    city's search data is here none of that happens (_city_changed)."""
     v = _VOCAB.get(sub, lambda: _load(sub))
+    if searchpack.current(sub) is not None:
+        return v
     if time.monotonic() - v.checked > VOCAB_CHECK:
         with _refreshing_lock:
             start = sub not in _refreshing
@@ -464,9 +475,10 @@ def forget():
     under a running process."""
     _VOCAB.clear()
     _RETRIEVED.clear()
+    _ANSWERS.clear()
+    searchpack.forget()
     _parses.clear()
     _misses.clear()
-    _vectors_up()
     forget_vectors()
     for w in (REQUESTS, MODEL_CALLS, MODEL_CALLS_ALL):
         w.clear()
@@ -718,10 +730,9 @@ def _with_reading(found, parsed):
 
 # --- retrieve ----------------------------------------------------------------
 
-# Query vectors as pgvector literals, kept per process: popular searches
-# repeat, and the fast and full passes of one search usually embed the same
-# words. Ask's search tool reads and fills the same store (peek_vector,
-# put_vector), so a wording either one embedded is not paid for twice.
+# Query vectors as pgvector literals, for Ask's search tool: its questions go
+# to the large model, and a wording is not paid for twice. A search has no use
+# for them (app/queryvec.py).
 VECTORS_KEPT = 1024
 _vectors = OrderedDict()
 _vectors_lock = threading.Lock()
@@ -749,76 +760,25 @@ def forget_vectors():
         _vectors.clear()
 
 
-def _embed(text):
-    """The query vector as a pgvector literal, kept (peek_vector). A failure
-    raises and is not kept."""
-    vec = peek_vector(text)
-    if vec is None:
-        vec = embedding.to_pgvector(embedding.embed_query(text))
-        put_vector(text, vec)
-    return vec
-
-
-# Reasons the semantic half cannot run that are about this deployment and
-# not the query: no embeddings table (a database without pgvector), or a
-# pgvector too old to know the scan setting.
-_NO_VECTORS = (psycopg2.errors.UndefinedTable, psycopg2.errors.UndefinedObject,
-               psycopg2.errors.UndefinedFunction, psycopg2.errors.InvalidParameterValue)
-
 NO_DATA_WORDS = {"price": "prices", "hours": "opening hours",
                  "reservations": "reservations or availability",
                  "party_size": "what size of group a place takes",
                  "diet": "allergies or dietary needs"}
 
-# How long one retrieval is kept and shared. The fast and full passes of one
-# search often ask for the same thing (the model was not had, or read the
-# query as the vocabulary did), and so do the many people typing "date
-# night": the second asker gets the first one's rows instead of another
-# embedding call and another vector scan. Derived and short-lived, like the
-# ledger's rankings (queries.LEDGER_CACHE).                              TUNE
+# How long one retrieval is kept and shared: the fast and full passes of one
+# search often ask for the same thing. Derived and short-lived, like the
+# ledger's rankings (queries.LEDGER_CACHE). Whole answers are kept longer
+# (_ANSWERS).
 RETRIEVED_TTL = 60.0
-RETRIEVED_ENTRIES = 128
+RETRIEVED_ENTRIES = 32
 # How long a request waits for another's retrieval of the same thing: the
-# longest that retrieval can take, so nobody gives up on an answer that is
-# about to arrive. That is every attempt at the embedding with the pause
-# between them, two waits for a connection, ONE statement run to its timeout
-# (a vector query that times out is not followed by the text scan, and the
-# text scan only follows one that failed at once) and a little for the
-# small statements after it. A waiter holds no connection meanwhile.
-RETRIEVED_WAIT = (embedding.QUERY_ATTEMPTS * (embedding.QUERY_TIMEOUT + 1)
-                  + 2 * POOL_TIMEOUT + STATEMENT_TIMEOUT_MS / 1000 + 5)
+# longest that can take on the live tables, one statement run to its timeout,
+# a wait for a connection and a little for the small statements after it. A
+# waiter holds no connection meanwhile.
+RETRIEVED_WAIT = POOL_TIMEOUT + STATEMENT_TIMEOUT_MS / 1000 + 5
 _RETRIEVED = RankCache(RETRIEVED_TTL, RETRIEVED_ENTRIES, RETRIEVED_WAIT,
                        timeout_error=lambda: psycopg2.errors.QueryCanceled(
                            "waited too long for another request's search"))
-
-
-class _NoMeaning(Exception):
-    """Matching by meaning cannot run for this search. `why` is city (only
-    the home city's comments are embedded), vectors (this database has
-    none), provider (the embedding call failed), database (the connection
-    to it failed), timeout (the vector query ran out of time) or fault (the
-    vector query is broken: a bug or a schema it does not fit). provider,
-    database and timeout may work a moment later."""
-
-    def __init__(self, why):
-        super().__init__(why)
-        self.why = why
-
-
-# How long the vector query is left alone after it failed for a reason that
-# the next search will meet too: no vectors here, or a statement that is
-# simply wrong. Without this every new search ran, and logged, the same
-# failing statement before falling back.                                  TUNE
-VECTORS_RETRY = 60.0
-_down = {"until": 0.0, "why": None}
-
-
-def _vectors_down(why):
-    _down.update(until=time.monotonic() + VECTORS_RETRY, why=why)
-
-
-def _vectors_up():
-    _down.update(until=0.0, why=None)
 
 
 def _filters(parsed):
@@ -837,72 +797,6 @@ def _filters(parsed):
         exclude |= parsed.drop
     return (tuple(tuple(sorted(by_kind[k])) for k in sorted(by_kind)),
             tuple(sorted(exclude)), named)
-
-
-def _semantic(sub, text, include, exclude, named, limit):
-    """Nearest comments, grouped by place and ranked by how many different
-    people wrote one: (ranked, total). Every place carries the mention of
-    each comment it counts, nearest first, so its number can be opened in
-    full. Raises _NoMeaning when the semantic half cannot run here.
-
-    Only the failures a deployment is expected to meet are quiet: no
-    vectors, a timeout, a lost connection. Anything else from the vector
-    query is a fault in it, and is logged as an error with its traceback so
-    that a renamed column does not hide for weeks behind a polite note."""
-    if sub != subreddits.HOME:
-        raise _NoMeaning("city")
-    if time.monotonic() < _down["until"]:
-        raise _NoMeaning(_down["why"])
-    try:
-        vec = _embed(text)
-    except (embedding.EmbedError, ValueError) as e:
-        log.warning("search embedding failed: %s: %s", type(e).__name__, str(e)[:200])
-        raise _NoMeaning("provider") from None
-    try:
-        # The connection is taken after the embedding call, so a slow
-        # provider holds none. The pool being busy (PoolTimeout) is not
-        # caught: whatever came next would need a connection too.
-        with connection() as conn, transaction(conn):
-            rows = queries.semantic_matches(conn, sub, vec, NEAREST, MIN_SIMILARITY,
-                                            include, exclude, named, fetch_all)
-    except psycopg2.Error as e:
-        said = str(e).strip()[:200]
-        missing_table = isinstance(e, psycopg2.errors.UndefinedTable)
-        if isinstance(e, _NO_VECTORS) and (not missing_table or "comment_embeddings" in str(e)):
-            # Any other missing table is a fault, below.
-            log.warning("search has no vectors to read: %s", type(e).__name__)
-            _vectors_down("vectors")
-            raise _NoMeaning("vectors") from None
-        if isinstance(e, psycopg2.errors.QueryCanceled):
-            log.warning("search vector query timed out: %s", said)
-            raise _NoMeaning("timeout") from None
-        if isinstance(e, (psycopg2.OperationalError, psycopg2.InterfaceError)):
-            # The connection, not the statement: the words can still be
-            # matched as text on another one.
-            log.warning("search vector query lost its connection: %s: %s", type(e).__name__, said)
-            raise _NoMeaning("database") from None
-        log.error("search vector query is broken, and is left alone for %ds: %s: %s",
-                  VECTORS_RETRY, type(e).__name__, said, exc_info=True)
-        _vectors_down("fault")
-        raise _NoMeaning("fault") from None
-
-    places = {}
-    for r in rows:
-        g = places.setdefault(r["entity_key"], {"people": set(), "best": 0.0, "by_comment": {}})
-        g["people"].add(r["person"])
-        g["best"] = max(g["best"], r["similarity"])
-        # One piece of evidence per comment, however many spellings of the
-        # place it used.
-        seen = g["by_comment"].get(r["comment_id"])
-        if seen is None or r["mention_id"] < seen[1]:
-            g["by_comment"][r["comment_id"]] = (r["similarity"], r["mention_id"])
-    ranked = sorted(places.items(), key=lambda kv: (-len(kv[1]["people"]), -kv[1]["best"], kv[0]))
-    top = [{"entity_key": k, "people": len(g["people"]), "best_similarity": round(g["best"], 4),
-            "comment_count": len(g["by_comment"]),
-            "mention_ids": [m for _, m in sorted(g["by_comment"].values(),
-                                                 key=lambda sm: (-sm[0], sm[1]))]}
-           for k, g in ranked[:limit]]
-    return top, len(ranked)
 
 
 # A word: letters and digits, with an apostrophe or a hyphen only between
@@ -929,24 +823,111 @@ def text_words(text):
     return out[:TEXT_WORDS_MAX]
 
 
-def _retrieve(sub, text, include, exclude, named, limit):
-    """The ranked places for one retrieval, with the comments first shown
-    for each. Shared between requests through _RETRIEVED, so nothing here
-    may be changed by a caller."""
-    from .routers.ledger import display_name
-    semantic, ranked_by, why, slow = "none", "people", None, False
-    top, total, matched = None, 0, None
-    if text:
-        try:
-            top, total = _semantic(sub, text, include, exclude, named, limit)
-            semantic, ranked_by = "ok", "matching_people"
-        except _NoMeaning as e:
-            semantic, why = "unavailable", e.why
+def _wishes(parsed):
+    """What a comment may say itself to count from a little further away: the
+    dishes and descriptors the query names or, where nothing named them, every
+    word of its text, whatever its number. Nothing for a query that turns a
+    phrase round: "not crowded" is not said by who says "crowded"."""
+    if parsed.terms:
+        return tuple(tuple(t) for t in parsed.terms)
+    words = fold(parsed.search_text).split()
+    if NEGATIONS.intersection(words):
+        return ()
+    return tuple(dict.fromkeys(stem(w) for w in words if w not in FILLER and w not in TEXT_STOP))
 
-    # A vector query that ran out of time says the database cannot serve a
-    # heavy statement just now. The text match is a heavier one, unindexed,
-    # so it is not sent after it: this search is the board, which is cheap.
-    words = text_words(text) if semantic == "unavailable" and why != "timeout" else []
+
+@dataclass(frozen=True)
+class _Wanted:
+    """All that decides what a retrieval finds, and so what keys it."""
+    text: str                     # as shown, and matched by its words
+    meaning: str                  # what is matched by meaning
+    wishes: tuple
+    include: tuple
+    exclude: tuple
+    named: bool
+    similar: str                  # a place, for those most like it
+    limit: int
+
+
+def _wanted(parsed, limit):
+    return _Wanted(parsed.search_text, parsed.embed_text or parsed.search_text, _wishes(parsed),
+                   *_filters(parsed), parsed.similar, limit)
+
+
+def _find(city, want):
+    """(matches, total, semantic, ranked_by, matched) from a city's arrays."""
+    ok = city.allowed(want.include, want.exclude, want.named)
+    if want.meaning and city.meaning:
+        try:
+            ask = searchcodec.codec().ask(queryvec.vector(want.meaning))
+        except OSError as e:
+            log.error("search has no encoder, so it matches words only: %s", e)
+        else:
+            return (*city.near(ask, ok, want.limit, want.wishes), "ok", "matching_people", None)
+    words = text_words(want.text)
+    if words:
+        found, total, need = city.by_words(words, ok, not NEGATIONS.intersection(words), want.limit, TEXT_IDS)
+        return found, total, "text", "matching_people", {"words": words, "need": need}
+    return (*city.board(ok, want.limit), "unavailable" if want.text else "none", "people", None)
+
+
+def _evidence(city, places):
+    """{mention id: its comment} for {mention id: place}. Read when shown and
+    not packed, so that a comment deleted since has lost its link."""
+    if not places:
+        return {}
+    with connection() as conn:
+        rows = queries.mentions_by_id(conn, list(places), fetch_all)
+    return {r["mention_id"]: {"entity_key": city.keys[places[r["mention_id"]]], **r} for r in rows}
+
+
+def _from_pack(city, want):
+    """The ranked places for one retrieval, with the comments first shown for
+    each. The one statement it makes is for the text of those comments."""
+    from .routers.ledger import display_name
+    found, total, semantic, ranked_by, matched = _find(city, want)
+    unread = False
+    try:
+        comments = _evidence(city, {m: f.place for f in found for m in f.mentions[:EVIDENCE_PER_PLACE]})
+    except (psycopg2.OperationalError, psycopg2.InterfaceError, PoolTimeout) as e:
+        # The places and their counts are right whether or not the database
+        # answers just now, and every count can still be opened later. A
+        # statement that ran out of time is one of these too.
+        log.warning("search shows no comments: %s: %s", type(e).__name__, str(e).strip()[:200])
+        comments, unread = {}, True
+    whole = ranked_by == "people"               # `people` is everyone, and the row opens the place
+    items = []
+    for f in found:
+        key, shown = city.keys[f.place], city.show(f.place)
+        pins = geo.locations(city.sub, key)
+        items.append({"entity_key": key, "name": display_name(shown["official_name"], key),
+                      # Pinned where the ledger pins it, so a search's list is
+                      # on the map as a ranking's is.
+                      "location": pins[0] if pins else None,
+                      "cuisine": shown["cuisine"], "borough": shown["borough"],
+                      "neighborhood": shown["neighborhood"], "people": f.people,
+                      "total_people": shown["total_people"],
+                      "best_similarity": None if f.best is None else round(f.best, 4),
+                      "comment_count": None if whole else f.comments,
+                      "mention_ids": None if whole else f.mentions,
+                      "comments": [comments[m] for m in f.mentions[:EVIDENCE_PER_PLACE] if m in comments],
+                      # The comments of a board's own count say nothing of why
+                      # a place is here: they are its best liked, and several
+                      # places share a thread's list of them all. Its line on
+                      # the ranking does.
+                      "brief": brief.cut(shown["told"]) if whole else None})
+    return {"semantic": semantic, "ranked_by": ranked_by, "total": total, "items": items, "matched": matched,
+            "why": "city" if semantic in ("text", "unavailable") else None, "slow": False, "unread": unread}
+
+
+def _from_tables(sub, want):
+    """The same from the live tables, by words only, for a city whose arrays
+    are not in this process yet."""
+    from .routers.ledger import display_name
+    limit = want.limit
+    top, total, matched, slow = None, 0, None, False
+    semantic, ranked_by = ("unavailable" if want.text else "none"), "people"
+    words, filters = text_words(want.text), (want.include, want.exclude, want.named)
     with connection() as conn:
         if words:
             # The words still filter the list, as the ledger's topic match
@@ -954,7 +935,7 @@ def _retrieve(sub, text, include, exclude, named, limit):
             # them about the place.
             try:
                 rows = queries.text_matches(conn, sub, words, not NEGATIONS.intersection(words),
-                                            include, exclude, named, limit, TEXT_IDS, fetch_all)
+                                            *filters, limit, TEXT_IDS, fetch_all)
             except psycopg2.errors.QueryCanceled as e:
                 # Too slow, not broken, and the connection is still good
                 # under autocommit: the board below is an answer, where a
@@ -969,8 +950,7 @@ def _retrieve(sub, text, include, exclude, named, limit):
                 matched = {"words": words, "need": rows[0]["need"] if rows else len(words)}
                 semantic, ranked_by = "text", "matching_people"
         if top is None:
-            rows, total = queries.search_board(conn, sub, include, exclude, named, limit,
-                                               fetch_all, fetch_value)
+            rows, total = queries.search_board(conn, sub, *filters, limit, fetch_all, fetch_value)
             # The board's count is everyone who brought the place up, and
             # the row opens the place, where all of those comments are.
             top = [{"entity_key": r["entity_key"], "people": r["people"], "best_similarity": None,
@@ -984,9 +964,6 @@ def _retrieve(sub, text, include, exclude, named, limit):
         info = {r["entity_key"]: r for r in queries.search_places(conn, sub, keys, fetch_all)}
         hoods = {r["entity_key"]: r["name"]
                  for r in queries.top_neighborhoods(conn, sub, keys, fetch_all)}
-        # The comments of a board's own count say nothing of why a place is here:
-        # they are its best liked, and several places share a thread's list of
-        # them all. Its line on the ranking does.
         told = queries.summaries_for(conn, sub, keys, fetch_all, fetch_value) if ranked_by == "people" else {}
 
     by_place = {}
@@ -999,11 +976,9 @@ def _retrieve(sub, text, include, exclude, named, limit):
         comments = ([mine[m] for m in t["mention_ids"][:EVIDENCE_PER_PLACE] if m in mine]
                     if t["mention_ids"] is not None
                     else sorted(mine.values(), key=lambda e: e["rn"]))
-        # Pinned where the ledger pins it, so a search's list is on the map
-        # as a ranking's is.
-        places = geo.locations(sub, k)
+        pins = geo.locations(sub, k)
         items.append({"entity_key": k, "name": display_name(i.get("official_name"), k),
-                      "location": places[0] if places else None,
+                      "location": pins[0] if pins else None,
                       "cuisine": i.get("cuisine"), "borough": i.get("borough"),
                       "neighborhood": hoods.get(k), "people": t["people"],
                       "total_people": i.get("total_people"),
@@ -1011,8 +986,8 @@ def _retrieve(sub, text, include, exclude, named, limit):
                       "comment_count": t["comment_count"],
                       "mention_ids": t["mention_ids"], "comments": comments,
                       "brief": brief.cut(told.get(k))})
-    return {"semantic": semantic, "ranked_by": ranked_by, "total": total,
-            "items": items, "matched": matched, "why": why, "slow": slow}
+    return {"semantic": semantic, "ranked_by": ranked_by, "total": total, "items": items,
+            "matched": matched, "why": "loading" if want.text else None, "slow": slow, "unread": False}
 
 
 def _quoted(words):
@@ -1036,16 +1011,14 @@ def _matched_note(matched):
 def retrieve(sub, parsed, limit):
     """The places for a Parsed query, each with its count and its comments,
     and the sentences that say how far the answer can be trusted."""
-    include, exclude, named = _filters(parsed)
-    key = (sub, parsed.search_text, include, exclude, named, limit)
-    found = _RETRIEVED.get(key, lambda: _retrieve(sub, parsed.search_text, include, exclude,
-                                                  named, limit))
+    want, city = _wanted(parsed, limit), searchpack.current(sub)
+    # Shared between requests, so nothing in it may be changed by a caller.
+    key = (sub, city.version if city else None, want)
+    found = _RETRIEVED.get(key, lambda: _from_pack(city, want) if city else _from_tables(sub, want))
     why, slow = found["why"], found["slow"]
-    if why in ("provider", "database"):
-        # Whoever was waiting on this shares it; the next search tries the
-        # provider or the connection again rather than living with a hiccup
-        # for a minute. An answer that follows a timeout is kept its minute:
-        # asking again at once would run the statement that just timed out.
+    if found["unread"]:
+        # Whoever was waiting on this shares it; the next search asks the
+        # database again rather than living with a hiccup for a minute.
         _RETRIEVED.discard(key)
     out = {k: v for k, v in found.items() if k not in ("why", "slow")}
     semantic, items = out["semantic"], out["items"]
@@ -1061,6 +1034,8 @@ def retrieve(sub, parsed, limit):
                 missing += ", and looking for the words as typed took too long just now"
             notes.append(missing + ", so this is the most talked-about places"
                          + (" for the filters shown." if parsed.include or parsed.exclude else "."))
+    if found["unread"]:
+        notes.append("The comments could not be read just now. The counts are right; try again in a moment.")
     notes.extend(parsed.notes)
     for x in parsed.ignored:
         notes.append(f"Could not find “{x}” to leave out.")
@@ -1090,6 +1065,14 @@ def matched_comments(sub, entity_key, words, need, offset, limit):
     if not words:
         return []
     need = max(1, min(need, len(words)))
+    city = searchpack.current(sub)
+    if city is not None:
+        place = city.index.get(entity_key)
+        if place is None:
+            return []
+        ids = city.page(words, need, place, offset, limit)
+        rows = _evidence(city, dict.fromkeys(ids, place))
+        return [rows[m] for m in ids if m in rows]
     with connection() as conn:
         ids = [r["mention_id"] for r in queries.text_match_ids(
             conn, sub, entity_key, words, need, offset, limit, fetch_all)]
@@ -1099,16 +1082,21 @@ def matched_comments(sub, entity_key, words, need, offset, limit):
 
 def comments(sub, mention_ids):
     """The comments behind a result's count that the search itself did not
-    load, in the order asked for. Read through mention_weights, so only the
-    city's live mentions answer, whatever ids are sent."""
-    with connection() as conn:
-        rows = {r["mention_id"]: r for r in queries.search_evidence(conn, sub, mention_ids, fetch_all)}
+    load, in the order asked for. Only the city's own mentions answer,
+    whatever ids are sent."""
+    city = searchpack.current(sub)
+    rows = _evidence(city, city.place_of(mention_ids)) if city is not None else {}
+    left = [m for m in mention_ids if m not in rows]
+    if left:
+        # Named by an answer from before the last refresh, perhaps.
+        with connection() as conn:
+            rows.update((r["mention_id"], r) for r in queries.search_evidence(conn, sub, left, fetch_all))
     return [rows[m] for m in dict.fromkeys(mention_ids) if m in rows]
 
 
 def run(sub, query, mode, limit, caller=None):
     """One search, start to finish. Holds no database connection while it
-    waits on the model or the embedding provider."""
+    waits on the model."""
     started = time.monotonic()
     vocab = vocabulary(sub)
     parsed = understand(sub, query, mode, vocab, caller)
@@ -1120,13 +1108,78 @@ def run(sub, query, mode, limit, caller=None):
         # that request is the row for this search. Logging both counted
         # every such search twice.
         return out
-    ms = int((time.monotonic() - started) * 1000)
-    try:
-        with connection() as conn:
-            queries.search_log_put(conn, sub, normalize(query), mode, parsed.source,
-                                   out["parse"], len(out["items"]), ms)
-    except psycopg2.Error as e:
-        # As _keep: a read-only session or no table. A search is never
-        # failed for not being logged.
-        log.debug("search not logged: %s", type(e).__name__)
+    _log(sub, normalize(query), mode, parsed.source, out["parse"], len(out["items"]),
+         int((time.monotonic() - started) * 1000))
     return out
+
+
+# --- answers ready to send ---------------------------------------------------
+
+# The searches people repeat, as the bytes that were sent: the second person
+# to type "date night" gets the first one's answer. Under the version of the
+# city's data, so a refresh starts afresh, and for ANSWERS_TTL at most, because
+# a comment deleted since must lose its link and "open now" must stay now.
+# About 15 kB each.
+ANSWERS_TTL = 300.0
+ANSWERS_ENTRIES = 512
+_ANSWERS = RankCache(ANSWERS_TTL, ANSWERS_ENTRIES, 0)      # peek and put only, so nobody waits
+
+
+def answer(sub, query, mode, limit, caller, encode):
+    """run() as bytes, by encode(its result)."""
+    city = searchpack.current(sub)
+    key = (sub, city.version if city else None, " ".join(query.split()), mode, limit)
+    kept = _ANSWERS.peek(key)
+    if kept is not None:
+        data, line = kept
+        if line is not None:
+            _log(*line, 0)
+        return data
+    out = run(sub, query, mode, limit, caller)
+    data = encode(out)
+    # Not kept: what a moment later may be answered better.
+    if city is not None and out["source"] != "fallback" and not out["unread"]:
+        line = None if out["needs_model"] else (sub, normalize(query), mode, out["source"], out["parse"],
+                                                len(out["items"]))
+        _ANSWERS.put(key, (data, line))
+    return data
+
+
+# --- the log -----------------------------------------------------------------
+
+# Searches wait here to be written down, so that no answer waits on a write.
+# Bounded: with the database away the log loses lines, never the site memory.
+_lines = queue.Queue(maxsize=1000)
+_writer = None
+_writer_lock = threading.Lock()
+
+
+def _log(*line):
+    global _writer
+    try:
+        _lines.put_nowait(line)
+    except queue.Full:
+        return
+    with _writer_lock:
+        if _writer is None or not _writer.is_alive():
+            _writer = threading.Thread(target=_write_log, name="searchlog", daemon=True)
+            _writer.start()
+
+
+def _write_log():
+    while True:
+        lines = [_lines.get()]
+        time.sleep(0.2)                     # and what else comes in that time, on one connection
+        while len(lines) < 200 and not _lines.empty():
+            lines.append(_lines.get())
+        try:
+            with connection() as conn:
+                for line in lines:
+                    queries.search_log_put(conn, *line)
+        except Exception as e:
+            # As _keep: a read-only session, no table, a busy pool. A search
+            # is never failed for not being logged.
+            log.debug("search not logged: %s", type(e).__name__)
+        finally:
+            for _ in lines:
+                _lines.task_done()

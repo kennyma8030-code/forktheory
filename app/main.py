@@ -28,7 +28,9 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, ratelimit
+import db as pipeline_db
+
+from . import auth, ratelimit, searchpack
 from .db import PoolTimeout, close_pool, open_pool
 from .routers import auth as auth_routes
 from .routers import admin, extraction, feed, ledger, me, password, public, restaurants, search
@@ -36,6 +38,10 @@ from .routers import ask as ask_routes
 
 # uvicorn configures this logger, so a line here lands in the Railway log.
 log = logging.getLogger("uvicorn.error")
+
+# How long a starting process waits for the home city's search data. It took
+# three seconds from a database that had to read it from the disk.
+SEARCH_WAIT = float(os.environ.get("SEARCH_WAIT", "20"))
 
 DESCRIPTION = """
 A read API over city food subreddits: r/FoodNYC, and every other city
@@ -66,7 +72,12 @@ async def lifespan(app: FastAPI):
     else:
         log.warning("sign-in gate: OFF, the site is public (its variables are not set)")
     log.info("read limit: %s (RATE_LIMIT)", ratelimit.MODE)
+    # Search answers from arrays this process keeps. The home city's are here
+    # before the first request, unless the database takes too long over them;
+    # a deploy waits for this, and the old process serves meanwhile.
+    searchpack.start(pipeline_db.connect, wait=SEARCH_WAIT)
     yield
+    searchpack.stop()
     close_pool()
 
 

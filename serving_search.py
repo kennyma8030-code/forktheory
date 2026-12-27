@@ -25,12 +25,13 @@ import time
 import zlib
 from collections import namedtuple
 
+from app import arrays, hoods, queries, search, searchcodec      # before numpy: see app/__init__.py
+
 import numpy as np
 
 import db
 import embedding
 import subreddits
-from app import arrays, hoods, queries, search, searchcodec
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SQL_FILE = "serving_search.sql"
