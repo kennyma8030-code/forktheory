@@ -15,8 +15,10 @@ PG=/usr/lib/postgresql/18/bin
 DATA=/dev/shm/pg
 
 servers() {
-  vector="sudo apt-get install -qq --no-install-recommends postgresql-18-pgvector"
+  # Unpacked by hand: apt would spend seconds on whether to restart services.
+  vector="apt-get download -qq postgresql-18-pgvector"
   $vector || { sudo apt-get update -qq && $vector; }
+  sudo dpkg --extract postgresql-18-pgvector_*.deb /
   # The order of words in production's language, not of bytes.
   locale -a | grep -qi '^en_US.utf-\?8$' || sudo locale-gen en_US.UTF-8
   echo "pgvector after ${SECONDS}s"
