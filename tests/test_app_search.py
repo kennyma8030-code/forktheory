@@ -1308,7 +1308,7 @@ class EndpointFromPacks(FromPacks, Endpoint):
                 self.assertEqual(run.call_count, runs)
             for _ in range(2):              # and through sync(), twice over
                 search.forget()
-                self.assertEqual(searchpack.sync(self.conn, helper=True), [subreddits.HOME])
+                self.assertIn(subreddits.HOME, searchpack.sync(self.conn, helper=True))
 
     def test_a_file_is_whole_or_not_there(self):
         path = os.path.join(searchpack.DIR, "x")

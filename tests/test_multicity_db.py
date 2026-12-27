@@ -393,7 +393,7 @@ class NoIdleTransaction(Seeded):
 
         def sleep(_s):
             # Only the loop's own sleep; the steps' politeness pauses go by.
-            if sys._getframe(1).f_code.co_name != "main":
+            if sys._getframe(1).f_code.co_name != "nap":
                 return
             other = pgtest.connect()
             try:
@@ -403,7 +403,9 @@ class NoIdleTransaction(Seeded):
                     states.append(cur.fetchone()[0])
             finally:
                 other.close()
-            raise Stop
+            # Once more, after it has looked for a refresh that was asked for.
+            if len(states) == 2:
+                raise Stop
 
         init = db.init
         env = {k: v for k, v in os.environ.items() if not k.startswith("POLL_")}
@@ -418,7 +420,7 @@ class NoIdleTransaction(Seeded):
                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             with self.assertRaises(Stop):
                 poller.main()
-        self.assertEqual(states, ["idle"])
+        self.assertEqual(states, ["idle", "idle"])
 
 
 class DroppedConnection(Seeded):
