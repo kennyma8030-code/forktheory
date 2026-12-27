@@ -9,11 +9,17 @@ memory, and a part nobody asks for is never read from the disk.
     arrays     each at a multiple of 64
 """
 
-import hashlib
 import json
 import mmap
+import os
 
-import numpy as np
+# One thread for each matrix product. The pieces here are small, and a
+# container that may use four processors but sees twenty has the idle threads
+# spend its whole share on waiting for one another: a search took 98 ms with
+# them and takes 8 without. Read by numpy when it is first imported.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
+import numpy as np  # noqa: E402
 
 ALIGN = 64
 
@@ -59,6 +65,18 @@ def strings(texts):
     return np.frombuffer(b"".join(raw), np.uint8), at
 
 
+def find(blob, at, text):
+    """The index of `text` among strings() that were in order, or -1."""
+    want, a, b = text.encode("utf-8"), 0, len(at) - 1
+    while a < b:
+        m = (a + b) // 2
+        if blob[at[m]:at[m + 1]].tobytes() < want:
+            a = m + 1
+        else:
+            b = m
+    return a if a < len(at) - 1 and blob[at[a]:at[a + 1]].tobytes() == want else -1
+
+
 def groups(owner, n):
     """Where each of n owners' items start once the items are in order of
     owner: int32 (n + 1). `owner` is each item's, in any order."""
@@ -71,9 +89,3 @@ def spans(starts, which):
     if not len(a) or not n.sum():
         return np.empty(0, np.int64)
     return np.repeat(a - np.concatenate([[0], np.cumsum(n)[:-1]]), n) + np.arange(n.sum())
-
-
-def key_hash(text):
-    """The number a text is found by in a pack. Not Python's hash(), which
-    differs from one process to the next."""
-    return int.from_bytes(hashlib.blake2b(text.encode("utf-8"), digest_size=8).digest(), "little", signed=True)

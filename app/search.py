@@ -155,6 +155,13 @@ def fold(text):
     return " ".join(re.sub(r"[^a-z0-9]+", " ", s).split())
 
 
+def stem(word):
+    """A word of a fold()ed text without its plural s, so that "dumplings"
+    finds what was said of a dumpling. Both sides of a comparison go through
+    this, so it only has to be the same for both, not right."""
+    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+
+
 def name_key(text):
     """fold(), then what extract.py's normalize_entity drops from a stored
     key: "and", a leading "the", a trailing "restaurant" or "nyc". The same

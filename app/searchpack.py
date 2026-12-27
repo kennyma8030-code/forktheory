@@ -1,0 +1,637 @@
+"""A city's search data in this process: who said what where, as arrays.
+
+A search compares a query with every comment of a city and groups what it
+finds by place and by person. Done by the database that is a scan of a few
+hundred megabytes; done here, over arrays that serving_search.py packed after
+the last refresh, it is a few milliseconds and no database connection.
+
+What is kept, and where:
+
+  files      The arrays live in files in DIR, made from the database's packs
+             and memory-mapped. Both web processes read the same files, so
+             they are in memory once, and what no search asks for is not in
+             memory at all. A file is named by its content's version and never
+             changes; a new version is a new file, and City objects are
+             swapped whole, so a search always sees one version.
+  codes      (serving_search.RUN comments to a file) stay as they are for
+             good but for the last, because a comment's code never changes.
+  the rest   is read anew when a refresh changed the city.
+
+One thread per process looks every CHECK seconds whether the packs moved. It
+is the only thing here that touches the database, and it never holds a search
+up: until a city is loaded current() says None and search.py uses the live
+tables, and after that an old copy serves until the new one is ready.
+
+A city nobody has searched for IDLE seconds gives its memory back (_rest): the
+memory of the site is paid by the hour, and seven cities' codes are most of
+what search needs of it.
+"""
+
+import json
+import logging
+import mmap
+import os
+import re
+import tempfile
+import threading
+import time
+import zlib
+from contextlib import contextmanager
+
+import numpy as np
+
+import subreddits
+
+from . import arrays, searchcodec
+
+log = logging.getLogger("uvicorn.error")
+
+FORMAT = 1                        # serving_search.FORMAT, which writes them
+DIR = os.environ.get("SEARCH_PACK_DIR") or os.path.join(tempfile.gettempdir(), "nyceats-search")
+CHECK = 20.0
+IDLE = 900.0
+
+# How a search decides which comments count. All measured on the judged
+# queries of eval/search (nDCG@10 over seven cities), and flat around these.
+#
+# Comments whose codes are read after a look at everybody's signs. 1,000 and
+# 8,000 give the same lists, and so does comparing the full vectors.
+CANDIDATES = 2000
+# Of the comments that use the query's own words, how many of the nearest are
+# looked at even where the signs did not bring them up.
+SAYING = 1000
+# A mention counts when it is no further than BAND from the best one, and at
+# most COUNTED do. A fixed number alone let a rare wish be answered with
+# whatever came next; a band alone let a common one count thousands of
+# comments that only touch on it.
+BAND = 0.13
+COUNTED = 300
+# How far what everybody says about a place moves its mentions nearer or
+# further: one comment about soup at a burger bar is not what the place is.
+FIT = 0.2
+# How much nearer a mention is that says the query's words itself, of this
+# very place. A comment that names five places is as near for each of them.
+SAID = 0.10
+
+
+# --- one city ----------------------------------------------------------------
+
+class Match:
+    """One place in an answer: its index, the distinct people who count for
+    it, how near the best of their comments is, and one mention per comment,
+    nearest first."""
+    __slots__ = ("place", "people", "best", "mentions", "comments")
+
+    def __init__(self, place, people, best, mentions, comments=None):
+        self.place, self.people, self.best, self.mentions = place, people, best, mentions
+        self.comments = len(mentions) if comments is None else comments
+
+
+class City:
+    """One version of a city's arrays (serving_search.make_city says what each
+    is) and the questions search asks of them. Nothing in it ever changes."""
+
+    def __init__(self, sub, version, serve, runs=(), joined=None, vocab=None):
+        self.sub, self.version, self.vocab = sub, version, vocab
+        self.used = time.monotonic()
+        self._maps = []
+        self.a = a = serve
+        self.places = len(a["place_people"])
+        self.keys = _texts(a["place_key"], a["place_key_at"])
+        self.index = {k: i for i, k in enumerate(self.keys)}
+        self.chain = a["place_chain"].astype(bool)
+        # Codes: signs (16, n) and fine (n, 256) per run, and where each
+        # run's first comment is in the row numbers of `joined`.
+        self.runs = list(runs)
+        self.starts = np.concatenate([[0], np.cumsum([r["fine"].shape[0] for r in self.runs])]).astype(np.int64)
+        self.j = joined
+        self.meaning = bool(self.runs) and joined is not None
+
+    # -- places
+
+    def allowed(self, include=(), exclude=(), chains=False):
+        """Which places a search may show: bool per place. include: one set of
+        keys per kind of filter, all of which must hold."""
+        ok = np.ones(self.places, bool) if chains else ~self.chain
+        for keys in include:
+            one = np.zeros(self.places, bool)
+            one[[self.index[k] for k in keys if k in self.index]] = True
+            ok &= one
+        if exclude:
+            ok[[self.index[k] for k in exclude if k in self.index]] = False
+        return ok
+
+    def show(self, place):
+        """What a result row shows of a place."""
+        at = self.a["place_at"]
+        row = json.loads(self.a["place"][at[place]:at[place + 1]].tobytes())
+        return dict(zip(("official_name", "cuisine", "borough", "total_people", "neighborhood", "told"), row))
+
+    def board(self, ok, limit):
+        """The places with the most people, whatever was said: (matches, total)."""
+        self.used = time.monotonic()
+        rows = np.flatnonzero(ok)
+        best = self.a["place_best"]
+        return [Match(int(p), int(self.a["place_people"][p]), None, [int(m) for m in best[p] if m >= 0])
+                for p in rows[:limit]], len(rows)
+
+    def place_of(self, mention_ids):
+        """{mention id: entity key} for those of `mention_ids` this city counts."""
+        ids = np.asarray(mention_ids, np.int64)
+        rows = np.flatnonzero(np.isin(self.a["m_id"], ids))
+        return {int(self.a["m_id"][m]): self.keys[self.a["m_place"][m]] for m in rows}
+
+    # -- words
+
+    def _mentions_of(self, terms):
+        """bool per mention: uses one of these terms."""
+        mark = np.zeros(len(self.a["m_id"]), bool)
+        mark[self.a["term_m"][arrays.spans(self.a["term_m_at"], terms)]] = True
+        return mark
+
+    def _terms(self, index, text):
+        i = arrays.find(self.a[index], self.a[f"{index}_at"], text)
+        if i < 0:
+            return np.empty(0, np.int32)
+        at = self.a[f"{index}_t_at"]
+        return self.a[f"{index}_t"][at[i]:at[i + 1]]
+
+    def says(self, wishes):
+        """bool per mention: the comment says every one of `wishes` of this
+        place, as a dish or a descriptor. A wish is a tuple of phrases any of
+        which will do, or a single word, which a longer term may hold. None
+        when there is nothing to say."""
+        mark = None
+        for wish in wishes:
+            if isinstance(wish, str):
+                terms = self._terms("word", wish)
+            else:
+                terms = np.unique(np.concatenate([self._terms("phrase", p) for p in wish] or [np.empty(0, np.int32)]))
+            one = self._mentions_of(terms)
+            mark = one if mark is None else mark & one
+        return mark
+
+    def term_places(self, phrase):
+        """[(entity key, people)] who said this folded phrase of a place, as a
+        tag or as a dish, most people first."""
+        out = {}
+        for t in self._terms("phrase", phrase):
+            a, b = self.a["term_p_at"][t:t + 2]
+            for p, n in zip(self.a["term_p"][a:b].tolist(), self.a["term_people"][a:b].tolist()):
+                out[p] = max(out.get(p, 0), n)
+        return [(self.keys[p], n) for p, n in sorted(out.items(), key=lambda x: (-x[1], x[0]))]
+
+    # -- meaning
+
+    def _distance(self, signs):
+        """uint16 per row: how many of the 1,024 signs differ from the query's."""
+        out = np.empty(int(self.starts[-1]), np.uint16)
+        for run, a in zip(self.runs, self.starts):
+            s = run["signs"]
+            n = s.shape[1]
+            total = out[a:a + n]
+            total[:] = 0
+            part, x, c = np.empty(n, np.uint8), np.empty(n, np.uint64), np.empty(n, np.uint8)
+            # Three counts of at most 64 fit a byte, and bytes add fastest.
+            for i in range(0, len(signs), 3):
+                part[:] = 0
+                for j in range(i, min(i + 3, len(signs))):
+                    np.bitwise_xor(s[j], signs[j], out=x)
+                    np.bitwise_count(x, out=c)
+                    np.add(part, c, out=part)
+                np.add(total, part, out=total)
+        return out
+
+    def _similar(self, ask, rows):
+        """The cosine of the query with some rows, in order of row."""
+        cut = np.searchsorted(rows, self.starts)
+        return ask.similarity(np.concatenate(
+            [run["fine"][rows[a:b] - s] for run, s, a, b in zip(self.runs, self.starts, cut, cut[1:]) if b > a]
+            or [np.empty((0, searchcodec.FINE_BYTES), np.uint8)]))
+
+    def _fit(self, ask, places):
+        """How near what is said about each place is to the query, against
+        what is said about any: 0 for a place too few people mention."""
+        z = self.j["profile"][places].astype(np.float32) @ (ask.along * self.j["profile_step"])
+        return np.where(self.j["profiled"][places], z, 0)
+
+    def near(self, ask, ok, limit, wishes=()):
+        """The places whose comments are nearest the query in meaning, by how
+        many different people wrote one: (matches, total)."""
+        self.used = time.monotonic()
+        a, j = self.a, self.j
+        ok_m = ok[a["m_place"]]
+        wanted = np.zeros(len(a["comment"]) + 1, bool)          # the last is no comment
+        wanted[j["m_comment"][ok_m]] = True
+        wanted[-1] = False
+        can = wanted[j["row_comment"]]
+        rows = np.flatnonzero(can)
+        says = self.says(wishes) if wishes else None
+        if says is not None:
+            says &= ok_m
+        if len(rows) > CANDIDATES:
+            far = self._distance(ask.signs)
+            rows = _nearest(far, rows, CANDIDATES)
+            if says is not None and says.any():
+                own = np.unique(j["comment_row"][j["m_comment"][says]])
+                rows = np.union1d(rows, _nearest(far, own[own >= 0], SAYING))
+        if not len(rows):
+            return [], 0
+        similar = self._similar(ask, rows)
+        comments = j["row_comment"][rows]
+        m = arrays.spans(a["comment_at"], comments)
+        near = np.repeat(similar, a["comment_at"][comments + 1] - a["comment_at"][comments])
+        keep = ok_m[m]
+        m, near = m[keep], near[keep]
+        places, which = np.unique(a["m_place"][m], return_inverse=True)
+        score = near + FIT * self._fit(ask, places)[which]
+        floor = score.max() - BAND
+        if says is not None:
+            score = score + SAID * says[m]
+        keep = np.flatnonzero(score >= floor)
+        if len(keep) > COUNTED:
+            keep = keep[np.argpartition(-score[keep], COUNTED)[:COUNTED]]
+        return self._ranked(m[keep], score[keep], near[keep], limit)
+
+    def _ranked(self, m, score, near, limit):
+        """Mentions as places, by distinct people and then by the best score."""
+        order = np.lexsort((self.a["m_id"][m], -score))
+        found = {}
+        for i in order.tolist():
+            row = m[i]
+            g = found.setdefault(int(self.a["m_place"][row]), [set(), float(score[i]), float(near[i]), {}])
+            g[0].add(int(self.a["m_person"][row]))
+            g[2] = max(g[2], float(near[i]))
+            g[3].setdefault(int(self.j["m_comment"][row]), int(self.a["m_id"][row]))
+        ranked = sorted(found.items(), key=lambda x: (-len(x[1][0]), -x[1][1], self.keys[x[0]]))
+        return [Match(p, len(g[0]), g[2], list(g[3].values())) for p, g in ranked[:limit]], len(ranked)
+
+    def like(self, place, ok, limit):
+        """The places whose comments together are most like this one's, as
+        indexes, nearest first. None where there is nothing to compare."""
+        if not self.meaning or not self.j["profiled"][place]:
+            return None
+        self.used = time.monotonic()
+        step = self.j["profile_step"]
+        # In the codes' own directions, a step of each weighs what it weighs
+        # in a query's score.
+        p = self.j["profile"].astype(np.float32) * step * self.j["profile_weight"]
+        p /= np.linalg.norm(p, axis=1, keepdims=True) + 1e-9
+        score = np.where(ok & self.j["profiled"], p @ p[place], -9)
+        score[place] = -9
+        best = np.argsort(-score, kind="stable")[:limit]
+        return [int(i) for i in best if score[i] > -9]
+
+    # -- words as typed, for a city whose comments have no codes
+
+    def typed(self, words, ok, loose):
+        """What queries.text_matches finds: the mentions that use every word
+        in the thread's title or among their dishes and descriptors or, with
+        `loose`, as many of them as any does together. (mentions, need)."""
+        self.used = time.monotonic()
+        a = self.a
+        count = np.zeros(len(a["m_id"]), np.int32)
+        for w in words:
+            w = w.lower()
+            mark = self._mentions_of(_lines(a["term"], a["term_at"], w))
+            titled = np.zeros(len(a["title_at"]), bool)
+            titled[_lines(a["title"], a["title_at"], w)] = True
+            count += mark | titled[a["m_thread"]]
+        count[~ok[a["m_place"]]] = 0
+        most = int(count.max()) if len(count) else 0
+        need = most if loose else len(words)
+        return (np.flatnonzero(count >= need) if need and most >= need else np.empty(0, np.int64)), need or len(words)
+
+    def by_words(self, words, ok, loose, limit, ids):
+        """(matches, total, need) of typed(): places by how many different
+        people, their mentions the most upvoted first and `ids` at most."""
+        m, need = self.typed(words, ok, loose)
+        a = self.a
+        found = {}
+        for row in self._liked(m).tolist():
+            g = found.setdefault(int(a["m_place"][row]), [set(), {}])
+            g[0].add(int(a["m_person"][row]))
+            g[1].setdefault(int(np.searchsorted(a["comment_at"], row, "right")), int(a["m_id"][row]))
+        ranked = sorted(found.items(), key=lambda x: (-len(x[1][0]), self.keys[x[0]]))
+        return ([Match(p, len(g[0]), None, list(g[1].values())[:ids], len(g[1])) for p, g in ranked[:limit]],
+                len(ranked), need)
+
+    def _liked(self, m):
+        a = self.a
+        return m[np.lexsort((a["m_id"][m], -a["m_at"][m].astype(np.int64), -a["m_up"][m].astype(np.int64)))]
+
+
+def _nearest(far, rows, k):
+    """Those of `rows` with the smallest distances, about k of them (all that
+    share the last distance), in order of row."""
+    if len(rows) <= k:
+        return rows
+    d = far[rows]
+    return rows[d <= np.searchsorted(np.cumsum(np.bincount(d, minlength=1025)), k)]
+
+
+def _lines(blob, at, text):
+    """The indexes of the strings that hold `text`, of strings each ending
+    in a line break."""
+    hits = [m.start() for m in re.finditer(re.escape(text.encode("utf-8")), memoryview(blob))]
+    return np.unique(np.searchsorted(at, hits, "right") - 1) if hits else np.empty(0, np.int64)
+
+
+def _texts(blob, at):
+    raw = blob.tobytes()
+    at = at.tolist()
+    return [raw[a:b].decode("utf-8") for a, b in zip(at, at[1:])]
+
+
+# --- making the files --------------------------------------------------------
+
+def run_file(ids, codes):
+    """One row of search_codes as it is searched: the signs by column, since
+    a comparison reads the same eight bytes of every comment in turn."""
+    codes = np.frombuffer(codes, np.uint8).reshape(-1, searchcodec.CODE_BYTES)
+    signs = np.ascontiguousarray(codes[:, :searchcodec.SIGN_BYTES]).view(np.uint64)
+    return arrays.pack({"signs": np.ascontiguousarray(signs.T), "fine": codes[:, searchcodec.SIGN_BYTES:],
+                        "ids": np.frombuffer(ids, "<i8")})
+
+
+def join(serve, runs, codec, pause=0.0):
+    """What ties a city's mentions to its codes, and each place's profile: the
+    mean of the vectors of what is said about it, every comment shared among
+    the places it names. `pause`: rest between runs, for a process that is
+    answering requests meanwhile."""
+    comment, at = serve["comment"], serve["comment_at"]
+    n, places = len(comment), len(serve["place_people"])
+    ids = np.concatenate([r["ids"] for r in runs])
+    i = np.minimum(np.searchsorted(comment, ids), n - 1)
+    row_comment = np.where(comment[i] == ids, i, n).astype(np.int32)    # n: no comment that counts any more
+    comment_row = np.full(n + 1, -1, np.int32)
+    comment_row[row_comment] = np.arange(len(ids))
+    said = np.diff(at)
+    total, weight = np.zeros((places, searchcodec.KEPT), np.float32), np.zeros(places, np.float32)
+    first = 0
+    for r in runs:
+        rows = np.arange(first, first + len(r["ids"]))
+        c = row_comment[rows]
+        on = np.flatnonzero((c < n) & (comment_row[c] == rows))
+        first += len(rows)
+        m = arrays.spans(at, c[on])
+        own = np.repeat(on, said[c[on]])
+        w = (1 / said[row_comment[rows[own]]]).astype(np.float32)
+        p = serve["m_place"][m]
+        o = np.argsort(p, kind="stable")
+        if len(o):
+            p, w = p[o], w[o]
+            start = np.flatnonzero(np.r_[True, p[1:] != p[:-1]])
+            z = codec.decode(r["fine"])
+            total[p[start]] += np.add.reduceat(z[own[o]] * w[:, None], start)
+            weight[p[start]] += np.add.reduceat(w, start)
+        time.sleep(pause)
+    profiled = np.bincount(serve["m_place"], minlength=places) >= 2
+    profiled &= weight > 0
+    mean = total / np.maximum(weight, 1e-9)[:, None]
+    back = np.linalg.pinv(codec.doc)
+    mean /= (np.linalg.norm(mean @ back, axis=1, keepdims=True) + 1e-9)
+    if profiled.any():
+        mean -= mean[profiled].mean(0)
+    mean[~profiled] = 0
+    step = (np.abs(mean).max(0) / 127 + 1e-12).astype(np.float32)
+    return arrays.pack({
+        "row_comment": row_comment, "comment_row": comment_row[:-1],
+        "m_comment": np.repeat(np.arange(n, dtype=np.int32), said),
+        "profile": np.round(mean / step).astype(np.int8), "profile_step": step,
+        "profile_weight": np.linalg.norm(codec.query, axis=0).astype(np.float32), "profiled": profiled})
+
+
+class _File:
+    """A memory-mapped file of arrays, and the way to give its memory back."""
+
+    def __init__(self, path):
+        self.f = open(path, "rb")
+        self.map = mmap.mmap(self.f.fileno(), 0, access=mmap.ACCESS_READ)
+        self.arrays = arrays.unpack(self.map)
+
+    def rest(self):
+        # This process's share first, then the system's copy, which goes only
+        # when the other process has let go of it too. Linux only.
+        if hasattr(mmap, "MADV_DONTNEED") and hasattr(os, "posix_fadvise"):
+            self.map.madvise(mmap.MADV_DONTNEED)
+            os.posix_fadvise(self.f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+
+
+def _write(path, data):
+    """Whole or not at all: another process may be looking for it."""
+    tmp = f"{path}.{os.getpid()}"
+    with open(tmp, "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+@contextmanager
+def _one_at_a_time():
+    """Held while files are made, so that two processes starting together
+    fetch each file once. A lock of the system's, gone with its holder."""
+    with open(os.path.join(DIR, "lock"), "a+") as f:
+        try:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX)
+        except ImportError:                 # Windows: both fetch, and both are right
+            pass
+        yield
+
+
+# --- keeping up --------------------------------------------------------------
+
+_cities = {}                      # sub -> City; replaced whole, never changed
+_files = {}                       # path -> _File in use
+_thread = None
+_stop = threading.Event()
+_first = threading.Event()        # set once the home city was tried
+_listeners = []
+
+
+def current(sub):
+    """The city's data, or None while there is none here."""
+    return _cities.get(sub)
+
+
+def on_change(fn):
+    """fn(sub) runs on the watching thread after a city was loaded or replaced."""
+    _listeners.append(fn)
+
+
+def put(city):
+    _cities[city.sub] = city
+
+
+def forget():
+    """For tests, which swap databases under a running process."""
+    _cities.clear()
+    _files.clear()
+
+
+def _versions(conn):
+    """{sub: (serve version, vocab version, ((run, version), ...))}, from the
+    small columns: the packs themselves are stored beside the rows."""
+    codec = searchcodec.codec().version
+    with conn.cursor() as cur:
+        cur.execute("select subreddit, part, version from search_packs where format = %s and part in ('serve', 'vocab')",
+                    (FORMAT,))
+        packs = {(sub, part): v for sub, part, v in cur.fetchall()}
+        cur.execute("select subreddit, run, version from search_codes where codec = %s order by 1, 2", (codec,))
+        runs = {}
+        for sub, run, v in cur.fetchall():
+            runs.setdefault(sub, []).append((run, v))
+    return {sub: (v, packs[(sub, "vocab")], tuple(runs.get(sub, ())))
+            for (sub, part), v in packs.items() if part == "serve" and (sub, "vocab") in packs}
+
+
+def _open(path):
+    f = _files.get(path)
+    if f is None:
+        f = _files[path] = _File(path)
+    return f.arrays
+
+
+def _load(conn, sub, version, pause):
+    """The City for one version, its files fetched and made where missing."""
+    serve_v, vocab_v, runs_v = version
+    codec = searchcodec.codec()
+    path = lambda name: os.path.join(DIR, f"{sub}.{name}")
+
+    def fetch(sql, params):
+        with conn.cursor() as cur:
+            cur.execute(sql, params)
+            row = cur.fetchone()
+        if row is None:
+            raise LookupError(f"the search data of {sub} changed while it was read")
+        return row
+    pack = "select data from search_packs where subreddit = %s and part = %s and format = %s and version = %s"
+    serve_at, vocab_at = path(f"serve.{serve_v}"), path(f"vocab.{vocab_v}")
+    runs_at = [path(f"codes.{codec.version}.{run}.{v}") for run, v in runs_v]
+    join_at = path(f"join.{serve_v}.{zlib.crc32(repr((codec.version, runs_v)).encode()):08x}")
+    with _one_at_a_time():
+        for at, part, v in ((serve_at, "serve", serve_v), (vocab_at, "vocab", vocab_v)):
+            if not os.path.exists(at):
+                _write(at, zlib.decompress(fetch(pack, (sub, part, FORMAT, v))[0]))
+        for at, (run, v) in zip(runs_at, runs_v):
+            if not os.path.exists(at):
+                _write(at, run_file(*fetch("""select ids, codes from search_codes
+                                              where subreddit = %s and codec = %s and run = %s and version = %s""",
+                                           (sub, codec.version, run, v))))
+                time.sleep(pause)
+        serve, runs = _open(serve_at), [_open(p) for p in runs_at]
+        if runs and not os.path.exists(join_at):
+            _write(join_at, join(serve, runs, codec, pause))
+    joined = _open(join_at) if runs else None
+    city = City(sub, version, serve, runs, joined, vocab_at)
+    city.files = {serve_at, vocab_at, join_at, *runs_at}
+    return city
+
+
+def vocab_rows(city):
+    """The rows of the city's vocabulary (search.vocabulary_rows)."""
+    with open(city.vocab, "rb") as f:
+        return json.loads(f.read())
+
+
+def _tidy(sub, city):
+    """Let go of the files of the version before, and delete them. Another
+    process that still reads one keeps its own hold on it."""
+    for path in [p for p in _files if os.path.basename(p).startswith(sub + ".") and p not in city.files]:
+        _files.pop(path, None)
+    for name in os.listdir(DIR):
+        path = os.path.join(DIR, name)
+        # Young ones may be another process's next version, or half written.
+        if name.startswith(sub + ".") and path not in city.files:
+            try:
+                if time.time() - os.path.getmtime(path) > 120:
+                    os.remove(path)
+            except OSError:
+                pass                        # Windows, or gone already
+
+
+def sync(conn, pause=0.0):
+    """Bring every city up to date. The home city first: nearly every search
+    is there. A city that fails keeps its old copy and holds up no other."""
+    os.makedirs(DIR, exist_ok=True)
+    versions = _versions(conn)
+    changed = []
+    try:
+        for sub in sorted(versions, key=lambda s: (s != subreddits.HOME, s)):
+            old = _cities.get(sub)
+            if old is None or old.version != versions[sub]:
+                try:
+                    city = _load(conn, sub, versions[sub], 0.0 if old is None and sub == subreddits.HOME else pause)
+                except Exception as e:
+                    log.warning("search data of %s not loaded: %s: %s", sub, type(e).__name__, str(e)[:200])
+                    if conn.closed:
+                        raise
+                    conn.rollback()
+                    continue
+                if old is None and sub != subreddits.HOME:
+                    _rest(city)
+                put(city)
+                changed.append(sub)
+                for fn in _listeners:
+                    fn(sub)
+                _tidy(sub, city)
+            _first.set()
+    finally:
+        _first.set()
+    for sub in [s for s in _cities if s not in versions]:
+        del _cities[sub]
+    return changed
+
+
+def _rest(city):
+    """Give back the memory of a city's codes."""
+    for path in city.files:
+        f = _files.get(path)
+        if f is not None and ".codes." in os.path.basename(path):
+            f.rest()
+    city.resting = True
+
+
+def _watch(connect):
+    down = 0
+    while not _stop.is_set():
+        try:
+            conn = connect()
+            try:
+                sync(conn, pause=0.05)
+                down = 0
+            finally:
+                conn.close()
+            for city in list(_cities.values()):
+                if time.monotonic() - city.used < IDLE:
+                    city.resting = False
+                elif not getattr(city, "resting", False) and city.sub != subreddits.HOME:
+                    _rest(city)
+        except Exception as e:
+            # No tables yet, or a database that is starting: search goes on
+            # with what it has. Said once, not every CHECK seconds.
+            _first.set()
+            down += 1
+            if down == 1:
+                log.warning("search data not checked: %s: %s", type(e).__name__, str(e).strip()[:200])
+        _stop.wait(CHECK)
+
+
+def start(connect, wait=0.0):
+    """Begin watching, with connections from connect() that are this thread's
+    alone: a city takes longer to fetch than a request may hold one. Waits up
+    to `wait` seconds for the home city, so that a process that says it is
+    ready answers its first search from here."""
+    global _thread
+    if _thread is None or not _thread.is_alive():
+        _stop.clear()
+        _first.clear()
+        _thread = threading.Thread(target=_watch, args=(connect,), name="searchpack", daemon=True)
+        _thread.start()
+    _first.wait(wait)
+
+
+def stop():
+    _stop.set()

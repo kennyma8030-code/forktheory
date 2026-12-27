@@ -329,14 +329,12 @@ def make_city(conn, sub, w, facts):
     shown, shown_at = arrays.strings([json.dumps(
         [p["official"], p["cuisine"], p["borough"], p["people"], near[i], p["told"]], separators=(",", ":"))
         for i, p in enumerate(places)])
-    hashed = np.array([arrays.key_hash(p["key"]) for p in places], np.int64)
-    by_key = np.argsort(hashed)
+    texts = [name for name, _, _ in names]
     if len(w) and int(w["id"].max()) >= 1 << 31:
         raise RuntimeError("mention ids no longer fit the pack's int4: raise FORMAT and widen m_id")
 
     serve = {
         "place_key": keys, "place_key_at": keys_at, "place": shown, "place_at": shown_at,
-        "place_hash": hashed[by_key], "place_by_hash": by_key.astype(np.int32),
         "place_chain": np.array([p["chain"] for p in places], np.uint8),
         "place_people": np.array([p["people"] for p in places], np.int32),
         "place_best": _best(w, m_place, len(places)),
@@ -348,8 +346,23 @@ def make_city(conn, sub, w, facts):
         "term_m_at": arrays.groups(t, len(names)), "term_m": m.astype(np.int32),
         "term_p_at": arrays.groups(tt, len(names)), "term_p": tp[most].astype(np.int32),
         "term_people": people[most].astype(np.int32),
+        # Which terms are a phrase once case, accents and punctuation are
+        # folded away, and which hold a word, whatever its number.
+        **_index("phrase", [{search.fold(t)} for t in texts]),
+        **_index("word", [{search.stem(x) for x in search.fold(t).split()} for t in texts]),
     }
     return arrays.pack(serve), json.dumps(vocab, separators=(",", ":")).encode(), comments, w["id"][first]
+
+
+def _index(name, said):
+    """What finds terms by a text: the texts in order as one blob, and the
+    terms of each. said: a set of texts per term."""
+    pairs = sorted((x, t) for t, xs in enumerate(said) for x in xs if x)
+    order = {x: i for i, x in enumerate(dict.fromkeys(x for x, _ in pairs))}
+    blob, at = arrays.strings(list(order))
+    owner = np.array([order[x] for x, _ in pairs], np.int64)
+    return {name: blob, f"{name}_at": at, f"{name}_t_at": arrays.groups(owner, len(order)),
+            f"{name}_t": np.array([t for _, t in pairs], np.int32)}
 
 
 def _best(w, m_place, n):

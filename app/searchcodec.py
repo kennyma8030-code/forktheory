@@ -59,6 +59,18 @@ class Codec:
         return np.hstack([np.packbits(v > 0, axis=1), level[:, :WIDE], a[:, ::2] << 4 | a[:, 1::2],
                           b[:, ::4] << 6 | b[:, 1::4] << 4 | b[:, 2::4] << 2 | b[:, 3::4]])
 
+    def decode(self, fine):
+        """float32 (n, KEPT): where the comments of these codes lie along the
+        kept directions. Averages of it are as good as averages of vectors."""
+        half, quarter = fine[:, WIDE:WIDE + HALF // 2], fine[:, WIDE + HALF // 2:]
+        level = np.empty((len(fine), KEPT), np.float32)
+        level[:, :WIDE] = fine[:, :WIDE]
+        a, b = level[:, WIDE:WIDE + HALF], level[:, WIDE + HALF:]
+        a[:, ::2], a[:, 1::2] = half >> 4, half & 15
+        for i, shift in enumerate((6, 4, 2, 0)):
+            b[:, i::4] = quarter >> shift & 3
+        return (level + 0.5) * self.step + self.low
+
     def ask(self, q):
         """A query vector made ready to compare."""
         return Ask(self, np.asarray(q, np.float32))
@@ -67,7 +79,7 @@ class Codec:
 class Ask:
     def __init__(self, codec, q):
         self.signs = np.packbits(q > 0).view(np.uint64)
-        along = q @ codec.query
+        self.along = along = q @ codec.query
         w = along * codec.step
         # A level stands for the middle of its step.
         self.base = float(along @ (codec.low + codec.step / 2))
