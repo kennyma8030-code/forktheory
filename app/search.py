@@ -59,6 +59,8 @@ from dataclasses import dataclass, field
 import psycopg2
 import psycopg2.errors
 
+import subreddits
+
 from . import brief, geo, lexicon
 from . import parse as model_parse
 from . import queries, queryvec, searchcodec, searchpack
@@ -421,12 +423,15 @@ class _Unpickler(pickle.Unpickler):
 _CODE = f"{zlib.crc32(b''.join(p.read_bytes() for p in sorted(pathlib.Path(__file__).parent.glob('*.py')))):08x}"
 
 
+def _words_file(city):
+    return os.path.join(searchpack.DIR, f"{city.sub}.words.{zlib.crc32(repr(city.version).encode()):08x}.{_CODE}")
+
+
 def _packed(city):
     """The vocabulary from the rows a refresh counted, with no query. Making
     it takes a second or two and reading it back a fiftieth of that, so the
     first process to make it leaves it in a file for the other and for later."""
-    path = os.path.join(searchpack.DIR, f"{city.sub}.words.{zlib.crc32(repr(city.version).encode()):08x}.{_CODE}")
-    city.files.add(path)
+    path = _words_file(city)
     with searchpack.one_at_a_time(f"lock.{city.sub}"):
         try:
             with open(path, "rb") as f:
@@ -449,8 +454,14 @@ def _packed(city):
 
 def _city_changed(city):
     """On the thread that watches the search data: its words are ready before
-    anybody asks, at boot as after a refresh."""
-    _VOCAB.put(city.sub, _packed(city))
+    anybody asks, at boot as after a refresh. Read into memory are New York's
+    and those of a city somebody is searching. The others stay in their files,
+    a fiftieth of a second away: reading all seven and dropping six left 35 MB
+    of holes in each process that nothing filled again."""
+    path = _words_file(city)
+    city.files.add(path)
+    if city.sub == subreddits.HOME or _VOCAB.peek(city.sub) or not os.path.exists(path):
+        _VOCAB.put(city.sub, _packed(city))
 
 
 searchpack.on_change(_city_changed)
@@ -513,8 +524,11 @@ def vocabulary(sub):
     queueing to run the scans again. After that a stale copy is served while
     a thread replaces it, so no later search waits on those scans. Where the
     city's search data is here none of that happens (_city_changed)."""
-    v = _VOCAB.get(sub, lambda: _load(sub))
-    if searchpack.current(sub) is not None:
+    v, city = _VOCAB.get(sub, lambda: _load(sub)), searchpack.current(sub)
+    if city is not None:
+        if v.version != city.version:       # read just before the city's data came or changed
+            _VOCAB.discard(sub)
+            v = _VOCAB.get(sub, lambda: _load(sub))
         return v
     if time.monotonic() - v.checked > VOCAB_CHECK:
         with _refreshing_lock:

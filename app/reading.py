@@ -1267,8 +1267,9 @@ def _say(r, m):
         n = sum(1 for k in known if k in m.people and m.people[k] >= 5)
         of = max(1, sum(1 for v in m.people.values() if v >= 5))
         return f"known for {max(1, round(100 * n / of))}% of places here" if n else ""
-    hours, price = share(m.hours), share(m.price)
     kinds = {k for k, _, _ in r.include}
+    asked = kinds | {k for k, _, _ in r.exclude}        # counted only where it is said: it goes over every place
+    hours, price = (share(known) if kind in asked else "" for kind, known in (("hours", m.hours), ("price", m.price)))
     if _ALLERGIC.search(r.text) or any(_ALLERGIC.search(l) for k, l, _ in r.include if k == "diet"):
         r.notes.append("What is safe with an allergy is known here only from what commenters say, so ask the restaurant.")
     if "hours" in kinds:

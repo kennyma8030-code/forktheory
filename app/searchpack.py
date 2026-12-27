@@ -53,7 +53,7 @@ log = logging.getLogger("uvicorn.error")
 FORMAT = 1                        # serving_search.FORMAT, which writes them
 DIR = os.environ.get("SEARCH_PACK_DIR") or os.path.join(tempfile.gettempdir(), "nyceats-search")
 CHECK = 20.0
-IDLE = 900.0
+IDLE = 300.0
 COMING = 8.0                      # how long a search waits for a city that is being loaded
 
 # How a search decides which comments count. All measured on the judged
@@ -106,8 +106,7 @@ class City:
         self.files = set()
         self.a = a = serve
         self.places = len(a["place_people"])
-        self.keys = _texts(a["place_key"], a["place_key_at"])
-        self.index = {k: i for i, k in enumerate(self.keys)}
+        self._keys = self._index = None
         self.chain = a["place_chain"].astype(bool)
         # Codes: signs (16, n) and fine (n, 256) per run, and where each
         # run's first comment is in the row numbers of `joined`.
@@ -117,6 +116,23 @@ class City:
         self.meaning = bool(self.runs) and joined is not None
 
     # -- places
+
+    # The places' names as Python has them, made when a search needs them and
+    # dropped while nobody searches the city: 25 MB for all seven.
+
+    @property
+    def keys(self):
+        keys = self._keys
+        if keys is None:
+            keys = self._keys = _texts(self.a["place_key"], self.a["place_key_at"])
+        return keys
+
+    @property
+    def index(self):
+        index = self._index
+        if index is None:
+            index = self._index = {k: i for i, k in enumerate(self.keys)}
+        return index
 
     def allowed(self, include=(), exclude=(), chains=False):
         """Which places a search may show: bool per place. include: one set of
@@ -168,8 +184,8 @@ class City:
     def says(self, wishes):
         """What is said of the places in the query's own words. A wish is a
         tuple of phrases any of which will do, or a single word, which a
-        longer term may hold. (bool per mention: says every wish itself, as a
-        dish or a descriptor; per place, 0 to 1: how many people said each)."""
+        longer term may hold. (the mentions that say every wish themselves, as
+        a dish or a descriptor; per place, 0 to 1: how many people said each)."""
         a, mark, told = self.a, None, np.zeros(self.places, np.float32)
         for wish in wishes:
             if isinstance(wish, str):
@@ -182,7 +198,7 @@ class City:
             both = np.unique(a["m_place"][m].astype(np.int64) << 32 | a["m_person"][m])
             people = np.bincount(both >> 32, minlength=self.places)
             told += np.minimum(1, np.log1p(people) / np.log1p(MANY)) / len(wishes)
-        return mark, told
+        return np.flatnonzero(mark), told
 
     def term_places(self, phrase):
         """[(entity key, people)] who said this folded phrase of a place, as a
@@ -229,33 +245,41 @@ class City:
         z = self.j["profile"][row].astype(np.float32) @ (ask.along * self.j["profile_step"])
         return np.where(row >= 0, z, 0)
 
+    def _candidates(self, far, ok):
+        """The CANDIDATES rows with the smallest distances among those that
+        speak of a place in `ok`. Whether they do is asked only of the
+        nearest few thousand, and of more where a filter leaves too few:
+        asking it of every row took longer than the distances themselves."""
+        a, within = self.a, np.cumsum(np.bincount(far, minlength=1025))
+        for n in (3 * CANDIDATES, 20 * CANDIDATES, len(far)):
+            rows = np.flatnonzero(far <= np.searchsorted(within, min(n, len(far))))
+            rows = rows[self.j["row_comment"][rows] < len(a["comment"])]
+            comments = self.j["row_comment"][rows]
+            shown = ok[a["m_place"][arrays.spans(a["comment_at"], comments)]]
+            said = a["comment_at"][comments + 1] - a["comment_at"][comments]
+            rows = rows[np.bincount(np.repeat(np.arange(len(rows)), said)[shown], minlength=len(rows)) > 0]
+            if len(rows) >= CANDIDATES or n >= len(far):
+                return _nearest(far, rows, CANDIDATES)
+
     def near(self, ask, ok, limit, wishes=()):
         """The places whose comments are nearest the query in meaning, by how
         many different people wrote one: (matches, total)."""
         self.used = time.monotonic()
         a, j = self.a, self.j
-        ok_m = ok[a["m_place"]]
-        wanted = np.zeros(len(a["comment"]) + 1, bool)          # the last is no comment
-        wanted[j["m_comment"][ok_m]] = True
-        wanted[-1] = False
-        can = wanted[j["row_comment"]]
-        rows = np.flatnonzero(can)
-        says, told = self.says(wishes) if wishes else (None, None)
-        if says is not None:
-            says &= ok_m
-        if len(rows) > CANDIDATES:
-            far = self._distance(ask.signs)
-            rows = _nearest(far, rows, CANDIDATES)
-            if says is not None and says.any():
-                own = np.unique(j["comment_row"][j["m_comment"][says]])
-                rows = np.union1d(rows, _nearest(far, own[own >= 0], SAYING))
+        says, told = self.says(wishes) if wishes else (np.empty(0, np.int64), None)
+        far = self._distance(ask.signs)
+        rows = self._candidates(far, ok)
+        if len(says):
+            says = says[ok[a["m_place"][says]]]
+            own = np.unique(j["comment_row"][j["m_comment"][says]])
+            rows = np.union1d(rows, _nearest(far, own[own >= 0], SAYING))
         if not len(rows):
             return [], 0
         similar = self._similar(ask, rows)
         comments = j["row_comment"][rows]
         m = arrays.spans(a["comment_at"], comments)
         near = np.repeat(similar, a["comment_at"][comments + 1] - a["comment_at"][comments])
-        keep = ok_m[m]
+        keep = ok[a["m_place"][m]]
         m, near = m[keep], near[keep]
         places, which = np.unique(a["m_place"][m], return_inverse=True)
         fit = FIT * self._fit(ask, places)
@@ -263,8 +287,8 @@ class City:
             fit += TOLD * told[places]
         score = near + fit[which]
         floor = score.max() - BAND
-        if says is not None:
-            score = score + SAID * says[m]
+        if len(says):
+            score = score + SAID * np.isin(m, says)
         keep = np.flatnonzero(score >= floor)
         if len(keep) > COUNTED:
             keep = keep[np.argpartition(-score[keep], COUNTED)[:COUNTED]]
@@ -511,7 +535,7 @@ def _large_blocks_apart():
     keep them in its heap instead, where they leave holes."""
     libc = _libc()
     if libc is not None:
-        libc.mallopt(-3, int(os.environ.get("BIGT", 4 << 20)))           # M_MMAP_THRESHOLD
+        libc.mallopt(-3, int(os.environ.get("BIGT", 128 << 10)))           # M_MMAP_THRESHOLD
 
 
 _cities = {}                      # sub -> City; replaced whole, never changed
@@ -738,11 +762,14 @@ def _discard(sub):
 
 
 def _rest(city):
-    """Give back the memory of a city's codes and words."""
+    """Give back the memory of a city nobody searches: its files', and of
+    what was made from them. Its next search has it all back in a twentieth
+    of a second."""
     for path in city.files:
         f = _files.get(path)
-        if f is not None and ".codes." in os.path.basename(path):
+        if f is not None:
             f.rest()
+    city._keys = city._index = None
     for fn in _resters:
         fn(city.sub)
     city.resting = True
