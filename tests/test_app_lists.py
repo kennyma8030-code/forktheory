@@ -487,6 +487,24 @@ class Fresh(MemoryCase):
         self.assertIsNotNone(ready.ANSWERS.get("other"))
         self.assertIn("Omega's Bar", {i["name"] for i in self.client.get(url).json()["items"]})
 
+    def test_a_topic_asked_for_between_a_new_pack_and_its_loading(self):
+        self.load()
+        url = "/api/ledger?window=365&topic=pizza"
+        want = self.client.get(url).json()
+        lists.STORE._replaced()
+        build(self.conn)
+        # The look comes while the reader waits, who is then not sent to the views.
+        with mock.patch.object(lists.time, "sleep", side_effect=lambda _: self.load()) as waited, \
+                mock.patch.object(queries, "ledger_page", side_effect=AssertionError("from the views")):
+            self.assertEqual(self.client.get(url).json(), want)
+        self.assertEqual(waited.call_count, 1)
+        # One that never comes is not waited for: the topics are the older.
+        self.q("update topic_packs set built_at = built_at - interval '1 hour'")
+        self.addCleanup(build, self.conn)
+        lists.STORE._replaced()
+        with mock.patch.object(lists.time, "sleep", side_effect=AssertionError("waited")):
+            self.assertEqual(self.client.get(url).json()["items"], want["items"])
+
     def test_a_topic_kept_does_not_keep_the_city(self):
         self.load()
         self.client.get("/api/ledger?window=365&topic=pizza")

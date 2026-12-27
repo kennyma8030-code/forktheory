@@ -479,32 +479,38 @@ _TOPICS = RankCache(3600.0, 8, 8.0)
 def _city(sub, topic=None):
     """The city to answer from, with only its mentions under `topic` where
     one is given; None where the views must answer."""
-    city = STORE.city(sub)
-    if city is None or topic is None:
-        return city
+    if topic is None:
+        return STORE.city(sub)
+    text, city = topic.lower(), None
 
     def find():
         with connection() as conn:
             row = fetch_one(conn, """
-                select built_at, mention_ids, thread_of, titles_json from topic_packs
-                where subreddit = %s and built_at = %s
-            """, (sub, city.version))
-            if row is None:
-                # Packed again since this city was loaded: the views, once.
-                return None
+                select built_at, mention_ids, thread_of, titles_json from topic_packs where subreddit = %s
+            """, (sub,))
+            if row is None or row["built_at"] != city.version:
+                return row is not None and row["built_at"] > city.version
             # The places where anyone said it; which of their mentions did is
             # quicker looked up here than sent as a row each.
             rows = fetch_all(conn, """
                 select ids, words from list_places where subreddit = %s and words like %s
             """, (sub, queries.like_pattern(text)))
         return pack.Topics(row).under(city, text, pack.spoken(rows, text))
-    text = topic.lower()
-    key = (sub, city.version, text)
-    found = _TOPICS.get(key, find, on_timeout=find)
-    if found is None:
+    for _ in range(int(2 * POLL) + 4):
+        city = STORE.city(sub)
+        if city is None:
+            return None
+        key = (sub, city.version, text)
+        found = _TOPICS.get(key, find, on_timeout=find)
+        if not isinstance(found, bool):
+            return city.only(found)
         _TOPICS.discard(key)
-        return None
-    return city.only(found)
+        if not found:
+            return None
+        # Packed again since this city was loaded. The new pack is here at the
+        # keeper's next look, and the views take longer than that.
+        time.sleep(0.5)
+    return None
 
 
 # ------------------------------------------------------------- narrowing a list
