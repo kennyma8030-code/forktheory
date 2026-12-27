@@ -1,7 +1,9 @@
 """How an answer leaves the server: whole, once, and as small as it goes.
 
 Wire is a middleware (app/main.py) that does four things to a GET's answer,
-all of them about the trip to the browser and none about what it says:
+all of them about the trip to the browser and none about what it says (and it
+turns away an address no page of the site would ask, before anything reads,
+logs or keeps it):
 
   * It lets the route finish before the first byte is sent. FastAPI gives a
     route's database connection back only once its answer has been sent, so a
@@ -30,6 +32,7 @@ import hashlib
 
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.responses import JSONResponse
 
 # Below this an answer fits in one packet either way.
 MIN_SIZE = 1024
@@ -38,6 +41,10 @@ MIN_SIZE = 1024
 THREAD_SIZE = 64 * 1024
 # Level 9 is five times slower than 6 and saves two or three percent.
 LEVEL = 6
+# The longest address answered. The longest the site itself asks, a search of
+# 200 characters in an alphabet that takes nine letters to write each, is
+# under a quarter of it.
+MAX_URL = 8 * 1024
 
 
 def accepts(header, coding):
@@ -95,6 +102,9 @@ class Wire:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             await self.app(scope, receive, send)
+            return
+        if len(scope.get("raw_path") or b"") + len(scope.get("query_string", b"")) > MAX_URL:
+            await JSONResponse({"detail": "that address is too long"}, 414)(scope, receive, send)
             return
 
         start = None        # the headers, held until the body is whole

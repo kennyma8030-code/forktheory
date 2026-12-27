@@ -15,27 +15,29 @@ what was kept of it is emptied (forget); and the clock, because the window a
 count covers slides with it. It slides in steps of STEP, the same for every
 worker (moment), so two workers asked the same thing say the same bytes under
 the same name, and a browser that was told by one is told by the other that
-it has it already. When a step has passed, the next request still gets the
-old answer at once and a thread of its own works it out again behind it; one
-two steps old is not served.
+it has it already. An answer from before the last step is not served: to work
+it out again takes a few milliseconds, which is less than it is worth to have
+a list and its pins, asked for one after the other, disagree on the numbers.
+
+What is kept is bounded in every way a caller could make it grow: only for
+the parameters its route knows, only for a query of a sensible length, and
+with the query and the entry itself counted in what it weighs.
 
 Nothing kept here may hold a comment: one found deleted must lose its link at
 once, and this does not hear of it. app/pagecache.py does.
 """
 
 import gzip
-import logging
 import threading
 import time
-from collections import OrderedDict
-from concurrent.futures import Future, ThreadPoolExecutor
+from collections import Counter, OrderedDict
+from concurrent.futures import Future
+from urllib.parse import parse_qsl
 
 from starlette.datastructures import Headers
 from starlette.responses import Response
 
 from . import wire
-
-log = logging.getLogger("uvicorn.error")
 
 # What leaves a window at its far end leaves it up to this late: an hour in a
 # week, a month or a year. What is new is counted as soon as it is packed.
@@ -43,6 +45,12 @@ STEP = 3600                                                  # TUNE
 # All answers of one worker together, compressed. A page of a list is about
 # 10 KB, a city's pins 60, so this is a few hundred of them.
 MAX_BYTES = 12 * 1024 * 1024
+MAX_ENTRIES = 2000
+# What one entry takes beside its body and its query, about.
+OVERHEAD = 1024
+# A query longer than this is answered and not kept. Every filter at once is
+# about half of it.
+MAX_QUERY = 1024
 # How long one request waits for another's working out before doing its own.
 WAIT = 5.0
 
@@ -79,75 +87,67 @@ class Answer:
         return Response(self.body(), media_type="application/json", headers=out)
 
 
-class _Kept:
-    __slots__ = ("answer", "make", "of", "at", "busy")
-
-    def __init__(self, answer, make, of, at):
-        self.answer, self.make, self.of, self.at, self.busy = answer, make, of, at, False
-
-
 class Answers:
     """Answers by (path, query string), the least recently asked for going
-    first when they weigh more than `max_bytes`."""
+    first when there are more than `max_entries` or they weigh more than
+    `max_bytes`."""
 
-    def __init__(self, max_bytes=MAX_BYTES, clock=time.time):
-        self.max_bytes, self.clock = max_bytes, clock
+    def __init__(self, max_bytes=MAX_BYTES, max_entries=MAX_ENTRIES, clock=time.time):
+        self.max_bytes, self.max_entries, self.clock = max_bytes, max_entries, clock
         self._lock = threading.Lock()
-        self._by = OrderedDict()
+        self._by = OrderedDict()    # key -> (answer, what it is about, the step it is of)
         self._bytes = 0
-        self._round = 0
-        self._making = {}           # (key, round) -> the Future of one being worked out
-        # One thread: these are worked out from memory, a few milliseconds
-        # each, and are not what a worker's time should go to.
-        self._later = ThreadPoolExecutor(1, thread_name_prefix="answers")
+        # How often everything, anything, and each city's was forgotten.
+        self._all, self._any, self._of = 0, 0, Counter()
+        self._making = {}           # (key, round, step) -> the Future of one being worked out
+
+    def _round(self, of):
+        """With the lock held: what an answer about `of` is worked out in.
+        It ends when that is forgotten, and not when another city is."""
+        return self._all, self._any if of is None else self._of[of]
 
     def get(self, key):
-        """The answer to `key` if one is kept, seeing to it that an old one
-        is replaced; or None."""
+        """The answer to `key` if one is kept and still right, or None."""
         with self._lock:
             kept = self._by.get(key)
             if kept is None:
                 return None
-            age = moment(self.clock()) - kept.at
-            if not 0 <= age < 2 * STEP:
+            if kept[2] != moment(self.clock()):
                 self._drop(key)
                 return None
             self._by.move_to_end(key)
-            again = age > 0 and not kept.busy
-            if again:
-                kept.busy = True
-                asked_in = self._round
-        if again:
-            self._later.submit(self._again, key, kept, asked_in)
-        return kept.answer
+            return kept[0]
 
     def make(self, key, make, of=None):
-        """make() -> Answer, kept under `key`. make() is kept too, to work
-        the answer out again when it has aged; it returns None when it no
-        longer can (the packs are gone), and then nothing is kept. `of` is
-        what the answer is about, for forget(); None is about everything.
+        """make() -> Answer, kept under `key`, or only made where that is None
+        (key_of). It returns None when it cannot (the packs are gone), and
+        then nothing is kept. `of` is what the answer is about, for forget();
+        None is about everything.
 
         Asked for by many at once, it is worked out by the first of them: just
         after a city's new pack that is everyone who is reading, and a city's
         names are sixty milliseconds of one processor."""
+        if key is None:
+            return make()
+        # Before it is worked out, so that a step in between has it made again.
+        at = moment(self.clock())
         with self._lock:
-            asked_in = self._round
             # Under its round, so that nobody waits for one already out of date.
-            flight = self._making.get((key, asked_in))
+            asked_in = self._round(of)
+            job = (key, asked_in, at)
+            flight = self._making.get(job)
             first = flight is None
             if first:
-                flight = self._making[key, asked_in] = Future()
+                flight = self._making[job] = Future()
         if not first:
             try:
                 return flight.result(WAIT)
             except TimeoutError:
                 return make()
-        # Before it is worked out, so that a step in between has it made again.
-        at = moment(self.clock())
         try:
             answer = make()
             if answer is not None:
-                self._put(key, answer, make, of, asked_in, at)
+                self._put(key, answer, of, asked_in, at)
             flight.set_result(answer)
             return answer
         except BaseException as e:
@@ -155,46 +155,38 @@ class Answers:
             raise
         finally:
             with self._lock:
-                del self._making[key, asked_in]
+                del self._making[job]
 
-    def _again(self, key, kept, asked_in):
-        at = moment(self.clock())
-        try:
-            answer = kept.make()
-        except Exception:
-            # The old one stands for its second step, and is tried again.
-            log.exception("could not renew the answer to %.200r", key)
-            kept.busy = False
-            return
-        if answer is None:
-            with self._lock:
-                if self._by.get(key) is kept:
-                    self._drop(key)
-        else:
-            self._put(key, answer, kept.make, kept.of, asked_in, at)
-
-    def _put(self, key, answer, make, of, asked_in, at):
+    def _put(self, key, answer, of, asked_in, at):
         with self._lock:
             # Worked out from what forget() has since thrown away.
-            if asked_in != self._round:
+            if asked_in != self._round(of):
                 return
             if key in self._by:
                 self._drop(key)
-            self._by[key] = _Kept(answer, make, of, at)
-            self._bytes += len(answer.packed)
-            while self._bytes > self.max_bytes and len(self._by) > 1:
+            self._by[key] = (answer, of, at)
+            self._bytes += self._weight(key, answer)
+            while len(self._by) > self.max_entries or self._bytes > self.max_bytes and len(self._by) > 1:
                 self._drop(next(iter(self._by)))
+
+    @staticmethod
+    def _weight(key, answer):
+        return len(answer.packed) + sum(map(len, key)) + OVERHEAD
 
     def _drop(self, key):
         """With the lock held."""
-        self._bytes -= len(self._by.pop(key).answer.packed)
+        self._bytes -= self._weight(key, self._by.pop(key)[0])
 
     def forget(self, of=None):
         """Everything kept is from before, or everything about `of`: keep
         none of it, nor anything being worked out at this moment."""
         with self._lock:
-            self._round += 1
-            for key in [k for k, kept in self._by.items() if of is None or kept.of in (None, of)]:
+            self._any += 1
+            if of is None:
+                self._all += 1
+            else:
+                self._of[of] += 1
+            for key in [k for k, kept in self._by.items() if of is None or kept[1] in (None, of)]:
                 self._drop(key)
 
     def __len__(self):
@@ -205,8 +197,27 @@ class Answers:
 ANSWERS = Answers()
 
 
+_known = {}         # a route's path -> the names of the parameters it takes
+
+
+def _names(dependant):
+    return {p.alias for p in dependant.query_params}.union(*map(_names, dependant.dependencies))
+
+
 def key_of(scope):
-    return scope["path"], scope.get("query_string", b"")
+    """What an answer is kept under, or None where it is not to be: under a
+    parameter that no route reads the same answer could be kept without end."""
+    query = scope.get("query_string", b"")
+    if len(query) > MAX_QUERY:
+        return None
+    route = scope.get("route")
+    if query and route is not None:
+        names = _known.get(route.path)
+        if names is None:
+            names = _known[route.path] = _names(route.dependant)
+        if any(name not in names for name, _ in parse_qsl(query.decode("latin-1"), keep_blank_values=True)):
+            return None
+    return scope["path"], query
 
 
 class Ready:
@@ -220,7 +231,9 @@ class Ready:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope["method"] == "GET":
-            answer = ANSWERS.get(key_of(scope))
+            # Before there is a route, so whatever it is called: what may not
+            # be kept is not found.
+            answer = ANSWERS.get((scope["path"], scope.get("query_string", b"")))
             if answer is not None:
                 await answer.response(Headers(scope=scope))(scope, receive, send)
                 return

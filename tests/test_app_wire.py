@@ -129,6 +129,11 @@ class WireCase(unittest.TestCase):
         other = self.client.get("/api/long", headers={"If-None-Match": '"something else"'})
         self.assertEqual(other.status_code, 200)
 
+    def test_an_absurd_address_is_turned_away(self):
+        self.assertEqual(self.client.get("/api/long?q=" + "x" * 9000).status_code, 414)
+        self.assertEqual(self.client.get("/" + "x" * 9000).status_code, 414)
+        self.assertNotEqual(self.client.get("/api/long?q=" + "x" * 2000).status_code, 414)
+
     def test_the_routes_own_words_on_keeping_stand(self):
         self.assertEqual(self.client.get("/api/kept").headers["cache-control"], "public, max-age=300")
         r = self.client.get("/api/named")

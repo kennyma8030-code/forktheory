@@ -290,6 +290,10 @@ class Without(MemoryCase):
 class Sending(MemoryCase):
     def setUp(self):
         super().setUp()
+        # A clock that does not step between two requests of a test.
+        still = mock.patch.object(ready.time, "time", return_value=ready.time.time())
+        still.start()
+        self.addCleanup(still.stop)
         self.load()
 
     def test_the_second_answer_is_the_first_one_kept(self):
@@ -333,6 +337,15 @@ class Sending(MemoryCase):
             self.client.get("/api/ledger/pins?window=30&" + f)
         self.assertEqual(len(ready.ANSWERS), 0)
 
+    def test_nor_what_a_caller_makes_up(self):
+        for made_up in ("window=365&junk=1", "junk=" + "x" * 500, "window=365&" + "need=food:0.1&" * 100):
+            got = self.client.get("/api/ledger?" + made_up)
+            self.assertIn(got.status_code, (200, 422), got.text[:200])
+        self.assertEqual(len(ready.ANSWERS), 0)
+        for kept in ("/api/ledger?window=365&cuisine=Pizza&subreddit=" + HOME, "/api/cities", "/api/names?v=3&min_mentions=2"):
+            self.client.get(kept)
+        self.assertEqual({path for path, _ in ready.ANSWERS._by}, {"/api/ledger", "/api/cities", "/api/names"})
+
     def test_the_gate_and_the_limit_come_first(self):
         order = [m.cls.__name__ for m in main.app.user_middleware]
         self.assertEqual(order[-1], "Ready")
@@ -367,34 +380,36 @@ class Kept(unittest.TestCase):
         self.done.set()
         return Answer(b"answer %d" % self.made)
 
-    def settle(self):
-        self.kept._later.submit(lambda: None).result(5)
-
-    def test_an_old_answer_is_served_while_a_new_one_is_made(self):
+    def test_an_answer_stands_until_the_clock_steps(self):
         self.kept.make("k", self.make)
         self.now = ready.STEP - 1
         self.assertEqual(self.kept.get("k").body(), b"answer 1")
-        self.settle()
-        self.assertEqual(self.made, 1)
-        self.now = ready.STEP + 1
-        self.assertEqual(self.kept.get("k").body(), b"answer 1")
-        self.settle()
-        self.assertEqual((self.kept.get("k").body(), self.made), (b"answer 2", 2))
+        # Not even once more: a list and its pins must be of the same step.
+        self.now = ready.STEP
+        self.assertIsNone(self.kept.get("k"))
+        self.assertEqual((len(self.kept), self.kept._bytes), (0, 0))
 
-    def test_a_very_old_one_is_not_served(self):
-        self.kept.make("k", self.make)
-        self.now = 2 * ready.STEP
+    def test_a_step_while_it_is_worked_out_has_it_made_again(self):
+        def slow():
+            self.now = ready.STEP
+            return self.make()
+        self.kept.make("k", slow)
         self.assertIsNone(self.kept.get("k"))
 
-    def test_one_that_cannot_be_renewed_stands_and_is_tried_again(self):
-        self.kept.make("k", self.make)
-        self.now = ready.STEP + 1
-        self.kept._by["k"].make = mock.Mock(side_effect=RuntimeError("no database"))
-        for tries in (1, 2):
-            with self.assertLogs("uvicorn.error"):
-                self.assertEqual(self.kept.get("k").body(), b"answer 1")
-                self.settle()
-            self.assertEqual(self.kept._by["k"].make.call_count, tries)
+    def test_another_citys_new_pack_does_not_throw_away_what_is_being_made(self):
+        def slow(sub):
+            self.kept.forget(sub)
+            return self.make()
+        self.kept.make("a", lambda: slow("y"), "x")
+        self.kept.make("b", lambda: slow("x"), "x")
+        self.kept.make("cities", lambda: slow("y"))
+        self.assertEqual([self.kept.get(k) is not None for k in ("a", "b", "cities")], [False, False, False])
+        self.kept.make("a", lambda: slow("y"), "x")
+        self.assertIsNotNone(self.kept.get("a"))
+
+    def test_what_may_not_be_kept_is_only_made(self):
+        self.assertEqual(self.kept.make(None, self.make).body(), b"answer 1")
+        self.assertEqual((len(self.kept), self.kept._making), (0, {}))
 
     def test_many_at_once_have_it_worked_out_once(self):
         going, go = threading.Event(), threading.Event()
@@ -432,17 +447,26 @@ class Kept(unittest.TestCase):
             self.kept.make(key, self.make, of)
         self.kept.forget("x")
         self.assertEqual([self.kept.get(k) is not None for k in ("a", "b", "cities")], [False, True, False])
-        self.assertEqual(self.kept._bytes, 8)
+        self.assertEqual(self.kept._bytes, 8 + 1 + ready.OVERHEAD)
         self.kept.forget()
         self.assertEqual((len(self.kept), self.kept._bytes), (0, 0))
 
     def test_no_more_than_its_share_of_memory(self):
         for n in range(40):
-            self.kept.make(n, lambda: Answer(b"x" * 900))
+            self.kept.make(f"{n:02}", lambda: Answer(b"x" * 900))
         self.assertLessEqual(self.kept._bytes, 10_000)
-        self.assertEqual(len(self.kept), 11)
-        self.assertIsNone(self.kept.get(0))
-        self.assertIsNotNone(self.kept.get(39))
+        self.assertEqual(len(self.kept), 5)
+        self.assertIsNone(self.kept.get("00"))
+        self.assertIsNotNone(self.kept.get("39"))
+
+    def test_a_long_question_weighs_what_it_is_and_small_ones_are_counted(self):
+        self.kept.make("k" * 20_000, self.make)
+        self.kept.make("next", self.make)
+        self.assertIsNone(self.kept.get("k" * 20_000))
+        few = Answers(max_entries=3, clock=lambda: self.now)
+        for n in range(9):
+            few.make(str(n), self.make)
+        self.assertEqual(len(few), 3)
 
     def test_a_large_answer_is_gzip_and_a_small_one_is_not(self):
         body = b"a list " * 1000
