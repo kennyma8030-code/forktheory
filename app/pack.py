@@ -179,6 +179,7 @@ class City:
         self.places = sum(1 for f in self.flags if f & FLAGS["listed"])
         self._boards = {}
         self._kept = {}
+        self._averages = None
 
     # ------------------------------------------------------------ one place
     def cuisine(self, i):
@@ -246,6 +247,8 @@ class City:
     def averages(self):
         """The mean percent positive of the rated places, overall and for each
         category that has any (queries.city_averages, routers/public.cities)."""
+        if self._averages is not None:
+            return self._averages
         shares = {"overall": [], **{c: [] for c in CATEGORIES}}
         for i, f in enumerate(self.flags):
             pos, neg = self.rating[i * _RATING], self.rating[i * _RATING + 1]
@@ -255,7 +258,8 @@ class City:
             _, code, pos, neg, _ = self._categories[at * 5:at * 5 + 5]
             if code & 8 and pos + neg:
                 shares[CATEGORIES[code & 7]].append(pos / (pos + neg))
-        return {name: round(math.fsum(v) / len(v) * 100, 1) for name, v in shares.items() if v}
+        self._averages = {name: round(math.fsum(v) / len(v) * 100, 1) for name, v in shares.items() if v}
+        return self._averages
 
     # ----------------------------------------------------------- the counts
     def place_counts(self, i, window, now):

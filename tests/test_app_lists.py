@@ -337,14 +337,19 @@ class Sending(MemoryCase):
             self.client.get("/api/ledger/pins?window=30&" + f)
         self.assertEqual(len(ready.ANSWERS), 0)
 
-    def test_nor_what_a_caller_makes_up(self):
-        for made_up in ("window=365&junk=1", "junk=" + "x" * 500, "window=365&" + "need=food:0.1&" * 100):
-            got = self.client.get("/api/ledger?" + made_up)
-            self.assertIn(got.status_code, (200, 422), got.text[:200])
-        self.assertEqual(len(ready.ANSWERS), 0)
+    def test_what_a_caller_makes_up_is_not_worked_out_or_kept_again(self):
+        plain = self.client.get("/api/ledger?window=365")
+        with mock.patch.object(lists, "ledger", side_effect=AssertionError("worked out again")):
+            for made_up in ("window=365&junk=1", "junk=" + "x" * 5000 + "&window=365", "&&window=365&=&a"):
+                self.assertEqual(self.client.get("/api/ledger?" + made_up).content, plain.content)
+        self.assertEqual(len(ready.ANSWERS), 1)
+        # One the route does read, said a hundred times, is only answered.
+        self.assertEqual(self.client.get("/api/ledger?window=365&" + "need=food&" * 200).status_code, 200)
+        self.assertEqual(len(ready.ANSWERS), 1)
         for kept in ("/api/ledger?window=365&cuisine=Pizza&subreddit=" + HOME, "/api/cities", "/api/names?v=3&min_mentions=2"):
             self.client.get(kept)
         self.assertEqual({path for path, _ in ready.ANSWERS._by}, {"/api/ledger", "/api/cities", "/api/names"})
+        self.assertIn(("/api/names", b"v=3&min_mentions=2"), ready.ANSWERS._by)
 
     def test_the_gate_and_the_limit_come_first(self):
         order = [m.cls.__name__ for m in main.app.user_middleware]

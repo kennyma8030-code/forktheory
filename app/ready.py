@@ -19,7 +19,7 @@ it has it already. An answer from before the last step is not served: to work
 it out again takes a few milliseconds, which is less than it is worth to have
 a list and its pins, asked for one after the other, disagree on the numbers.
 
-What is kept is bounded in every way a caller could make it grow: only for
+What is kept is bounded in every way a caller could make it grow: under
 the parameters its route knows, only for a query of a sensible length, and
 with the query and the entry itself counted in what it weighs.
 
@@ -32,7 +32,7 @@ import threading
 import time
 from collections import Counter, OrderedDict
 from concurrent.futures import Future
-from urllib.parse import parse_qsl
+from urllib.parse import unquote_plus
 
 from starlette.datastructures import Headers
 from starlette.responses import Response
@@ -129,6 +129,10 @@ class Answers:
         names are sixty milliseconds of one processor."""
         if key is None:
             return make()
+        # The middleware looked under what was asked, word for word.
+        kept = self.get(key)
+        if kept is not None:
+            return kept
         # Before it is worked out, so that a step in between has it made again.
         at = moment(self.clock())
         with self._lock:
@@ -205,19 +209,18 @@ def _names(dependant):
 
 
 def key_of(scope):
-    """What an answer is kept under, or None where it is not to be: under a
-    parameter that no route reads the same answer could be kept without end."""
+    """What the answer to a request is kept under, or None where it is not to
+    be. A parameter the route does not read is left out of it: it changes
+    nothing in the answer, and would otherwise have the same one worked out
+    and kept again for every word a caller makes up."""
     query = scope.get("query_string", b"")
-    if len(query) > MAX_QUERY:
-        return None
-    route = scope.get("route")
-    if query and route is not None:
-        names = _known.get(route.path)
-        if names is None:
-            names = _known[route.path] = _names(route.dependant)
-        if any(name not in names for name, _ in parse_qsl(query.decode("latin-1"), keep_blank_values=True)):
-            return None
-    return scope["path"], query
+    route = scope["route"]
+    names = _known.get(route.path)
+    if names is None:
+        names = _known[route.path] = _names(route.dependant)
+    query = b"&".join(part for part in query.split(b"&")
+                      if unquote_plus(part.partition(b"=")[0].decode("latin-1")) in names)
+    return (scope["path"], query) if len(query) <= MAX_QUERY else None
 
 
 class Ready:
@@ -231,8 +234,8 @@ class Ready:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope["method"] == "GET":
-            # Before there is a route, so whatever it is called: what may not
-            # be kept is not found.
+            # Before there is a route to say what it reads, so word for word;
+            # one with more in it is found by the route itself (make).
             answer = ANSWERS.get((scope["path"], scope.get("query_string", b"")))
             if answer is not None:
                 await answer.response(Headers(scope=scope))(scope, receive, send)
