@@ -28,6 +28,11 @@ function whenIdle(what: () => void, after: number): () => void {
  *  for the map as well, whose tiles are wanted sooner. */
 const NAMES_AFTER = 1500;
 
+/** The longest the panels' code waits for the map, in ms. It is small, but on
+ *  a slow line it came between the reader and the map's own; and a reader who
+ *  opens a restaurant meanwhile only fetches it then. */
+const PARTS_BY = 3000;
+
 /**
  * Once the first screen is up (`ready`), what the reader is likely to want
  * next: the code of the panels they may open, and then the city's names and
@@ -40,7 +45,14 @@ export function useAhead(city: string, ready: boolean, parts: () => void): void 
   run.current = parts;
   useEffect(() => {
     if (!ready) return;
-    return whenIdle(() => run.current(), 0);
+    let here = true;
+    const stop = whenIdle(() => void whenDrawn(PARTS_BY).then(() => {
+      if (here) run.current();
+    }), 0);
+    return () => {
+      here = false;
+      stop();
+    };
   }, [ready]);
   useEffect(() => {
     if (!ready || !allowed()) return;
