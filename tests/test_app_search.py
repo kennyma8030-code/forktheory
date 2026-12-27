@@ -1282,6 +1282,8 @@ class EndpointFromPacks(FromPacks, Endpoint):
                 n = wrote.call_count
                 self.assertEqual((n, searchpack.sync(self.conn), wrote.call_count), (1, [], 1))
                 self.assertEqual(searchpack._missing, (subreddits.HOME,))
+                with mock.patch.object(searchpack, "_thread", object()), mock.patch.object(searchpack, "_unseen", None):
+                    self.assertIn(f"search data of r/{subreddits.HOME} could not be loaded: no space left on device", searchpack.trouble())
                 version, tries, until = searchpack._again[subreddits.HOME]
                 searchpack._again[subreddits.HOME] = (version, tries, 0)
                 with self.assertLogs("uvicorn.error", "WARNING"):
@@ -1290,7 +1292,23 @@ class EndpointFromPacks(FromPacks, Endpoint):
                 self.assertGreater(searchpack._again[subreddits.HOME][2], until)
             searchpack._again[subreddits.HOME] = (version, tries, 0)
             self.assertEqual(searchpack.sync(self.conn), [subreddits.HOME])      # there is room again
-            self.assertEqual((searchpack._again, searchpack._missing), ({}, ()))
+            self.assertEqual((searchpack._again, searchpack._missing, searchpack._why), ({}, (), {}))
+
+    def test_the_files_are_made_once_for_each_version(self):
+        """By a process of their own, which leaves word of what it has made.
+        Read wrongly, that word stopped every load after the first: a restart
+        searched by words only, and no refresh was ever seen."""
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        made = mock.Mock(returncode=0)
+        with mock.patch.object(searchpack, "DIR", folder.name), \
+                mock.patch.object(searchpack.subprocess, "run", return_value=made) as run:
+            for version, runs in (("a", 1), ("a", 1), ("b", 2), ("b", 2)):
+                searchpack._prepare({subreddits.HOME: (version, "v")})
+                self.assertEqual(run.call_count, runs)
+            for _ in range(2):              # and through sync(), twice over
+                search.forget()
+                self.assertEqual(searchpack.sync(self.conn, helper=True), [subreddits.HOME])
 
     def test_a_file_is_whole_or_not_there(self):
         path = os.path.join(searchpack.DIR, "x")
