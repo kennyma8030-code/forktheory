@@ -19,3 +19,6 @@ were graded, and `score.py` at its top what the numbers mean.
   graded. Above about 5%, judge those places before trusting a difference.
 - "open now" is judged as Friday 20:00: run the app with `SEARCH_NOW=4,20:00`.
 - `paraphrases.json`: groups of the same wish in other words, for stability.
+- `names.py` and `rules.py` make queries by rule, with no grading needed: every
+  busy place asked for by name (exact, in a question, cut short, one slip),
+  and every cuisine and area ruled out in every wording.

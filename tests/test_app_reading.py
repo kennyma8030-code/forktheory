@@ -144,6 +144,33 @@ class Reading(unittest.TestCase):
         for q in ("italian west vlg", "italian w village", "italian west vilage"):
             self.assertIn(("area", "West Village"), named(read(q).include), q)
 
+    def test_what_a_name_among_other_words_is_there_for(self):
+        for q in ("ippudo is always packed, what else", "a sibling of ippudo", "ippudo but i can sit down", "next best thing after ippudo",
+                  "is there an ippudo in astoria", "ippudo is my favorite. more like it"):
+            r = read(q)
+            self.assertEqual((r.similar, r.place), ("ippudo", None), q)
+        for q in ("minetta tavern dress code", "is minetta tavern good for a vegetarian"):
+            self.assertEqual(read(q).place, "minetta tavern", q)
+        self.assertEqual(named(read("ippudo or ichiran").include), [("restaurant", "Ippudo"), ("restaurant", "Ichiran")])
+
+    def test_what_they_just_had_or_say_not_to_name(self):
+        for q in ("williamsburg but we did italian last night", "we had italian yesterday, dinner in williamsburg", "italian doesnt count. dinner in williamsburg"):
+            r = read(q)
+            self.assertIn(("cuisine", "Italian"), named(r.exclude), q)
+            self.assertEqual(named(r.include), [("area", "Williamsburg")], q)
+        r = read("ramen, dont tell me ippudo or ichiran")
+        self.assertEqual([k for k, _, _ in r.exclude], ["restaurant", "restaurant"])
+        self.assertNotIn("cuisine", dict(named(read("we had a great dinner last night, want ramen").exclude)))
+
+    def test_a_correction_takes_the_place_of_what_was_said(self):
+        self.assertEqual(named(read("italian in astoria, sorry i meant west village").include), [("cuisine", "Italian"), ("area", "West Village")])
+
+    def test_where_somebody_comes_from_is_no_wish(self):
+        self.assertEqual(named(read("visiting from italy, ramen in williamsburg").include), [("area", "Williamsburg")])
+
+    def test_an_allergy_comes_with_a_word_of_care(self):
+        self.assertTrue(any("ask the restaurant" in n for n in read("shellfish allergy ramen").notes))
+
     def test_misspelled_words(self):
         r = read("omikase in willamsburg")
         self.assertEqual((named(r.include), r.text), ([("area", "Williamsburg")], "omakase"))

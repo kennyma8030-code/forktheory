@@ -45,7 +45,7 @@ Israeli | | israeli | |
 Palestinian | | palestinian | |
 Syrian | | syrian | |
 Yemeni | | yemeni, yemenite | |
-Iraqi | | iraqi | |
+Iraqi | | iraqi, assyrian, chaldean | |
 Kurdish | | kurdish | |
 Egyptian | Egyptian | egyptian | |
 Persian | Iranian | persian, iranian | |
@@ -93,7 +93,8 @@ North Indian | | north indian, punjabi | |
 Indian | Indian | indian, indian food, desi | biryani, dosa, chaat, thali, kathi roll, indian street food | South Indian, Hyderabadi, North Indian
 Pakistani | Pakistani | pakistani | |
 Bangladeshi | Bangladeshi | bangladeshi, bengali | |
-Nepali | | nepali, nepalese, tibetan, himalayan | momo, momos |
+Nepali | | nepali, nepalese, himalayan | momo, momos | Tibetan
+Tibetan | | tibetan | |
 Sri Lankan | | sri lankan | |
 South Asian | | south asian | | Indian, South Indian, Hyderabadi, North Indian, Pakistani, Bangladeshi, Nepali, Sri Lankan
 Hawaiian | Hawaiian, Polynesian | hawaiian | poke, hawaiian bbq |
@@ -154,7 +155,7 @@ CUISINES = _table(_CUISINES)
 # lacks is here.
 AREA_ALIASES = {
     "FoodNYC": {
-        "upper west": "upper west side", "upper east": "upper east side", "brighton": "brighton beach", "knicks game": "penn station", "rangers game": "penn station",
+        "liberty ave": "richmond hill", "liberty avenue": "richmond hill", "baruch": "gramercy", "upper west": "upper west side", "upper east": "upper east side", "brighton": "brighton beach", "knicks game": "penn station", "rangers game": "penn station",
         "nets game": "barclays center", "yankees game": "yankee stadium", "yankee game": "yankee stadium", "mets game": "citi field",
         "bk": "brooklyn", "bklyn": "brooklyn", "the city": "manhattan", "the bronx": "bronx", "bx": "bronx",
         "the village": "greenwich village", "village": "greenwich village", "gpoint": "greenpoint",
@@ -163,7 +164,7 @@ AREA_ALIASES = {
         "broadway": "times square", "grand central terminal": "grand central", "grand central station": "grand central",
     },
     "FoodLosAngeles": {
-        "dodgers game": "dodger stadium", "dodger game": "dodger stadium", "lakers game": "crypto arena", "clippers game": "crypto arena", "kings game": "crypto arena",
+        "south pas": "south pasadena", "east los": "east la", "dodgers game": "dodger stadium", "dodger game": "dodger stadium", "lakers game": "crypto arena", "clippers game": "crypto arena", "kings game": "crypto arena",
         "rams game": "sofi stadium", "chargers game": "sofi stadium", "sofi": "sofi stadium", "dtla": "downtown", "downtown la": "downtown", "downtown los angeles": "downtown", "weho": "west hollywood",
         "noho": "north hollywood", "ktown": "koreatown", "k town": "koreatown", "sgv": "san gabriel valley",
         "sfv": "san fernando valley", "the valley": "san fernando valley", "valley": "san fernando valley",
@@ -173,7 +174,7 @@ AREA_ALIASES = {
         "nela": "northeast la", "historic filipinotown": "filipinotown", "hifi": "filipinotown", "silverlake": "silver lake",
     },
     "FoodSanDiego": {
-        "padres game": "petco park", "comic con": "convention center", "ob": "ocean beach", "pb": "pacific beach", "np": "north park", "ib": "imperial beach",
+        "zoo": "the zoo", "little saigon": "city heights", "padres game": "petco park", "comic con": "convention center", "ob": "ocean beach", "pb": "pacific beach", "np": "north park", "ib": "imperial beach",
         "gaslamp quarter": "gaslamp", "the gaslamp": "gaslamp", "kearny mesa": "convoy", "kearney mesa": "convoy",
         "tj": "tijuana", "downtown san diego": "downtown", "convoy street": "convoy", "convoy st": "convoy",
         "convoy district": "convoy", "cv": "chula vista", "rb": "rancho bernardo", "university city": "utc", "rolando": "college area", "talmadge": "kensington",
@@ -208,7 +209,7 @@ AREA_ALIASES = {
     },
     "FoodToronto": {
         "leafs game": "scotiabank arena", "raptors game": "scotiabank arena", "raps game": "scotiabank arena", "jays game": "rogers centre", "blue jays game": "rogers centre",
-        "union": "union station", "dt": "downtown", "queen w": "queen west", "king w": "king west", "dundas w": "dundas west", "bloor w": "bloor west", "little jamaica": "eglinton west", "downtown toronto": "downtown", "little portugal": "dundas west", "riverside": "leslieville", "corso italia": "st clair west",
+        "york u": "north york", "york university": "north york", "union": "union station", "dt": "downtown", "queen w": "queen west", "king w": "king west", "dundas w": "dundas west", "bloor w": "bloor west", "little jamaica": "eglinton west", "downtown toronto": "downtown", "little portugal": "dundas west", "riverside": "leslieville", "corso italia": "st clair west",
         "waterfront": "harbourfront", "bloorcourt": "bloordale", "the village": "church street", "agincourt": "scarborough",
         "long branch": "etobicoke", "mimico": "etobicoke", "uoft": "u of t", "kensington": "kensington market", "roncy": "roncesvalles",
         "the danforth": "danforth", "danforth ave": "danforth", "greektown": "danforth", "scarb": "scarborough",
@@ -263,6 +264,8 @@ _AREA_PARTS = {
         "west side": "west loop, pilsen, little village, humboldt park, garfield park, ukrainian village, west town, little italy",
         "west town": "ukrainian village, noble square, wicker park",
         "suburbs": "evanston, skokie, oak park, des plaines, niles, berwyn, lincolnwood, elmwood park, schaumburg, morton grove, arlington heights, westmont, glenview, naperville, rosemont, cicero, forest park, northbrook, downers grove, park ridge, wheeling, oak lawn, hinsdale, la grange, wilmette, highland park, bridgeview, orland park, lombard, elmhurst, aurora, palatine, mount prospect",
+        "southwest side": "archer heights, brighton park, gage park, west lawn, chicago lawn, garfield ridge, midway, mckinley park, little village, burbank, bridgeview, oak lawn",
+        "northwest side": "jefferson park, portage park, irving park, avondale, albany park, belmont cragin, dunning, norwood park, logan square, edison park",
         "north shore": "evanston, wilmette, winnetka, glencoe, highland park, glenview, northbrook",
     },
     "denverfood": {
@@ -346,11 +349,13 @@ LANDMARKS = {
 # (restaurant_details.price_tier), known for a third of the busy places.
 CHEAP = ("cheap", "cheap eats", "cheapest", "affordable", "inexpensive", "budget", "budget friendly", "low cost", "on a budget",
          "wallet friendly", "bang for buck", "bang for your buck", "good value", "best value", "not expensive", "economical",
-         "without breaking the bank", "doesnt break the bank", "wont break the bank", "cheapish")
+         "without breaking the bank", "doesnt break the bank", "wont break the bank", "cheapish", "broke", "not a millionaire", "student budget",
+         "without spending a fortune", "without spending a paycheck", "not a lot of money", "dont have a lot of money")
 MID = ("mid range", "midrange", "moderately priced", "mid priced", "reasonably priced", "reasonable prices", "reasonable price",
        "not too expensive", "not super expensive", "not crazy expensive", "medium priced", "less expensive", "cheaper",
-       "half the price", "not too pricey")
-DEAR = ("expensive", "splurge", "splurge worthy", "high end", "pricey", "money is no object", "luxury", "luxurious", "blowout")
+       "half the price", "not too pricey", "half the bill", "half the cost", "for less", "normal budget")
+DEAR = ("expensive", "splurge", "splurge worthy", "high end", "pricey", "money is no object", "luxury", "luxurious", "blowout", "expense account", "money isnt an issue",
+        "money isnt really an issue", "money is no issue", "company pays", "company is paying", "work is paying", "boss is paying")
 
 # Diets: how each is asked for, the tags that say a place serves it, and the
 # official labels that say so for the whole place.

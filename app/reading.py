@@ -200,7 +200,7 @@ class Speller:
             d = distance(word, w, 3)
             if 0 < d <= 3:
                 # The same bones allow for more slips than a mere likeness does.
-                rank = (d - 1.5, -self.uses[w])
+                rank = (d - 1.5 - (d == 2 and n >= 6 and self.uses[w] >= 200), -self.uses[w])
                 if best is None or rank < best[0]:
                     best = (rank, w)
         if best and n < 7 and best[0][0] > 0 and self.uses[best[1]] < 100:
@@ -220,11 +220,14 @@ class Speller:
 CITY_WORDS = frozenset(("los angeles", "san diego", "new york", "austin", "denver", "chicago", "toronto"))
 
 
+OWN_NAME = {"FoodNYC": ("new york", "new york city"), "FoodLosAngeles": ("los angeles",), "FoodSanDiego": ("san diego",), "chicagofood": ("chicago",),
+            "FoodToronto": ("toronto",), "austinfood": ("austin", "tx", "texas"), "denverfood": ("denver", "colorado")}
 _DIRECTIONS = frozenset("north south east west northwest northeast southwest southeast king lake lincoln brighton".split())
 _SHORT = {"hts": ("heights",), "ht": ("heights",), "pk": ("park",), "prk": ("park",), "sq": ("square",), "st": ("street",), "street": ("st",), "av": ("ave", "avenue"),
           "ave": ("avenue",), "blvd": ("boulevard",), "bch": ("beach",), "natl": ("national",), "vlg": ("village",), "vill": ("village",), "hbr": ("harbor",),
           "dt": ("downtown",), "dtown": ("downtown",), "w": ("west",), "e": ("east",), "n": ("north", "and"), "s": ("south",), "eg": ("eglinton",), "cntr": ("center",),
           "ctr": ("center",), "twp": ("township",), "mt": ("mount",), "ft": ("fort",)}
+_ROADS = frozenset("st street ave avenue rd road blvd boulevard station area neighborhood district".split())
 AREA_KNOWN = 3               # TUNE: places an area on a list of areas has to have
 AREA_SAID = 8                # TUNE: and one only commenters name
 
@@ -278,7 +281,25 @@ class Lexicon:
             # "north of 183", "king" in a name: said of places, and no area.
             if f in _DIRECTIONS and meaning.area_label[area] == area:
                 continue
+            # The city's own name says nothing: the whole index is about it.
+            if f in OWN_NAME.get(vocab.sub, ()):
+                continue
             self.areas[f] = area
+
+    def loose_name(self, f):
+        """The well-known place somebody means by the beginning of its name
+        ("als" for Al's Beef), where the words around say it is a place."""
+        key = self.vocab.names.get(self.name_key(f))
+        if key is not None and self.people(key) >= 10:
+            return key
+        words = f.split()
+        if not words or f in common_words() and len(words) == 1:
+            return None
+        found = sorted(((self.people(k), k) for s, k in ((s, self.vocab.names[s]) for s in self.starts.get(words[0], ())) if s.startswith(f + " ")), reverse=True)
+        if not found or found[0][0] < 40:
+            return None
+        family = self.family(found[0][1])
+        return found[0][1] if found[0][0] >= 3 * next((n for n, k in found if k not in family), 0) else None
 
     def area(self, words):
         """The area a run of words is, short forms written out ("boyle hts",
@@ -288,6 +309,9 @@ class Lexicon:
             return self.m.area_words[f]
         if len(words) == 1 and f not in _SHORT:
             return None
+        # "steinway st", "manor rd", "warden station"
+        if len(words) > 1 and words[-1] in _ROADS and len(words[0]) > 3 and " ".join(words[:-1]) in self.areas:
+            return self.m.area_words[" ".join(words[:-1])]
         ways = [()]
         for i, w in enumerate(words):
             ways = [way + (long,) for way in ways for long in ((w, *_SHORT[w]) if w in _SHORT and (i or w not in ("w", "n", "s", "e")) else (w,))]
@@ -334,7 +358,7 @@ def _pieces(query):
     from .search import fold
     q = re.sub(r"\bw/o(?:ut)?\b", " without ", query.lower()).replace("w/", " with ").replace("&", " and ")
     q = re.sub(r"(?<=\w)-(?=\w)", " ", q)
-    q = _plain_money(q)
+    q = _plain_talk(_plain_money(q))
     # "serves food til 2", "past 11": an hour of the night.
     q = re.sub(r"\b(?:til|till|until|past|after)\s+(1[0-2]|[1-4])\b(?!\s*(?::|am|pm|min|hour|day|year|people|drinks|weeks))",
                lambda m: f" {m[1]}{'pm' if m[1] in ('10', '11') else 'am'} ", q)
@@ -350,6 +374,35 @@ def _pieces(query):
 
 
 _BREAK = frozenset(",;.!?()/+-<>")
+_DAY = r"(?:mon|tues|wednes|thurs|fri|satur|sun)day"
+# What is told on the way to a wish, as the plain cue it stands for.
+_TALK = [(re.compile(a), b) for a, b in (
+    # What they just had: "but we did mexican last night", "we had thai monday".
+    (rf"\b(?:did|had|ate) (?!(?:a|an|some|to|dinner|lunch|brunch|drinks|food|plans|it|the best) )((?:[\w']+ ){{1,4}})(?:last (?:night|week|time)|yesterday|already|the other day|earlier|twice|all week|this week|(?:on )?{_DAY})\b", r" , not \1 , "),
+    (r"\b(?:were|was|are) (?:gonna|going to) (?:do|get|have) (\w+)\b(?=.*\b(?:but|scrap|instead)\b)", r" , not \1 , "),
+    (r"\balready know(?: all)?(?: about)?\b|\bknow all about\b", " not "),
+    (r"\bbeen to (?:every|all the|most) (\w+) (?:place|spot|joint|restaurant)s? (?:on|in|around)\b", r" \1 not in "),
+    (r"\b(?:do not|don'?t) (?:even )?(?:send me to|send me|tell me|say|suggest|recommend|mention|give me|bother with)\b", " not "),
+    (r"\b(?:we'?re|i'?m|we are|i am) (?:so |kinda |kind of )?over (?=the |\w+ (?:food|places))", " not "),
+    # Where they come from is no wish.
+    (r"\b(?:visiting|coming|in town|moved here|moved|flying in|flying|flew in|driving in|driving back|here) (?:\w+ )?from (?:new |san |los |st )?\w+", " "),
+    (r"\b(?:sorry|oops|no|wait|actually)[ ,]*i mean[t]?\b|\bi meant\b|\bscratch that\b|\bmake that\b|\bno wait\b|\bactually wait\b", " , correcting , "),
+    (r"\b(\d{1,2}) in the morning\b", r"\1am"), (r"\b(\d{1,2}) (?:in the (?:evening|afternoon)|at night)\b", r"\1pm"),
+    (r"\bni(?:te|ght) owls?\b", " late night "), (r"\bstn\b", "station"),
+)]
+_EVENING = re.compile(r"\b(?:at|around|by|about) ([5-9])(?:ish)?\b(?!\s*(?::|am\b|pm\b|\d|%|\$|people|ppl|of us|min|mile|block|star|dollars|bucks|and|or|east|west|n\b|s\b|e\b|w\b|adults|kids))|\b([5-9])ish\b")
+
+
+def _plain_talk(q):
+    q = q.replace("’", "'")
+    for cue, plain in _TALK:
+        q = cue.sub(plain, q)
+    # "we eat at 5" is the evening, unless it is about breakfast.
+    if not re.search(r"\b(?:morning|breakfast|am)\b", q):
+        q = _EVENING.sub(lambda m: f" {m[1] or m[2]}pm ", q)
+    return q
+
+
 _COUNTS = {"five": 5, "ten": 10, "fifteen": 15, "twenty": 20, "twenty five": 25, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60,
            "seventy": 70, "eighty": 80, "ninety": 90, "a hundred": 100, "one hundred": 100, "hundred": 100, "two hundred": 200}
 _COUNT = "|".join(sorted(_COUNTS, key=len, reverse=True))
@@ -366,11 +419,15 @@ def _plain_money(q):
     if not re.search(rf"\d|\b(?:{_COUNT})\b", q):
         return q
     q = re.sub(rf"\b({_COUNT})(?=\s*(?:{_COIN}|{_EACH})\b)", lambda m: str(_COUNTS[m[1]]), q)
+    # "4 people for 50 bucks"
+    q = re.sub(rf"\b(\d{{1,2}}) (?:people|ppl|of us|friends|adults) for \$?(\d+)\b(?!\s*(?:min|hour|day|night))",
+               lambda m: f" ${int(m[2]) // max(1, int(m[1]))} " if int(m[2]) >= 3 * int(m[1]) else m[0], q)
     q = re.sub(rf"\b({_BELOW}\s+)({_COUNT})\b(?!\s+(?:min|people|year|mile|block))",
                lambda m: m[1] + str(_COUNTS[m[2]]) if _COUNTS[m[2]] >= 15 else m[0], q)       # "two kids under five"
     q = re.sub(rf"{_SOME}?\s*\$?\b(\d+)(?:ish)?\s*{_COIN}?\s+{_FOR_TWO}\b", lambda m: f" ${int(m[1]) // 2} ", q)
     q = re.sub(rf"(?:{_SOME}\s*)?\$?\b(\d+)(?:ish)?\s*{_COIN}?\s*{_EACH}\b", r" $\1 ", q)
     q = re.sub(rf"(?:{_SOME}\s*)?\b(\d+)(?:ish)?\s*{_COIN}\b", r" $\1 ", q)
+    q = re.sub(r"(?<!\$)\b([1-9]\d|[1-3]\d\d)ish\b(?!\s*(?:people|ppl|min|of us|year|mile))", r" $\1 ", q)
     return re.sub(r"\b(?:sub|up to|max)\s+\$?(\d+)\b(?!\s*(?:min|people|ppl|person|mile|block|of us))", r" under $\1 ", q)
 
 
@@ -382,7 +439,7 @@ def _clock(p):
 
 
 _PHRASES = {}
-for _kind, _list in (("notreally", NOT_REALLY), ("not_area", NOT_AREA), ("not", NOT), ("like", LIKE_BEFORE), ("liked", LIKE_AFTER), ("near", NEAR),
+for _kind, _list in (("correct", ("correcting",)), ("notreally", NOT_REALLY), ("not_area", NOT_AREA), ("not", NOT), ("like", LIKE_BEFORE), ("liked", LIKE_AFTER), ("near", NEAR),
                      ("now", NOW), ("clock", ROUND_THE_CLOCK), ("late", LATE), ("cheap", lexicon.CHEAP), ("mid", lexicon.MID), ("dear", lexicon.DEAR), ("says", SAYS), ("wish", ASKED)):
     for _p in _list:
         _PHRASES.setdefault(_p, []).append(_kind)
@@ -420,6 +477,12 @@ def _name_at(words, lx, alone):
     is the name; inside a sentence it must be one that could be nothing else."""
     spelled = lx.name_key(" ".join(words))
     key = lx.vocab.names.get(spelled)
+    if key is None and len(spelled) > 4 and spelled.endswith("s"):
+        # "pai's food", "found oysters"
+        key = lx.vocab.names.get(spelled[:-1])
+        if key is not None and (lx.people(key) < REAL or spelled in lx.known or spelled in common_words()):
+            key = None
+        spelled = spelled[:-1]
     if key is None:
         return None
     n = lx.people(key)
@@ -545,6 +608,9 @@ def _lone(w, lx):
     return Unit(w, "unknown", raw=w)
 
 
+_ALLERGIC = re.compile(r"\b(?:allerg\w*|celiac|coeliac|gluten|intoleran\w*)\b", re.I)
+
+
 def _known_well(w, lx):
     return lx.known.get(w, 0) >= 100
 
@@ -553,6 +619,14 @@ def _area_slips(pieces, lx):
     """"los felix": two or three words that are each something, and together an
     area but for one letter. Returns the pieces and what was changed."""
     out, fixed = list(pieces), []
+    for i, w in enumerate(out):
+        # "grammercy" is a place to the few who spelled it so.
+        if len(w) >= 7 and w.isalpha() and w not in lx.areas and not _known_well(w, lx) and lx.people(lx.vocab.names.get(w)) < REAL and w not in common_words() and w not in spelled_words() \
+                and w not in lx.m.cuisine_words and lx.term(w) is None:
+            near = [a for a in lx.areas if a[0] == w[0] and " " not in a and distance(w, a, 1) == 1 and len(lx.m.areas[lx.areas[a]]) >= REAL]
+            if len(near) == 1:
+                fixed.append((w, near[0]))
+                out[i] = near[0]
     for size in (3, 2):
         for i in range(len(out) - size + 1):
             run = out[i:i + size]
@@ -748,16 +822,82 @@ def read(query, lx, now=None):
                 r.place, r.fixed = key, []
                 return r
         pieces, units = again, better
+    elif 2 <= len(pieces) <= 4 and all(u.kind in ("word", "text", "chatter") for u in units) and any(u.kind == "word" for u in units):
+        # "taco bother", "hall corner": words, and all but a letter the name of a place.
+        key = _guess_name(pieces, lx) if units[0].kind != "chatter" and not any(p in _BREAK for p in pieces) else None
+        if key is not None and lx.people(key) >= 10 and len(lx.name_key(key).split()) == len(pieces) and distance(" ".join(pieces), lx.name_key(key), 1) == 1:
+            r.place = key
+            return r
 
     for i, u in enumerate(units):
         if u.kind == "amount":
             while i and (units[i - 1].raw in _UNDER or units[i - 1].kind in ("not",) or units[i - 1].raw in ("less than", "no more")):
                 i -= 1
                 units[i].used = True
+    _corrected(units)
     _similar(units, r)
     _exclusions(units, r, lx)
-    _wishes(units, r, lx, now)
+    # "i want thai. wait, we had thai monday": what is ruled out is not asked for.
+    for u in units:
+        if u.kind == "cuisine" and not u.used and any(k == "cuisine" and l == u.value for k, l, _ in r.exclude):
+            u.used = True
+    _one_name(units, r, lx)
+    if r.place is None:
+        _wishes(units, r, lx, now)
     return r
+
+
+def _corrected(units):
+    """"lincoln park, sorry i meant lincoln square": what is named again after
+    it takes the place of what was."""
+    for i, u in enumerate(units):
+        if u.kind == "correct":
+            u.used = True
+            for kind in ("area", "cuisine", "name"):
+                if any(v.kind == kind for v in units[i + 1:]):
+                    for v in units[:i]:
+                        v.used = v.used or v.kind == kind
+
+
+# Said of a place by somebody who wants another like it, before or after its
+# name: "hop alley is my personality. what else", "alo is booked, next best thing".
+_ANOTHER = re.compile(
+    r"\b(?:(?:what|who|where|anything|anywhere) else|other (?:places|spots|restaurants|options)|next best|more (?:like (?:it|that)|of (?:it|that))"
+    r"|same (?:sort|kind|idea|thing|type|deal)|(?:that|this) (?:sort|kind) of|in that (?:family|lane|vein)|or (?:something )?similar|whe?re? next|whats next|where (?:do|should) (?:we|i) go (?:after|next)"
+    r"|cousin|sibling|on par|on the level of|level|closest to|close to it|my (?:fave?|favou?rite|personality|benchmark|go to)|gang|ish|beats?|better than"
+    r"|(?:packed|booked|full|sold out|impossible to get|too far|is far)|minus the|for less|for people who|10 10)\b")
+# Asked about a place and no wish of its own.
+_ABOUT = frozenset("reservation reservations resy booking menu price prices hours dress code review reviews wait worth hype address phone fall falling off still now vs versus one".split())
+
+
+def _one_name(units, r, lx):
+    """What a name among other words is there for: the place itself, others
+    like it, or several places to choose between."""
+    names = [u for u in units if u.kind == "name" and not u.used]
+    keys = list(dict.fromkeys(u.value for u in names))
+    if not keys or r.similar is not None:
+        return
+    said = " ".join(u.raw for u in units if u.kind != "break")
+    rest = [u for u in units if not u.used and u.kind not in ("name", "chatter", "break", "skip", "near", "notreally") and u.raw not in _ABOUT]
+    areas = [u for u in rest if u.kind == "area"]
+    near = any(u.kind == "near" and units[i + 1:i + 2] and units[i + 1].kind == "name" for i, u in enumerate(units))
+    if near:
+        return
+    # A place that is not in the area asked about: one like it there.
+    there = frozenset().union(*(lx.m.areas[u.value] for u in areas))
+    road = any(u in names and units[i + 1:i + 2] and units[i + 1].raw in _ROADS for i, u in enumerate(units))
+    elsewhere = (areas and not road and len(names[0].raw) >= 6 and not any(u.kind == "cuisine" for u in rest)
+                 and lx.people(keys[0]) >= REAL and not (lx.family(keys[0]) & there))
+    if _ANOTHER.search(said) or len(keys) == 1 and elsewhere:
+        r.similar = keys[0]
+        for u in units:
+            u.used = u.used or u.kind in ("name", "like", "liked")
+    elif len(keys) == 1 and all(u.kind in ("area", "diet") for u in rest):
+        r.place = keys[0]
+    elif len(keys) > 1 and not rest:
+        r.include += [("restaurant", lx.vocab.labels.get(k, k), frozenset([k])) for k in keys]
+        for u in names:
+            u.used = True
 
 
 def _similar(units, r):
@@ -787,7 +927,7 @@ _PASS = frozenset("all way out being a an the any another more too so super very
 
 # What rules out the thing said before it: "uchi is out", "casa bonita aside",
 # "rino is too expensive, where instead", "we did alinea and it wasnt for us".
-_DISMISSED = re.compile(r"^(?:is out|are out|aside|excluded|(?:and |but )?(?:honestly )?(?:it )?(?:wasnt|isnt|was not|is not) (?:really )?(?:for|my|our)"
+_DISMISSED = re.compile(r"^(?:is out|are out|aside|excluded|(?:doesnt|dont) count|(?:is|are) an? (?:hard |big )?no|is (?:kind of |kinda |such )?a trek|(?:and |but )?(?:honestly )?(?:it )?(?:wasnt|isnt|was not|is not) (?:really )?(?:for|my|our)"
                         r"|(?:is|are|was|were|seems?|feels?) (?:way |just )?too .*\binstead)\b")
 
 
@@ -813,6 +953,11 @@ def _exclusions(units, r, lx):
         cue = units[i]
         if cue.kind in ("cuisine", "area", "name") and not cue.used and _dismissed(units, i):
             _rule_out(units, i, Unit("", "not"), r, lx)
+            # "oscars and rubios excluded"
+            j = i - 1
+            while j > 0 and units[j].raw in _JOIN and units[j - 1].kind == cue.kind and not units[j - 1].used:
+                _rule_out(units, j - 1, Unit("", "not"), r, lx)
+                j -= 2
             i += 1
             continue
         if cue.kind not in ("not", "not_area") or cue.used:
@@ -904,6 +1049,8 @@ def _rule_out(units, j, cue, r, lx):
         r.exclude.append(("chain", "chains", m.chains | m.described("chain")))
     elif u.kind == "text":
         r.exclude.append(("tag", u.raw, m.described(u.raw)))
+    elif u.kind in ("word", "unknown") and len(u.raw) > 2 and (key := lx.loose_name(u.raw)) is not None:
+        r.exclude.append(("restaurant", lx.vocab.labels.get(key, key), lx.family(key)))
     elif u.kind in ("word", "unknown"):
         keys = m.described(u.raw)
         if keys:
@@ -1122,6 +1269,8 @@ def _say(r, m):
         return f"known for {max(1, round(100 * n / of))}% of places here" if n else ""
     hours, price = share(m.hours), share(m.price)
     kinds = {k for k, _, _ in r.include}
+    if _ALLERGIC.search(r.text) or any(_ALLERGIC.search(l) for k, l, _ in r.include if k == "diet"):
+        r.notes.append("What is safe with an allergy is known here only from what commenters say, so ask the restaurant.")
     if "hours" in kinds:
         r.notes.append(f"Opening hours are {hours or 'not known here'}, and only places known or said to be open then are listed.")
     elif any(k == "hours" for k, _, _ in r.exclude):
