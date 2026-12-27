@@ -35,25 +35,34 @@ from . import wire
 
 log = logging.getLogger("uvicorn.error")
 
-# How many seconds each path's answer is sent before it is asked for again. A
-# minute for a ranking, as the rankings themselves are kept (queries.LEDGER_CACHE).
-# The names and the search's words are for matching as someone types.
-ROUTES = {
-    "/api/cities": 60.0,
-    "/api/facets": 60.0,
-    "/api/neighborhoods": 60.0,
-    "/api/ledger": 60.0,
-    "/api/ledger/pins": 60.0,
-    "/api/boards": 60.0,
-    "/api/boards/pins": 60.0,
-    "/api/feed": 60.0,
-    "/api/names": 300.0,
-    "/api/search/vocabulary": 300.0,
-}
 # How old an answer may be and still be sent while the next is made. The
 # scores are rebuilt every few hours, so an older one is at most a rebuild
 # behind, for one reader, once.
 STALE = 6 * 3600.0
+# How many seconds each path's answer is sent before it is asked for again,
+# and how long after that it may still be sent. A minute for a ranking, as the
+# rankings themselves are kept (queries.LEDGER_CACHE). The names and the
+# search's words are for matching as someone types.
+ROUTES = {
+    "/api/cities": (60.0, STALE),
+    "/api/facets": (60.0, STALE),
+    "/api/neighborhoods": (60.0, STALE),
+    "/api/ledger": (60.0, STALE),
+    "/api/ledger/entity": (60.0, STALE),
+    "/api/ledger/pins": (60.0, STALE),
+    "/api/boards": (60.0, STALE),
+    "/api/boards/pins": (60.0, STALE),
+    "/api/feed": (60.0, 1800.0),
+    "/api/names": (300.0, STALE),
+    "/api/search/vocabulary": (300.0, STALE),
+}
+# The same for a restaurant's page and the parts of it named here, its
+# comments included. A comment can be deleted, so none is sent for long after.
+# The rest of what is under that address is left out: its picture is asked of
+# other sites, and again for whoever has the admin's token.
+PLACE = "/api/restaurants/"
+PLACE_PARTS = frozenset({"", "mentions", "voices", "similar"})
+PLACE_TIMES = (60.0, 1800.0)
 # An answer that could not be made again is not asked for by every request
 # that would have liked it, only every so often.
 RETRY = 5.0
@@ -90,13 +99,21 @@ class Keep:
         self._by.clear()
         self._size = 0
 
+    def times(self, path):
+        """The path's (seconds until it is asked for again, seconds it may
+        still be sent after that), or None for one that takes no part."""
+        if path.startswith(PLACE):
+            place, _, part = path[len(PLACE):].partition("/")
+            return PLACE_TIMES if place and part in PLACE_PARTS else None
+        return self.routes.get(path)
+
     def find(self, key):
         """The kept answer for `key` if it may still be sent, else None."""
         answer = self._by.get(key)
         if answer is None:
             return None
         # What is open now is wrong once the hour has struck.
-        stale = 0.0 if b"open_now=" in key[1] else STALE
+        stale = 0.0 if b"open_now=" in key[1] else self.times(key[0])[1]
         if self.clock() >= answer.due + stale:
             self._drop(key)
             return None
@@ -157,7 +174,7 @@ class Keep:
         await self.app({**scope, "headers": plain, "state": {}}, receive, send)
         answer = await self._packed(status, raw, b"".join(pieces))
         if status == 200 and "no-store" not in (Headers(raw=raw).get("cache-control") or "").lower():
-            answer.due = self.clock() + self.routes[key[0]]
+            answer.due = self.clock() + self.times(key[0])[0]
             self._put(key, answer)
         return answer
 
@@ -200,7 +217,7 @@ class Shared:
 
     async def __call__(self, scope, receive, send):
         keep = self.keep
-        if scope["type"] != "http" or scope["method"] != "GET" or scope["path"] not in keep.routes:
+        if scope["type"] != "http" or scope["method"] != "GET" or keep.times(scope["path"]) is None:
             await self.app(scope, receive, send)
             return
         key = (scope["path"], scope["query_string"])

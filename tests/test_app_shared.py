@@ -69,7 +69,7 @@ class SharedCase(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.now = 1000.0
         self.routes = Routes()
-        self.keep = Keep({"/api/names": 60.0, "/api/ledger": 60.0}, clock=lambda: self.now)
+        self.keep = Keep({"/api/names": (60.0, STALE), "/api/ledger": (60.0, STALE)}, clock=lambda: self.now)
         self.app = Shared(self.routes, self.keep)
 
     async def test_readers_who_arrive_together_cost_one_question(self):
@@ -165,11 +165,21 @@ class SharedCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.routes.asked), 2)
 
     async def test_other_paths_and_writes_go_straight_through(self):
-        for path, method in (("/api/me", "GET"), ("/api/names", "POST"), ("/", "GET")):
+        for path, method in (("/api/me", "GET"), ("/api/names", "POST"), ("/", "GET"), ("/api/restaurants/katzs/image", "GET")):
             await ask(self.app, path, method=method, cookie="c")
             await ask(self.app, path, method=method, cookie="c")
-        self.assertEqual(len(self.routes.asked), 6)
+        self.assertEqual(len(self.routes.asked), 8)
         self.assertIn((b"cookie", b"c"), self.routes.asked[0]["headers"])
+
+    async def test_a_restaurants_answers_are_sent_late_for_less_long(self):
+        page = "/api/restaurants/katzs/mentions"
+        await ask(self.app, page)
+        self.now += 1859
+        self.assertEqual((await ask(self.app, page))["body"], BIG)
+        await settle()
+        self.routes.body = b'"new"'
+        self.now += 1861
+        self.assertEqual((await ask(self.app, page))["body"], b'"new"')
 
     async def test_it_keeps_no_more_than_it_may(self):
         self.keep.limit = 4000
