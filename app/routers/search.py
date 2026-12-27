@@ -1,14 +1,14 @@
 """Search: the vocabulary the browser matches against, and the query itself.
 
 The work is in app/search.py. Neither route takes a connection through
-get_conn: a search waits on an embedding provider and sometimes a model, and
-must hold no database connection while it does.
+get_conn: most of a search needs none, and one that waits on a model must
+hold none while it does.
 """
 
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from .. import ratelimit, search
 from ..city import Sub
@@ -24,10 +24,12 @@ def vocabulary(sub: Sub):
 
     `n` is places for a cuisine or an area (they filter) and mentions for a
     dish or a descriptor (they are searched for by meaning). Changes only
-    when the scoring views refresh, so a short cache is safe.
+    when the scoring views refresh, so a short cache is safe. One made
+    without the scans of the mentions (search._load) is nobody's to keep: the
+    whole one is seconds behind it.
     """
-    return JSONResponse(search.vocabulary(sub).compact(),
-                        headers={"Cache-Control": "public, max-age=300"})
+    v = search.vocabulary(sub)
+    return JSONResponse(v.compact(), headers={"Cache-Control": "no-store" if v.partial else "public, max-age=300"})
 
 
 @router.get("/api/search/query", response_model=SearchResponse, summary="Search by meaning")
@@ -65,7 +67,10 @@ def query(
         raise HTTPException(status_code=429, headers=ratelimit.retry_after(wait),
                             detail="Too many searches in a short time. "
                                    f"Try again {ratelimit.in_words(wait)}.")
-    return search.run(sub, q.strip(), mode, limit, who)
+    # Checked against the shape it is promised in and written out in one go:
+    # FastAPI's own way takes three times as long over sixty comments.
+    out = SearchResponse.model_validate(search.run(sub, q.strip(), mode, limit, who))
+    return Response(out.model_dump_json(), media_type="application/json")
 
 
 @router.get("/api/search/comments", response_model=list[Mention],

@@ -34,7 +34,6 @@ import time
 from psycopg2.errors import QueryCanceled, UndefinedColumn, UndefinedTable
 from psycopg2.extras import Json
 
-import embedding
 import refresh
 
 from . import dishes as dish_groups
@@ -2348,13 +2347,6 @@ def item_extraction(conn, sub, item_id, prompt_hashes, fetch_all, fetch_one, fet
 # evidence: search_parses caches what a model made of a query, search_log
 # says what was asked.
 
-# The embedding model's key, as a literal in the statement and not a bound
-# value: comment_embeddings' vector index is partial on exactly this literal,
-# and the planner only proves a partial index applies from a constant
-# (SPEC.md, "Embeddings"). It is a module constant, never caller input.
-SEARCH_MODEL = embedding.MODEL_KEY
-assert "'" not in SEARCH_MODEL and "%" not in SEARCH_MODEL, SEARCH_MODEL
-
 # A comment that knocks a place does not count toward it in a search: "skip
 # X, it is overrated" is near "best X" in meaning and must not rank X.
 # is_negated and avoid say "do not go"; a stated opinion below zero says the
@@ -2454,46 +2446,6 @@ def _search_place_filters(include, exclude, show_chains, params):
     return " and ".join(where)
 
 
-def semantic_matches(conn, sub, vec, k, min_similarity, include, exclude, show_chains, fetch_all):
-    """The mentions in the `k` comments nearest the query vector `vec` (a
-    pgvector literal): (entity_key, mention_id, comment_id, person,
-    similarity), after the cutoff, the knocks and the place filters.
-
-    Must run inside db.transaction: the SET LOCAL only lasts that long. It
-    lets the index keep scanning when the filters below drop most of what it
-    found first (SPEC.md, "Embeddings"); without the index it does nothing.
-
-    The nearest comments are taken before any filter, so a narrow filter can
-    leave few of the `k`: the caller says so rather than pretending the count
-    is of every comment. A person is the author, or the comment itself when
-    the account is gone, so two deleted accounts are not one voice.
-    """
-    params = {"sub": sub, "vec": vec, "k": k, "min": min_similarity}
-    places = _search_place_filters(include, exclude, show_chains, params)
-    with conn.cursor() as cur:
-        cur.execute("set local hnsw.iterative_scan = relaxed_order")
-    return fetch_all(conn, f"""
-        with near as materialized (
-            select e.comment_id, e.embedding <=> %(vec)s::halfvec({embedding.DIMS}) as distance
-            from comment_embeddings e
-            where e.model = '{SEARCH_MODEL}'
-            order by 2
-            limit %(k)s
-        )
-        select w.entity_key, w.mention_id, w.comment_id,
-               coalesce(nullif(w.author, '[deleted]'), w.comment_id) as person,
-               1 - n.distance as similarity
-        from near n
-        join mentions m on m.comment_id = n.comment_id
-        join mention_weights w on w.mention_id = m.id
-        join entity_leaderboard l on l.subreddit = w.subreddit and l.entity_key = w.entity_key
-        where w.subreddit = %(sub)s
-          and 1 - n.distance >= %(min)s
-          and not {SEARCH_KNOCK}
-          and {places}
-    """, params)
-
-
 def _text_hits(words, params):
     """The SQL for the mentions a text match reads, one per place and
     comment, each with `n`: how many of `words` it uses. A word matches a
@@ -2536,7 +2488,8 @@ def text_matches(conn, sub, words, loose, include, exclude, show_chains, limit, 
     `need` on every row says how many words a counted comment uses, so the
     caller can say what was matched. The rank is still the one count.
 
-    Knocks are left out and a person is counted as in semantic_matches.
+    Knocks are left out. A person is the author, or the comment itself when
+    the account is gone, so two deleted accounts are not one voice.
     Returns (entity_key, people, comments, mention_ids, total, need):
     `comments` is every comment counted, one mention each, and `mention_ids`
     names only the `ids` most upvoted of them, since a common word is in
@@ -2633,6 +2586,21 @@ def search_evidence(conn, sub, mention_ids, fetch_all):
         join threads t on t.id = c.thread_id
         where w.subreddit = %s and w.mention_id = any(%s)
     """, (sub, list(mention_ids)))
+
+
+def mentions_by_id(conn, mention_ids, fetch_all, ms):
+    """These mentions in models.Mention's shape, each found by its key. For a
+    caller that knows already which place and city each one counts for. Gives
+    up after `ms`: the limit goes with the statement, in one trip, and ends
+    with it."""
+    return fetch_all(conn, f"""
+        select set_config('statement_timeout', '{int(ms)}', true);
+        select {MENTION_COLUMNS}
+        from mentions m
+        join comments c on c.id = m.comment_id
+        join threads t on t.id = c.thread_id
+        where m.id = any(%s)
+    """, (list(mention_ids),))
 
 
 def board_evidence(conn, sub, keys, per_place, fetch_all):

@@ -181,6 +181,42 @@ class ApplySql(pgtest.PgCase):
         self.assertEqual(self.q("select count(*) from pg_class where relnamespace = 'ask'::regnamespace"), [(9,)])
         self.assertEqual(quiet(refresh.apply_sql, self.conn), [])
 
+    def test_a_build_that_fails_leaves_the_board_and_the_poller_going(self):
+        import poller
+        import scoring_compare
+        for name in ("scoring.sql", "scoring_v2.sql", "resolve.sql"):
+            with open(os.path.join(scoring_compare.HERE, "oracle_scoring", name), encoding="utf-8") as f, \
+                    self.conn.cursor() as cur:
+                cur.execute(f.read())
+            self.conn.commit()
+        kind = "select relkind::text from pg_class where relname = 'entity_leaderboard'"
+        real, clock = refresh._file, [1000.0]
+        self.addCleanup(poller._build.update, due=None, wait=poller.BUILD_RETRY)
+
+        def broken(name):
+            return real(name) + ("\nselect 1 / 0;" if name == "scoring_v2.sql" else "")
+
+        def step(fn):
+            out = io.StringIO()
+            with redirect_stdout(out), mock.patch("sys.stderr", out):
+                _, self.conn = poller._step("scores", fn, self.conn)
+            return out.getvalue()
+        with mock.patch.object(poller.time, "time", lambda: clock[0]):
+            with mock.patch.object(refresh, "_file", broken):
+                self.assertIn("division by zero", step(poller.build_scores))      # the boot
+                self.assertEqual(self.q(kind), [("m",)])
+                self.q("select count(*) from entity_leaderboard_v2")
+                self.assertEqual(self.q("select to_regnamespace('scoring_next')"), [(None,)])
+                self.assertNotIn("failed", step(poller.refresh_once), "a pass before it is due goes by")
+                clock[0] += 3700
+                self.assertIn("division by zero", step(poller.refresh_once))
+                clock[0] += 3700
+                self.assertNotIn("failed", step(poller.refresh_once), "and waits longer after the second")
+            clock[0] += 7200
+            self.assertNotIn("failed", step(poller.refresh_once))
+        self.assertEqual(self.q(kind), [("r",)])
+        self.assertIsNone(poller._build["due"])
+
     def test_going_back_to_the_old_files_and_forward_again(self):
         import scoring_compare
         quiet(refresh.apply_sql, self.conn)

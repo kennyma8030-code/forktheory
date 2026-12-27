@@ -139,8 +139,10 @@ KEYWORD_INDEX = "comments_body_fts_idx"
 TS_CONFIG = "english"     # must match the index expression in ask_search_schema.sql
 
 # The vector index is partial on the model key, and the planner only uses it
-# when the statement says the key as a literal (SPEC.md, "Embeddings").
-MODEL = queries.SEARCH_MODEL
+# when the statement says the key as a literal (SPEC.md, "Embeddings"). It is
+# a module constant, never caller input.
+MODEL = embedding.MODEL_KEY
+assert "'" not in MODEL and "%" not in MODEL, MODEL
 
 # Bodies that are not a comment any more. Such a comment is not evidence on
 # any path; a comment deleted *later* keeps its text (was_deleted_later).

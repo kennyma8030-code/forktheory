@@ -342,10 +342,16 @@ scores are ordinary tables rebuilt from them, a city at a time.
   Decay moves no place past another in the same city by volume: every place
   fades by the same factor. What a day moves is the pull of the city mean on
   an aspect, and the mentions that leave a window (momentum's 14 to 365 days,
-  the rating's 365). @@DECAY@@
+  the rating's 365). Measured on December 27,
+  2026 over all seven cities, a day alone changed no place's rank by volume
+  and no aspect score by more than 0.0013; it changed 42 rising or falling
+  marks (536 were showing), 28 of 7,455 badges and 9 flags. After a week those
+  are 184, 85 and 79, which is why a day is the longest a city waits.
 - **A file that changed is built beside the live tables** (`refresh.apply_sql`,
   every poller boot): in the schema `scoring_next`, then swapped in by one
-  transaction of a few milliseconds. `scoring_mentions.sql` is the only file
+  transaction of a few milliseconds. If a build fails the tables before it stay,
+  and the poller polls on and tries again after an hour, then two
+  (`poller.build_scores`). `scoring_mentions.sql` is the only file
   that reads the raw tables, so a change to a formula in `scoring.sql` or
   `scoring_v2.sql` rebuilds from `mention_weights`. Changing what the board
   reads (`live_mentions`, `read_version`) builds everything again.
@@ -531,9 +537,11 @@ dropped and rebuilt with `embed.py`. They are never columns on `comments`.
 The model was picked by the benchmark on branch `worktree-agent-abf6969e5737447f0`
 (`eval/embeddings/RESULTS.md`).
 
-**What is embedded.** Only r/FoodNYC (`subreddits.HOME`). The other cities
-are collected but not searched, and embedding their backfilled history would
-be paid for and never read, so both candidate queries filter on `subreddit`.
+**What is embedded here.** Only r/FoodNYC (`subreddits.HOME`), so both
+candidate queries filter on `subreddit`. The index below knows nothing of
+cities, and another city's rows in it would slow Ask and spoil what it finds.
+The other cities' comments have vectors too, made for "similar places" and
+kept on the owner's computer; search has them as codes (next section).
 - **Comments.** Every comment with at least one `mentions` row (under any
   prompt hash) whose body is not `[deleted]`/`[removed]`, about 97k. The text
   is thread title, a blank line, then the comment body. No parent and no
@@ -711,7 +719,8 @@ the same way it killed the parallel refresh.
 A dims change past 1,024 also needs a new column type, since the columns are
 `halfvec(1024)`.
 
-**What search must do when it reads:**
+**What Ask's search tool must do when it reads** (the search box no longer
+reads these tables, only their codes):
 - Say `where model = '<MODEL_KEY>'` as a literal, or the partial index is not
   used.
 - `set hnsw.iterative_scan = relaxed_order` (pgvector 0.8+; production has
@@ -726,8 +735,8 @@ A dims change past 1,024 also needs a new column type, since the columns are
   top search hit. Search must read `was_deleted_later` from `comments` for
   every hit and return no permalink when it is set, as `app/queries.py`
   does for the board's comment lists.
-- Embed the query with `embedding.embed_query`. It uses the same model,
-  provider, instruction, cut and keep-alive session.
+- Embed the query with `embedding.embed_batch` and `embedding.format_query`.
+  It uses the same model, provider, instruction, cut and keep-alive session.
 
 ---
 
@@ -768,6 +777,86 @@ under the version of the data they came from: the city's number in
 trigger on `comments` and `threads` moves whenever `was_deleted_later` changes,
 whoever changes it. The version is read again every 3 seconds, so a kept page
 can link to a deleted comment for that long at most. A summary or a looked-up phone number can be 5 minutes old.
+
+---
+
+## Decided — search
+
+`app/search.py` answers `/api/search/*`. It reads a query, ranks places, and
+shows the comments behind each count. No step of an ordinary search waits for
+another company, and the database is asked for one thing, the text of the
+comments that are shown, by primary key.
+
+**The order.** A place's rank is how many different people wrote a comment
+that matches (`ranked_by: matching_people`), or everyone who brought it up
+where nothing is left to match (`people`). Which comments match is the only
+thing the settings below decide; no blended score is ever shown or ranked by.
+Knocks never count toward a place, excluded names, and chains and closed
+places unless named, are never listed.
+
+**Reading the query** (`reading.py`, `lexicon.py`, `meaning.py`) turns words
+into filters (cuisine, area, price, hours, diet, a named place), things ruled
+out, dishes and descriptors, and what is left to match by meaning. It is code
+and the city's own vocabulary. A model reads only what the vocabulary cannot.
+
+**The data.** `serving_search.py` packs each city after a refresh into two
+tables that can be dropped and rebuilt (`serving_search.sql`):
+- `search_codes`: each comment's vector in 320 bytes (`app/searchcodec.py`):
+  one bit for each of its first 512 numbers, and 256 bytes that say where it
+  lies along the 576 directions that matter most to a query.
+- `search_packs`: which mention is of which place, by whom, in whose words;
+  the rows the vocabulary is made of; and what the builder remembers of each
+  mention, so that it reads one only once.
+
+For seven cities and 1.18 million comments that is 380 MB of codes and 62 MB
+of packs. Codes come from `comment_embeddings` for New York and for the other
+cities from `load_codes.py`, run once from the computer that has their vectors.
+
+**The web process** (`app/searchpack.py`) looks for new versions every 20
+seconds, keeps the arrays in files of the container's own disk and maps them,
+so that all workers share one copy. A search compares the signs of every
+comment of the city, reads the fine codes of the nearest 4,000 (and of the
+nearest 1,500 that use the query's own words), and counts the mentions within
+0.14 of the best, 300 at most. What everybody says of a place moves its
+mentions a little, and so does using the query's words. Two searches at a time
+have the processor. New York stays in memory. Another city gives its memory
+back after five minutes, or sooner past `SEARCH_WARM_MB` (150) of them.
+
+**The query's vector** comes from a small network in the process
+(`app/queryvec.py`), two or three milliseconds, taught on 326,000 made-up
+queries what the large model says of them. A query with a word it was not
+taught, or of more than twelve, is sent to the large model for one second at
+most, and answered with the network's own vector if that is late.
+
+**How it was judged.** 274 queries over seven cities, half of them held out
+(`eval/search`), nDCG@10 on the held-out half, everything else as shipped:
+
+| | held-out nDCG@10 |
+|---|---|
+| before, given all the time it needs | 0.492 |
+| now | 0.722 |
+| the large model's vector for every query | 0.721 |
+| vectors in full instead of codes | the same within 0.003 (measured apart) |
+| words only (no encoder, or a city without codes) | 0.579 |
+| words from the live tables (no packs yet), which takes seconds | 0.534 |
+
+The network was not shown a judged query. On the held-out queries that share
+their content words with none of its lessons it does as well as the large
+model (+0.001, 95% interval -0.011 to +0.012). The settings were chosen on the
+other half, with the held-out scores in view beside them.
+
+**When something is missing** search says less and never fails for it:
+- no codes for a city, or no encoder: its words are matched in dishes,
+  descriptors and thread titles (`semantic: text`);
+- no packs, or tables not there yet: the same from the live tables, slower;
+- the database is down, or takes more than 1.2 seconds over the comments:
+  places and counts are right, without comments;
+- a file is damaged: it is deleted and fetched again.
+
+**A new codec** (another fit, other sizes) has another version and its codes
+stand beside the old ones. Build New York's (`serving_search.py`), run
+`load_codes.py` for the rest, deploy, then
+`delete from search_codes where codec <> '<new version>'`.
 
 ---
 
