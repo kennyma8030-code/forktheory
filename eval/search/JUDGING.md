@@ -25,4 +25,9 @@ Details:
 - "Like X": a stand-in a fan of X would accept, for the reason people go to X, plus whatever else was asked. X itself is `v` 1.
 - A closed place (several comments call it closed for good) is at most 1.
 - A cuisine or dish alone: popularity is not needed for a 3, being known for it is.
+- Evidence against the wish counts as much as evidence for it. A place that several people call loud, packed, touristy or a tasting menu
+  only breaks a `must` that rules that out, unless about as many say the opposite (then `g` 1 or 2 and `v` 0). One such comment lowers the grade.
+- The kind of place is part of the wish: a truck, stall, bakery or counter is `v` 1 for a sit-down meal when `must` says sit-down, and `g` at most 1
+  for a date, a business lunch or a dinner with family even when it does not say so.
+- A dish with a modifier ("crispy rice salad"): 3 needs somebody naming that very thing there. The plain dish alone is `g` 1.
 - Judge every candidate on its own. There is no quota, and the order of the candidates means nothing.

@@ -10,6 +10,11 @@ were graded, and `score.py` at its top what the numbers mean.
     python eval/search/score.py show run.json --types --worst 15    # worst: dev half only
     python eval/search/score.py compare before.json after.json      # paired, 95% intervals
 
+- `queries_dev2.json`: 96 more to tune on, of the kinds the search did worst
+  at (like another place, several wishes, a dish in an area, coffee, moods,
+  occasions, diets, late hours, the kind of place, rare dishes): `--split dev2`.
+- `clean` and `breach`: whether a list is free of places that break a hard
+  wish, and what share of the places shown do.
 - `judgements.jsonl`: one line per query and place, `g` 0 to 3, `v` 1 where the
   place breaks a hard constraint. Candidates were the first ten or twelve of
   eight systems, shuffled and unlabelled, judged from the comments by separate
@@ -21,7 +26,9 @@ were graded, and `score.py` at its top what the numbers mean.
 - `paraphrases.json`: groups of the same wish in other words, for stability.
 - `names.py` and `rules.py` make queries by rule, with no grading needed: every
   busy place asked for by name (exact, in a question, cut short, one slip),
-  and every cuisine and area ruled out in every wording.
+  and every cuisine and area ruled out in every wording. `check_rules.py` reads
+  them all, and every place's own name, "best <dish>" and "<dish> under $20",
+  with the words of all seven cities: run it after any change to the reader.
 - `practice.json`: 540 more queries with what a person would read in them and
   no graded places, for work on the reader (`score.py read`). They may be read
   and tuned on. The labels are one reader's: about half of what counts as a

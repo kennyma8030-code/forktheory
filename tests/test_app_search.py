@@ -1001,7 +1001,7 @@ class FromPacks:
         searchpack.sync(self.conn)
         self.assertIsNotNone(searchpack.current(subreddits.HOME))
 
-    def add(self, comment, author, key, descriptors=None):
+    def add(self, comment, author, key, descriptors=None, notes=None, negated=False):
         """One more comment about a place, scored; gone after the test."""
         def gone():
             self.q("delete from comment_embeddings where comment_id = %s", comment)
@@ -1012,8 +1012,8 @@ class FromPacks:
         self.q("""insert into comments (id, thread_id, parent_id, author, body, permalink, created_utc, score,
                                         score_settled)
                   values (%s, 't3_a', 't3_a', %s, 'more', '/r/x/', now(), 1, true)""", comment, author)
-        self.q("""insert into mentions (comment_id, restaurant_raw, entity_key, descriptors, model_version, prompt_hash)
-                  values (%s, %s, %s, %s, 'm', 'p')""", comment, key, key, descriptors)
+        self.q("""insert into mentions (comment_id, restaurant_raw, entity_key, descriptors, notes, is_negated, model_version, prompt_hash)
+                  values (%s, %s, %s, %s, %s, %s, 'm', 'p')""", comment, key, key, descriptors, notes, negated)
         apptest.build_views(self.conn)
 
 
@@ -1439,6 +1439,19 @@ class Loading(FromPacks, SearchCase):
             self.assertEqual(self.keys(self.get("cash only")), before)
 
 
+class Mark(unittest.TestCase):
+    """The note that says for which packs the files are made."""
+
+    def test_it_is_read_back_and_a_new_pack_replaces_it(self):
+        with tempfile.TemporaryDirectory() as at, mock.patch.object(searchpack, "DIR", at), \
+                mock.patch.object(searchpack.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+            for i in range(20):                             # its checksum is seldom plain text
+                version = {subreddits.HOME: (f"serve{i}", "vocab", ())}
+                searchpack._prepare(version)
+                searchpack._prepare(version)                # a second process: nothing left to do
+                self.assertEqual(run.call_count, i + 1)
+
+
 class Semantic(FromPacks, SearchCase):
     """The retrieval itself, on real vectors. Needs pgvector."""
 
@@ -1526,6 +1539,13 @@ class Semantic(FromPacks, SearchCase):
         self.assertEqual([c["comment_id"] for c in body["items"][0]["comments"]], ["t1_c3", "t1_c1", "t1_c2"])
         self.assertEqual(self.keys(body), ["cellos", "katzs"])
 
+    def test_a_short_list_is_filled_from_as_far_again_and_no_further(self):
+        # By their codes abc is at .518, cellos .016 behind it and katzs .021.
+        for shown, expected in ((1, ["abc"]), (9, ["abc", "cellos"])):
+            search._RETRIEVED.clear()
+            with mock.patch.multiple(searchpack, BAND=0.009, SHOWN=shown):
+                self.assertEqual(self.keys(self.get("cash only")), expected)
+
     def test_a_filter_alone_ranks_by_who_praises_it_as_that(self):
         body = self.get("pizza")
         self.assertEqual((body["semantic"], self.keys(body)), ("ok", ["cellos", "katzs"]))
@@ -1535,6 +1555,23 @@ class Semantic(FromPacks, SearchCase):
             search_text="cash only", include=[Filter("area", "Nowhere", frozenset(["gone"]))]), 20)
         self.assertEqual((out["semantic"], out["items"], out["total"]), ("ok", [], 0))
         self.assertIn("closely enough", " ".join(out["notes"]))
+
+    def test_who_names_the_dish_comes_first(self):
+        def keys(*tell):
+            return self.keys(search.retrieve(subreddits.HOME, search.Parsed(search_text="x", embed_text="x", tell=list(tell)), 20))
+        self.assertEqual(keys(), ["cellos", "abc", "katzs"])
+        self.assertEqual(keys(frozenset(["katzs"])), ["katzs", "cellos", "abc"])
+        self.assertEqual(keys(frozenset(["katzs", "abc"]), frozenset(["abc"])), ["abc", "katzs", "cellos"])
+        # With enough places that have it, the others are left off.
+        with mock.patch.object(search, "TOLD_ENOUGH", 2):
+            self.assertEqual(keys(frozenset(["katzs", "abc"])), ["abc", "katzs"])
+
+    def test_what_the_notes_say_is_counted_with_those_who_knock_the_place(self):
+        loud = '[{"about": "atmosphere", "text": "very loud inside"}]'
+        self.add("t1_n1", "u21", "cellos", notes=loud)
+        self.add("t1_n2", "u22", "cellos", notes=loud, negated=True)
+        self.fresh()
+        self.assertEqual(search.vocabulary(subreddits.HOME).reader.m.heard["loud"], {"cellos": 2})
 
     def test_places_like_one_are_the_alike_by_people(self):
         out = search.retrieve(subreddits.HOME, search.Parsed(

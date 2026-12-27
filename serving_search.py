@@ -25,7 +25,7 @@ import time
 import zlib
 from collections import namedtuple
 
-from app import arrays, hoods, queries, search, searchcodec      # before numpy: see app/__init__.py
+from app import arrays, heard, hoods, queries, search, searchcodec      # before numpy: see app/__init__.py
 
 import numpy as np
 
@@ -126,8 +126,9 @@ def _weights(conn, cities):
 
 class Facts:
     """What each mention says, remembered: whether it knocks its place, the
-    words it uses (dishes, then descriptors), where it puts the place and
-    whether it says the place closed, opened or moved."""
+    words it uses (dishes, then descriptors, then what its notes say of how
+    the place is: app/heard.py), where it puts the place and whether it says
+    the place closed, opened or moved."""
 
     def __init__(self, blob=None):
         if blob is None:
@@ -140,10 +141,13 @@ class Facts:
             self.id, self.knock, self.hint = a["id"], a["knock"], a["hint"]
             self.start, self.term, self.status = a["start"], a["term"], a["status"]
             words = json.loads(bytes(a["words"]))
+            if words.get("notes") != NOTES:
+                self.__init__()             # learned before the notes were read, or by other patterns
+                return
             self.terms, self.hints = [(kind, t) for kind, t in words["terms"]], words["hints"]
 
     def blob(self):
-        words = json.dumps({"terms": self.terms, "hints": self.hints}).encode()
+        words = json.dumps({"terms": self.terms, "hints": self.hints, "notes": NOTES}).encode()
         return arrays.pack({"id": self.id, "knock": self.knock, "hint": self.hint, "start": self.start,
                             "term": self.term, "status": self.status, "words": np.frombuffer(words, np.uint8)})
 
@@ -152,13 +156,13 @@ class Facts:
         return ids[~np.isin(ids, self.id, assume_unique=True)]
 
     def add(self, rows):
-        """rows: any number of (mention id, knock, dishes, descriptors, neighborhood hint, status)."""
+        """rows: any number of (mention id, knock, dishes, descriptors, neighborhood hint, status, notes)."""
         terms = {t: i for i, t in enumerate(self.terms)}
         hints = {h: i for i, h in enumerate(self.hints)}
         ids, knock, hint, status, count, term = [], [], [], [], [], []
-        for mid, k, dishes, tags, where, state in rows:
+        for mid, k, dishes, tags, where, state, notes in rows:
             before = len(term)
-            for kind, said in (("dish", dishes), ("tag", tags)):
+            for kind, said in (("dish", dishes), ("tag", tags), ("heard", heard.hears(notes))):
                 # A legacy row holds a bare string where the list goes
                 # (queries.MENTION_COLUMNS): it reads as nothing said.
                 for v in said if isinstance(said, list) else ():
@@ -187,7 +191,11 @@ class Facts:
 
 
 FACTS = f"""select m.id, {queries.SEARCH_KNOCK.replace('w.is_negated', 'm.is_negated')},
-                   m.dishes, m.descriptors, m.neighborhood_hint, m.status from mentions m"""
+                   m.dishes, m.descriptors, m.neighborhood_hint, m.status, m.notes from mentions m"""
+
+# Which patterns the notes were read by. Another number has every mention read
+# again: raise it with any change to app/heard.py that is worth one scan.
+NOTES = 1
 
 # What Facts.status and Said.status hold: the index in this list.
 STATUS = (None, "closed", "opened", "moved")
@@ -283,6 +291,23 @@ def _hoods(conn, sub, places, m_place, m_hint, facts):
     return out
 
 
+def _heard(said, f, facts):
+    """{what: {entity key: people}} for how a place is and what it lacks, over
+    every mention of the city: search's own arrays leave out those that knock
+    their place, and "too loud, never again" is evidence of loud."""
+    keep = np.array([kind == "heard" and (t in heard.KEPT or t.startswith((heard.UNTIL, heard.LACKS)))
+                     for kind, t in facts.terms] + [False])
+    m_term = facts.term[arrays.spans(facts.start, f)]
+    m_of = np.repeat(np.arange(len(f)), facts.start[f + 1] - facts.start[f])
+    hit = keep[m_term] & (said.place[m_of] >= 0)
+    (t, p, _), _ = _distinct(m_term[hit], said.place[m_of[hit]], said.person[m_of[hit]])
+    (t, p), n = _distinct(t, p)
+    out = {}
+    for a, b, c in zip(t.tolist(), p.tolist(), n.tolist()):
+        out.setdefault(facts.terms[a][1], {})[said.keys[b]] = c
+    return out
+
+
 def _line(text):
     """One entry of a list that is searched as one text: a line of its own."""
     return " ".join(text.split()) + "\n"
@@ -300,7 +325,8 @@ def make_city(conn, sub, w, facts):
     f = _find(facts.id, w["id"])
     said = Said([p["key"] for p in places], m_place, w["person"], w["comment"], w["at"],
                 facts.status[f], facts.knock[f])
-    vocab = {**_vocab(conn, sub, w, f, facts), "extra": search.extra_rows(conn, sub, said)}
+    vocab = {**_vocab(conn, sub, w, f, facts),
+             "extra": {**search.extra_rows(conn, sub, said), "heard": _heard(said, f, facts)}}
     on = m_place >= 0
     near = _hoods(conn, sub, places, m_place[on], facts.hint[f[on]], facts)
 
@@ -388,7 +414,7 @@ def _vocab(conn, sub, w, f, facts):
     m_of = np.repeat(np.arange(len(f)), facts.start[f + 1] - facts.start[f])
     n = np.bincount(m_term, minlength=len(facts.terms))
     terms = [{"kind": kind, "term": t, "n": int(n[i])} for i, (kind, t) in enumerate(facts.terms)
-             if n[i] >= search.TERM_MIN]
+             if n[i] >= search.TERM_MIN and kind != "heard"]
     keys = dict(db._read(conn, """select hashtextextended(entity_key, 0), entity_key
                                   from entity_leaderboard where subreddit = %s""", (sub,)))
     # A hint is counted by its lower case, whatever its spelling.
@@ -521,7 +547,7 @@ def _source(conn):
     moves with every mention that comes or goes and every person who writes.
     This code is part of it, so a release that builds differently builds."""
     code = b""
-    for name in ("serving_search.py", "app/hoods.py", "app/search.py", "app/meaning.py"):
+    for name in ("serving_search.py", "app/hoods.py", "app/search.py", "app/meaning.py", "app/heard.py"):
         if os.path.exists(os.path.join(HERE, name)):
             with open(os.path.join(HERE, name), "rb") as f:
                 code += f.read()
