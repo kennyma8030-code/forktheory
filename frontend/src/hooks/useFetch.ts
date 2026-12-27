@@ -11,6 +11,10 @@ export type { FetchState } from "../lib/fresh";
  * earlier key left to render under the new one. A null key means "nothing
  * to load".
  *
+ * `load` is handed `show`, for an answer from an earlier visit to draw while
+ * it gets today's (api/client.ts reread). That is an answer like any other,
+ * marked `refreshing` until the promise settles.
+ *
  * `peek` is for an answer that may already be in hand: if it returns one for
  * the key, the hook starts from it, in the same render, with no request and
  * no loading state. Without it a promise that is already settled still
@@ -18,7 +22,7 @@ export type { FetchState } from "../lib/fresh";
  * `peek` must be cheap and must not return undefined for a real answer.
  */
 export function useFetch<T>(
-  key: string | null, load: (signal: AbortSignal) => Promise<T>, peek?: () => T | undefined,
+  key: string | null, load: (signal: AbortSignal, show: (kept: T) => void) => Promise<T>, peek?: () => T | undefined,
 ): FetchState<T> {
   const [state, setState] = useState<FetchInner<T>>({ key: null, data: null, dataKey: null, error: null, loading: false });
   const loadRef = useRef(load);
@@ -38,7 +42,10 @@ export function useFetch<T>(
     }
     const ctl = new AbortController();
     setState((s) => ({ ...s, key, error: null, loading: true }));
-    loadRef.current(ctl.signal).then(
+    const show = (data: T) => {
+      if (!ctl.signal.aborted) setState({ key, data, dataKey: key, error: null, loading: false, refreshing: true });
+    };
+    loadRef.current(ctl.signal, show).then(
       (data) => {
         if (!ctl.signal.aborted) setState({ key, data, dataKey: key, error: null, loading: false });
       },

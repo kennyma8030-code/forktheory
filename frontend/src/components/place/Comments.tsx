@@ -121,11 +121,11 @@ export function Comments({ entityKey, name, match, look, onLook, dev, box }: Pro
   const id = matching
     ? `match|${match.answer}|${resultId(match.item)}`
     : [currentCity(), entityKey, look.topic ?? "all", query.sort, query.order ?? "", q].join("|");
-  const paged = usePaged<Mention>(id, (offset, limit, signal) => (
+  const paged = usePaged<Mention>(id, (offset, limit, signal, show) => (
     matching ? matchedPage(match, offset, signal)
       // The people whose word on it the score counts, one comment each.
       : look.topic ? api.voices(entityKey, "opinions", look.topic === "overall" ? null : look.topic, query, offset, limit, signal)
-        : api.mentions(entityKey, query, offset, limit, signal)
+        : api.mentions(entityKey, query, offset, limit, signal, show)
   ), PAGE);
 
   // The last list stays up, faded, until the next one is here, so that what

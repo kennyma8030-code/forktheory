@@ -23,12 +23,6 @@ const TILES = "https://tiles.openfreemap.org/planet";
 const FONTS = "https://tiles.openfreemap.org/fonts/";
 const FALLBACK_FONT = "Noto Sans Regular";
 
-export const ATTRIBUTION: { label: string; href: string }[] = [
-  { label: "OpenFreeMap", href: "https://openfreemap.org" },
-  { label: "© OpenMapTiles", href: "https://www.openmaptiles.org/" },
-  { label: "© OpenStreetMap", href: "https://www.openstreetmap.org/copyright" },
-];
-
 /** The tile server has no Hanken Grotesk, so the labels are drawn in the browser from
  *  the same Hanken Grotesk files the package ships (the style's `font-faces`). A
  *  character those files lack falls back to the glyph server, which is asked

@@ -53,12 +53,40 @@
     <!-- The name is set from src/brand.ts when the app starts. -->
     <title>forktheory</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- The first requests, before anything else is waited for. Both comments are filled in by the build (plugins.js). -->
+    <!-- early.ts -->
+    <!-- face -->
+    <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
+    <script>
+      // The map's own files, asked for now where the connection has room for
+      // them beside the list's. On a slow one they wait for the app to ask
+      // (src/main.tsx), so that the restaurants come first.
+      (function () {
+        var files = null /* the map's files */;
+        var net = navigator.connection;
+        if (!files || (net && (net.saveData || (net.effectiveType && net.effectiveType !== "4g") || net.downlink < 3))) return;
+        function hint(rel, href) {
+          var l = document.createElement("link");
+          l.rel = rel;
+          l.href = href;
+          if (rel === "preload") l.as = "style";
+          l.setAttribute("fetchpriority", "low");
+          document.head.appendChild(l);
+        }
+        files.code.forEach(function (f) { hint("modulepreload", f); });
+        files.look.forEach(function (f) { hint("preload", f); });
+        // The map asks for these two only once it runs; both are then in the browser's cache.
+        fetch(files.worker, { priority: "low" }).catch(function () {});
+        fetch("https://tiles.openfreemap.org/planet").catch(function () {});
+      })();
+    </script>
   </head>
   <body>
     <!-- Up from the first paint; the app lifts it (hooks/useLoadingScreen.ts).
          The app beneath is inert, so it is neither read out nor focusable
          until then, and the status is announced once. -->
     <div id="loading" role="status">LOADING</div>
+    <!-- styles -->
     <div id="root" inert></div>
     <script>
       // The way out if the app never starts: a bundle that will not load (a

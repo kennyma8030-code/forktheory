@@ -4,7 +4,7 @@ import { Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource, type MapMous
 // is; asking Vite for the worker's URL keeps the two together in dev and in
 // the build.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import "maplibre-gl/dist/maplibre-gl.css";
+import "./maplibre.css";
 import type { CuisineKind } from "../lib/cuisine";
 import { FOOD_ART } from "../lib/food";
 import { PHONE, type Edges } from "../lib/layout";
@@ -15,7 +15,6 @@ import { outOfTen, quality } from "../lib/rating";
 import type { Theme } from "../lib/theme";
 import { ZONE_SETTLE_MS, moveWatch, visibleRect, type MapLook } from "../lib/zone";
 import { AREA_NAMES, PLACES, QUIET, dotOpacity, fontRequest, mapStyle, placeDots, type PlaceDots } from "./style";
-import "./map.css";
 
 setWorkerUrl(workerUrl);
 

@@ -126,7 +126,7 @@ function Body({ item, place, detail, match, onOpen, dev, heading, tab, onTab, or
   // is shared (api/client.ts), so this is one request, and a failed one can
   // be asked again from here.
   const [tries, setTries] = useState(0);
-  const read = useFetch(detail ? null : `${currentCity()}|${item.entity_key}|${tries}`, () => api.restaurant(item.entity_key));
+  const read = useFetch<RestaurantDetail>(detail ? null : `${currentCity()}|${item.entity_key}|${tries}`, (_, show) => api.restaurant(item.entity_key, show));
   const known = detail ?? (read.current ? read.data : null);
 
   const box = useRef<HTMLDivElement | null>(null);
