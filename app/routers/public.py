@@ -1,23 +1,26 @@
 """The read endpoints: board, search, facets, corpus stats, health."""
 
+import logging
 import threading
 import time
 
 from typing import Annotated, Literal, Optional
 
+import psycopg2
 from fastapi import APIRouter, Depends, Query, Request
 
 import subreddits
 
 from .. import hoods, lists, queries, searchpack
 from ..city import Sub
-from ..db import connection, fetch_all, fetch_one, fetch_value, get_conn
+from ..db import PoolTimeout, connection, fetch_all, fetch_one, fetch_value, get_conn
 from ..models import (Algo, City, Facets, Health, HoodGroup, LeaderboardQuery, LeaderboardRow,
                       Page, SearchHit, SortKey, Stats)
 from ..rankcache import RankCache
 from .ledger import rating_only
 
 router = APIRouter()
+log = logging.getLogger("uvicorn.error")
 
 
 def leaderboard_query(
@@ -228,6 +231,38 @@ def cities(request: Request):
                  home=s == subreddits.HOME, places=rows[s], averages=averages.get(s, {})) for s in known]
 
 
+HEALTH_WAIT = 1.8
+_asking = threading.Lock()
+
+
+def _board():
+    with connection() as conn:
+        views = queries.view_health(conn, fetch_all)
+        return views, (fetch_value(conn, "select count(*) from entity_leaderboard", (), default=0)
+                       if views.get("entity_leaderboard", False) else None)
+
+
+def _within(seconds, ask):
+    """ask(), or None where it takes longer or cannot. On a thread of its own,
+    one at a time: the next who asks while one hangs has the same answer."""
+    if not _asking.acquire(timeout=seconds / 2):
+        return None
+    came = []
+
+    def run():
+        try:
+            came.append(ask())
+        except (psycopg2.Error, PoolTimeout) as e:
+            log.warning("healthz: %s: %s", type(e).__name__, str(e).strip()[:200])
+        finally:
+            _asking.release()
+
+    asking = threading.Thread(target=run, name="healthz", daemon=True)
+    asking.start()
+    asking.join(seconds / 2)
+    return came[0] if came else None
+
+
 @router.get("/healthz", response_model=Health, summary="Liveness and readiness")
 def healthz():
     """Readiness, not just liveness.
@@ -241,6 +276,10 @@ def healthz():
     nothing: whoever watches this asks often, and counting the board each
     time read all of it. `database` is then whether it answered when it was
     last looked at, a few seconds ago.
+
+    Before that it does ask, and says that nothing came where nothing does
+    within HEALTH_WAIT: whoever watches the site has to be told of a database
+    that hangs, not hang with it.
     """
     search = searchpack.trouble()
     held = lists.health()
@@ -248,11 +287,11 @@ def healthz():
         if search:
             held.status, held.detail = "degraded", "; ".join([*([held.detail] if held.detail else []), *search])
         return held
-    with connection() as conn:
-        views = queries.view_health(conn, fetch_all)
-        ready = views.get("entity_leaderboard", False)
-        rows = (fetch_value(conn, "select count(*) from entity_leaderboard", (), default=0)
-                if ready else None)
+    views, rows = _within(HEALTH_WAIT, _board) or (None, None)
+    if views is None:
+        return Health(status="degraded", database=False, views_populated={}, leaderboard_rows=None,
+                      detail="; ".join(["the database does not answer", *search]))
+    ready = views.get("entity_leaderboard", False)
     return Health(
         status="ok" if ready and not search else "degraded",
         database=True,

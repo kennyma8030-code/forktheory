@@ -376,6 +376,18 @@ end $$;
 
 
 -- ---------------------------------------------------------------------------
+-- A refresh somebody asked for (POST /api/admin/refresh): one row, looked at by
+-- the poller between its polls (poller.asked). What is to be taken in is in
+-- score_changes; this only says not to wait for the next pass.
+-- ---------------------------------------------------------------------------
+create table if not exists refresh_request (
+  one      boolean primary key default true check (one),
+  asked_at timestamptz not null default now(),
+  taken_at timestamptz
+);
+
+
+-- ---------------------------------------------------------------------------
 -- Names that are not restaurants: Whole Foods, Zabar's, Chelsea Market, and
 -- junk keys like "it" and "this place". Their mentions still exist; they are
 -- only kept off the leaderboard. Keyed on the RESOLVED name, which is why each

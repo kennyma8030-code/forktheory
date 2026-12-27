@@ -1242,6 +1242,20 @@ def upsert_alias(conn, sub, entity_key, resolved_key, note, fetch_one):
     """, (sub, entity_key, resolved_key, note))
 
 
+def ask_for_refresh(conn, fetch_value):
+    """Leave word for the poller to refresh the scores (poller.asked). Returns
+    how many seconds an earlier request has waited, or None where there was
+    none; it keeps its own time, so that asking again does not hide the wait."""
+    return fetch_value(conn, """
+        with was as (select asked_at from refresh_request where asked_at > coalesce(taken_at, '-infinity')),
+        now_asked as (
+          insert into refresh_request (asked_at) values (now())
+          on conflict (one) do update set asked_at = excluded.asked_at
+          where refresh_request.asked_at <= coalesce(refresh_request.taken_at, '-infinity'))
+        select extract(epoch from now() - asked_at)::float8 from was
+    """)
+
+
 def delete_alias(conn, sub, entity_key, fetch_value):
     return fetch_value(conn, """
         delete from alias_overrides where subreddit = %s and entity_key = %s

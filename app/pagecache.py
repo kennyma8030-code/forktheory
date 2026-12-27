@@ -29,7 +29,7 @@ import time
 
 import psycopg2
 
-from .db import PoolTimeout, connection, fetch_all
+from .db import PoolTimeout, connection, fetch_all, room
 from .rankcache import RankCache
 from .ready import Answer
 
@@ -115,12 +115,15 @@ def serve(request, key, make, keep=True):
             made = make(conn)
         return Answer(made if isinstance(made, bytes) else made.model_dump_json().encode("utf-8"))
 
-    now = version(key[1]) if keep else None
-    if now is None:
-        page = fresh()
-    else:
-        key = (now, *key)
-        page = PAGES.get(key, fresh, on_timeout=fresh)
-        if len(page.packed) > MAX_BYTES:
-            PAGES.discard(key)
+    # In the room of those who wait for the database from the start: who waits
+    # for another's reading of it waits for it as well.
+    with room():
+        now = version(key[1]) if keep else None
+        if now is None:
+            page = fresh()
+        else:
+            key = (now, *key)
+            page = PAGES.get(key, fresh, on_timeout=fresh)
+            if len(page.packed) > MAX_BYTES:
+                PAGES.discard(key)
     return page.response(request.headers)

@@ -624,6 +624,38 @@ def _idle(conn):
     return conn
 
 
+def asked(conn):
+    """Whether someone asked for a refresh (POST /api/admin/refresh) since the
+    last one taken up, which this takes up. The site never refreshes by
+    itself: it has neither the memory for it nor the time.
+
+    Taken up before the refresh and not after it, so that one asked for while
+    it runs has its own; one that fails is done by the next pass."""
+    with conn.cursor() as cur:
+        cur.execute("""
+            update refresh_request set taken_at = clock_timestamp()
+            where asked_at > coalesce(taken_at, '-infinity') returning 1""")
+        found = cur.fetchone() is not None
+    conn.commit()
+    return found
+
+
+# How often the poller looks up from its sleep for a request. One row is read.
+LOOK_UP = 30
+
+
+def nap(conn, until):
+    """Sleep until `until`, but for a refresh that is asked for meanwhile."""
+    while (left := until - time.time()) > 0:
+        time.sleep(min(left, LOOK_UP))
+        want, conn = _step("look for a request", asked, conn)
+        if want:
+            print("a refresh was asked for")
+            _, conn = _step("refresh", refresh_once, conn)
+            conn = _idle(conn)
+    return conn
+
+
 def poll_due(conn, names, due, seen, orphans=None):
     """Poll every subreddit whose time has come, then set its next due time.
 
@@ -972,7 +1004,7 @@ def main():
         sleep = max(0, wake - time.time())
         label = f"r/{nxt}" if due[nxt] <= chores_due else "chores"
         print(f"sleeping {sleep / 60:.1f} min (next: {label})\n")
-        time.sleep(sleep)
+        conn = nap(conn, wake)
 
 
 if __name__ == "__main__":

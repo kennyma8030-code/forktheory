@@ -2,6 +2,7 @@
 not sent twice, and sent only once the route has let go of everything. And the
 built page's files (app/pages.py). No database."""
 
+import asyncio
 import gzip
 import json
 import os
@@ -9,7 +10,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.testclient import TestClient
 from starlette.responses import Response
@@ -25,6 +26,7 @@ PLAIN = {"Accept-Encoding": "identity"}
 class WireCase(unittest.TestCase):
     def setUp(self):
         self.events = events = []
+        self.slow = False
         app = FastAPI()
 
         def lent():
@@ -74,6 +76,27 @@ class WireCase(unittest.TestCase):
         def nothing():
             return Response(status_code=204)
 
+        async def after():
+            for _ in range(500):
+                if "sent" in events:
+                    break
+                await asyncio.sleep(0.01)
+            events.append("after")
+
+        @app.get("/api/later")
+        def later(tasks: BackgroundTasks):
+            tasks.add_task(after)
+            return {"ok": True}
+
+        async def fails():
+            await asyncio.sleep(0.01)
+            raise ZeroDivisionError
+
+        @app.get("/api/fails-later")
+        def fails_later(tasks: BackgroundTasks):
+            tasks.add_task(fails)
+            return {"ok": True}
+
         @app.get("/page")
         def page():
             return JSONResponse(LONG)
@@ -83,6 +106,10 @@ class WireCase(unittest.TestCase):
         async def outer(scope, receive, send):
             async def told(message):
                 if message["type"] == "http.response.body":
+                    for _ in range(500 if self.slow else 0):
+                        if "back" in events:
+                            break
+                        await asyncio.sleep(0.01)
                     events.append("sent")
                 await send(message)
             await wire.Wire(inner)(scope, receive, told)
@@ -149,9 +176,21 @@ class WireCase(unittest.TestCase):
         self.assertEqual(self.client.get("/api/mine", headers=GZIP).headers["content-encoding"], "gzip")
         self.assertEqual(self.client.get("/api/mine", headers={"If-None-Match": "*"}).status_code, 200)
 
-    def test_the_route_is_done_before_anything_is_sent(self):
-        self.client.get("/api/long")
+    def test_the_route_lets_go_while_the_answer_is_still_on_its_way(self):
+        # A slow phone: nothing of the answer gets through until the route has
+        # given its connection back.
+        self.slow = True
+        self.assertEqual(self.client.get("/api/long").json(), LONG)
         self.assertEqual(self.events, ["lent", "back", "sent"])
+
+    def test_what_is_done_after_an_answer_does_not_hold_it_up(self):
+        self.assertEqual(self.client.get("/api/later").json(), {"ok": True})
+        self.assertEqual(self.events, ["sent", "after"])
+
+    def test_what_fails_after_an_answer_does_not_take_it_back(self):
+        with self.assertRaises(ZeroDivisionError):
+            self.client.get("/api/fails-later")
+        self.assertEqual(self.events, ["sent"])
 
     def test_a_stream_is_passed_on_as_it_comes(self):
         r = self.client.get("/api/words", headers=GZIP)

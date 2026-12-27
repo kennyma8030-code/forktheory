@@ -50,9 +50,11 @@ log = logging.getLogger("uvicorn.error")
 SEARCH_WAIT = float(os.environ.get("SEARCH_WAIT", "45"))
 
 # How many requests are worked on at once. Starlette's own number is 40, which
-# searches waiting their turn could fill (app/routers/search.py AT_ONCE); a
-# thread that waits costs next to nothing.
-THREADS = 120
+# searches waiting their turn could fill (app/routers/search.py AT_ONCE), or
+# requests waiting for a database that has stopped answering (app/db.py ROOM).
+# There are more than both together, so what needs neither, which is most of
+# the site, always finds one. A thread that waits costs next to nothing.
+THREADS = 140
 
 DESCRIPTION = """
 A read API over city food subreddits: r/FoodNYC, and every other city
@@ -159,6 +161,12 @@ def database_error(request: Request, exc: psycopg2.Error):
         return JSONResponse(status_code=503, headers={"Retry-After": "5"},
                             content={"error": "database timeout",
                                      "detail": "the query took too long"})
+    if isinstance(exc, (psycopg2.OperationalError, psycopg2.InterfaceError)) and not getattr(exc, "pgcode", None):
+        # The connection was lost, or given up because nothing came
+        # (app/db.py): the database's trouble, and over sooner or later.
+        return JSONResponse(status_code=503, headers={"Retry-After": "5"},
+                            content={"error": "database unavailable",
+                                     "detail": "the database did not answer; try again shortly"})
     missing = isinstance(exc, (psycopg2.errors.UndefinedTable,
                                psycopg2.errors.UndefinedObject,
                                psycopg2.errors.UndefinedColumn))

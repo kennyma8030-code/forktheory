@@ -2,6 +2,8 @@
 pool that stays busy answers 503, statements time out, dead connections are
 replaced, and database errors reach the log rather than the client."""
 
+import socket
+import sys
 import threading
 import time
 import unittest
@@ -9,12 +11,15 @@ from unittest import mock
 
 import psycopg2
 import psycopg2.errors
+import psycopg2.extensions
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+import db as pipeline_db
 from apptest import AppCase, in_use
 from app import db as appdb
 from app import main
+from app.routers import search as search_routes
 
 
 class Pool(AppCase):
@@ -129,6 +134,137 @@ class Pool(AppCase):
         self.assertEqual(burst(), first)
 
 
+class _Line:
+    """A way to the test database that can fall silent, as a database that
+    hangs does: what is sent arrives nowhere and nothing is closed."""
+
+    def __init__(self):
+        dsn = psycopg2.extensions.parse_dsn(pipeline_db.DATABASE_URL)
+        self.to = (dsn.get("host", "127.0.0.1"), int(dsn.get("port", 5432)))
+        self.silent = threading.Event()
+        self.open = []
+        self.door = socket.create_server(("127.0.0.1", 0))
+        self.url = psycopg2.extensions.make_dsn(pipeline_db.DATABASE_URL, host="127.0.0.1", port=self.door.getsockname()[1])
+        threading.Thread(target=self._take, daemon=True).start()
+
+    def _take(self):
+        while True:
+            try:
+                near = self.door.accept()[0]
+            except OSError:
+                return
+            far = socket.create_connection(self.to)
+            self.open += [near, far]
+            for a, b in ((near, far), (far, near)):
+                threading.Thread(target=self._pass, args=(a, b), daemon=True).start()
+
+    def _pass(self, a, b):
+        try:
+            while data := a.recv(65536):
+                if not self.silent.is_set():
+                    b.sendall(data)
+        except OSError:
+            pass
+        # Windows wakes whoever reads a socket shut under them only when the
+        # other end closes as well; Linux, where the site runs, at once.
+        if not self.silent.is_set() or sys.platform == "win32":
+            for s in (a, b):
+                try:
+                    s.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+    def close(self):
+        for s in (self.door, *self.open):
+            s.close()
+
+
+class Silent(AppCase):
+    """A database that takes every call and answers none."""
+
+    def setUp(self):
+        self.line = _Line()
+        self.addCleanup(self.line.close)
+        appdb.close_pool()
+        self.addCleanup(appdb.close_pool)
+        for what in (mock.patch.object(pipeline_db, "DATABASE_URL", self.line.url), mock.patch.object(appdb, "POOL_MIN", 1),
+                     mock.patch.object(appdb, "PATIENCE", 1.0), mock.patch.object(appdb, "PING_PATIENCE", 0.6),
+                     mock.patch.object(appdb, "CONNECT_TIMEOUT", 2)):
+            what.start()
+            self.addCleanup(what.stop)
+
+    def took(self, fn):
+        began = time.monotonic()
+        fn()
+        return time.monotonic() - began
+
+    def test_a_statement_without_an_answer_is_given_up_and_the_slot_comes_back(self):
+        with appdb.connection():
+            pass
+        self.line.silent.set()
+
+        def ask():
+            with self.assertRaises(appdb.PoolTimeout):
+                with appdb.connection() as conn:
+                    appdb.fetch_value(conn, "select 1")
+        self.assertLess(self.took(ask), 4)
+        self.assertEqual(in_use(), 0)
+        self.line.silent.clear()
+        for _ in range(appdb.POOL_MAX + 1):         # not one slot is missing
+            with appdb.connection() as conn:
+                self.assertEqual(appdb.fetch_value(conn, "select 1"), 1)
+
+    def test_a_connection_that_cannot_be_made_costs_no_slot(self):
+        with appdb.connection():
+            pass
+        with mock.patch.object(appdb, "_checkout", side_effect=psycopg2.OperationalError("refused")):
+            for _ in range(appdb.POOL_MAX + 1):
+                with self.assertRaises(psycopg2.OperationalError):
+                    with appdb.connection():
+                        pass
+        with appdb.connection() as conn:
+            self.assertEqual(appdb.fetch_value(conn, "select 1"), 1)
+
+    def test_the_ping_and_a_new_connection_end_too(self):
+        with appdb.connection():
+            pass
+        self.line.silent.set()
+
+        def ask():
+            with self.assertRaises((appdb.PoolTimeout, psycopg2.OperationalError)):
+                with appdb.connection():
+                    pass
+        with mock.patch.object(appdb, "PING_AFTER", 0):
+            self.assertLess(self.took(ask), 3)      # the one that was idle
+        self.assertLess(self.took(ask), 5)          # and a new one
+
+    def test_the_health_check_answers_within_two_seconds(self):
+        self.assertEqual(self.client.get("/healthz").json()["database"], True)
+        self.line.silent.set()
+        for _ in range(2):
+            health = []
+            self.assertLess(self.took(lambda: health.append(self.client.get("/healthz").json())), 2)
+            self.assertEqual((health[0]["status"], health[0]["database"]), ("degraded", False))
+            self.assertIn("does not answer", health[0]["detail"])
+
+
+class Room(AppCase):
+    def test_one_too_many_for_the_database_is_told_at_once(self):
+        with mock.patch.object(appdb, "_room", threading.BoundedSemaphore(1)):
+            with appdb.connection():
+                began = time.monotonic()
+                self.assertEqual(self.client.get("/api/stats").status_code, 503)
+                self.assertLess(time.monotonic() - began, 1)
+            self.assertEqual(self.client.get("/api/stats").status_code, 200)
+            # One place, however many of its connections a thread takes inside.
+            with appdb.room(), appdb.connection(), appdb.connection():
+                pass
+            self.assertEqual(self.client.get("/api/stats").status_code, 200)
+
+    def test_there_are_threads_for_those_who_need_no_database(self):
+        self.assertGreaterEqual(main.THREADS - search_routes.AT_ONCE - appdb.ROOM, 20)
+
+
 class Errors(unittest.TestCase):
     """The handlers themselves; no database needed."""
 
@@ -164,3 +300,8 @@ class Errors(unittest.TestCase):
         with self.assertLogs("uvicorn.error", level="ERROR"):
             r = self.client_raising(psycopg2.errors.QueryCanceled("canceling statement")).get("/boom")
         self.assertEqual(r.status_code, 503)
+
+    def test_a_lost_connection_is_503_and_worth_another_try(self):
+        with self.assertLogs("uvicorn.error", level="ERROR"):
+            r = self.client_raising(psycopg2.OperationalError("server closed the connection")).get("/boom")
+        self.assertEqual((r.status_code, r.headers.get("retry-after")), (503, "5"))
