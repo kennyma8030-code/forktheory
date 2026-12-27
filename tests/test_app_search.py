@@ -1274,6 +1274,13 @@ class Semantic(FromPacks, SearchCase):
         self.assertEqual([c["comment_id"] for c in body["items"][0]["comments"]], ["t1_c3", "t1_c1", "t1_c2"])
         self.assertEqual(self.keys(body), ["cellos", "katzs"])
 
+    def test_a_short_list_is_filled_from_as_far_again_and_no_further(self):
+        # abc is nearest (.92), cellos next (.90), katzs last (.89).
+        for shown, expected in ((1, ["abc"]), (9, ["abc", "cellos"])):
+            search._RETRIEVED.clear()
+            with mock.patch.multiple(searchpack, BAND=0.012, SHOWN=shown):
+                self.assertEqual(self.keys(self.get("cash only")), expected)
+
     def test_a_filter_alone_ranks_by_who_praises_it_as_that(self):
         body = self.get("pizza")
         self.assertEqual((body["semantic"], self.keys(body)), ("ok", ["cellos", "katzs"]))

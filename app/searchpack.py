@@ -73,6 +73,7 @@ SAYING = 1500
 # whatever came next; a band alone let a common one count thousands of
 # comments that only touch on it.
 BAND = 0.14
+SHOWN = 4                      # TUNE: places to look for past the band, where it holds fewer; 8 let in more that break the wish
 COUNTED = 300
 # How far what everybody says about a place moves its mentions nearer or
 # further: one comment about soup at a burger bar is not what the place is.
@@ -293,6 +294,12 @@ class City:
             fit += TOLD * told[places]
         score = near + fit[which]
         floor = score.max() - BAND
+        # A narrow filter can leave one place inside the band. A few more
+        # follow it then, from no further than as much again.
+        best = np.full(len(places), -np.inf)
+        np.maximum.at(best, which, score)
+        if np.count_nonzero(best >= floor) < SHOWN and len(best) > 1:
+            floor = max(floor - BAND, np.sort(best)[-min(SHOWN, len(best))])
         if len(says):
             score = score + SAID * np.isin(m, says)
         keep = np.flatnonzero(score >= floor)
