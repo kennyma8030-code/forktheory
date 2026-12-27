@@ -116,8 +116,9 @@ def _page(conn, ctes, source, order, select, params, fetch_all):
     and only its mentions are looked up."""
     rows = _read(conn, fetch_all, f"""
         with {", ".join(ctes)},
-        found as materialized (select e.*, row_number() over (order by {order}) as nth from {source}),
-        page as materialized (select * from found order by nth limit %(limit)s offset %(offset)s)
+        found as materialized (select e.* from {source}),
+        page as materialized (select x.*, row_number() over () as nth
+                              from (select * from found e order by {order} limit %(limit)s offset %(offset)s) x)
         select head.here, head.total, shown.*
         from (select exists (select 1 from place_pages
                              where subreddit = %(sub)s and entity_key = %(key)s) as here,
@@ -193,20 +194,25 @@ def standout_negatives(conn, sub, entity_key, limit, select, fetch_all):
     """queries.standout_negatives. The lists keep them in order; one that has
     aged out of the window since is left off here."""
     rows = _read(conn, fetch_all, f"""
+        with {EVIDENCE},
+        page as materialized (
+          select u.id, u.nth
+          from place_pages p
+          cross join lateral unnest(p.standouts) with ordinality as u(id, nth)
+          join evidence e on e.id = u.id
+          where p.subreddit = %(sub)s and p.entity_key = %(key)s
+            and e.at >= extract(epoch from now()) - 86400.0 * (select recent_days from scoring_v2_params)
+          order by u.nth limit %(limit)s
+        )
         select head.here, shown.*
         from (select exists (select 1 from place_pages
                              where subreddit = %(sub)s and entity_key = %(key)s) as here) head
         left join (
-          select u.nth, {select}
-          from place_pages p
-          cross join lateral unnest(p.standouts) with ordinality as u(id, nth)
-          join mentions m on m.id = u.id
+          select page.nth, {select}
+          from page
+          join mentions m on m.id = page.id
           join comments c on c.id = m.comment_id
           join threads  t on t.id = c.thread_id
-          where p.subreddit = %(sub)s and p.entity_key = %(key)s
-            and c.created_utc >= now() - make_interval(days => (select recent_days from scoring_v2_params))
-          order by u.nth
-          limit %(limit)s
         ) shown on true
         order by shown.nth
     """, {"sub": sub, "key": entity_key, "limit": limit})

@@ -13,9 +13,10 @@ import os
 import threading
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request, Response
+from pydantic import TypeAdapter
 
-from .. import geo, hoods, images, queries
+from .. import geo, hoods, images, pagecache, queries
 from ..city import Sub
 from ..db import connection, fetch_all, fetch_one, fetch_value, get_conn
 from ..models import (CATEGORY_VOICE_FILTERS, Algo, AspectDetail, ImageOut, Mention,
@@ -57,6 +58,17 @@ def _comments(sub, entity_key, run):
                             detail="this database has no v6 extraction to sort by or show")
 
 
+def _worth_keeping(q, extraction):
+    """Whether another reader is likely to ask for the same page: not one of
+    what somebody typed, nor the debugging view. pagecache.serve is told, so
+    that these do not push out pages people do open."""
+    return not q and not extraction
+
+
+_MENTIONS = TypeAdapter(list[Mention])
+_SIMILAR = TypeAdapter(list[SimilarPlace])
+
+
 def _unknown(sub, entity_key):
     return HTTPException(status_code=404, detail=f"no entity {entity_key!r} on r/{sub}'s leaderboard")
 
@@ -73,11 +85,10 @@ def _require_entity(conn, sub, entity_key, algo="v1"):
 
 @router.get("/{entity_key}", response_model=RestaurantDetail,
             summary="Everything about one restaurant")
-def detail(entity_key: EntityKey, sub: Sub, algo: Algo = "v1",
+def detail(request: Request, entity_key: EntityKey, sub: Sub, algo: Algo = "v1",
            workings: Annotated[bool, Query(description=(
                "Whether to give `aspects`, `momentum` and `spellings`; "
-               "empty lists without"))] = True,
-           conn=Depends(get_conn)):
+               "empty lists without"))] = True):
     """One round trip for a detail page.
 
     Includes the workings, not just the numbers: per-aspect raw_mean against
@@ -85,10 +96,13 @@ def detail(entity_key: EntityKey, sub: Sub, algo: Algo = "v1",
     the one that fired, and which typed spellings merged into this identity
     and by what method. A score that cannot be interrogated is an assertion.
 
-    The site's own panel leaves the workings out: a city_mean is taken over
-    every mention in the city, which is tens of seconds on a database that has
-    not been read for a while, and the panel shows none of them.
+    The site's own panel leaves the workings out, since it shows none of them.
     """
+    return pagecache.serve(request, ("detail", sub, entity_key, algo, workings),
+                           lambda conn: _detail(conn, sub, entity_key, algo, workings))
+
+
+def _detail(conn, sub, entity_key, algo, workings):
     got = queries.place_detail(conn, sub, entity_key, fetch_all, fetch_one, fetch_value, algo)
     if got is None:
         raise _unknown(sub, entity_key)
@@ -116,6 +130,7 @@ def detail(entity_key: EntityKey, sub: Sub, algo: Algo = "v1",
 @router.get("/{entity_key}/mentions", response_model=Page[Mention],
             summary="The comments behind the score")
 def mentions(
+    request: Request,
     entity_key: EntityKey,
     sub: Sub,
     aspect: Annotated[Optional[str], Query(
@@ -133,7 +148,6 @@ def mentions(
     extraction: WithExtraction = False,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
-    conn=Depends(get_conn),
 ):
     """The click-through SPEC.md calls non-negotiable.
 
@@ -149,14 +163,20 @@ def mentions(
     q = MentionQuery(aspect=aspect, negated=negated, firsthand=firsthand,
                      include_deleted=include_deleted, q=q, sort=sort, order=order,
                      extraction=extraction, limit=limit, offset=offset)
-    rows, total = _comments(sub, entity_key, lambda: queries.mentions_page(
-        conn, sub, entity_key, q, fetch_all, fetch_value))
-    return Page(items=rows, total=total, limit=limit, offset=offset)
+
+    def page(conn):
+        rows, total = _comments(sub, entity_key, lambda: queries.mentions_page(
+            conn, sub, entity_key, q, fetch_all, fetch_value))
+        return Page[Mention](items=rows, total=total, limit=limit, offset=offset)
+    return pagecache.serve(request, ("mentions", sub, entity_key, aspect, negated, firsthand,
+                                     include_deleted, sort, order, limit, offset),
+                           page, keep=_worth_keeping(q.q, extraction))
 
 
 @router.get("/{entity_key}/voices", response_model=Page[Mention],
             summary="The comments behind the rating")
 def voices(
+    request: Request,
     entity_key: EntityKey,
     sub: Sub,
     voice: Annotated[VoiceFilter, Query(description=(
@@ -175,7 +195,6 @@ def voices(
     extraction: WithExtraction = False,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
-    conn=Depends(get_conn),
 ):
     """Exactly the mentions the rating counted, one per person, so `total` is
     the number on the card: voice=pos is the card's pos, voice=opinions its
@@ -187,19 +206,23 @@ def voices(
     if category is not None and voice not in CATEGORY_VOICE_FILTERS:
         raise HTTPException(status_code=422,
                             detail=f"voice {voice!r} does not apply to a category")
-    rows, total = _comments(sub, entity_key, lambda: rating_only(conn, lambda: queries.voices_page(
-        conn, sub, entity_key, voice, category, sort, limit, offset, fetch_all, fetch_value,
-        order=order, extraction=extraction, q=q)))
-    return Page(items=rows, total=total, limit=limit, offset=offset)
+
+    def page(conn):
+        rows, total = _comments(sub, entity_key, lambda: rating_only(conn, lambda: queries.voices_page(
+            conn, sub, entity_key, voice, category, sort, limit, offset, fetch_all, fetch_value,
+            order=order, extraction=extraction, q=q)))
+        return Page[Mention](items=rows, total=total, limit=limit, offset=offset)
+    return pagecache.serve(request, ("voices", sub, entity_key, voice, category, sort, order, limit, offset),
+                           page, keep=_worth_keeping(q, extraction))
 
 
 @router.get("/{entity_key}/standout-negatives", response_model=list[Mention],
             summary="The comments behind a v2 flag")
 def standout_negatives(
+    request: Request,
     entity_key: EntityKey,
     sub: Sub,
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
-    conn=Depends(get_conn),
 ):
     """Recent, firsthand, strongly negative comments, most upvoted first.
 
@@ -207,17 +230,25 @@ def standout_negatives(
     shown without the evidence for it. Returned whatever the flag says: a
     place with one bad night is not flagged, but you may still want to read it.
     """
-    return _comments(sub, entity_key, lambda: queries.standout_negatives(
-        conn, sub, entity_key, limit, fetch_all))
+    def found(conn):
+        rows = _comments(sub, entity_key, lambda: queries.standout_negatives(
+            conn, sub, entity_key, limit, fetch_all))
+        return _MENTIONS.dump_json(_MENTIONS.validate_python(rows))
+    return pagecache.serve(request, ("standouts", sub, entity_key, limit), found)
 
 
 @router.get("/{entity_key}/similar", response_model=list[SimilarPlace],
             summary="Places people describe the same way")
-def similar(entity_key: EntityKey, sub: Sub, conn=Depends(get_conn)):
+def similar(request: Request, entity_key: EntityKey, sub: Sub):
     """Up to ten, best first, worked out ahead of time by similar.py. Ordered
     by how alike the two are described and by nothing else: the score beside
     each is only shown. Empty for a place fewer than three people named, or
     one nothing could be matched to with a reason."""
+    return pagecache.serve(request, ("similar", sub, entity_key),
+                           lambda conn: _SIMILAR.dump_json(_similar(conn, sub, entity_key)))
+
+
+def _similar(conn, sub, entity_key):
     rows = queries.similar_places(conn, sub, entity_key, fetch_all, fetch_value)
     if rows is None:
         raise _unknown(sub, entity_key)
@@ -237,13 +268,15 @@ def similar(entity_key: EntityKey, sub: Sub, conn=Depends(get_conn)):
 
 @router.get("/{entity_key}/similar/{match_key}", response_model=SimilarEvidence,
             summary="The comments behind one of them")
-def similar_evidence(entity_key: EntityKey, match_key: EntityKey, sub: Sub, conn=Depends(get_conn)):
+def similar_evidence(request: Request, entity_key: EntityKey, match_key: EntityKey, sub: Sub):
     """What was said of each place that put the two together. Read only when
     someone asks why, since a card's words are enough for most."""
-    found = queries.similar_evidence(conn, sub, entity_key, match_key, fetch_all, fetch_value)
-    if found is None:
-        raise HTTPException(status_code=404, detail=f"{match_key!r} is not matched to {entity_key!r}")
-    return found
+    def found(conn):
+        said = queries.similar_evidence(conn, sub, entity_key, match_key, fetch_all, fetch_value)
+        if said is None:
+            raise HTTPException(status_code=404, detail=f"{match_key!r} is not matched to {entity_key!r}")
+        return SimilarEvidence(**said)
+    return pagecache.serve(request, ("similar evidence", sub, entity_key, match_key), found)
 
 
 # Resolution is up to a minute of outbound HTTP to Wikidata and Commons. Each
