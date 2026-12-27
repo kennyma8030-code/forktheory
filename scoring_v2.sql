@@ -94,7 +94,10 @@ select
        then case when w.is_negated then p.strong_neg end
        when w.is_negated
        then -greatest(abs(w.food), abs(w.value), abs(w.service), abs(w.atmosphere), abs(w.wait))
-       else least(w.food, w.value, w.service, w.atmosphere, w.wait) end as worst
+       else least(w.food, w.value, w.service, w.atmosphere, w.wait) end as worst,
+  -- As the model gave them, for the aspects below, which would otherwise read
+  -- every row of mention_weights a second time to get at them.
+  w.food, w.value, w.service, w.atmosphere, w.wait
 from mention_weights w
 cross join scoring_v2_params p;
 
@@ -110,10 +113,9 @@ with per_entity as (
          sum(m.w_agree * m.w_recency * (case when a.v < 0 then p.neg_weight else 1.0 end))       as w,
          count(*) as n_obs
   from mention_v2 m
-  join mention_weights w on w.mention_id = m.mention_id
   cross join scoring_v2_params p
-  cross join lateral (values ('food', w.food), ('value', w.value), ('service', w.service),
-                             ('atmosphere', w.atmosphere), ('wait', w.wait)) as x(aspect, v)
+  cross join lateral (values ('food', m.food), ('value', m.value), ('service', m.service),
+                             ('atmosphere', m.atmosphere), ('wait', m.wait)) as x(aspect, v)
   cross join lateral (select x.aspect, case when m.is_negated then -abs(x.v) else x.v end as v) a
   where not m.bare and m.w_recency > 0 and a.v is not null
   group by 1, 2, 3
@@ -168,16 +170,15 @@ begin
       select m.entity_key, m.person, m.is_firsthand, m.score, m.w_agree as agree, m.bare, m.opinion, m.worst,
              x.age,
              greatest(0.0, least(1.0, (p.zero_weight_days - x.age) / (p.zero_weight_days - p.full_weight_days))) as recency,
-             case when w.is_negated then -abs(w.food)       else w.food end       as food,
-             case when w.is_negated then -abs(w.value)      else w.value end      as value,
-             case when w.is_negated then -abs(w.service)    else w.service end    as service,
-             case when w.is_negated then -abs(w.atmosphere) else w.atmosphere end as atmosphere,
-             case when w.is_negated then -abs(w.wait)       else w.wait end       as wait
+             case when m.is_negated then -abs(m.food)       else m.food end       as food,
+             case when m.is_negated then -abs(m.value)      else m.value end      as value,
+             case when m.is_negated then -abs(m.service)    else m.service end    as service,
+             case when m.is_negated then -abs(m.atmosphere) else m.atmosphere end as atmosphere,
+             case when m.is_negated then -abs(m.wait)       else m.wait end       as wait
       from mention_v2 m
-      join mention_weights w on w.mention_id = m.mention_id
-      cross join lateral (select extract(epoch from (t - w.created_utc))::float8 / 86400.0 as age) x
-      where m.subreddit = p_city and w.subreddit = p_city
-        and w.created_utc > t - make_interval(days => greatest(p.zero_weight_days, p.recent_days))
+      cross join lateral (select extract(epoch from (t - m.created_utc))::float8 / 86400.0 as age) x
+      where m.subreddit = p_city
+        and m.created_utc > t - make_interval(days => greatest(p.zero_weight_days, p.recent_days))
       offset 0
     ) w
   ),

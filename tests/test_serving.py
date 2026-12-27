@@ -6,6 +6,7 @@ import io
 import os
 import tempfile
 import unittest
+from unittest import mock
 from contextlib import redirect_stderr
 
 from pgtest import PgCase
@@ -82,13 +83,13 @@ class Database(PgCase):
     def rebuild(self, changes=None, **kw):
         return serving.rebuild(self.conn, changes, verbose=False, folder=self.dir.name, **kw)
 
-    def ready(self):
+    def ready(self, **kw):
         def fetch_all(conn, sql, params):
             import psycopg2.extras
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute(sql, params)
                 return cur.fetchall()
-        return serving.ready(self.conn, fetch_all, self.dir.name)
+        return serving.ready(self.conn, fetch_all, self.dir.name, **kw)
 
     def version(self, city=""):
         return self.q("select version from data_version where subreddit = %s", city)[0][0]
@@ -147,6 +148,98 @@ class Database(PgCase):
         self.run_sql("insert into broken_t values (1)")
         self.assertEqual(self.rebuild({}), [])
         self.assertIn("broken", self.ready())
+
+    def poison(self, city, how="raise exception 'poison'"):
+        """serving_place fails for one city."""
+        self.write(place=PLACES.replace("begin", f"begin if p_city = '{city}' then {how}; end if;", 1))
+        self.assertIn(f"p_city = '{city}'", open(os.path.join(self.dir.name, "serving_place.sql")).read())
+        self.apply()
+
+    def test_a_city_that_fails_stops_no_other_and_is_not_read(self):
+        self.apply()
+        self.rebuild()
+        self.assertEqual(self.ready(), {"base", "place"})
+        self.poison("A")
+        self.run_sql("insert into t_base values ('A', 'x', 1, 'p'), ('B', 'x', 2, 'p')")
+        before = self.version("B")
+        for _ in range(2):
+            with redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(self.rebuild({"A": ["x"], "B": ["x"]}), ["place"])
+            self.assertIn("serving_place.sql not rebuilt for r/A: RaiseException: poison", err.getvalue())
+        self.assertEqual(self.q("select subreddit from t_place"), [("B",)])
+        self.assertGreater(self.version("B"), before)
+        self.assertNotIn("place", self.ready())
+        self.assertNotIn("place", self.ready(city="A"))
+        self.assertEqual(self.q("select failures, stale, distrusted, failed_since is not null from serving_cities "
+                                "where area = 'place' and subreddit = 'A'"), [(2, True, True, True)])
+        self.write(place=PLACES)
+        self.apply()
+        self.assertEqual(self.rebuild({}), [])
+        self.assertEqual(self.ready(), {"base", "place"})
+        self.assertEqual(self.q("select error from serving_files where area = 'place'"), [(None,)])
+
+    def test_a_failure_later_on_takes_the_tables_from_the_site_at_once(self):
+        self.apply()
+        self.rebuild()
+        self.run_sql("""alter function serving_place(text, text[]) rename to serving_place_ok;
+                        create function serving_place(p_city text, p_places text[]) returns bigint language plpgsql as
+                        $$ begin if p_city = 'A' then raise exception 'full'; end if;
+                                 return serving_place_ok(p_city, p_places); end $$""")
+        version = self.version("A")
+        with redirect_stderr(io.StringIO()):
+            self.rebuild({"A": ["x"]})
+        self.assertEqual(self.ready(), {"base"})
+        self.assertEqual(self.ready(city="B"), {"base", "place"}, "nothing is wrong with B")
+        self.assertGreater(self.version("A"), version, "or the site would not look again")
+        self.run_sql("drop function serving_place(text, text[]); "
+                     "alter function serving_place_ok(text, text[]) rename to serving_place")
+        self.rebuild({})
+        self.assertEqual(self.ready(), {"base", "place"})
+
+    def test_one_missed_lock_is_tried_again_and_forgiven_once(self):
+        self.apply()
+        self.rebuild()
+        self.run_sql("""create sequence turns;
+                        alter function serving_place(text, text[]) rename to serving_place_ok;
+                        create function serving_place(p_city text, p_places text[]) returns bigint language plpgsql as
+                        $$ begin if nextval('turns') <= 2 then raise lock_not_available; end if;
+                                 return serving_place_ok(p_city, p_places); end $$""")
+        with mock.patch.object(serving, "RETRY_WAITS", (0, 0)):
+            self.assertEqual(self.rebuild({"A": ["x"]}), [], "the third try had it")
+            self.run_sql("alter sequence turns minvalue -100 restart with -100")
+            with redirect_stderr(io.StringIO()):
+                self.assertEqual(self.rebuild({"A": ["x"]}), ["place"])
+                self.assertEqual(self.ready(), {"base", "place"}, "a moment old, and next in line")
+                self.assertEqual(self.rebuild({}), ["place"])
+                self.assertEqual(self.ready(), {"base"}, "twice in a row")
+            self.run_sql("select setval('turns', 10)")
+            self.assertEqual(self.rebuild({}), [])
+        self.assertEqual(self.ready(), {"base", "place"})
+
+    def test_scores_moved_by_someone_else_are_noticed(self):
+        self.run_sql("create table scoring_clock (subreddit text primary key, as_of timestamptz); "
+                     "insert into scoring_clock select x, now() from unnest(array['A', 'B']) x")
+        self.apply()
+        self.rebuild()
+        self.run_sql("insert into t_base values ('A', 'x', 1, 'p'), ('A', 'y', 2, 'p')")
+        version = self.version("A"), self.version("B")
+        self.rebuild({})
+        self.assertEqual(self.q("select 1 from t_place"), [], "nothing said so")
+        self.run_sql("update scoring_clock set as_of = now() where subreddit = 'A'")
+        self.rebuild({})
+        self.assertEqual(len(self.q("select 1 from t_place")), 2)
+        self.assertEqual((self.version("A"), self.version("B")), (version[0] + 1, version[1]))
+        # Our own scoring says what it started from, and its list is enough.
+        was = serving.clocks(self.conn)
+        self.run_sql("update scoring_clock set as_of = now() where subreddit = 'A'; update t_base set n = 7")
+        self.rebuild({"A": ["x"]}, since=was)
+        self.assertEqual(self.q("select entity_key, n from t_place order by 1"), [("x", 7), ("y", 2)])
+        # Unless that is not what the tables were made from.
+        self.run_sql("update scoring_clock set as_of = now() where subreddit = 'A'")
+        was = serving.clocks(self.conn)
+        self.run_sql("update scoring_clock set as_of = now() where subreddit = 'A'")
+        self.rebuild({"A": ["x"]}, since=was)
+        self.assertEqual(self.q("select entity_key, n from t_place order by 1"), [("x", 7), ("y", 7)])
 
     def test_an_area_filled_by_python(self):
         self.write(packed="-- after: base\ncreate table if not exists packed (n int)")

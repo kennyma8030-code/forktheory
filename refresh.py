@@ -227,8 +227,7 @@ def apply_sql(conn, verbose=True, force=False, waits=db.LOCK_RETRY_WAITS):
     apply_ask_views(conn, verbose)
     # The swap took along what the serving files had built on the old tables.
     serving.apply(conn, verbose, force=True, waits=waits)
-    serving.rebuild(conn, {}, verbose=verbose, pause=PAUSE)
-    serving.bump(conn, _cities(conn))
+    serving.rebuild(conn, verbose=verbose, pause=PAUSE)
     return [name for name, _ in todo]
 
 
@@ -332,6 +331,11 @@ def _swap(cur, names, home):
     cur.execute("select oid::regprocedure::text from pg_proc where pronamespace = to_regnamespace(%s)", (NEXT,))
     for (fn,) in cur.fetchall():
         cur.execute(f"alter function {fn} set schema {home}")
+    # The drops may have taken views or functions of the serving files along,
+    # which are then applied again, by whoever comes next if we stop here.
+    cur.execute("select to_regclass('serving_files') is not null")
+    if cur.fetchone()[0]:
+        cur.execute("update serving_files set sha = ''")
 
 
 def _now(conn):
@@ -451,10 +455,10 @@ def refresh_views(conn, verbose=True, wait=True, pause=None, decay_hours=None):
         for n, city in enumerate(scored):
             if n:
                 time.sleep(pause)
-            refresh_city(conn, city, noted, verbose)
+            refresh_city(conn, city, noted, verbose, pause)
         others = [c for c in noted.news_rows if c not in scored]
         # With nothing to tell, this still picks up a serving file that is new,
-        # or failed last time.
+        # a city that failed last time, and scores that someone else moved.
         serving.rebuild(conn, {c: sorted(noted.news[c]) for c in others if noted.news.get(c)}, verbose=verbose)
         noted.forget(conn, noted.moot + [i for c in others for i in noted.news_rows[c]])
         return scored
@@ -529,7 +533,7 @@ class Noted:
             _do(conn, ("delete from score_changes where id = any(%s)", (sorted(ids),)))
 
 
-def refresh_city(conn, city, noted, verbose=True):
+def refresh_city(conn, city, noted, verbose=True, pause=0.0):
     """Bring one city up to date: its mentions, its scores, its serving tables.
 
     Three steps, each committed when done, so the visitors see the first ones
@@ -539,6 +543,8 @@ def refresh_city(conn, city, noted, verbose=True):
     refresh carries on from there.
     """
     began = time.time()
+    # Whose serving tables are of this time needs only what is noted since.
+    before = serving.clocks(conn).get(city)
     rows, news = set(noted.rows.get(city, ())), noted.news.get(city, set())
     places = noted.places.get(city, set())
     ids, names = noted.ids.get(city, set()), noted.names.get(city, set())
@@ -565,7 +571,8 @@ def refresh_city(conn, city, noted, verbose=True):
     if verbose:
         print(f"  scored r/{city}: {'all' if some is None else len(some)} place(s) changed "
               f"({time.time() - began:.1f}s)", flush=True)
-    serving.rebuild(conn, {city: None if some is None else sorted(places | news)}, verbose=verbose)
+    serving.rebuild(conn, {city: None if some is None else sorted(places | news)}, verbose=verbose,
+                    since={city: before}, pause=pause)
     noted.forget(conn, rows | noted.news_rows.get(city, set()))
 
 

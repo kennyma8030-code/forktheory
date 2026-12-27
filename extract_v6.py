@@ -3262,6 +3262,9 @@ def main(argv=None):
     ap.add_argument("--retry-errors", action="store_true", help="return parked items to the queue first")
     ap.add_argument("--status", action="store_true", help="print the v6 cursor, errors, batches and spend")
     ap.add_argument("--read", choices=("legacy", "v6"), help="switch what the board reads, then refresh")
+    ap.add_argument("--no-refresh", action="store_true",
+                    help="leave the scores to the poller, which takes new mentions in within half an hour: for the "
+                         "extract-runner, which is deployed by itself and may hold older scoring files than the board's")
     ap.add_argument("--resolve-pending", nargs=2, metavar=("PENDING_ID", "BATCH_ID"),
                     help="settle a submission with an unknown outcome: the batch id the Console shows, "
                          "'none' if it made none, or 'auto' to match the API's batch list")
@@ -3512,7 +3515,7 @@ def _main_locked(conn, args, kinds, since, ids, opts=None, subs=None):
         print(f"\nCEILING REACHED: nothing more fits under ${limit:.2f} of v6 spend; stopping cleanly. "
               "Raise the ceiling to go on.")
         code = 0
-    if stats.done and read_version(conn) == VERSION:
+    if stats.done and read_version(conn) == VERSION and not args.no_refresh:
         import refresh
         print("refreshing scoring views")
         refresh.refresh_views(conn)

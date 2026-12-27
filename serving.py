@@ -31,8 +31,16 @@ usable and be safe to stop anywhere.
 Each call is its own transaction, so readers see the old rows until the new
 ones are all there, and one city's rebuild never holds up another's. After the
 last call the version in data_version moves, once: that is what the web
-process polls. An area that fails is reported and rebuilt whole on the next
-pass; the others, and the scores, carry on.
+process polls.
+
+What each city was last built from is written down (serving_cities), with the
+time its scores were of, so nothing depends on who refreshed them or in what
+order things were deployed: a city whose scores are not the ones its serving
+tables were made from is built again, whole, by the next pass that looks.
+A city that fails is reported and tried again whole; every other city and area
+carries on. The site stops reading what failed (ready) and answers from its
+plain queries, except after one missed turn at a lock: those tables are as old
+as they were a moment ago, and the next pass is half an hour away.
 """
 
 import glob
@@ -42,6 +50,8 @@ import os
 import re
 import sys
 import time
+
+import psycopg2
 
 import db
 
@@ -54,6 +64,13 @@ SHARED_FILE = "serving.sql"
 # nothing when it is null and is an index scan when it is not.
 SETTINGS = {"max_parallel_workers_per_gather": "0", "work_mem": "64MB",
             "maintenance_work_mem": "128MB", "plan_cache_mode": "force_custom_plan", "jit": "off"}
+
+
+# Failures of the moment, not of the file: tried again at once, and only the
+# second pass in a row that ends in one costs the city its tables.
+PASSING = (psycopg2.errors.LockNotAvailable, psycopg2.errors.DeadlockDetected,
+           psycopg2.errors.SerializationFailure, psycopg2.errors.QueryCanceled)
+RETRY_WAITS = (2, 10)
 
 
 class Area:
@@ -109,16 +126,22 @@ def areas(folder=HERE):
     return order
 
 
-def ready(conn, fetch_all, folder=HERE):
-    """The areas whose tables are filled by the very file this process ships.
+def ready(conn, fetch_all, folder=HERE, city=None):
+    """The areas whose tables the site may read: filled for every city by the
+    very file this process ships, and not left behind by a failure since.
 
-    fetch_all is app.db.fetch_all, or anything called the same way. A database
-    without the bookkeeping has no area ready. The web process asks once per
-    version, not per request, and falls back to its plain queries for an area
-    that is not in the answer."""
-    if not fetch_all(conn, "select 1 as x where to_regclass('serving_files') is not null", ()):
+    With a city, a failure in another one does not count: the caller answers
+    for that city alone. fetch_all is app.db.fetch_all, or anything called the
+    same way. A database without the bookkeeping has no area ready. The web
+    process asks once per version, not per request, and falls back to its
+    plain queries for an area that is not in the answer."""
+    if not fetch_all(conn, "select 1 as x where to_regclass('serving_cities') is not null", ()):
         return set()
-    built = {r["area"]: r["built_sha"] for r in fetch_all(conn, "select area, built_sha from serving_files", ())}
+    built = {r["area"]: r["built_sha"] for r in fetch_all(conn, """
+        select f.area, f.built_sha from serving_files f
+        where not exists (select 1 from serving_cities c
+                          where c.area = f.area and c.distrusted and (%s::text is null or c.subreddit = %s))""",
+                                                          (city, city))}
     return {a.name for a in areas(folder) if built.get(a.name) == a.sha}
 
 
@@ -193,57 +216,129 @@ def _sha(text):
 
 def cities(conn):
     """Every city that has scores, or had serving rows built."""
-    return [r[0] for r in db._read(conn, "select distinct subreddit from momentum_windows order by 1", ())]
+    return [r[0] for r in db._read(conn, "select subreddit from momentum_windows union "
+                                         "select subreddit from serving_cities order by 1", ())]
 
 
-def rebuild(conn, changes=None, only=None, verbose=True, folder=HERE, pause=0.0):
+def clocks(conn):
+    """{city: the time its scores are of}: moves whenever they do."""
+    if not db._read(conn, "select to_regclass('scoring_clock') is not null", ())[0][0]:
+        return {}
+    return dict(db._read(conn, "select subreddit, as_of from scoring_clock", ()))
+
+
+def rebuild(conn, changes=None, only=None, verbose=True, folder=HERE, pause=0.0, since=None):
     """Bring the serving tables up to date, then move the version.
 
-    changes: {city: list of its changed places, or None for all of it}. None,
-    or an area marked stale, is every city whole. only: just these areas.
-    pause: seconds to wait between two calls, for the visitors. Returns the
-    names of the areas that failed."""
-    state = {r[0]: r[1:] for r in db._read(conn, "select area, sha, stale from serving_files", ())}
-    failed, every = [], None
+    changes: {city: list of its changed places, or None for all of it}. None is
+    every city whole. The list is taken at its word only for tables made from
+    the scores as they were before the change; any other city, named or not, is
+    built whole. since: {city: that time}, for a caller who has just scored the
+    city; without it the scores have not moved. only: just these areas. pause:
+    seconds to wait between two calls, for the visitors. Returns the names of
+    the areas in which something failed."""
+    files = {r[0]: r[1:] for r in db._read(conn, "select area, sha, stale from serving_files", ())}
+    made = {r[:2]: r[2:] for r in db._read(
+        conn, "select area, subreddit, sha, stale, scored_at, distrusted from serving_cities", ())}
+    clock, every = clocks(conn), cities(conn)
+    named, moved, failed = changes or {}, set(changes or ()), []
+    if changes is None:
+        moved.update(every)
     for area in areas(folder):
         if only and area.name not in only:
             continue
-        sha, stale = state.get(area.name, (None, True))
+        sha, stale = files.get(area.name, (None, True))
         if sha != area.sha:
             continue                    # not applied: apply() has said why
         whole = changes is None or stale
-        if whole and every is None:
-            every = cities(conn)
-        todo = [(c, None) for c in every] if whole else sorted(changes.items())
-        began, wrote = time.time(), 0
-        if area.python and not todo:
+        if whole:
+            # Written on each city first, so that a rebuild that is cut short
+            # is taken up where it stopped.
+            _run(conn, """with c as (update serving_cities set stale = true where area = %(a)s)
+                          update serving_files set stale = false where area = %(a)s""", {"a": area.name})
+        todo = []
+        for city in sorted({*every, *named}):
+            was = made.get((area.name, city))
+            if whole or was is None or was[0] != area.sha or was[1] or was[2] != (since or {}).get(city, clock.get(city)):
+                todo.append((city, None))
+            elif city in named:
+                todo.append((city, named[city]))
+        if not todo:
             continue
-        try:
-            if area.python:
-                _build_in_python(conn, area, verbose)
-            for city, places in [] if area.python else todo:
-                wrote += _run(conn, f"select serving_{area.name}(%s, %s::text[])",
-                              (city, None if places is None else sorted(places))) or 0
-                if pause:
-                    time.sleep(pause)
-            if whole:
-                _run(conn, """update serving_files set built_sha = sha, stale = false, built_at = now(),
-                                     seconds = %s, error = null where area = %s""", (time.time() - began, area.name))
-            else:
-                _run(conn, "update serving_files set built_at = now(), seconds = %s where area = %s",
-                     (time.time() - began, area.name))
-        except Exception as e:
-            _failed(conn, area, "not rebuilt", e)
+        moved.update(c for c, _ in todo)
+        began, wrote, bad = time.time(), 0, 0
+        # A module builds every city in one go, and they stand or fall together.
+        for group in [todo] if area.python else [[one] for one in todo]:
+            started = time.time()
+            try:
+                wrote += _fill(conn, area, group, verbose)
+            except Exception as e:
+                bad += 1
+                for city, _ in group:
+                    _failed_city(conn, area, city, e)
+                continue
+            for city, _ in group:
+                _run(conn, """insert into serving_cities (area, subreddit, sha, scored_at, built_at, seconds)
+                              values (%s, %s, %s, %s, now(), %s)
+                              on conflict (area, subreddit) do update
+                                set sha = excluded.sha, scored_at = excluded.scored_at, built_at = excluded.built_at,
+                                    seconds = excluded.seconds, stale = false, distrusted = false,
+                                    failures = 0, failed_since = null, error = null""",
+                     (area.name, city, area.sha, clock.get(city), time.time() - started))
+            if pause:
+                time.sleep(pause)
+        _run(conn, """update serving_files f
+                      set built_at = now(), seconds = %(s)s,
+                          error = (select max(c.subreddit || ': ' || c.error) from serving_cities c where c.area = f.area),
+                          -- Once every city has been filled by this file.
+                          built_sha = case when (select count(*) from serving_cities c where c.area = f.area
+                                                 and c.sha = f.sha and c.subreddit = any(%(e)s::text[])) = %(n)s
+                                           then f.sha else f.built_sha end
+                      where area = %(a)s""",
+             {"a": area.name, "s": time.time() - began, "e": every, "n": len(every)})
+        if bad:
             failed.append(area.name)
-            continue
         if verbose and not area.python:
             print(f"  serving_{area.name}: {wrote:,} row(s) over {len(todo)} "
                   f"cit{'y' if len(todo) == 1 else 'ies'} ({time.time() - began:.1f}s)", flush=True)
-    if changes is None or every is not None:
-        bump(conn, cities(conn))
-    elif changes:
-        bump(conn, list(changes))
+    if moved or changes is None:
+        bump(conn, moved)
     return failed
+
+
+def _fill(conn, area, group, verbose):
+    """Build one area for these [(city, places)]. Rows written."""
+    for wait in (*RETRY_WAITS, None):
+        try:
+            if area.python:
+                _build_in_python(conn, area, verbose)
+                return 0
+            (city, places), = group
+            return _run(conn, f"select serving_{area.name}(%s, %s::text[])",
+                        (city, None if places is None else sorted(places))) or 0
+        except PASSING:
+            conn.rollback()
+            if wait is None:
+                raise
+            time.sleep(wait)
+
+
+def _failed_city(conn, area, city, e):
+    """Note that a city has yet to be built, whole, and whether the site may
+    go on reading what is there."""
+    conn.rollback()
+    note = f"{type(e).__name__}: {str(e).strip()[:300]}"
+    print(f"ERROR: serving_{area.name}.sql not rebuilt for r/{city}: {note}", file=sys.stderr, flush=True)
+    try:
+        _run(conn, """insert into serving_cities as c (area, subreddit, sha, stale, failures, failed_since, distrusted, error)
+                      values (%(a)s, %(c)s, '', true, 1, now(), true, %(e)s)
+                      on conflict (area, subreddit) do update
+                        set stale = true, failures = c.failures + 1, error = excluded.error,
+                            failed_since = coalesce(c.failed_since, excluded.failed_since),
+                            distrusted = c.distrusted or not %(p)s or c.failures > 0""",
+             {"a": area.name, "c": city, "e": note, "p": isinstance(e, PASSING)})
+    except Exception:
+        conn.rollback()
 
 
 def bump(conn, names):

@@ -6,6 +6,8 @@ names, lists, whole cities, and time going by."""
 import datetime as dt
 import random
 import threading
+import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -310,6 +312,92 @@ class When(Corpus):
         self.assertTrue(self.q("select 1 from score_changes where kind = 'mention'"))
         self.refresh()
         self.assert_same()
+
+    def serve(self):
+        """One serving area: how often each place is mentioned, and a log of
+        what it was asked for. Returns that log's reader, which empties it."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        with open(os.path.join(folder.name, "serving_said.sql"), "w", encoding="utf-8") as f:
+            f.write("""
+                create table if not exists asked (city text, places text[]);
+                create table if not exists said_here (subreddit text, entity_key text, n bigint, volume float8,
+                                                      primary key (subreddit, entity_key));
+                create or replace view serving_said_now as
+                  select subreddit, entity_key, raw_mentions as n, decayed_volume as volume from entity_leaderboard;
+                create or replace function serving_said(p_city text, p_places text[]) returns bigint language plpgsql as $$
+                begin
+                  insert into asked values (p_city, p_places);
+                  drop table if exists pg_temp.fresh;
+                  create temp table fresh on commit drop as select * from serving_said_now
+                    where subreddit = p_city and (p_places is null or entity_key = any(p_places));
+                  return serving_merge('said_here', 'pg_temp.fresh', p_city, p_places);
+                end $$;""")
+        real = refresh.serving.areas
+        for patch in (mock.patch.object(refresh.serving, "areas", lambda _=None: real(folder.name)),
+                      mock.patch.object(refresh, "PAUSE", 0)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.settled()
+
+        def asked():
+            rows = self.q("select city, places from asked")
+            self.sql("delete from asked")
+            return dict(rows)
+        self.assertEqual(set(asked()), set(CITIES))
+        self.assert_served()
+        return asked
+
+    def assert_served(self):
+        self.assertEqual(self.q("""select count(*) from entity_leaderboard l full join said_here s using (subreddit, entity_key)
+                                   where l.raw_mentions is distinct from s.n"""), [(0,)])
+
+    def test_a_serving_area_is_told_of_every_place_that_changed(self):
+        asked = self.serve()
+        c, place = self.q("select comment_id, entity_key from mention_weights where subreddit = 'FoodNYC' limit 1")[0]
+        votes, voted = self.q("select comment_id, entity_key from mention_weights where subreddit = 'FoodNYC' "
+                              "and entity_key <> %s limit 1", place)[0]
+        self.mention(c, "one more")
+        self.sql("update comments set score = 77, score_settled = true where id = %s", votes)
+        self.refresh()
+        self.assertLessEqual({"one more", voted}, set(asked()["FoodNYC"]))
+        self.assert_served()
+        self.sql("insert into alias_overrides (subreddit, entity_key, resolved_key) values ('FoodNYC', 'one more', %s)", place)
+        self.refresh()
+        self.assertLessEqual({"one more", place}, set(asked()["FoodNYC"]), "both sides of a merge")
+        self.assert_served()
+        self.assertEqual(self.q("select 1 from said_here where entity_key = 'one more'"), [])
+
+    def test_a_changed_scoring_file_brings_the_serving_tables_along(self):
+        asked, real = self.serve(), refresh._file
+        self.mention(self.q("select comment_id from mention_weights where subreddit = 'FoodNYC' limit 1")[0][0], "one more")
+        version = self.version()
+        with mock.patch.object(refresh, "_file", lambda n: real(n) + "\n-- changed\n" * (n == "scoring_mentions.sql")):
+            refresh.apply_sql(self.conn, verbose=False)
+            self.assertEqual(asked(), dict.fromkeys(CITIES), "whole")
+            self.assert_served()
+            self.assertEqual({c for c in CITIES if self.version()[c] > version[c]}, set(CITIES))
+            # Killed right after the swap: what it dropped and left behind is
+            # made up for by the next pass.
+            with mock.patch.object(refresh.serving, "apply", side_effect=RuntimeError("killed")), \
+                    self.assertRaises(RuntimeError):
+                refresh.apply_sql(self.conn, verbose=False, force=True)
+            self.conn.rollback()
+            self.sql("update said_here set n = -1")
+            self.assertEqual(self.refresh(), [])
+            self.assertEqual(asked(), dict.fromkeys(CITIES))
+            self.assert_served()
+
+    def test_scores_moved_by_older_code_are_followed(self):
+        asked = self.serve()
+        self.mention(self.q("select comment_id from mention_weights where subreddit = 'FoodNYC' limit 1")[0][0], "one more")
+        self.now += dt.timedelta(minutes=1)
+        with mock.patch.object(refresh.serving, "rebuild"), mock.patch.object(refresh.serving, "apply"):
+            self.assertEqual(self.refresh(), ["FoodNYC"])
+        self.assertEqual(asked(), {})
+        self.assertEqual(self.refresh(), [])
+        self.assertEqual(asked(), {"FoodNYC": None})
+        self.assert_served()
 
     def test_a_second_refresh_waits_or_leaves(self):
         other = pgtest.connect()

@@ -219,7 +219,7 @@ create table mention_weights (
   chain_id      text not null,
   author        text,
   constraint mention_weights_pk primary key (mention_id)
-) with (autovacuum_vacuum_scale_factor = 0.05, autovacuum_analyze_scale_factor = 0.05);
+) with (autovacuum_vacuum_scale_factor = 0.05, autovacuum_analyze_scale_factor = 0.05, autovacuum_vacuum_cost_delay = 20);
 create index mention_weights_entity_idx on mention_weights(subreddit, entity_key);
 create index mention_weights_time_idx   on mention_weights(created_utc);
 
