@@ -347,7 +347,7 @@ def _connection(wait):
         conn.returned_at = time.monotonic()
         try:
             # A connection that died mid-request is closed rather than pooled.
-            pool.putconn(conn, close=bool(conn.closed))
+            pool.putconn(conn, close=bool(conn.closed or conn.cut))
         finally:
             slots.release()
 
