@@ -59,12 +59,12 @@ COMING = 8.0                      # how long a search waits for a city that is b
 # How a search decides which comments count. All measured on the judged
 # queries of eval/search (nDCG@10 over seven cities), and flat around these.
 #
-# Comments whose codes are read after a look at everybody's signs. 1,000 and
+# Comments whose codes are read after a look at everybody's signs. 2,000 and
 # 8,000 give the same lists, and so does comparing the full vectors.
-CANDIDATES = 2000
+CANDIDATES = 4000
 # Of the comments that use the query's own words, how many of the nearest are
 # looked at even where the signs did not bring them up.
-SAYING = 1000
+SAYING = 1500
 # A mention counts when it is no further than BAND from the best one, and at
 # most COUNTED do. A fixed number alone let a rare wish be answered with
 # whatever came next; a band alone let a common one count thousands of
@@ -81,6 +81,9 @@ SAID = 0.10
 # said the query's words of it, in whichever comment; with fewer, less so.
 TOLD = 0.06
 MANY = 5
+
+
+SIGNS = searchcodec.SIGN_BYTES * 8
 
 
 # --- one city ----------------------------------------------------------------
@@ -213,7 +216,7 @@ class City:
     # -- meaning
 
     def _distance(self, signs):
-        """uint16 per row: how many of the 1,024 signs differ from the query's."""
+        """uint16 per row: how many signs differ from the query's."""
         out = np.empty(int(self.starts[-1]), np.uint16)
         for run, a in zip(self.runs, self.starts):
             s = run["signs"]
@@ -250,8 +253,8 @@ class City:
         speak of a place in `ok`. Whether they do is asked only of the
         nearest few thousand, and of more where a filter leaves too few:
         asking it of every row took longer than the distances themselves."""
-        a, within = self.a, np.cumsum(np.bincount(far, minlength=1025))
-        for n in (3 * CANDIDATES, 20 * CANDIDATES, len(far)):
+        a, within = self.a, np.cumsum(np.bincount(far, minlength=SIGNS + 1))
+        for n in (2 * CANDIDATES, 10 * CANDIDATES, len(far)):
             rows = np.flatnonzero(far <= np.searchsorted(within, min(n, len(far))))
             rows = rows[self.j["row_comment"][rows] < len(a["comment"])]
             comments = self.j["row_comment"][rows]
@@ -315,10 +318,10 @@ class City:
         self.used = time.monotonic()
         row = self.j["place_profile"]
         others = np.flatnonzero(ok & (row >= 0))
-        z = self.j["profile"].astype(np.float32) * self.j["profile_step"]
-        far = searchcodec.codec().length
-        size = np.sqrt(((z @ far) * z).sum(1)) + 1e-9
-        score = (z @ (far @ z[row[place]]) / size)[row[others]]
+        z, step = self.j["profile"], self.j["profile_step"]
+        ask = searchcodec.codec().length @ (z[row[place]] * step) * step
+        score = z.astype(np.float32) @ ask / self.j["profile_size"]
+        score = score[row[others]]
         return others[np.argsort(-score, kind="stable")[:limit]]
 
     # -- words as typed, for a city whose comments have no codes
@@ -347,10 +350,10 @@ class City:
         m, need = self.typed(words, ok, loose)
         a = self.a
         found = {}
-        for row in self._liked(m).tolist():
+        for row, comment in self._liked(m):
             g = found.setdefault(int(a["m_place"][row]), [set(), {}])
             g[0].add(int(a["m_person"][row]))
-            g[1].setdefault(int(np.searchsorted(a["comment_at"], row, "right")), int(a["m_id"][row]))
+            g[1].setdefault(comment, int(a["m_id"][row]))
         ranked = sorted(found.items(), key=lambda x: (-len(x[1][0]), self.keys[x[0]]))
         return ([Match(p, len(g[0]), None, list(g[1].values())[:ids], len(g[1])) for p, g in ranked[:limit]],
                 len(ranked), need)
@@ -362,13 +365,17 @@ class City:
         ok[place] = True
         m, _ = self.typed(words, ok, False, need)
         ids = {}
-        for row in self._liked(m).tolist():
-            ids.setdefault(int(np.searchsorted(self.a["comment_at"], row, "right")), int(self.a["m_id"][row]))
+        for row, comment in self._liked(m):
+            ids.setdefault(comment, int(self.a["m_id"][row]))
         return list(ids.values())[offset:offset + limit]
 
     def _liked(self, m):
+        """(mention, its comment), the most upvoted first."""
         a = self.a
-        return m[np.lexsort((a["m_id"][m], -a["m_at"][m].astype(np.int64), -a["m_up"][m].astype(np.int64)))]
+        m = m[np.lexsort((a["m_id"][m], -a["m_at"][m].astype(np.int64), -a["m_up"][m].astype(np.int64)))]
+        # In the type of the array: in any other numpy copies it whole first.
+        comment = np.searchsorted(a["comment_at"], m.astype(a["comment_at"].dtype), "right")
+        return zip(m.tolist(), comment.tolist())
 
 
 def _nearest(far, rows, k):
@@ -377,7 +384,7 @@ def _nearest(far, rows, k):
     if len(rows) <= k:
         return rows
     d = far[rows]
-    return rows[d <= np.searchsorted(np.cumsum(np.bincount(d, minlength=1025)), k)]
+    return rows[d <= np.searchsorted(np.cumsum(np.bincount(d, minlength=SIGNS + 1)), k)]
 
 
 def _lines(blob, at, text):
@@ -457,10 +464,15 @@ def join(serve, runs, codec, pause=0.0):
     mean[weight == 0] = 0
     step = np.maximum(mean.max(0, initial=0), -mean.min(0, initial=0)) / 127 + 1e-12
     mean /= step
+    profile = np.rint(mean, out=mean).astype(np.int8)
+    size = np.empty(len(profile), np.float32)           # how long each is, for City.like
+    for a in range(0, len(profile), BLOCK):
+        z = profile[a:a + BLOCK] * step
+        size[a:a + BLOCK] = np.sqrt(((z @ codec.length) * z).sum(1)) + 1e-9
     return arrays.pack({
         "row_comment": row_comment, "comment_row": comment_row[:-1],
         "m_comment": np.repeat(np.arange(n, dtype=np.int32), said),
-        "place_profile": place_profile, "profile": np.rint(mean, out=mean).astype(np.int8),
+        "place_profile": place_profile, "profile": profile, "profile_size": size,
         "profile_step": step.astype(np.float32)})
 
 
@@ -481,6 +493,13 @@ class _File:
         if hasattr(mmap, "MADV_DONTNEED") and hasattr(os, "posix_fadvise"):
             self.map.madvise(mmap.MADV_DONTNEED)
             os.posix_fadvise(self.f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+
+
+def _uncache(path):
+    """Have the system forget a file that is read once and kept as objects."""
+    if hasattr(os, "posix_fadvise"):
+        with open(path, "rb") as f:
+            os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
 
 
 def write(path, data):
@@ -515,15 +534,24 @@ def _libc():
         return None
 
 
+def kept(make):
+    """make(), whose result stays for hours: set apart from the garbage
+    collector, which would otherwise go through a city's words, some hundred
+    thousand small objects, again and again, and answers nobody while it
+    does. Nothing in them points in a circle, so they go when they are let
+    go of, without it."""
+    gc.collect()                            # or what is garbage now would be set apart too
+    gc.disable()
+    try:
+        return make()
+    finally:
+        gc.freeze()
+        gc.enable()
+
+
 def _settle():
-    """After cities came or went: free what they left, and set what stays
-    apart from the garbage collector. Their words are half a million small
-    objects, and looking through them all took 65 ms out of whatever request
-    was being answered. glibc keeps freed memory for the next allocation
-    unless told otherwise, a hundred megabytes that nobody uses again."""
-    gc.unfreeze()
-    gc.collect()
-    gc.freeze()
+    """After cities came or went: give back the memory they left. glibc keeps
+    it for the next allocation unless told otherwise."""
     libc = _libc()
     if libc is not None:
         libc.malloc_trim(0)
@@ -621,7 +649,7 @@ def _load(conn, sub, version, pause):
     pack = "select data from search_packs where subreddit = %s and part = %s and format = %s and version = %s"
     serve_at, vocab_at = path(f"serve.{serve_v}"), path(f"vocab.{vocab_v}")
     runs_at = [path(f"codes.{codec.version}.{run}.{v}") for run, v in runs_v]
-    join_at = path(f"join.{serve_v}.{zlib.crc32(repr((codec.version, runs_v)).encode()):08x}")
+    join_at = path(f"join2.{serve_v}.{zlib.crc32(repr((codec.version, runs_v)).encode()):08x}")
     with one_at_a_time(f"lock.{sub}"):
         for at, part, v in ((serve_at, "serve", serve_v), (vocab_at, "vocab", vocab_v)):
             if not os.path.exists(at):
@@ -731,7 +759,9 @@ def sync(conn, pause=0.0, helper=False, only=None):
             if city is None:
                 _discard(sub)               # after the exception is gone, which still held its files
             else:
-                if sub not in _cities and sub != subreddits.HOME:
+                if sub == subreddits.HOME or sub in _cities:
+                    _uncache(city.vocab)
+                else:
                     _rest(city)
                 put(city)
                 changed.append(sub)
@@ -769,6 +799,8 @@ def _rest(city):
         f = _files.get(path)
         if f is not None:
             f.rest()
+        elif os.path.exists(path):
+            _uncache(path)
     city._keys = city._index = None
     for fn in _resters:
         fn(city.sub)

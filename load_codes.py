@@ -7,8 +7,8 @@
 
 The vectors of the cities besides New York were made for "similar places"
 (eval/similar/embed) with the same model, provider and text as embed.py, and
-never left that folder. Search reads a comment's vector as a code of 384 bytes
-(app/searchcodec.py), so only the codes go to the database: 350 MB for the six
+never left that folder. Search reads a comment's vector as a code of 320 bytes
+(app/searchcodec.py), so only the codes go to the database: 290 MB for the six
 cities, where the vectors would be 2.5 GB. It also leaves comment_embeddings
 to r/FoodNYC. Ask still walks that table's index, which knows nothing of
 cities, and a million rows more would slow it and spoil what it finds.

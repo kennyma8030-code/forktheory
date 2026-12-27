@@ -133,18 +133,21 @@ def encoder():
     with _lock:
         if _encoder is None:
             from . import searchpack
-            with open(PATH, "rb") as f:
-                blob = f.read()
-            at = os.path.join(searchpack.DIR, f"encoder.{hashlib.sha256(blob).hexdigest()[:16]}")
+            with open(PATH, "rb") as f:     # by its hash, and not read whole where that is all it is for
+                at = os.path.join(searchpack.DIR, f"encoder.{hashlib.file_digest(f, 'sha256').hexdigest()[:16]}")
+
+            def blob():
+                with open(PATH, "rb") as f:
+                    return f.read()
             try:
                 if not os.path.exists(at):
                     os.makedirs(searchpack.DIR, exist_ok=True)
-                    searchpack.write(at, spread(blob))
+                    searchpack.write(at, spread(blob()))
                 _encoder = Encoder(arrays.open_file(at))
             except OSError as e:
                 # Nowhere to write: it works as well from this process's memory.
                 log.warning("search encoder kept in memory: %s", e)
-                _encoder = Encoder(arrays.unpack(spread(blob)))
+                _encoder = Encoder(arrays.unpack(spread(blob())))
         return _encoder
 
 

@@ -1,13 +1,15 @@
-"""A comment's vector in 384 bytes instead of 2,048, and how to compare with it.
+"""A comment's vector in 320 bytes instead of 2,048, and how to compare with it.
 
 Search looks at every comment of a city for every query, so what it reads has
 to be small. A stored vector (embedding.py: 1,024 numbers, unit length) is kept
 as two codes:
 
-  signs   one bit per number, 128 bytes. Two vectors that point the same way
-          agree on most signs, and counting disagreements is one xor and one
-          popcount per eight bytes, so the whole city is compared in a few
-          milliseconds. Good enough to find the few thousand worth a look.
+  signs   one bit for each of the first 512 numbers, 64 bytes. Two vectors
+          that point the same way agree on most signs, and counting
+          disagreements is one xor and one popcount per eight bytes, so the
+          whole city is compared in two milliseconds. Good enough to find the
+          few thousand worth a look: the model puts what matters most first,
+          and all 1,024 signs found nothing more that was worth showing.
   fine    256 bytes that say where the vector lies along the 576 directions
           that matter most to a query's score, the first ones in 8 bits, the
           next in 4 and the last in 2. Good enough to put those few thousand
@@ -19,8 +21,8 @@ ones along which queries and comments vary TOGETHER, found from both
 ever asks is worth no bytes.
 
 The numbers live in data/search_codec.npz. Codes are only comparable within one
-VERSION, which is the hash of that file: a new fit is a new set of codes, built
-again from comment_embeddings, never a mix.
+VERSION, the hash of that file and of the sizes below: a new fit is a new set
+of codes, built again from the vectors, never a mix.
 """
 
 import hashlib
@@ -35,14 +37,14 @@ DIMS = 1024
 # How many directions get 8, 4 and 2 bits.
 WIDE, HALF, QUARTER = 64, 256, 256
 KEPT = WIDE + HALF + QUARTER
-SIGN_BYTES = DIMS // 8
+SIGN_BYTES = 64
 FINE_BYTES = WIDE + HALF // 2 + QUARTER // 4
 CODE_BYTES = SIGN_BYTES + FINE_BYTES
 
 
 class Codec:
     def __init__(self, blob):
-        self.version = hashlib.sha256(blob).hexdigest()[:12]
+        self.version = hashlib.sha256(blob + b"%d+%d" % (SIGN_BYTES, FINE_BYTES)).hexdigest()[:12]
         with np.load(io.BytesIO(blob)) as z:
             self.doc = z["doc"].astype(np.float32)          # DIMS x KEPT, for comments
             self.query = z["query"].astype(np.float32)      # DIMS x KEPT, for queries
@@ -59,7 +61,7 @@ class Codec:
         top = np.repeat([255, 15, 3], [WIDE, HALF, QUARTER])
         level = np.clip(level, 0, top).astype(np.uint8)
         a, b = level[:, WIDE:WIDE + HALF], level[:, WIDE + HALF:]
-        return np.hstack([np.packbits(v > 0, axis=1), level[:, :WIDE], a[:, ::2] << 4 | a[:, 1::2],
+        return np.hstack([np.packbits(v[:, :SIGN_BYTES * 8] > 0, axis=1), level[:, :WIDE], a[:, ::2] << 4 | a[:, 1::2],
                           b[:, ::4] << 6 | b[:, 1::4] << 4 | b[:, 2::4] << 2 | b[:, 3::4]])
 
     def decode(self, fine):
@@ -81,7 +83,7 @@ class Codec:
 
 class Ask:
     def __init__(self, codec, q):
-        self.signs = np.packbits(q > 0).view(np.uint64)
+        self.signs = np.packbits(q[:SIGN_BYTES * 8] > 0).view(np.uint64)
         self.along = along = q @ codec.query
         w = along * codec.step
         # A level stands for the middle of its step.

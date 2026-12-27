@@ -412,6 +412,23 @@ class _Pickler(pickle.Pickler):
         return "city" if isinstance(x, searchpack.City) else None
 
 
+class _Slices:
+    """A file read by the unpickler through Python, 64 KB at a time. Reading
+    a city's words is one call into C, thirty milliseconds in which no other
+    request of this process moves; between two slices they do."""
+    def __init__(self, f):
+        self.f = f
+
+    def read(self, n=-1):
+        return self.f.read(n)
+
+    def readinto(self, b):
+        return self.f.readinto(b)
+
+    def readline(self):
+        return self.f.readline()
+
+
 class _Unpickler(pickle.Unpickler):
     city = None
 
@@ -435,14 +452,15 @@ def _packed(city):
     with searchpack.one_at_a_time(f"lock.{city.sub}"):
         try:
             with open(path, "rb") as f:
-                reader = _Unpickler(f)
+                reader = _Unpickler(_Slices(f))
                 reader.city = city
-                return reader.load()
+                return searchpack.kept(reader.load)
         except FileNotFoundError:
             pass
         except Exception as e:
             log.warning("search vocabulary of %s made again: %s", city.sub, type(e).__name__)
-        vocab = build_vocabulary(city.sub, city.version, searchpack.vocab_rows(city), city.term_places)
+        vocab = searchpack.kept(lambda: build_vocabulary(
+            city.sub, city.version, searchpack.vocab_rows(city), city.term_places))
         out = io.BytesIO()
         _Pickler(out, 5).dump(vocab)
         try:
@@ -839,7 +857,7 @@ NO_DATA_WORDS = {"price": "prices", "hours": "opening hours",
 # (queries.LEDGER_CACHE), and because it holds comments: one found deleted
 # must lose its link soon. About 100 kB each.                            TUNE
 RETRIEVED_TTL = 60.0
-RETRIEVED_ENTRIES = 64
+RETRIEVED_ENTRIES = 24
 # How long a request waits for another's retrieval of the same thing: the
 # longest that can take on the live tables, one statement run to its timeout,
 # a wait for a connection and a little for the small statements after it. A

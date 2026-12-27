@@ -19,6 +19,7 @@ Lexicon, so nothing here touches the database.
 """
 
 import collections
+import dataclasses
 import datetime
 import functools
 import os
@@ -238,7 +239,9 @@ class Lexicon:
 
     def __init__(self, vocab, meaning):
         from .search import name_key
-        self.vocab, self.m, self.name_key = vocab, meaning, name_key
+        # Its words without the way back to this: a circle would stay in
+        # memory after the city's words are let go of (searchpack.kept).
+        self.vocab, self.m, self.name_key = dataclasses.replace(vocab, reader=None), meaning, name_key
         self.diets = {w: name for name, (said, _, _) in lexicon.DIETS.items() for w in said}
         uses = collections.Counter()
         for kind in ("tag", "dish"):
