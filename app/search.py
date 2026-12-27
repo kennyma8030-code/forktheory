@@ -635,6 +635,7 @@ class Parsed:
     # For each thing asked for, the places somebody says it of: they come first.
     tell: list = field(default_factory=list)
     also: str = None              # a place named with the very words of a wish, listed first
+    mood: bool = False            # read by the rules, which tell a dish or a cuisine from other wishes
     # Places left out without being shown among the filters: closed for good,
     # and the one a query asks for something like.
     drop: frozenset = frozenset()
@@ -800,7 +801,7 @@ def read_query(query, vocab):
         text = re.sub(rf"\b{re.escape(typed)}\b", meant, text, flags=re.I)
     return Parsed(search_text=r.text, include=include, exclude=fs(r.exclude), ignored=r.ignored,
                   embed_text=text, terms=r.terms, similar=r.similar, also=r.also, tell=r.tell,
-                  drop=(drop | r.unlike) - {r.also}, twice=vocab.twice, notes=notes), r.unknown + r.ignored
+                  drop=(drop | r.unlike) - {r.also}, twice=vocab.twice, mood=True, notes=notes), r.unknown + r.ignored
 
 
 def understand(sub, query, mode, vocab, caller=None):
@@ -846,7 +847,7 @@ def _with_reading(found, parsed):
     found.exclude += [f for f in parsed.exclude if f.kind in ours]
     found.no_data = [x for x in found.no_data if x not in ours]
     found.embed_text, found.terms, found.similar = parsed.embed_text, parsed.terms, parsed.similar
-    found.drop, found.notes, found.also, found.tell, found.twice = parsed.drop, parsed.notes, parsed.also, parsed.tell, parsed.twice
+    found.drop, found.notes, found.also, found.tell, found.twice, found.mood = parsed.drop, parsed.notes, parsed.also, parsed.tell, parsed.twice, parsed.mood
     return found
 
 
@@ -975,12 +976,14 @@ class _Wanted:
     similar: str                  # a place, for those most like it
     tell: tuple                   # for each thing asked for, the places somebody says it of
     also: str                     # a place to list first, before what the words find
+    mood: bool                    # a wish was understood, and it is no dish or cuisine
     limit: int
 
 
 def _wanted(parsed, limit):
     return _Wanted(parsed.search_text, parsed.embed_text or parsed.search_text, _wishes(parsed),
-                   *_filters(parsed), parsed.similar, tuple(parsed.tell), parsed.also, limit)
+                   *_filters(parsed), parsed.similar, tuple(parsed.tell), parsed.also,
+                   parsed.mood and bool(parsed.terms) and not parsed.tell and not any(f.kind == "cuisine" for f in parsed.include), limit)
 
 
 # How many searches of a process go over the arrays at once. It is all
@@ -1039,7 +1042,11 @@ def _look(city, want, vector):
             return (*city.board(ok, want.limit), "ok", "people", None)
     if vector is not None:
         ask = searchcodec.codec().ask(vector)
-        found, total = city.near(ask, ok, want.limit if not want.tell else city.places, want.wishes)
+        found, total = city.near(ask, ok, city.places if want.tell or want.mood else want.limit, want.wishes)
+        if want.mood:
+            known = [f for f in found if f.people >= KNOWN_FOR * city.a["place_people"][f.place]]
+            found, total = (known, len(known)) if len(known) >= TOLD_ENOUGH else (found, total)
+            found = found[:want.limit]
         if want.tell:
             found = _told_first(city, found, want.tell)
             total, found = len(found), found[:want.limit]
@@ -1049,6 +1056,15 @@ def _look(city, want, vector):
         found, total, need = city.by_words(words, ok, not NEGATIONS.intersection(words), want.limit, TEXT_IDS)
         return found, total, "text", "matching_people", {"words": words, "need": need}
     return (*city.board(ok, want.limit), "unavailable" if want.text else "none", "people", None)
+
+
+# A place that two thousand people write about has a dozen who found it
+# relaxed, and is not what somebody means who asks for a relaxed place. Where
+# a wish was understood and it is no dish or cuisine, this share of all who
+# write about a place has to match, as long as that leaves enough. With a dish
+# or a cuisine it does no good: a dish is on the menu however few mention it.
+# With no wish at all ("open on mondays") there is nothing to be known for.  TUNE
+KNOWN_FOR = 0.03
 
 
 # Where this many of the places have all that was asked for, the others are

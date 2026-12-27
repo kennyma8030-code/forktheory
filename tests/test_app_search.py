@@ -1656,6 +1656,20 @@ class Semantic(FromPacks, SearchCase):
         with mock.patch.object(search, "TOLD_ENOUGH", 2):
             self.assertEqual(keys(frozenset(["katzs", "abc"])), ["abc", "katzs"])
 
+    def test_a_mood_is_what_a_place_is_known_for(self):
+        def keys(**more):
+            search._RETRIEVED.clear()
+            return self.keys(search.retrieve(subreddits.HOME, search.Parsed(search_text="x", embed_text="x", mood=True, **{"terms": [("quiet",)], **more}), 20))
+        # One of the four who write about katzs says so.
+        with mock.patch.multiple(search, KNOWN_FOR=0.3, TOLD_ENOUGH=2):
+            self.assertEqual(keys(), ["cellos", "abc"])
+            self.assertIn("katzs", keys(include=[Filter("cuisine", "Any", frozenset(["cellos", "abc", "katzs"]))]))
+            self.assertIn("katzs", keys(tell=[frozenset(["katzs"])]))
+            self.assertIn("katzs", keys(terms=[]))
+        # Where that leaves too few, all are listed.
+        with mock.patch.object(search, "KNOWN_FOR", 0.3):
+            self.assertEqual(keys(), ["cellos", "abc", "katzs"])
+
     def test_a_place_under_two_names_is_shown_once(self):
         def shown(limit=20, **more):
             out = search.retrieve(subreddits.HOME, search.Parsed(search_text="x", embed_text="x", twice={"abc": "cellos", "katzs": "gone"}, **more), limit)
