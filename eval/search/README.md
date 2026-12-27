@@ -10,6 +10,11 @@ were graded, and `score.py` at its top what the numbers mean.
     python eval/search/score.py show run.json --types --worst 15    # worst: dev half only
     python eval/search/score.py compare before.json after.json      # paired, 95% intervals
 
+- `queries_dev2.json`: 96 more to tune on, of the kinds the search did worst
+  at (like another place, several wishes, a dish in an area, coffee, moods,
+  occasions, diets, late hours, the kind of place, rare dishes): `--split dev2`.
+- `clean` and `breach`: whether a list is free of places that break a hard
+  wish, and what share of the places shown do.
 - `judgements.jsonl`: one line per query and place, `g` 0 to 3, `v` 1 where the
   place breaks a hard constraint. Candidates were the first ten or twelve of
   eight systems, shuffled and unlabelled, judged from the comments by separate
