@@ -10,6 +10,7 @@ import io
 import json
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr
 from unittest import mock
 
@@ -394,6 +395,30 @@ class Kept(unittest.TestCase):
                 self.assertEqual(self.kept.get("k").body(), b"answer 1")
                 self.settle()
             self.assertEqual(self.kept._by["k"].make.call_count, tries)
+
+    def test_many_at_once_have_it_worked_out_once(self):
+        going, go = threading.Event(), threading.Event()
+
+        def slow():
+            going.set()
+            go.wait(5)
+            return self.make()
+        with ThreadPoolExecutor(8) as readers:
+            first = readers.submit(self.kept.make, "k", slow)
+            going.wait(5)
+            rest = [readers.submit(self.kept.make, "k", slow) for _ in range(6)]
+            # One who asks after a new pack does not wait for what is out of date.
+            self.kept.forget()
+            self.assertEqual(self.kept.make("k", lambda: Answer(b"new")).body(), b"new")
+            go.set()
+            self.assertEqual({r.result(5).body() for r in (first, *rest)} - {b"new", b"answer 1", b"answer 2"}, set())
+        self.assertLessEqual(self.made, 2)
+        self.assertEqual((self.kept.get("k").body(), self.kept._making), (b"new", {}))
+
+    def test_a_working_out_that_fails_fails_for_all_and_is_tried_again(self):
+        with self.assertRaises(RuntimeError):
+            self.kept.make("k", mock.Mock(side_effect=RuntimeError("no")))
+        self.assertEqual(self.kept.make("k", self.make).body(), b"answer 1")
 
     def test_nothing_from_before_a_refresh_is_kept_after_it(self):
         def slow():

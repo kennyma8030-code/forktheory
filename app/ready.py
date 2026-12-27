@@ -28,7 +28,7 @@ import logging
 import threading
 import time
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 
 from starlette.datastructures import Headers
 from starlette.responses import Response
@@ -43,6 +43,8 @@ STEP = 3600                                                  # TUNE
 # All answers of one worker together, compressed. A page of a list is about
 # 10 KB, a city's pins 60, so this is a few hundred of them.
 MAX_BYTES = 12 * 1024 * 1024
+# How long one request waits for another's working out before doing its own.
+WAIT = 5.0
 
 
 def moment(now=None):
@@ -94,6 +96,7 @@ class Answers:
         self._by = OrderedDict()
         self._bytes = 0
         self._round = 0
+        self._making = {}           # (key, round) -> the Future of one being worked out
         # One thread: these are worked out from memory, a few milliseconds
         # each, and are not what a worker's time should go to.
         self._later = ThreadPoolExecutor(1, thread_name_prefix="answers")
@@ -122,15 +125,37 @@ class Answers:
         """make() -> Answer, kept under `key`. make() is kept too, to work
         the answer out again when it has aged; it returns None when it no
         longer can (the packs are gone), and then nothing is kept. `of` is
-        what the answer is about, for forget(); None is about everything."""
+        what the answer is about, for forget(); None is about everything.
+
+        Asked for by many at once, it is worked out by the first of them: just
+        after a city's new pack that is everyone who is reading, and a city's
+        names are sixty milliseconds of one processor."""
         with self._lock:
             asked_in = self._round
+            # Under its round, so that nobody waits for one already out of date.
+            flight = self._making.get((key, asked_in))
+            first = flight is None
+            if first:
+                flight = self._making[key, asked_in] = Future()
+        if not first:
+            try:
+                return flight.result(WAIT)
+            except TimeoutError:
+                return make()
         # Before it is worked out, so that a step in between has it made again.
         at = moment(self.clock())
-        answer = make()
-        if answer is not None:
-            self._put(key, answer, make, of, asked_in, at)
-        return answer
+        try:
+            answer = make()
+            if answer is not None:
+                self._put(key, answer, make, of, asked_in, at)
+            flight.set_result(answer)
+            return answer
+        except BaseException as e:
+            flight.set_exception(e)
+            raise
+        finally:
+            with self._lock:
+                del self._making[key, asked_in]
 
     def _again(self, key, kept, asked_in):
         at = moment(self.clock())
