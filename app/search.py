@@ -352,7 +352,14 @@ def build_vocabulary(sub, version, rows, term_places=None, partial=False):
                        terms={"cuisine": cuisines, "area": areas, **text},
                        names=names, labels=labels, boroughs=sorted(boroughs), partial=partial)
     from . import meaning, reading
-    vocab.reader = reading.Lexicon(vocab, meaning.Meaning(sub, rows, term_places))
+    m = meaning.Meaning(sub, rows, term_places)
+    vocab.reader = reading.Lexicon(vocab, m)
+    # A model's filters keep the same places as the code's, and one copy of
+    # the sets does for both.
+    for f, t in cuisines.items():
+        t.keys = m.cuisines.get(m.cuisine_words.get(f), t.keys)
+    for f, t in areas.items():
+        t.keys = m.areas.get(m.area_words.get(f), t.keys)
     return vocab
 
 

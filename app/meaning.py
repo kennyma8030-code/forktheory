@@ -301,15 +301,11 @@ class Meaning:
         for name, at in lexicon.LANDMARKS.get(sub, {}).items():
             areas[name] = areas.get(name, set()) | {k for k, ps in pins.items()
                                                     if k in self.people and km(at, ps[0]) <= reach}
-        self.areas = {f: frozenset(keys) for f, keys in areas.items() if keys}
+        one = {}                 # "soco" and "south congress" hold the same places: kept once
+        self.areas = {f: one.setdefault(k, k) for f, keys in areas.items() if keys for k in (frozenset(keys),)}
         self.area_words = {f: f for f in self.areas}
         self.area_words.update({a: f for a, f in aliases.items() if f in self.areas})
         self.area_label = {f: labels.get(f, f) for f in self.areas}
-        self.middles = {}
-        for f, keys in self.areas.items():
-            at = [pins[k][0] for k in keys if k in pins]
-            if at:
-                self.middles[f] = (sorted(a[0] for a in at)[len(at) // 2], sorted(a[1] for a in at)[len(at) // 2])
 
     @staticmethod
     def _around(areas, pins, votes):
