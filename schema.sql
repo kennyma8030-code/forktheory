@@ -149,6 +149,11 @@ begin
                    and not attisdropped) then
     alter table comments add column if not exists subreddit text not null default 'FoodNYC';
   end if;
+  -- Replies whose parent has not arrived: one comment in 300, asked for by
+  -- every boot, a city at a time (backfill.stale_thread_ids).
+  if to_regclass('comments_orphans_idx') is null then
+    create index comments_orphans_idx on comments(subreddit, thread_id) where depth is null;
+  end if;
   if to_regclass('comments_sub_created_idx') is null then
     create index comments_sub_created_idx on comments(subreddit, created_utc);
   end if;

@@ -273,6 +273,18 @@ async function pipeline(url: string) {
       late("Scores", w.scored, 36, (a) => `a city was last scored ${a} ago, and each should be once a day. The refresh has stopped or fails.`);
     });
 
+    // The tables the site reads are built after the scores, a city at a time
+    // (serving.py). One that fails is tried again every half hour, and until it
+    // works the site answers from slower queries.
+    await check("Site tables", async () => {
+      const [w] = await sql`
+        select count(*)::int as failing, min(failed_since) as since,
+               (array_agg(area || ' for r/' || subreddit order by failed_since))[1] as first
+        from serving_cities where failures > 0`;
+      late("Site tables", w.since, 3, (a) => `${w.failing} cannot be built, the first (${w.first}) for ${a}. ` +
+        `Pages are slow meanwhile. The poller's log has the error.`);
+    });
+
     await check("Database", async () => {
       const [size] = await sql`select pg_database_size(current_database())::float8 / 1e9 as gb`;
       if (size.gb > 80) wrong("Database", `${size.gb.toFixed(0)} GB used of a 100 GB disk.`, "day");
