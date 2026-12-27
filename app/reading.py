@@ -1085,6 +1085,10 @@ def _settle(r, m, out):
     Boulder instead of nothing."""
     if any(k == "cuisine" for k, _, _ in r.include):
         if len(_left(r)) < FEW:
+            lost = [f[1] for f in r.include if f[0] == "cuisine"]
+            where = [f[1] for f in r.include if f[0] == "area"]
+            places = f"{' or '.join(lost)} places are known here" + (f" in {' or '.join(w if w[0].isupper() else w.title() for w in where)}" if where else "")
+            r.notes.append(("Hardly any " if _left(r) else "No ") + places + ", so these are the places whose comments come nearest to it.")
             for k, name, _ in [f for f in r.include if f[0] == "cuisine"]:
                 out.insert(0, Unit(name + " food", "text", ("cuisine", name), raw=name))
             r.include = [f for f in r.include if f[0] != "cuisine"]
@@ -1096,8 +1100,7 @@ def _thin(r, lx):
     open late are no help to somebody after tacos when none has any."""
     if not r.maybe:
         return
-    dishes = [t[0] for t in r.terms if len(t) == 1 and (known := lx.term(t[0])) is not None and known.kind == "dish"]
-    have = [lx.m.counted([d]).keys() for d in dishes]
+    have = [lx.m.counted(t).keys() for t in r.terms if len(t) == 1]      # a wish with one name is a dish, or as plain as one
     for f in r.maybe:
         now = _left(r)
         keys = f[2].difference(*(gone for _, _, gone in r.exclude)) if now is None else now & f[2]

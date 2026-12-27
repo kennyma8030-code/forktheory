@@ -173,6 +173,12 @@ class Reading(unittest.TestCase):
     def test_a_cuisine_nobody_has_becomes_words(self):
         r = read("hungarian")
         self.assertEqual((r.include, r.text), ([], "Hungarian food"))
+        self.assertIn("No Hungarian places are known here", r.notes[0])
+
+    def test_a_thin_fact_does_not_push_out_the_dish(self):
+        # Ten sushi places are open late, five of them known for omakase: too few to keep to.
+        self.assertIn(("hours", "open late"), named(read("somewhere open late").include))
+        self.assertNotIn(("hours", "open late"), named(read("late night omakase").include))
 
     def test_one_wish_carries_every_tag_that_says_it(self):
         r = read("dog ok patio")
