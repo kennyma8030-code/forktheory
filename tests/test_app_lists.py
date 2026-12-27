@@ -8,8 +8,14 @@ needs TEST_DATABASE_URL (tests/pgtest.py)."""
 import gzip
 import io
 import json
+import random
+import socket
+import struct
+import sys
 import threading
+import time
 import unittest
+from array import array
 from contextlib import redirect_stderr
 from unittest import mock
 
@@ -22,7 +28,8 @@ from apptest import AppCase
 import refresh
 import serving
 import subreddits
-from app import geo, lists, main, narrow, pack, queries, ready
+from app import db as appdb
+from app import geo, lists, main, narrow, pack, pagecache, queries, ready
 from app.ready import Answer, Answers
 
 HOME = subreddits.HOME
@@ -55,16 +62,20 @@ class MemoryCase(AppCase):
                            values (%s, %s, %s, %s, 'https://a.example/', 'high', now())""", (HOME, key, field, value))
         cur.execute("""update mentions set tags = '["date night"]', neighborhood_hint = 'SoHo', dishes = '["Clam Pie", "50% off"]'
                        where id in (select mention_id from rating_mentions where entity_key = 'beta')""")
-        # The first build has read these mentions, and one is read only once.
-        cur.execute("delete from mention_notes_state")
-        # So has the places' (serving_places.sql), which knows a mention by its id.
-        cur.execute("delete from place_pages")
+        # The first build has read these mentions, and one is read only once,
+        # for the lists and for the places' pages (serving_places.sql).
+        cur.execute("delete from list_places; delete from place_pages")
+        cls.more(cur)
         # Reddit's times are whole seconds, and a pack holds them so.
         cur.execute("update comments set created_utc = date_trunc('second', created_utc)")
         cls.conn.commit()
         with mock.patch("builtins.print"):
             refresh.refresh_views(cls.conn, verbose=False)
         cls.conn.commit()
+
+    @classmethod
+    def more(cls, cur):
+        """What a class seeds besides."""
 
     def setUp(self):
         queries.forget_rating_ready()
@@ -82,7 +93,8 @@ class MemoryCase(AppCase):
         """`url` answered by the views and from memory."""
         lists.STORE.forget()
         queries.LEDGER_CACHE.clear()
-        with mock.patch.object(lists, "_answer", side_effect=AssertionError("from memory")):
+        with mock.patch.object(lists, "_answer", side_effect=AssertionError("from memory")), \
+                mock.patch.object(lists.STORE, "feeds", {}):
             old = self.client.get(url)
         self.load()
         with mock.patch.object(queries, "ledger_page", side_effect=AssertionError("from the views")), \
@@ -181,7 +193,7 @@ class Without(MemoryCase):
         self.load()
         want = self.answers()
         self.rebuilt()
-        self.q("drop table list_packs, topic_packs, mention_notes, mention_words, mention_notes_state")
+        self.q("drop table list_packs, topic_packs, list_places")
         self.q("delete from serving_files where area = 'lists'")
         lists.STORE.forget()
         self.load()
@@ -198,26 +210,117 @@ class Without(MemoryCase):
                     self.load()
                 self.assertIsNone(lists.STORE.city(HOME))
                 self.assertTrue(self.answers())
+                if "format" not in change:
+                    health = self.client.get("/healthz").json() if lists.STORE.cities else None
+                    self.assertIsNone(health)       # nothing is held: the route asks the database itself
         self.rebuilt()
 
-    def test_views_that_moved_on_without_the_packs(self):
+    def test_a_pack_that_cannot_be_read_is_left_alone_for_a_while(self):
         self.rebuilt()
-        self.q("update list_packs set scored_to = -1")
+        self.q("update list_packs set times = '\\x00'::bytea")
+        clock = mock.patch.object(lists.time, "monotonic", side_effect=lambda: self.now)
+        self.now = 1000.0
+        with clock, mock.patch.object(pack, "City", side_effect=pack.City) as read:
+            tries = []
+            with self.assertLogs("uvicorn.error", "WARNING") as said:
+                for self.now in (1000, 1005, 1000 + lists.BAD_AGAIN - 1, 1000 + lists.BAD_AGAIN, 1000 + 2 * lists.BAD_AGAIN,
+                                 1000 + 3 * lists.BAD_AGAIN):
+                    lists.STORE._slow_at = self.now
+                    lists.STORE.offsets = {"x": 0}
+                    lists.STORE.check()
+                    tries.append(read.call_count)
+            self.assertEqual(tries, [1, 1, 1, 2, 2, 3])
+            self.assertEqual(len(said.output), 1)
+            build(self.conn)                    # a new one is read at once
+            lists.STORE.check()
+            self.assertIsNotNone(lists.STORE.city(HOME))
+
+    def test_scores_that_moved_on_without_the_pack(self):
+        self.addCleanup(self.q, "update scoring_clock set as_of = (select scored_at from serving_cities where area = 'lists')")
+        self.q("update scoring_clock set as_of = as_of + interval '1 second'")
         self.load()
         self.assertIsNotNone(lists.STORE.city(HOME))     # a refresh under way
-        self.q("update list_packs set built_at = now() - interval '4 hours'")
-        lists.STORE.forget()
-        self.load()
+        self.assertEqual(self.client.get("/healthz").json()["status"], "ok")
+        # No mention is newer than the pack, as on a day when none arrive.
+        self.q("update scoring_clock set as_of = now() - interval '4 hours'")
+        lists.STORE._slow_at = None
+        with self.assertLogs("uvicorn.error"):
+            self.load()
         self.assertIsNone(lists.STORE.city(HOME))        # nobody is making packs
         self.assertTrue(self.answers())
-        # Another city's is newer and has seen the newest mention: this one
-        # is old because nothing happened in it.
-        self.q("create temp table other as select * from list_packs")
-        self.q("update other set subreddit = 'austinfood', built_at = now(), scored_to = (select max(mention_id) from mention_weights)")
-        self.q("insert into list_packs select * from other; drop table other")
-        lists.STORE.forget()
+        health = self.client.get("/healthz").json()
+        self.assertEqual((health["status"], health["database"]), ("degraded", True))
+        self.assertIn(f"r/{HOME} is 4 hours behind", health["detail"])
+        self.q("update serving_cities set scored_at = (select as_of from scoring_clock) where area = 'lists'")
+        lists.STORE._slow_at = None
+        with self.assertLogs("uvicorn.error"):
+            self.load()
+        self.assertIsNotNone(lists.STORE.city(HOME))     # old scores, and the pack is of them
+        self.assertEqual(self.client.get("/healthz").json()["status"], "ok")
+
+    def test_one_city_behind_or_missing_is_named_and_leaves_the_others(self):
         self.load()
+        with mock.patch.object(lists.STORE, "late", frozenset({"austinfood"})), \
+                mock.patch.object(lists.STORE, "behind", {"austinfood": "r/austinfood is old"}), \
+                mock.patch.object(lists.STORE, "cities", {**lists.STORE.cities, "austinfood": lists.STORE.cities[HOME]}), \
+                mock.patch.object(lists.STORE, "boards", {HOME, "austinfood"}):
+            self.assertIsNone(lists.STORE.city("austinfood"))
+            self.assertIsNotNone(lists.STORE.city(HOME))
+            self.assertIsNone(lists.cities())
+            self.assertIn("r/austinfood is old", lists.health().detail)
+        self.assertIsNotNone(lists.cities())
+        with mock.patch.object(lists.STORE, "boards", {HOME, "chicagofood"}):
+            self.assertIsNone(lists.cities())            # or Chicago would be gone from the site
+            self.assertEqual(lists.health().status, "degraded")
+            self.assertIn("r/chicagofood", lists.health().detail)
+
+    def test_a_small_table_that_cannot_be_read_holds_up_nothing(self):
+        with mock.patch.object(lists.hoods, "read", side_effect=psycopg2.errors.UndefinedColumn("no such")):
+            with self.assertLogs("uvicorn.error", "WARNING") as said:
+                self.load()
+                self.load()
+            self.assertEqual(len(said.output), 1)
+            self.assertIsNotNone(lists.STORE.city(HOME))
+            self.assertIn("small tables", self.client.get("/healthz").json()["detail"])
+        self.load()
+        self.assertEqual(self.client.get("/healthz").json()["status"], "ok")
+
+    def test_open_now_in_a_boot_that_has_not_seen_the_scores_yet(self):
+        with mock.patch.object(lists.Store, "_see_scores", side_effect=psycopg2.errors.QueryCanceled("locked")):
+            with self.assertLogs("uvicorn.error"):
+                self.load()
         self.assertIsNotNone(lists.STORE.city(HOME))
+        self.assertEqual(self.client.get("/api/boards?open_now=true").status_code, 200)
+        self.assertEqual(self.client.get("/api/cities").status_code, 200)
+
+    def test_a_database_that_hangs(self):
+        """Accepts the connection, or has it already, and then says nothing."""
+        self.load()
+        self.assertEqual(lists.health().status, "ok")
+        own = appdb.OwnConnection(patience=0.5)
+        with mock.patch.object(lists, "KEEPER", own):
+            real = lists.fetch_value
+            with mock.patch.object(lists, "fetch_value",
+                                   side_effect=lambda conn, *a, **k: real(conn, "select pg_sleep(30)")):
+                began = time.monotonic()
+                with self.assertLogs("uvicorn.error"):
+                    lists.STORE.check()
+            if sys.platform != "win32":     # which wakes a read only when the server speaks
+                self.assertLess(time.monotonic() - began, 5)
+            self.assertEqual((lists.health().status, lists.health().database), ("degraded", False))
+            lists.STORE.check()                         # on a new connection
+            self.assertEqual(lists.health().status, "ok")
+            own.close()
+            with socket.create_server(("127.0.0.1", 0)) as deaf:
+                url = f"postgresql://postgres@127.0.0.1:{deaf.getsockname()[1]}/x?sslmode=disable"
+                with mock.patch.object(appdb.pipeline_db, "DATABASE_URL", url), self.assertLogs("uvicorn.error"):
+                    lists.STORE.check()
+            self.assertFalse(lists.health().database)
+            lists.STORE.check()
+            own.close()
+        # And one whose look has not come back yet.
+        with mock.patch.object(lists.STORE, "seen_at", time.monotonic() - lists.SILENT - 1):
+            self.assertEqual((lists.health().status, lists.health().database), ("degraded", False))
 
     def test_the_database_is_gone(self):
         self.load()
@@ -226,7 +329,8 @@ class Without(MemoryCase):
         want = {u: self.client.get(u).json() for u in urls}
         self.client.get("/api/ledger?window=365&topic=pizza")
         ready.ANSWERS.forget()
-        with mock.patch.object(lists, "connection", side_effect=psycopg2.OperationalError("gone")):
+        with mock.patch.object(lists, "KEEPER", side_effect=psycopg2.OperationalError("gone")), \
+                mock.patch.object(lists, "connection", side_effect=psycopg2.OperationalError("gone")):
             lists.STORE.check()
             lists.STORE.check_feeds()
             self.assertIn("gone", lists.STORE.error)
@@ -261,25 +365,280 @@ class Without(MemoryCase):
         lists.STORE.check()
         self.assertEqual(self.client.get(url).json()["cuisine"], "Thai")
 
-    def test_notes_are_read_once_and_all_again_by_another_rule(self):
-        def notes():
-            return self.q("select count(*), max(mention_id) from mention_words"), self.q("select sum(goods) from mention_notes")
-        first = notes()
-        build(self.conn)
-        self.assertEqual(notes(), first)
-        self.q("update mention_notes set goods = 0")
+    def test_a_mention_is_read_once(self):
+        def read():
+            return self.q("select entity_key, sig, read_to, words, ids::text, hints, good_ids, good_bits from list_places order by 1")
+        first = read()
+        self.rebuilt()
+        self.addCleanup(self.q, "delete from list_places")
+        self.q("update list_places set words = 'kept'")
         build(self.conn)                                # nothing new, nothing read
-        self.assertNotEqual(notes(), first)
-        self.q("update mention_notes_state set rule = 'another'")
+        self.assertEqual({r[3] for r in read()}, {"kept"})
+        self.q("update list_places set sig = sig + 1")  # as another rule or lost mention would
         build(self.conn)
-        self.assertEqual(notes(), first)
+        self.assertEqual(read(), first)
+
+    def test_a_new_mention_is_added_to_what_was_read(self):
+        def read():
+            return self.q("select entity_key, sig, read_to, words, ids::text, hints, good_ids, good_bits from list_places order by 1")
+        self.rebuilt()
+        self.addCleanup(self.q, "delete from list_places")
+        self.addCleanup(refresh.refresh_views, self.conn, verbose=False)
+        self.addCleanup(self.q, "delete from mentions where restaurant_raw = 'new one'")
+        self.q("update list_places set words = 'kept' || words where entity_key = 'beta'")
+        cols = ", ".join(c for c, in self.q("select attname from pg_attribute where attrelid = 'mentions'::regclass and attnum > 0 "
+                                            "and not attisdropped and attgenerated = '' and attidentity = '' and attname <> 'id'"))
+        self.q(f"""insert into mentions ({cols}) select {cols.replace('entity_key', "'beta'")} from mentions
+                   where id = (select max(mention_id) from mention_weights where entity_key = 'alpha')""")
+        self.q("update mentions set restaurant_raw = 'new one', neighborhood_hint = 'Astoria', tags = '[\"beer\"]', "
+               "dishes = '[\"Goulash\"]' where id = (select max(id) from mentions)")
+        with mock.patch("builtins.print"):
+            refresh.refresh_views(self.conn, verbose=False)
+        added = read()
+        beta, = (r for r in added if r[0] == "beta")
+        self.assertTrue(beta[3].startswith("kept"))
+        self.assertIn("goulash", beta[3].split("\n")[-1])
+        self.assertEqual(beta[5]["Astoria"], 1)
+        self.q("delete from list_places")
+        build(self.conn)
+        whole = read()
+        self.assertEqual([(*r[:3], r[3].removeprefix("kept"), *r[4:]) for r in added], whole)
 
     def test_a_city_that_lost_its_board_loses_its_pack(self):
-        self.q("insert into list_packs select 'gone', p.format, p.built_at, p.scored_to, p.keys_json, p.names_json, p.cuisines_json, "
+        self.q("insert into list_packs select 'gone', p.format, p.built_at, p.keys_json, p.names_json, p.cuisines_json, "
                "p.areas_json, p.flags, p.mentions, p.authors, p.aspects, p.time_counts, p.times, p.rating, p.lb, p.last_voice, "
                "p.categories, p.category_lb, p.lines_json, p.facets_json, p.aliases_json, p.said_json from list_packs p")
         build(self.conn)
         self.assertEqual(self.q("select subreddit from list_packs"), [(HOME,)])
+
+
+class Many(MemoryCase):
+    """Forty places drawn at random, close enough to each other that ties, the
+    middle place and the lowest tenth decide who is listed."""
+
+    @classmethod
+    def more(cls, cur):
+        draw = random.Random(7)
+        cur.execute("insert into threads (id, subreddit, title, created_utc) values ('t3_m', %s, 'Where to?', now() - interval '2 years')",
+                    (HOME,))
+        n = 0
+        for place in range(40):
+            likes = draw.random()
+            for _ in range(draw.choice((1, 2, 3, 3, 4, 6, 9, 12))):
+                n += 1
+                ago = draw.choice((3, 5, 10, 12, 20, 40, 45, 70, 300, 400, 600)) + draw.random()
+                cur.execute("""insert into comments (id, thread_id, parent_id, author, body, permalink, created_utc, score, score_settled)
+                               values (%s, 't3_m', 't3_m', %s, 'x', '/r/x', date_trunc('second', now() - make_interval(secs => %s)), 1, true)""",
+                            (f"t1_m{n}", f"m{n}", ago * 86400))
+                level = 1 if draw.random() < likes else -1
+                cur.execute("""insert into mentions (comment_id, restaurant_raw, entity_key, descriptors, dishes, aspects, is_firsthand,
+                                                     model_version, prompt_hash, schema_version, kind, opinion, overall_level, taste_level, wait_level)
+                               select %s, %s, %s, '[]', '[]', %s, true, model_version, prompt_hash, schema_version, kind, 'stated', %s, %s, %s
+                               from mentions where schema_version = 6 limit 1""",
+                            (f"t1_m{n}", f"place {place:02d}", f"place {place:02d}",
+                             json.dumps({"food": round(level * draw.random(), 1), "wait": round(draw.uniform(-1, 1), 1)}), level, level,
+                             draw.choice((None, 1, -1))))
+                cur.execute("""insert into extraction_state select (s2).* from (
+                                 select jsonb_populate_record(s, jsonb_build_object('item_id', %s::text)) as s2
+                                 from extraction_state s where s.version = 'v6' and s.item_id like 't1%%' limit 1) x""", (f"t1_m{n}",))
+
+    def test_the_same_lists(self):
+        listed = 0
+        for c in ("top", "rising", "gems"):
+            for w in (7, 30, 365):
+                for f in ("", "&flaw=wait", "&flaw=food", "&need=food"):
+                    with self.subTest(c=c, w=w, f=f):
+                        listed += self.assertSame(f"/api/ledger?category={c}&window={w}{f}&limit=100").json()["total"]
+        for b in BOARDS:
+            with self.subTest(b):
+                self.assertSame(f"/api/boards?board={b}&limit=100")
+        self.assertGreater(listed, 100)
+
+
+class Fresh(MemoryCase):
+    """What was changed is on the page, and what was deleted is off it."""
+
+    FEED = "/api/feed?limit=30&places_only=true"
+
+    def test_the_small_tables_are_read_again_when_they_change(self):
+        self.load()
+        url = "/api/ledger/entity?key=alpha&window=365"
+        self.assertEqual(self.client.get(url).json()["price_tier"], "$$")
+        self.addCleanup(self.q, "update restaurant_details set value = '$$' where field = 'price_tier'")
+        self.q("update restaurant_details set value = '$$$' where field = 'price_tier'")
+        self.q("select pg_stat_force_next_flush()")
+        self.load()
+        self.assertEqual(self.client.get(url).json()["price_tier"], "$$")    # not at every look
+        lists.STORE._beside_at -= lists.BESIDE_EVERY
+        self.load()
+        self.assertEqual(self.client.get(url).json()["price_tier"], "$$$")
+
+    def test_a_new_pack_drops_only_its_own_citys_answers(self):
+        self.load()
+        url = "/api/ledger?window=365"
+        self.client.get(url)
+        ready.ANSWERS.make("other", lambda: Answer(b"x"), "austinfood")
+        self.client.get("/api/ledger/entity?key=alpha&window=365&topic=pizza")
+        self.assertTrue(len(lists._COUNTS._entries) and len(lists._TOPICS._entries))
+        self.q("update list_packs set built_at = built_at + interval '1 second', names_json = replace(names_json, 'ALPHA', 'OMEGA')")
+        self.addCleanup(build, self.conn)
+        self.load()
+        self.assertEqual((len(lists._COUNTS._entries), len(lists._TOPICS._entries)), (0, 0))
+        self.assertIsNotNone(ready.ANSWERS.get("other"))
+        self.assertIn("Omega's Bar", {i["name"] for i in self.client.get(url).json()["items"]})
+
+    def test_a_topic_asked_for_between_a_new_pack_and_its_loading(self):
+        self.load()
+        url = "/api/ledger?window=365&topic=pizza"
+        want = self.client.get(url).json()
+        lists.STORE._replaced()
+        build(self.conn)
+        # The look comes while the reader waits, who is then not sent to the views.
+        with mock.patch.object(lists.time, "sleep", side_effect=lambda _: self.load()) as waited, \
+                mock.patch.object(queries, "ledger_page", side_effect=AssertionError("from the views")):
+            self.assertEqual(self.client.get(url).json(), want)
+        self.assertEqual(waited.call_count, 1)
+        # One that never comes is not waited for: the topics are the older.
+        self.q("update topic_packs set built_at = built_at - interval '1 hour'")
+        self.addCleanup(build, self.conn)
+        lists.STORE._replaced()
+        with mock.patch.object(lists.time, "sleep", side_effect=AssertionError("waited")):
+            self.assertEqual(self.client.get(url).json()["items"], want["items"])
+
+    def test_a_topic_kept_does_not_keep_the_city(self):
+        self.load()
+        self.client.get("/api/ledger?window=365&topic=pizza")
+        for cache in (lists._TOPICS, lists._COUNTS):
+            for _, kept in cache._entries.values():
+                self.assertNotIsInstance(kept, pack.City)
+                self.assertFalse([v for v in getattr(kept, "__dict__", {}).values() if isinstance(v, pack.City)])
+
+    def test_the_feeds_first_page_follows_its_comments(self):
+        self.load()
+        lists.STORE.check_feeds()
+        first = self.client.get(self.FEED).json()["items"][0]
+        self.addCleanup(self.q, "update comments set body = %s where id = %s", first["body"], first["id"])
+        self.q("update comments set body = 'changed' where id = %s", first["id"])
+        self.q("select pg_stat_force_next_flush()")
+        lists.STORE.check_feeds()
+        self.assertEqual(self.client.get(self.FEED).json()["items"][0]["body"], first["body"])
+        lists.STORE._feeds_at -= lists.BESIDE_EVERY
+        lists.STORE.check_feeds()
+        self.assertEqual(self.client.get(self.FEED).json()["items"][0]["body"], "changed")
+
+    def deleted(self, comment):
+        self.addCleanup(self.q, "update comments set was_deleted_later = false where id = %s", comment)
+        self.q("update comments set was_deleted_later = true where id = %s", comment)
+        self.q("update place_version set version = version + 1")
+
+    def test_a_deleted_comment_is_off_the_first_page_at_the_next_look(self):
+        self.load()
+        lists.STORE.check_feeds()
+        first = self.client.get(self.FEED).json()["items"][0]
+        self.assertTrue(first["permalink"])
+        self.deleted(first["id"])
+        # Even when the page cannot be read again: then it is asked for live.
+        with mock.patch.object(lists.feeds, "read", side_effect=psycopg2.errors.QueryCanceled("slow")), \
+                self.assertLogs("uvicorn.error"):
+            lists.STORE.check_feeds()
+        self.assertIsNone(lists.STORE.feed(HOME))
+        lists.STORE.check_feeds()
+        self.assertIsNotNone(lists.STORE.feed(HOME))
+        now = self.client.get(self.FEED).json()["items"]
+        self.assertTrue(all(i["permalink"] is None for i in now if i["id"] == first["id"]))
+        self.assertTrue(any(i["permalink"] for i in now))
+
+    def test_a_deleted_comment_is_off_the_pages_below(self):
+        items = self.client.get(self.FEED).json()["items"]
+        url = f"{self.FEED}&before={items[0]['cursor'].replace('+', '%2B')}"
+        with mock.patch.object(pagecache, "version", side_effect=lambda sub: self.q("select version from place_version")[0][0]):
+            second = self.client.get(url).json()["items"][0]
+            self.assertTrue(second["permalink"])
+            with mock.patch.object(queries, "feed_items", side_effect=AssertionError("asked")):
+                self.assertEqual(self.client.get(url).json()["items"][0], second)       # kept
+            self.deleted(second["id"])
+            now = self.client.get(url).json()["items"]
+        self.assertTrue(all(i["permalink"] is None for i in now if i["id"] == second["id"]))
+
+    def test_open_now_goes_by_the_citys_clock(self):
+        # An hour either side of now in New York, which in UTC is hours off.
+        (day, start, end), = self.q("""
+            select extract(dow from t)::int, to_char(greatest(t - interval '1 hour', date_trunc('day', t)), 'HH24:MI'),
+                   case when (t + interval '1 hour')::date > t::date then '24:00' else to_char(t + interval '1 hour', 'HH24:MI') end
+            from (select now() at time zone 'America/New_York' as t) x""")
+        week = {d: [] for d in narrow.DAYS}
+        week[narrow.DAYS[(day - 1) % 7]] = [f"{start}-{end}"]
+        self.q("""insert into restaurant_details (subreddit, entity_key, field, value, source_url, confidence, checked_at)
+                  values (%s, 'alpha', 'hours', %s, 'https://a.example/', 'high', now())""", HOME, json.dumps(week))
+        self.addCleanup(self.q, "delete from restaurant_details where entity_key = 'alpha' and field = 'hours'")
+        got = self.assertSame("/api/ledger?window=365&open_now=true").json()
+        self.assertIn("alpha", {i["entity_key"] for i in got["items"]})
+
+
+def packed(times, mentions=None, wait=None, likes=None):
+    """A row of list_packs by hand: `times` is a list of times a place, all of
+    them open and on the board."""
+    n = len(times)
+    nothing = json.dumps({"values": [], "of": [None] * n})
+
+    def ints(values):
+        return struct.pack(f">{len(values)}i", *values)
+
+    def floats(values):
+        return struct.pack(f">{len(values)}d", *values)
+    nan = float("nan")
+    wait, likes = wait or [nan] * n, likes or [(nan, 0)] * n
+    rated = pack.FLAGS["rated"] | pack.FLAGS["rankable"]
+    return pack.City(HOME, {
+        "built_at": None, "keys_json": json.dumps([f"p{i}" for i in range(n)]), "names_json": json.dumps([None] * n),
+        "cuisines_json": nothing, "areas_json": nothing, "flags": ints([pack.FLAGS["listed"] | rated] * n),
+        "mentions": ints(mentions or [len(t) for t in times]), "authors": ints([1] * n),
+        "aspects": floats([v for w in wait for v in (0.5, nan, nan, nan, w)]),
+        "time_counts": ints([len(t) for t in times]), "times": ints([t for each in times for t in sorted(each)]),
+        "rating": ints([v for _, r in likes for v in (0, 0, 0, 0, 0, r)]), "lb": floats([lb for lb, _ in likes]),
+        "last_voice": ints([0] * n), "categories": b"", "category_lb": b"", "lines_json": '{"share_line": 0.4}',
+        "facets_json": "{}", "aliases_json": "{}", "said_json": "{}"})
+
+
+class Ranked(unittest.TestCase):
+    """The rules where one mention more or less decides (app/pack.py)."""
+
+    NOW = 1_000_000_000
+
+    def test_a_window_ends_to_the_second(self):
+        week = 7 * pack.DAY
+        ages = (0, week - 1, week, week + 1, 2 * week - 1, 2 * week, 2 * week + 1)
+        city = packed([[self.NOW - a for a in ages], []])
+        # Later than, as `created_utc > now() - interval` has it: a mention
+        # exactly a week old is in the window before.
+        self.assertEqual(city.place_counts(0, 7, self.NOW), (2, 3))
+        counts = city.counts(7, self.NOW)
+        self.assertEqual((list(counts.current), list(counts.previous)), ([2, 0], [3, 0]))
+        now, before = city.series(0, 7, 1, self.NOW)
+        self.assertEqual((sum(now), sum(before)), (2, 3))
+        self.assertEqual((now[0], now[-1], before[-1], before[0]), (1, 1, 2, 1))
+
+    def test_the_middle_place_of_the_gems(self):
+        # percentile_disc: the lower of the middle two, and silent places left out.
+        for counts, middle in (((1, 2, 3, 4), 2), ((1, 2, 3), 2), ((0, 0, 5, 9), 5), ((0,), 0)):
+            self.assertEqual(pack.Counts(array("i", counts), None).median, middle)
+        city = packed([[self.NOW - 5] * n for n in (1, 2, 3, 4)], mentions=[3, 3, 3, 3])
+        self.assertEqual(list(city.ledger_order("gems", city.counts(7, self.NOW))), [1, 0])
+
+    def test_a_gem_has_been_spoken_of_three_times(self):
+        city = packed([[self.NOW - 5]] * 3, mentions=[2, 3, 4])
+        self.assertEqual(list(city.ledger_order("gems", city.counts(7, self.NOW))), [1, 2])
+
+    def test_the_flaw_line_is_drawn_among_the_places_spoken_of(self):
+        # Ten places with little said, all worse, would move the line below everyone.
+        city = packed([[]] * 20, mentions=[2] * 10 + [3] * 10, wait=[-0.9] * 10 + [v / 10 for v in range(10)])
+        line = pack.percentile([v / 10 for v in range(10)], queries.LEDGER_FLAW_SHARE)
+        self.assertEqual(city.kept("flaw", "wait"),
+                         set(range(10)) | {10 + v for v in range(10) if v / 10 <= line})
+
+    def test_ties_on_the_popular_board(self):
+        city = packed([[]] * 4, likes=[(0.5, 7), (0.6, 7), (0.6, 7), (0.3, 99)])
+        self.assertEqual(list(city.board_order("popular")), [1, 2, 0])
 
 
 class Sending(MemoryCase):
