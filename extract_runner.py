@@ -194,7 +194,7 @@ def selection(env):
 
 def command(env, cap, ceiling, chosen=None):
     """The extract_v6 argv for a run capped at `cap`; `chosen` is selection(env), when already made."""
-    argv = ["--mode", "thread", "--effort", "medium", "--newest-first", "--batch",
+    argv = ["--mode", "thread", "--effort", "medium", "--newest-first", "--batch", "--no-refresh",
             "--max-usd", repr(cap)] + ([] if ceiling is None else ["--ceiling-usd", repr(ceiling)]) \
         + (chosen or selection(env)) + ["--lock-wait", env.get(WAIT_ENV) or str(LOCK_WAIT)]
     redo = (env.get(REDO_ENV) or "").strip()

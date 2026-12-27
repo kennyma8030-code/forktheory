@@ -50,7 +50,9 @@ class SchemaCopies(unittest.TestCase):
             self.assertTrue(guarded, m.group(0)[:80])
         self.assertIn("set_config('lock_timeout', '5s', true)", sql)
         self.assertNotRegex(sql, r"drop (table|view|index|constraint|column)")
-        self.assertNotRegex(sql, r"\bupdate\b|\bdelete\b|\btruncate\b")
+        # What a trigger fires on is not a statement that writes.
+        said = re.sub(r"after (update|delete) on|tg_op = '\w+'", "", sql)
+        self.assertNotRegex(said, r"\bupdate\b|\bdelete\b|\btruncate\b")
         self.assertIn("on conflict do nothing", sql)
 
 

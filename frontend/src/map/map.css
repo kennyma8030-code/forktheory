@@ -1,5 +1,5 @@
-/* Loaded with MapLibre itself; what must be there before it arrives (the
-   stage, the credit) is in styles/global.css. */
+/* What stands on the map. Kept with the page's own styles (styles/parts.ts);
+   MapLibre's come with its code (maplibre.css). */
 .map { position: absolute; inset: 0; font-family: var(--map-face) }
 .map:not(.live) { pointer-events: none }
 /* The landing page's map is a backdrop, but its city pins still take the pointer. */

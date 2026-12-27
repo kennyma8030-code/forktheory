@@ -1,13 +1,14 @@
 """The FastAPI application.
 
     uvicorn app.main:app --reload          local
-    uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 2   Railway
+    uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1   Railway
 
-One uvicorn worker is one OS process, each with its own connection pool, so
-`--workers N` means N * DB_POOL_MAX connections against Postgres. At this
-traffic the bottleneck is the database, not the server: two workers is plenty,
-and the thing that actually made the board fast was materializing
-entity_leaderboard, not adding processes.
+One uvicorn worker is one OS process, with its own connection pool and its own
+copy of every city's lists (app/lists.py). One is enough: 200 visitors at once
+use a fraction of a processor, since most answers are kept or worked out in a
+few milliseconds, and a second one takes as much memory again and made nobody's
+wait shorter. What one process must not have is a call that keeps the
+interpreter for long, in Python or in C: everyone else waits exactly that long.
 
 Endpoints are sync `def` throughout. Starlette runs them in its anyio
 threadpool and psycopg2 releases the GIL inside libpq, so requests genuinely
@@ -22,20 +23,38 @@ from contextlib import asynccontextmanager
 
 import psycopg2
 import psycopg2.errors
+from anyio import to_thread
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
-from fastapi.staticfiles import StaticFiles
 
-from . import auth, ratelimit
+import db as pipeline_db
+
+from . import auth, lists, memory, ratelimit, ready, searchpack
 from .db import PoolTimeout, close_pool, open_pool
+from .pages import Pages
 from .routers import auth as auth_routes
 from .routers import admin, extraction, feed, ledger, me, password, public, restaurants, search
 from .routers import ask as ask_routes
+from .wire import Wire
+
+# Before the first request starts the first thread (app/memory.py).
+memory.keep_small()
 
 # uvicorn configures this logger, so a line here lands in the Railway log.
 log = logging.getLogger("uvicorn.error")
+
+# How long a starting process waits for the cities' search data. All seven took
+# sixteen seconds, one after another (app/searchprep.py); until they are here
+# the process before this one serves.
+SEARCH_WAIT = float(os.environ.get("SEARCH_WAIT", "45"))
+
+# How many requests are worked on at once. Starlette's own number is 40, which
+# searches waiting their turn could fill (app/routers/search.py AT_ONCE), or
+# requests waiting for a database that has stopped answering (app/db.py ROOM).
+# There are more than both together, so what needs neither, which is most of
+# the site, always finds one. A thread that waits costs next to nothing.
+THREADS = 140
 
 DESCRIPTION = """
 A read API over city food subreddits: r/FoodNYC, and every other city
@@ -54,6 +73,7 @@ Every score clicks through to the comments that produced it, at
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    to_thread.current_default_thread_limiter().total_tokens = THREADS
     # Fail at boot rather than on the first request, so a bad DATABASE_URL is
     # a crashed deploy instead of a site that 500s under load.
     open_pool()
@@ -66,7 +86,14 @@ async def lifespan(app: FastAPI):
     else:
         log.warning("sign-in gate: OFF, the site is public (its variables are not set)")
     log.info("read limit: %s (RATE_LIMIT)", ratelimit.MODE)
+    lists.STORE.start()
+    # Search answers from arrays this process keeps. They are here before the
+    # first request, unless the database takes too long over them; a deploy
+    # waits for this, and the old process serves meanwhile.
+    searchpack.start(pipeline_db.connect, wait=SEARCH_WAIT)
     yield
+    searchpack.stop()
+    lists.STORE.stop()
     close_pool()
 
 
@@ -78,23 +105,25 @@ app = FastAPI(
 )
 
 # The middleware added last is the outermost, so a request meets CORS, then
-# gzip, then the sign-in gate, then the read limit, then the routes. The gate
-# is inside CORS on purpose: CORS answers a preflight itself, which carries no
+# Wire, then the sign-in gate, then the read limit, then Ready, then the
+# routes. The gate is inside CORS on purpose: CORS answers a preflight itself, which carries no
 # cookie and so could never pass the gate, and it puts its headers on the
 # gate's 401, which a page on another origin could not otherwise read. With
 # its variables unset the gate passes everything through (app/auth.py). The
 # read limit is inside the gate so that only requests let in are counted
-# (app/ratelimit.py).
+# (app/ratelimit.py). Wire, which finishes what a route says (app/wire.py), is
+# outside both: nothing it says is said before the gate has let the request
+# in, and a caller's place is free again before the download starts. Ready,
+# which holds the lists' answers finished (app/ready.py), is inside both, so
+# that being kept is never a way past either.
+app.add_middleware(ready.Ready)
 app.add_middleware(ratelimit.ReadLimit)
 app.add_middleware(auth.SignInGate)
+app.add_middleware(Wire)
 
 # Wide open by default because the API is read-only and public; the admin
 # router has its own token. Narrow it with CORS_ORIGINS when a real frontend
 # gets a domain.
-# /api/names ships every restaurant to the browser; its repeated keys gzip
-# to a fraction of their size. Small responses are left alone.
-app.add_middleware(GZipMiddleware, minimum_size=1024)
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o for o in os.environ.get("CORS_ORIGINS", "*").split(",") if o],
@@ -132,6 +161,12 @@ def database_error(request: Request, exc: psycopg2.Error):
         return JSONResponse(status_code=503, headers={"Retry-After": "5"},
                             content={"error": "database timeout",
                                      "detail": "the query took too long"})
+    if isinstance(exc, (psycopg2.OperationalError, psycopg2.InterfaceError)) and not getattr(exc, "pgcode", None):
+        # The connection was lost, or given up because nothing came
+        # (app/db.py): the database's trouble, and over sooner or later.
+        return JSONResponse(status_code=503, headers={"Retry-After": "5"},
+                            content={"error": "database unavailable",
+                                     "detail": "the database did not answer; try again shortly"})
     missing = isinstance(exc, (psycopg2.errors.UndefinedTable,
                                psycopg2.errors.UndefinedObject,
                                psycopg2.errors.UndefinedColumn))
@@ -155,7 +190,7 @@ app.include_router(me.router)
 app.include_router(admin.router)
 
 # Registered LAST and at the root, so it only catches paths no API route
-# claimed. html=True serves index.html at /. The React build (cd frontend &&
+# claimed; Pages serves index.html at /. The React build (cd frontend &&
 # npm run build) is the only UI, and it is not committed, so a deploy has to
 # build it (frontend/README.md, "Deploy").
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -181,7 +216,7 @@ def serve_frontend(app: FastAPI, directory: str) -> bool:
     of local work behind the Vite dev server, which never builds one.
     """
     if os.path.isdir(directory):
-        app.mount("/", StaticFiles(directory=directory, html=True), name="frontend")
+        app.mount("/", Pages(directory), name="frontend")
         return True
     log.warning(FRONTEND_MISSING)
 

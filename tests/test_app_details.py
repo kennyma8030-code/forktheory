@@ -19,6 +19,9 @@ WEEK = {d: ["11:00-22:00"] for d in ("mon", "tue", "wed", "thu", "fri", "sat")} 
 
 class Wiring(unittest.TestCase):
     def test_an_absent_table_is_not_read(self):
+        # Whether it is there is remembered, by this case for the next as well.
+        queries.forget_tables_ready()
+        self.addCleanup(queries.forget_tables_ready)
         never = mock.Mock(side_effect=AssertionError("queried"))
         self.assertEqual(queries.researched_details(mock.Mock(), HOME, "k", never, mock.Mock(return_value=False)), {})
 

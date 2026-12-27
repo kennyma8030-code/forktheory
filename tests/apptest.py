@@ -20,7 +20,7 @@ import db as pipeline_db
 import refresh
 import subreddits
 from app import db as appdb
-from app import hoods, main, narrow, queries
+from app import hoods, lists, main, narrow, pagecache, placepages, queries
 
 NOW = datetime.now(timezone.utc)
 
@@ -72,6 +72,12 @@ def build_views(conn):
         refresh.refresh_views(conn, verbose=False)
 
 
+def refresh_board(conn):
+    """Take in what a test just wrote, as the poller's next pass would."""
+    with redirect_stdout(io.StringIO()):
+        refresh.refresh_views(conn, verbose=False, pause=0)
+
+
 def in_use():
     """Connections checked out of the app's pool right now."""
     return len(appdb._pool._used) if appdb._pool else 0
@@ -79,6 +85,11 @@ def in_use():
 
 class AppCase(unittest.TestCase):
     """One seeded database per class; the app's pool pointed at it."""
+
+    # Whether the app keeps the pages about places it answered, as it does in
+    # production (app/pagecache.py). Off, because a case changes rows by hand,
+    # which moves no version, and then looks at the page again.
+    KEEPS_PAGES = False
 
     @classmethod
     def setUpClass(cls):
@@ -108,7 +119,17 @@ class AppCase(unittest.TestCase):
         queries.BOARD_ORDER.clear()
         hoods.forget()
         narrow.forget()
-        return super().run(result)
+        # Nothing starts the lists' keeper here, so they are asked for from
+        # the scoring views, as on a database without packs; from memory they
+        # are tested in test_app_lists.py, which loads them itself.
+        lists.STORE.forget()
+        queries.forget_tables_ready()
+        placepages.forget_ready()
+        pagecache.forget()
+        if self.KEEPS_PAGES:
+            return super().run(result)
+        with mock.patch.object(pagecache, "version", return_value=None):
+            return super().run(result)
 
     def tearDown(self):
         appdb.close_pool()

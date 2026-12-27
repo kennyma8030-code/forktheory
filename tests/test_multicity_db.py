@@ -207,7 +207,7 @@ class Scoring(Seeded):
     def snapshot(self, sub=HOME):
         refresh.refresh_views(self.conn, verbose=False)
         return (self.q("select comment_id from mention_weights where subreddit = %s order by 1", sub),
-                self.q("select entity_key, volume_share from entity_volume "
+                self.q("select entity_key, volume_share from entity_leaderboard "
                        "where subreddit = %s order by 1", sub),
                 self.q("select window_days, recent_comments, baseline_comments "
                        "from momentum_windows where subreddit = %s order by 1", sub))
@@ -239,7 +239,7 @@ class Scoring(Seeded):
     def test_a_city_collected_but_not_extracted_is_not_scored(self):
         self.seed_chicago(mention=False)
         refresh.refresh_views(self.conn, verbose=False)
-        for view in ("mention_weights", "momentum_windows", "entity_volume", "entity_alias",
+        for view in ("mention_weights", "momentum_windows", "scoring_clock", "entity_alias",
                      "entity_leaderboard", "entity_leaderboard_v2", "mention_resolution"):
             self.assertEqual(self.q(f"select distinct subreddit from {view}"), [(HOME,)], view)
 
@@ -263,7 +263,7 @@ class Scoring(Seeded):
                          [(HOME, "lucali", 3, 3), ("chicagofood", "lucali", 1, 1)])
         self.assertEqual(self.rows("select subreddit, count(*) from momentum_windows group by 1 order by 1"),
                          [(HOME, 4), ("chicagofood", 4)])
-        self.assertEqual(self.rows("select subreddit, entity_key from entity_momentum order by 1"),
+        self.assertEqual(self.rows("select subreddit, entity_key from entity_leaderboard where momentum_window_days is not null order by 1"),
                          [(HOME, "lucali"), ("chicagofood", "lucali")])
 
     def test_each_city_resolves_against_its_own_list_merges_and_exclusions(self):
@@ -393,7 +393,7 @@ class NoIdleTransaction(Seeded):
 
         def sleep(_s):
             # Only the loop's own sleep; the steps' politeness pauses go by.
-            if sys._getframe(1).f_code.co_name != "main":
+            if sys._getframe(1).f_code.co_name != "nap":
                 return
             other = pgtest.connect()
             try:
@@ -403,7 +403,9 @@ class NoIdleTransaction(Seeded):
                     states.append(cur.fetchone()[0])
             finally:
                 other.close()
-            raise Stop
+            # Once more, after it has looked for a refresh that was asked for.
+            if len(states) == 2:
+                raise Stop
 
         init = db.init
         env = {k: v for k, v in os.environ.items() if not k.startswith("POLL_")}
@@ -418,7 +420,7 @@ class NoIdleTransaction(Seeded):
                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             with self.assertRaises(Stop):
                 poller.main()
-        self.assertEqual(states, ["idle"])
+        self.assertEqual(states, ["idle", "idle"])
 
 
 class DroppedConnection(Seeded):

@@ -110,6 +110,11 @@ def lookup(conn, sub, fetch_all):
     return found
 
 
+def read(conn, sub, fetch_all):
+    """lookup()'s answer read afresh, for a caller that keeps it itself (app/lists.py)."""
+    return _FROM_FILE[sub] if sub in _FROM_FILE else queries.place_neighborhoods(conn, sub, fetch_all)
+
+
 def inside(conn, sub, hood, fetch_all):
     """The keys of the city's places in the neighborhood `hood`, case aside.
     One nobody is in is an empty set, and so an empty list, as a cuisine

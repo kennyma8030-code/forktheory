@@ -12,13 +12,13 @@ Two kinds of limit, because they protect two different things:
 
 ReadLimit puts every /api route behind the buckets, so a new route is covered
 without anyone remembering to, and holds each caller to a few reads running
-at once. That last one is what protects the database: a worker has ten
-connections (app/db.py), and a handful of slow queries fills them at a rate
+at once. That last one is what protects the database: a worker has twenty
+connections (app/db.py), and a few callers' slow queries fill them at a rate
 no per-second limit would notice. A read past it waits its turn instead of
 being refused, because one page of the site opens with more than that.
 
-Everything here is in memory and per process. With two uvicorn workers a
-caller gets up to twice each limit, and a deploy starts everyone over. That
+Everything here is in memory and per process. There is one (Procfile); with
+two a caller would get up to twice each limit. A deploy starts everyone over. That
 is still a ceiling, and the alternative is a shared store written on every
 request. More workers or replicas would change that answer.
 
@@ -42,7 +42,7 @@ from urllib.parse import parse_qs
 from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse
 
-from . import auth
+from . import auth, ready
 from .routers import admin
 from .routers import auth as auth_routes
 
@@ -235,8 +235,9 @@ def kind_of(method, path, query_string=b""):
         # every mention of the city.
         return "heavy" if says("topic") else "read"
     if place and not part:
-        # The workings take a mean over the whole city; the site's own page
-        # leaves them out (routers/restaurants.py detail).
+        # The workings add up every mention of the place, and during a refresh
+        # may take a mean over the whole city (queries.aspect_detail). The
+        # site's own page leaves them out (routers/restaurants.py detail).
         off = query.get("workings", [""])[-1].strip().lower() in ("false", "0", "no", "off", "f", "n")
         return "read" if off else "heavy"
     return "read"
@@ -348,6 +349,8 @@ class ReadLimit:
         def say(what, limit):
             _say(what, key, limit, scope["method"], scope["path"])
 
+        if kind == "heavy" and ready.ANSWERS.get((scope["path"], scope.get("query_string", b""))) is not None:
+            kind = "read"           # kept and finished: it costs the database nothing
         wait = reads.buckets[kind].take(key)
         if wait:
             say("refused" if on else "would refuse", kind)

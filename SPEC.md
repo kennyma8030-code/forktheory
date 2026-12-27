@@ -322,6 +322,53 @@ thread divisor already fights.
 deferred polarization work, though it describes the comment's reception rather
 than the restaurant's.
 
+### Keeping the scores up to date
+
+`refresh.py` owns this. Only `mentions` and the raw tables are truth; the
+scores are ordinary tables rebuilt from them, a city at a time.
+
+- **What changed is written down, not looked for.** Triggers (`changes.sql`)
+  leave a row in `score_changes`, in the same transaction, for every mention
+  added, edited or deleted, every comment read again, voted on, settled or
+  deleted, every merge, exclusion, cuisine label and list loaded, and every
+  summary, detail or picture (which no score reads, but the serving tables do).
+- **A refresh takes in only those** (`refresh.refresh_views`): it weighs the
+  changed mentions again, and the others of the same places, whose thread and
+  author discounts they move (`change_mentions`), then scores that city. The
+  poller asks every half hour; with nothing written down it is over at once.
+  New votes alone wait for the city's next refresh.
+- **Once a day for the decay** (`REFRESH_DECAY_HOURS`, 24), every city is
+  scored again though nothing in it changed, from `mention_weights` alone.
+  Decay moves no place past another in the same city by volume: every place
+  fades by the same factor. What a day moves is the pull of the city mean on
+  an aspect, and the mentions that leave a window (momentum's 14 to 365 days,
+  the rating's 365). Measured on December 27,
+  2026 over all seven cities, a day alone changed no place's rank by volume
+  and no aspect score by more than 0.0013; it changed 42 rising or falling
+  marks (536 were showing), 28 of 7,455 badges and 9 flags. After a week those
+  are 184, 85 and 79, which is why a day is the longest a city waits.
+- **A file that changed is built beside the live tables** (`refresh.apply_sql`,
+  every poller boot): in the schema `scoring_next`, then swapped in by one
+  transaction of a few milliseconds. If a build fails the tables before it stay,
+  and the poller polls on and tries again after an hour, then two
+  (`poller.build_scores`). `scoring_mentions.sql` is the only file
+  that reads the raw tables, so a change to a formula in `scoring.sql` or
+  `scoring_v2.sql` rebuilds from `mention_weights`. Changing what the board
+  reads (`live_mentions`, `read_version`) builds everything again.
+- **Same answer either way.** `tests/test_refresh_incremental.py` adds, edits,
+  deletes and merges at random and compares the tables, row by row, with the
+  materialized views they replaced (`tests/oracle_scoring`).
+- **The tables the site reads follow each city** (`serving.py`). What each was
+  made from is kept per city (`serving_cities`): a city that fails stops no
+  other, and the site answers it from the plain queries until it is right
+  again. Scores somebody else moved are noticed by their time
+  (`scoring_clock`), and that city's tables are built whole by the next pass.
+- The extract-runner does not refresh (`--no-refresh`): it is deployed by
+  itself and may hold older scoring files. The poller takes its mentions in.
+- One refresh at a time, whoever asks (an advisory lock, `app/locks.py`). It
+  works in small transactions and can be stopped anywhere: the rows asking for
+  the work go only when the work is stored.
+
 ### Rating and recommenders (new, v6)
 
 Built in `scoring.sql` section 8 (`rating_params`, `rating_mentions`,
@@ -338,8 +385,8 @@ different signals: stated opinions make the rating, and a bare endorse is
 volume only. It can never change the rating, not even by being someone's
 latest word.
 
-**Window and exclusions** (`rating_mentions`, one materialized row per
-mention, shared by everything below). The last 365 days (`window_days`),
+**Window and exclusions** (`rating_mentions`, one row per mention, shared by
+everything below). The last 365 days (`window_days`),
 everything `live_mentions` already leaves out,
 `excluded_entities`, and mentions the model marked `status = 'closed'`
 ("RIP Florent" nostalgia was ranking shut places). AutoModerator is dropped;
@@ -432,7 +479,7 @@ shares of, `voice=recommenders` its recommenders), with permalinks suppressed
 where `was_deleted_later` is set.
 
 **Rollout order.** The web app reads these views and never builds them.
-Apply `scoring.sql` first (`refresh.py --apply`, or the poller's boot), then
+Apply the scoring files first (`refresh.py --apply`, or the poller's boot), then
 deploy the web app. A web app that finds them missing (deployed first, or
 after a rollback dropped them) serves `rating: null` on the ledger and the
 detail page and 503 on `/api/boards` and `/voices`, rather than failing. It
@@ -446,6 +493,87 @@ problem (resolve.sql), not the rating's.
 
 ---
 
+## Decided — the lists are answered from memory
+
+The ledger, its pins, the rating boards, one place's row, the names, the
+filters' values, the neighborhoods, the cities and the first page of the feed
+are answered by the web process itself, not by a query. After each refresh
+`serving_lists.sql` packs every city into one row of `list_packs`; each web
+worker loads them at boot and whenever a newer one is there (it looks every
+five seconds, from a thread of its own), and ranks in Python
+(`app/lists.py`, `app/pack.py`). It is a **cache**, like every score:
+dropping the tables loses only the time to build them, a few minutes.
+
+* **The definitions stay in SQL.** What a pack holds comes from the scoring
+  views. Only the counting, ordering and filtering that a request asks for is
+  written twice, once in `app/queries.py` and once in `app/pack.py`, and
+  `tests/test_app_lists.py` asks both the same questions. Change a sort or a
+  filter in both.
+* **What is exact.** A pack holds the time of every mention of the last two
+  years, so counts and series are worked out when they are asked for and not
+  at the refresh, for windows that end at the last whole hour: the same for
+  every worker, or a browser would seldom hear that it has the answer already.
+  The finished answer is then kept (`app/ready.py`) until the hour, the city's
+  pack or a table beside it moves, so a list and its pins are always of the
+  same hour. "Open now" and a map area are never kept.
+  Scores, badges and names are as of the last refresh, as they always were.
+* **A tie in the rising list** goes to the higher count, then the name. The
+  old ranking took a rounded square root, so of two equal rises one could
+  come out larger by a rounding error.
+* **A topic** (`?topic=`) is looked up in `list_places` and `topic_packs`,
+  which are read when asked for and not held.
+* **What a mention says is read once.** `list_places` holds, a row a place,
+  what the lists need of `mentions` that the scoring tables do not carry (the
+  words a topic is looked for in, the neighborhoods named, the tags behind
+  "date night" and "drinks"). A refresh reads only the mentions that are new; the
+  first build reads them all, a city at a time and ten thousand at a time.
+* **How old is too old.** Each city's pack is judged by the scores it was made
+  from: `serving_cities.scored_at` against `scoring_clock.as_of`. Not by the
+  newest mention, because scores fade and are worked out again on days when
+  nothing new is written. Scores more than three hours old that the pack is
+  not of mean nobody is making packs, and that city alone is answered from
+  the views.
+* **Without the packs** (not built yet, another format, unreadable, too old,
+  `LISTS=off`) the same routes ask the scoring views, slower. **Without the
+  database** the lists go on as they were last read. Both, and a database that
+  has said nothing for 30 seconds, make `/healthz` say `degraded` and name the
+  city or the cause, with status 200: restarting a worker would lose what it
+  holds.
+* **A database that hangs** (`app/db.py`) keeps no thread for long: a
+  connection is made in 4 seconds or not at all, a statement unanswered 2
+  seconds past its own time limit has its socket shut from this side, and
+  whoever comes next is told 503 at once until one request in every 2 seconds
+  finds it back. At most 48 requests are at the database or waiting for it, of
+  140 threads, so what is held here is always answered, and `/healthz` within
+  2 seconds in every state.
+* **The admin's refresh** is a row in `refresh_request`, which the poller looks
+  at every 30 seconds and which it runs. The site only asks: the work takes
+  more memory than its container has. Without that table, on an older poller,
+  the answer is that the next pass will take it.
+* **A deleted comment** leaves the feed's first page at the next look (five
+  seconds), and the pages below with the places' pages (`app/pagecache.py`).
+* **To check** a change on a copy of the real data:
+  `tests/lists_compare.py` puts random questions to the lists and to the
+  views and prints where they differ.
+
+---
+
+## Decided — what a returning browser already has
+
+* **The page itself is kept for a day** (`app/pages.py`) and asked after
+  behind the reader's back once it is up (`frontend/index.html`), so a repeat
+  visit waits for no trip to the server. The price: the first opening after a
+  deploy can still show the old page, on the old files, which that browser
+  has. A page that names a file it does not have loads itself again, once.
+  The page holds nothing about its reader; without access its first request
+  is refused and it goes to the password page.
+* **Every answer** it holds is shown at once and asked about behind it
+  (`frontend/src/lib/keep.ts`), unless it is over a week old.
+* **Where the map's names stood** (`frontend/src/lib/mapNames.ts`), so that
+  the faces, which keep clear of them, need not wait for the map to draw them.
+
+---
+
 ## Decided — semantic search embeddings
 
 Vectors for semantic search are a **cache**, like every score: three tables
@@ -454,9 +582,11 @@ dropped and rebuilt with `embed.py`. They are never columns on `comments`.
 The model was picked by the benchmark on branch `worktree-agent-abf6969e5737447f0`
 (`eval/embeddings/RESULTS.md`).
 
-**What is embedded.** Only r/FoodNYC (`subreddits.HOME`). The other cities
-are collected but not searched, and embedding their backfilled history would
-be paid for and never read, so both candidate queries filter on `subreddit`.
+**What is embedded here.** Only r/FoodNYC (`subreddits.HOME`), so both
+candidate queries filter on `subreddit`. The index below knows nothing of
+cities, and another city's rows in it would slow Ask and spoil what it finds.
+The other cities' comments have vectors too, made for "similar places" and
+kept on the owner's computer; search has them as codes (next section).
 - **Comments.** Every comment with at least one `mentions` row (under any
   prompt hash) whose body is not `[deleted]`/`[removed]`, about 97k. The text
   is thread title, a blank line, then the comment body. No parent and no
@@ -634,7 +764,8 @@ the same way it killed the parallel refresh.
 A dims change past 1,024 also needs a new column type, since the columns are
 `halfvec(1024)`.
 
-**What search must do when it reads:**
+**What Ask's search tool must do when it reads** (the search box no longer
+reads these tables, only their codes):
 - Say `where model = '<MODEL_KEY>'` as a literal, or the partial index is not
   used.
 - `set hnsw.iterative_scan = relaxed_order` (pgvector 0.8+; production has
@@ -649,8 +780,151 @@ A dims change past 1,024 also needs a new column type, since the columns are
   top search hit. Search must read `was_deleted_later` from `comments` for
   every hit and return no permalink when it is set, as `app/queries.py`
   does for the board's comment lists.
-- Embed the query with `embedding.embed_query`. It uses the same model,
-  provider, instruction, cut and keep-alive session.
+- Embed the query with `embedding.embed_batch` and `embedding.format_query`.
+  It uses the same model, provider, instruction, cut and keep-alive session.
+
+---
+
+## Decided — a place's page
+
+What one restaurant's page reads is laid out by place in two tables
+(`serving_places.sql`), because the evidence is laid out by when it was
+written: Katz's 3,900 mentions lie all over two tables of a gigabyte or more,
+and opening a page cold read thousands of blocks to show twenty comments.
+
+They are a **cache**, brought up to date after the scores by the contract in
+`serving.py`:
+
+- **`place_pages`**, one row per place on a board: its mentions as four lists
+  (id, time, upvotes, and what the page filters by packed into one number), its
+  dish names, and its descriptors and neighborhoods already counted. A page of
+  comments in any order is picked from that row.
+- **`place_texts`**, the comments of places with 100 mentions or more, for the
+  search inside a place's comments, which has to look at every one.
+
+Only places whose mentions, upvotes or deleted comments changed are rewritten, or
+all of them when the rules in `scoring_v2.sql` do.
+
+- **What is shown of a comment is read live**, from `comments`, whatever the
+  lists say. So a permalink goes the moment `was_deleted_later` is set.
+- **What waits for the next refresh:** a new comment joins the page together
+  with the number on the card that counts it. Upvotes order the list as they
+  were at the last refresh, and a comment deleted since still counts in the
+  total until then.
+- **Without the tables** (not built yet, or a place newer than they are) every
+  page is answered from the scoring views and the raw tables as before, slower
+  and the same (`tests/test_serving_places.py` compares the two).
+
+Each web worker also keeps the pages it answered lately, and those of the live
+feed below its first (`app/pagecache.py`),
+under the version of the data they came from: the city's number in
+`data_version`, which moves after a refresh, and `place_version`, which a
+trigger on `comments` and `threads` moves whenever `was_deleted_later` changes,
+whoever changes it. The version is read again every 3 seconds, so a kept page
+can link to a deleted comment for that long at most. A summary or a looked-up phone number can be 5 minutes old.
+
+---
+
+## Decided — search
+
+`app/search.py` answers `/api/search/*`. It reads a query, ranks places, and
+shows the comments behind each count. No step of an ordinary search waits for
+another company, and the database is asked for one thing, the text of the
+comments that are shown, by primary key.
+
+**The order.** A place's rank is how many different people wrote a comment
+that matches (`ranked_by: matching_people`), or everyone who brought it up
+where nothing is left to match (`people`). Which comments match is the only
+thing the settings below decide; no blended score is ever shown or ranked by.
+Knocks never count toward a place, excluded names, and chains and closed
+places unless named, are never listed.
+
+**Reading the query** (`reading.py`, `lexicon.py`, `meaning.py`) turns words
+into filters (cuisine, area, price, hours, diet, a named place), things ruled
+out, dishes and descriptors, and what is left to match by meaning. It is code
+and the city's own vocabulary. A model reads only what the vocabulary cannot.
+
+**The data.** `serving_search.py` packs each city after a refresh into two
+tables that can be dropped and rebuilt (`serving_search.sql`):
+- `search_codes`: each comment's vector in 320 bytes (`app/searchcodec.py`):
+  one bit for each of its first 512 numbers, and 256 bytes that say where it
+  lies along the 576 directions that matter most to a query.
+- `search_packs`: which mention is of which place, by whom, in whose words;
+  the rows the vocabulary is made of; and what the builder remembers of each
+  mention, so that it reads one only once.
+
+For seven cities and 1.18 million comments that is 380 MB of codes and 62 MB
+of packs. Codes come from `comment_embeddings` for New York and for the other
+cities from `load_codes.py`, run once from the computer that has their vectors.
+
+**The web process** (`app/searchpack.py`) looks for new versions every 20
+seconds, keeps the arrays in files of the container's own disk and maps them,
+so that all workers share one copy. A search compares the signs of every
+comment of the city, reads the fine codes of the nearest 4,000 (and of the
+nearest 1,500 that use the query's own words), and counts the mentions within
+0.14 of the best, 300 at most. What everybody says of a place moves its
+mentions a little, and so does using the query's words. Two searches at a time
+have the processor. New York stays in memory. Another city gives its memory
+back after five minutes, and its files' sooner past `SEARCH_WARM_MB` (150) of
+them. The files are made by a process beside it, one city after another
+(`app/searchprep.py`), which needs 180 MB while it runs.
+A change of the scores is in the answers some twenty-five seconds after its
+city is packed. The thread that waits for that process has no transaction
+open: a build that alters a table would wait for it, and the process for the
+build.
+
+**Places that left the site** are not shown from the next look on, whenever
+the next refresh is: `excluded_entities` is read with the versions. A pack
+older than the scores still serves, because who said what does not fade as a
+score does and the live tables know no meaning; but where it is three hours
+behind, or its last build failed (`serving_cities`), what is not on the board
+any more is left out, and `/healthz` says so. A city whose build fails keeps
+its old pack and stops no other; only it is tried again.
+
+**The query's vector** comes from a small network in the process
+(`app/queryvec.py`), two or three milliseconds, taught on 326,000 made-up
+queries what the large model says of them. A query with a word it was not
+taught, or of more than twelve, is sent to the large model for one second at
+most, and answered with the network's own vector if that is late. That is at
+most `SEARCH_ASK_PER_DAY` (3,000) calls a day for the whole service, and none
+for a minute after three that failed in a row.
+
+**How it was judged.** 274 queries over seven cities, half of them held out
+(`eval/search`), nDCG@10 on the held-out half, everything else as shipped:
+
+| | held-out nDCG@10 |
+|---|---|
+| before, given all the time it needs | 0.492 |
+| now | 0.722 |
+| the large model's vector for every query | 0.721 |
+| vectors in full instead of codes | the same within 0.003 (measured apart) |
+| words only (no encoder, or a city without codes) | 0.579 |
+| words from the live tables (no packs yet), which takes seconds | 0.534 |
+
+The network was not shown a judged query. On the held-out queries that share
+their content words with none of its lessons it does as well as the large
+model (+0.001, 95% interval -0.011 to +0.012). The settings were chosen on the
+other half, with the held-out scores in view beside them.
+
+**When something is missing** search says less and never fails for it:
+- no codes for a city, or no encoder: its words are matched in dishes,
+  descriptors and thread titles (`semantic: text`);
+- no packs, or tables not there yet: the same from the live tables, slower;
+- the database is down, or takes more than 1.2 seconds over the comments:
+  places and counts are right, without comments;
+- a file is damaged (each ends in a checksum, read when it is first opened) or
+  gone: it is fetched again, and the words of a city come from the database
+  until then;
+- the disk is full: what is loaded serves, and the rest is tried again after a
+  minute, then after twice as long each time, up to an hour.
+- more than 60 searches are in at once: the next is refused for two seconds
+  (429), which the page waits out by itself, so that waiting searches never
+  hold the threads the other pages are answered on (`app/routers/search.py`).
+
+**A new codec** (another fit, other sizes) has another version and its codes
+stand beside the old ones. Build New York's (`serving_search.py`), run
+`load_codes.py` for the rest, deploy, then
+`delete from search_codes where codec <> '<new version>'`.
 
 ---
 

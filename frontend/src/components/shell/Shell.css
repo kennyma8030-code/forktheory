@@ -11,6 +11,9 @@
 .map-stage { clip-path: inset(0 0 0 0 round 0px); transition: clip-path var(--slow), opacity .24s, visibility 0s }
 .map-stage.away { visibility: hidden; opacity: 0; transition: clip-path var(--slow), opacity .24s, visibility 0s .24s }
 .map-stage.framed { clip-path: inset(var(--g) var(--g) var(--g) var(--map-x) round var(--r-inner) var(--r-outer) var(--r-outer) var(--r-inner)) }
+/* The word that the map did not come (lib/later.tsx) stands in what is seen of it. */
+.map-stage .part-miss { bottom: 50% }
+.map-stage.framed .part-miss { left: var(--map-x); bottom: 0; transition: left var(--slow) }
 
 /* Every panel is let into the ground: a shadow inside its top edge, light on its lip. */
 .col, .place, .mapwin, .full { position: absolute; top: var(--g); bottom: var(--g); box-shadow: var(--lip) }

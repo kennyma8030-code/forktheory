@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FacetValue } from "../../api/types";
 import { cuisineKind, cuisineLabel } from "../../lib/cuisine";
+import type { Near } from "../../hooks/useAhead";
 import { useEdges } from "../../hooks/useEdges";
 import { calm } from "../../lib/motion";
 import { Icon } from "../Icon";
@@ -11,6 +12,7 @@ interface Props {
   cuisines: FacetValue[] | null;
   value: string;
   onPick: (cuisine: string) => void;
+  near: (cuisine: string) => Near;
 }
 
 /** Enough to slide through. The rest are a handful of places each. */
@@ -18,7 +20,7 @@ const SHOWN = 32;
 
 /** The city's cuisines in a row that slides: one tap keeps the list to one,
  *  and a tap on the chosen one gives them all back. */
-export function CuisineRail({ cuisines, value, onPick }: Props) {
+export function CuisineRail({ cuisines, value, onPick, near }: Props) {
   const rail = useRef<HTMLDivElement>(null);
   const [on, setOn] = useState({ x: 0, w: 0 });
   const kinds = useMemo(() => {
@@ -69,11 +71,11 @@ export function CuisineRail({ cuisines, value, onPick }: Props) {
     <div className="rail-wrap">
       <div className={`rail-in${edge.l ? " l" : ""}${edge.r ? " r" : ""}`}>
         <div className="rail" role="group" aria-label="Cuisine" ref={rail}>
-          <button type="button" className="kind" aria-pressed={!value} onClick={() => onPick("")}>
+          <button type="button" className="kind" aria-pressed={!value} onClick={() => onPick("")} {...near("")}>
             <span className="kind-i"><Food kind="all" size={30} /></span><span className="kind-w">All</span>
           </button>
           {kinds.map((k) => (
-            <button key={k} type="button" className="kind" aria-pressed={k === value} onClick={() => onPick(k === value ? "" : k)}>
+            <button key={k} type="button" className="kind" aria-pressed={k === value} onClick={() => onPick(k === value ? "" : k)} {...near(k === value ? "" : k)}>
               <span className="kind-i"><Food kind={cuisineKind(k)} size={30} /></span><span className="kind-w">{cuisineLabel(k) || k}</span>
             </button>
           ))}

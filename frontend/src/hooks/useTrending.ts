@@ -2,13 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import { api } from "../api/client";
 import type { FeedItem, LedgerItem } from "../api/types";
 import { risingPins, saidPins, withOlder, type TrendPin } from "../lib/trending";
-import { DEFAULT_FILTERS } from "../state/filters";
+import { ledgerPath } from "../lib/paths";
+import { DEFAULT_FILTERS, type Filters } from "../state/filters";
 
 export type TrendTab = "rising" | "said";
 
 /** The days a rise is measured over, against as many before them. */
 export const RISE_DAYS = 30;
 const RISING = 30;
+const RISE: Filters = { ...DEFAULT_FILTERS, category: "rising", window: RISE_DAYS };
+/** What the page opens on, for whoever reads it ahead (hooks/useAhead.ts). */
+export const RISING_PATH = ledgerPath(RISE, RISING);
 const SAID = 30;
 
 /** One of the page's two lists, in one city. */
@@ -51,12 +55,14 @@ export function useTrending(city: string | null): Trending {
   const [saids, setSaids] = useState<Lists<FeedItem>>({});
   const flying = useRef(new Set<string>());
 
-  const read = useCallback(<T,>(id: string, of: string, put: Dispatch<SetStateAction<Lists<T>>>, ask: Promise<T[]>, join: (had: T[], got: T[]) => T[], size: number) => {
+  const read = useCallback(<T,>(id: string, of: string, put: Dispatch<SetStateAction<Lists<T>>>, ask: (show: (kept: T[]) => void) => Promise<T[]>, join: (had: T[], got: T[]) => T[], size: number) => {
     const patch = (next: (was: TrendList<T>) => TrendList<T>) => put((all) => ({ ...all, [of]: next(all[of] ?? UNREAD) }));
     flying.current.add(id);
     patch((was) => ({ ...was, loading: true, error: null }));
-    ask.then(
-      (got) => patch((was) => ({ items: join(was.items ?? [], got), loading: false, error: null, ended: got.length < size })),
+    // The list as it was on an earlier visit stands in for today's, and is then replaced by it, not joined.
+    let kept: T[] | null = null;
+    ask((items) => patch((was) => (was.items ? was : { ...was, items: (kept = items) }))).then(
+      (got) => patch((was) => ({ items: join(was.items === kept ? [] : was.items ?? [], got), loading: false, error: null, ended: got.length < size })),
       (e: unknown) => patch((was) => ({ ...was, loading: false, error: e instanceof Error ? e.message : String(e) })),
     ).finally(() => flying.current.delete(id));
   }, []);
@@ -69,9 +75,9 @@ export function useTrending(city: string | null): Trending {
     const id = `${city}|${tab}`;
     if (!city || flying.current.has(id)) return;
     if (tab === "rising") {
-      read(id, city, setRisings, api.ledger({ ...DEFAULT_FILTERS, category: "rising", window: RISE_DAYS }, undefined, RISING, city).then((d) => d.items), (_, got) => got, RISING);
+      read(id, city, setRisings, (show) => api.ledger(RISE, undefined, RISING, city, 0, false, "", (d) => show(d.items)).then((d) => d.items), (_, got) => got, RISING);
     } else {
-      read(id, city, setSaids, api.feed({ placesOnly: true, limit: SAID, before: last }, undefined, city).then((d) => d.items), withOlder, SAID);
+      read(id, city, setSaids, (show) => api.feed({ placesOnly: true, limit: SAID, before: last }, undefined, city, (d) => show(d.items)).then((d) => d.items), withOlder, SAID);
     }
   }, [city, tab, last, read]);
 

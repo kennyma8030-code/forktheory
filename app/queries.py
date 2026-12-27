@@ -34,13 +34,14 @@ import time
 from psycopg2.errors import QueryCanceled, UndefinedColumn, UndefinedTable
 from psycopg2.extras import Json
 
-import embedding
 import refresh
 
 from . import dishes as dish_groups
+from . import placepages
 from .models import (ASPECTS, CATEGORY_VOICE_FILTERS, DEFAULT_SORT, OVERALL_BOARDS,
                      RATING_CATEGORIES, SORTS, V2_SORTS, VOICE_FILTERS)
 from .rankcache import RankCache
+from .db import fetch_value
 
 # The columns the leaderboard exposes. Listed rather than `l.*` so a change to
 # the materialized view cannot quietly alter the API's response shape.
@@ -314,8 +315,98 @@ def board_row(conn, sub, entity_key, fetch_one, algo="v1"):
     """, (sub, entity_key))
 
 
+def place_detail(conn, sub, entity_key, fetch_all, fetch_one, fetch_value, algo="v1"):
+    """Everything a place's page shows but its workings, in one statement:
+    {"summary", "official", "rating", "place_summary", "researched", "dishes",
+    "descriptors", "hoods"}, each as the function of its own below gives it.
+    None for a place that is not on the board.
+
+    One statement because the page is one place: ten of them were ten round
+    trips, each of them a few reads by key. What a database may be without
+    (the rating, the summaries, the lookups, the counted lists) is left out of
+    the statement when it is not there, as those functions leave it out."""
+    for attempt in range(3):
+        rated = attempt < 2 and rating_ready(conn, fetch_value)
+        try:
+            row = fetch_one(conn, _detail_sql(
+                algo, rated, summary_ready(conn, fetch_value),
+                table_ready(conn, "restaurant_details", fetch_value),
+                placepages.ready(conn, fetch_value)), {"sub": sub, "key": entity_key})
+            break
+        except RATING_MISSING:
+            # Something went away since it was looked for: look again. If that
+            # does not help, the rating views are an older build's, which
+            # looking does not tell, and the page does without them.
+            conn.rollback()
+            if attempt == 2:
+                raise
+            forget_rating_ready()
+            forget_summary_ready()
+            forget_tables_ready()
+            placepages.forget_ready()
+    if row is None:
+        return None
+    extra = {k: row.pop(k) for k in ("addresses", "rating", "categories", "place_summary", "researched",
+                                     "dishes", "descriptors", "hoods")}
+    overall = extra["rating"]
+    window = overall.pop("window_days") if overall else None
+    counted = extra["dishes"] is not None
+    return {
+        "summary": row,
+        "addresses": extra["addresses"],
+        "rating": None if not overall or not (overall["entity_key"] or extra["categories"]) else {
+            "overall": overall if overall["entity_key"] else None,
+            "categories": extra["categories"] or [], "window_days": window},
+        "place_summary": extra["place_summary"],
+        "researched": placepages.details(extra["researched"] or []),
+        "dishes": dish_groups.top(extra["dishes"], sub, entity_key) if counted
+        else top_dishes(conn, sub, entity_key, fetch_all),
+        "descriptors": placepages.pairs(extra["descriptors"]) if counted
+        else top_descriptors(conn, sub, entity_key, fetch_all),
+        "hoods": placepages.pairs(extra["hoods"]) if counted
+        else neighborhoods(conn, sub, entity_key, fetch_all),
+    }
+
+
+def _detail_sql(algo, rated, summarized, looked_up, counted):
+    rating = f"""
+        (select row_to_json(x) from (
+           select p.window_days, er.entity_key, {", ".join(f"er.{c}" for c in RATING_COLUMNS)}
+           from rating_params p
+           left join entity_rating er on er.subreddit = l.subreddit and er.entity_key = l.entity_key) x) as rating,
+        (select json_agg(row_to_json(x)) from (
+           select category, {", ".join(CATEGORY_RATING_COLUMNS)} from entity_category_rating cr
+           where cr.subreddit = l.subreddit and cr.entity_key = l.entity_key) x) as categories
+    """ if rated else "null::json as rating, null::json as categories"
+    summary = f"""
+        (select row_to_json(x) from (
+           select {SHOWN_SUMMARY} as text, input_comments as comment_count, written_at
+           from place_summaries s
+           where s.subreddit = l.subreddit and s.resolved_key = l.entity_key
+             and s.summary is not null) x) as place_summary
+    """ if summarized else "null::json as place_summary"
+    researched = """
+        (select json_agg(row_to_json(x)) from (
+           select field, value, source_url, checked_at, branch_address from restaurant_details d
+           where d.subreddit = l.subreddit and d.entity_key = l.entity_key) x) as researched
+    """ if looked_up else "null::json as researched"
+    lists = ("pp.dishes, pp.descriptors, pp.hoods" if counted
+             else "null::jsonb as dishes, null::jsonb as descriptors, null::jsonb as hoods")
+    return f"""
+        select {_columns(algo)}, res.status, res.fuzzy_match, res.fuzzy_score,
+               (select o.addresses from places o
+                where o.subreddit = l.subreddit and o.name_key = l.entity_key) as addresses,
+               {rating}, {summary}, {researched}, {lists}
+        from {BOARDS[algo]} l
+        {RESOLUTION_LATERAL}
+        {"left join place_pages pp on pp.subreddit = l.subreddit and pp.entity_key = l.entity_key" if counted else ""}
+        where l.subreddit = %(sub)s and l.entity_key = %(key)s
+    """
+
+
 def aspect_detail(conn, sub, entity_key, fetch_all, algo="v1"):
-    """Per-aspect workings: what the mentions said, and what it was shrunk to."""
+    """Per-aspect workings: what the mentions said, and what it was shrunk to.
+    Reads the place's own mentions: the city's means are kept (city_aspects)."""
     table = "aspect_scores_v2" if algo == "v2" else "aspect_scores"
     return fetch_all(conn, f"""
         select aspect, n_obs, aspect_weight, raw_mean, city_mean, aspect_score
@@ -347,17 +438,35 @@ def momentum_windows(conn, sub, entity_key, fetch_all):
 
 
 def spellings(conn, sub, entity_key, fetch_all):
-    """Which typed names merged into this entity, and by what method."""
+    """Which typed names merged into this entity, and by what method. How
+    often each was typed is counted by mention_resolution, as of the refresh
+    the board's own count is from."""
     return fetch_all(conn, """
-        select a.entity_key, a.method, a.score,
-               (select count(*) from live_mentions m
-                  join comments c on c.id = m.comment_id
-                 where m.entity_key = a.entity_key and c.subreddit = a.subreddit)
-                 as mentions
+        select a.entity_key, a.method, a.score, coalesce(r.mentions, 0) as mentions
         from entity_alias a
+        left join mention_resolution r on r.subreddit = a.subreddit and r.entity_key = a.entity_key
         where a.subreddit = %s and a.resolved_key = %s
         order by mentions desc, a.entity_key
     """, (sub, entity_key))
+
+
+_tables_ready = {}
+
+
+def forget_tables_ready():
+    _tables_ready.clear()
+
+
+def table_ready(conn, name, fetch_value):
+    """Whether a table that came later than the site exists, kept as long as
+    rating_ready keeps its answer: a page asks this of several."""
+    now = time.monotonic()
+    at, ready = _tables_ready.get(name, (None, False))
+    if at is not None and now - at < RATING_READY_TTL[ready]:
+        return ready
+    ready = bool(fetch_value(conn, "select to_regclass(%s) is not null", (name,), default=False))
+    _tables_ready[name] = (now, ready)
+    return ready
 
 
 _summary_ready = {"at": None, "ready": False}
@@ -441,28 +550,56 @@ def similar_places(conn, sub, entity_key, fetch_all, fetch_value):
     absent (an old or local database, or one similar.py never ran on).
 
     Joined to the board because the stored names are the ones of the day it
-    ran: a match merged into another place since has no page to open."""
-    if not fetch_value(conn, "select to_regclass('similar_places') is not null", default=False):
-        return []
-    return fetch_all(conn, """
-        select s.match_key as entity_key, s.reasons, l.official_name, l.cuisine, l.boroughs
-        from similar_places s
-        join entity_leaderboard l on l.subreddit = s.subreddit and l.entity_key = s.match_key
-        where s.subreddit = %s and s.entity_key = %s and not coalesce(l.closed, false)
-        order by s.rank
-    """, (sub, entity_key))
+    ran: a match merged into another place since has no page to open.
+
+    Each comes with `pct`, the percent positive a pin shows (pin_percents),
+    null without the rating. None, not empty, when the place asked about is
+    not on the board."""
+    def read(matched, rated):
+        if not matched:
+            return [{"entity_key": None}] if entity_exists(conn, sub, entity_key, fetch_value) else []
+        return fetch_all(conn, f"""
+            select s.*
+            from entity_leaderboard here
+            left join lateral (
+              select s.rank, s.match_key as entity_key, s.reasons, l.official_name, l.cuisine, l.boroughs,
+                     {"er.pct_pos" if rated else "null::float8"} as pct
+              from similar_places s
+              join entity_leaderboard l on l.subreddit = s.subreddit and l.entity_key = s.match_key
+              {"""left join entity_rating er on er.subreddit = s.subreddit and er.entity_key = s.match_key
+                                              and er.rankable""" if rated else ""}
+              where s.subreddit = here.subreddit and s.entity_key = here.entity_key
+                and not coalesce(l.closed, false)
+            ) s on true
+            where here.subreddit = %s and here.entity_key = %s
+            order by s.rank
+        """, (sub, entity_key))
+    try:
+        rows = read(table_ready(conn, "similar_places", fetch_value), rating_ready(conn, fetch_value))
+    except RATING_MISSING:
+        # One of the two went away since it was looked for.
+        conn.rollback()
+        forget_rating_ready()
+        forget_tables_ready()
+        rows = read(table_ready(conn, "similar_places", fetch_value), False)
+    if not rows:
+        return None
+    return [dict(r, pct=None if r["pct"] is None else round(float(r["pct"]) * 100))
+            for r in rows if r["entity_key"] is not None]
 
 
 def similar_evidence(conn, sub, entity_key, match_key, fetch_all, fetch_value):
     """{'here': [...], 'there': [...]}, the comments behind one match's reasons
     in the reasons' order; None when the two are not matched. A comment
     deleted since is left out: there is nothing of it left to read."""
-    if not fetch_value(conn, "select to_regclass('similar_places') is not null", default=False):
+    try:
+        reasons = fetch_value(conn, """
+            select reasons from similar_places
+            where subreddit = %s and entity_key = %s and match_key = %s
+        """, (sub, entity_key, match_key))
+    except UndefinedTable:
+        conn.rollback()
         return None
-    reasons = fetch_value(conn, """
-        select reasons from similar_places
-        where subreddit = %s and entity_key = %s and match_key = %s
-    """, (sub, entity_key, match_key))
     if reasons is None:
         return None
     out = {}
@@ -492,16 +629,13 @@ def researched_details(conn, sub, entity_key, fetch_all, fetch_value):
     entity_alias: a merge can fold one location into a chain, whose page would
     then give that location's phone as the chain's (SPEC.md, "Researched
     details")."""
-    if not fetch_value(conn, "select to_regclass('restaurant_details') is not null", default=False):
+    if not table_ready(conn, "restaurant_details", fetch_value):
         return {}
-    rows = fetch_all(conn, """
+    return placepages.details(fetch_all(conn, """
         select field, value, source_url, checked_at, branch_address
         from restaurant_details
         where subreddit = %s and entity_key = %s
-    """, (sub, entity_key))
-    # Hours and dishes are JSON kept as text; load_details.py checked both.
-    return {r["field"]: dict(r, value=json.loads(r["value"])) if r["field"] in ("hours", "dishes") else r
-            for r in rows}
+    """, (sub, entity_key)))
 
 
 def price_tiers(conn, sub, keys, fetch_all, fetch_value):
@@ -548,6 +682,7 @@ def city_clock(conn, zone, fetch_one):
 
 # What people say they go to a place for, read from the tags of their
 # comments: words of their own, so each is a pattern of the ways it is put.
+# serving_lists.sql has the same two, to say it of every place ahead of time.
 GOODS = {
     "drinks": r"cocktail|wine bar|natural wine|\mbeers?\M|happy hour|speakeasy|day drinking"
               r"|^((cheap|good|great|quick|after|pre|post)[ -]?(\w+ )?)?drinks?$",
@@ -614,7 +749,14 @@ def _jsonb_top(conn, sub, entity_key, column, fetch_all, limit=15):
 def top_dishes(conn, sub, entity_key, fetch_all, limit=15):
     """Dishes by distinct mentions, with names that are one dish merged and
     filler dropped (dishes.py). Grouped in Python because the merge is a
-    lookup, and a place has at most a few hundred mentions with dishes."""
+    lookup, and a place has at most a few hundred mentions with dishes.
+
+    The names come together in the place's own row where that is built
+    (app/placepages.py), and from its mentions otherwise."""
+    if placepages.ready(conn, fetch_value):
+        found = placepages.dish_lists(conn, sub, entity_key, fetch_value)
+        if found is not None:
+            return dish_groups.top(found, sub, entity_key, limit)
     rows = fetch_all(conn, f"""
         select m.dishes
         {PLACE_MENTIONS}
@@ -625,17 +767,25 @@ def top_dishes(conn, sub, entity_key, fetch_all, limit=15):
 
 
 def top_descriptors(conn, sub, entity_key, fetch_all):
+    if placepages.ready(conn, fetch_value):
+        found = placepages.counted(conn, sub, entity_key, "descriptors", fetch_value)
+        if found is not None:
+            return found
     return _jsonb_top(conn, sub, entity_key, "descriptors", fetch_all)
 
 
 def neighborhoods(conn, sub, entity_key, fetch_all):
+    if placepages.ready(conn, fetch_value):
+        found = placepages.counted(conn, sub, entity_key, "hoods", fetch_value)
+        if found is not None:
+            return found
     return fetch_all(conn, f"""
         select m.neighborhood_hint as name, count(*) as n
         {PLACE_MENTIONS}
         where al.subreddit = %s and al.resolved_key = %s
           and m.neighborhood_hint is not null
         group by 1
-        order by 2 desc
+        order by 2 desc, 1
         limit 10
     """, (sub, entity_key))
 
@@ -709,6 +859,17 @@ class NoExtraction(Exception):
     has no v6 extraction storage."""
 
 
+class NotOnBoard(Exception):
+    """The comments of a place were asked for and the board has no such place."""
+
+
+def _require_on_board(conn, sub, entity_key, fetch_value):
+    """For the reads of a place's comments from the live tables. The lists
+    (placepages) need no such look: a place that has them is on the board."""
+    if not entity_exists(conn, sub, entity_key, fetch_value):
+        raise NotOnBoard()
+
+
 def mention_order(sort, order="desc"):
     """The ORDER BY for a list of mentions. A level sort puts the comments
     that said nothing about it last in either direction, since they have no
@@ -753,7 +914,18 @@ def mentions_page(conn, sub, entity_key, q, fetch_all, fetch_value):
     than left for the client to suppress. SPEC.md calls click-through
     non-negotiable, and the other half of that promise is never linking
     something that 404s -- which is only kept if the API keeps it.
+
+    From the place's own lists where they are built (app/placepages.py), and
+    from the raw tables where they are not.
     """
+    select = _mention_select(conn, q.sort, q.extraction, fetch_value)
+    if placepages.ready(conn, fetch_value):
+        found = placepages.mentions(conn, sub, entity_key, q, [like_pattern(t) for t in find_terms(q.q)],
+                                    LEVEL_SORTS, select, fetch_all)
+        if found is not None:
+            return found
+
+    _require_on_board(conn, sub, entity_key, fetch_value)
     where = ["al.subreddit = %s", "al.resolved_key = %s"]
     params = [sub, entity_key]
 
@@ -781,7 +953,6 @@ def mentions_page(conn, sub, entity_key, q, fetch_all, fetch_value):
         where {" and ".join(where)}
     """
 
-    select = _mention_select(conn, q.sort, q.extraction, fetch_value)
     total = fetch_value(conn, f"select count(*) {base}", params, default=0)
     rows = fetch_all(conn, f"""
         select {select}
@@ -876,6 +1047,11 @@ def feed_items(conn, sub, q, places_only, before, after, limit, fetch_all):
 def standout_negatives(conn, sub, entity_key, limit, fetch_all):
     """The comments behind a v2 flag: recent, firsthand, strongly negative,
     harshest and most upvoted first. Same shape as mentions_page so the UI renders both alike."""
+    if placepages.ready(conn, fetch_value):
+        found = placepages.standout_negatives(conn, sub, entity_key, limit, MENTION_COLUMNS, fetch_all)
+        if found is not None:
+            return found
+    _require_on_board(conn, sub, entity_key, fetch_value)
     return fetch_all(conn, f"""
         select {MENTION_COLUMNS}
         from mention_v2 v
@@ -1008,22 +1184,23 @@ def stats(conn, sub, fetch_one):
 
 
 def view_health(conn, fetch_all):
-    """Which materialized views exist and hold data.
+    """Which scoring tables exist and hold data.
 
-    A view that has never been populated is the difference between an empty
+    One that was never filled is the difference between an empty
     leaderboard and a broken one, and the API should be able to say which.
-    The list is refresh.VIEWS, the one refresh.py rebuilds, so a view added
-    there is reported here without anyone remembering to; a missing one
-    reads as False rather than vanishing from the answer.
+    The list is refresh.TABLES, so a table added there is reported here without
+    anyone remembering to; a missing one reads as False rather than vanishing
+    from the answer. A materialized view of the same name counts too: that is
+    what they were, and still are until the poller has booted once.
     """
-    names = [name for name, _ in refresh.VIEWS]
+    names = list(refresh.TABLES)
     rows = fetch_all(conn, """
-        select matviewname as name, ispopulated
-        from pg_matviews
-        where schemaname = current_schema() and matviewname = any(%s)
+        select relname as name, relkind = 'r' or relispopulated as filled
+        from pg_class
+        where relnamespace = current_schema()::regnamespace and relkind in ('r', 'm') and relname = any(%s)
     """, (names,))
-    populated = {r["name"]: bool(r["ispopulated"]) for r in rows}
-    return {name: populated.get(name, False) for name in names}
+    filled = {r["name"]: bool(r["filled"]) for r in rows}
+    return {name: filled.get(name, False) for name in names}
 
 
 def unresolved(conn, sub, limit, offset, fetch_all, fetch_value):
@@ -1063,6 +1240,20 @@ def upsert_alias(conn, sub, entity_key, resolved_key, note, fetch_one):
               created_at   = now()
         returning subreddit, entity_key, resolved_key, note, created_at
     """, (sub, entity_key, resolved_key, note))
+
+
+def ask_for_refresh(conn, fetch_value):
+    """Leave word for the poller to refresh the scores (poller.asked). Returns
+    how many seconds an earlier request has waited, or None where there was
+    none; it keeps its own time, so that asking again does not hide the wait."""
+    return fetch_value(conn, """
+        with was as (select asked_at from refresh_request where asked_at > coalesce(taken_at, '-infinity')),
+        now_asked as (
+          insert into refresh_request (asked_at) values (now())
+          on conflict (one) do update set asked_at = excluded.asked_at
+          where refresh_request.asked_at <= coalesce(refresh_request.taken_at, '-infinity'))
+        select extract(epoch from now() - asked_at)::float8 from was
+    """)
 
 
 def delete_alias(conn, sub, entity_key, fetch_value):
@@ -1197,9 +1388,12 @@ LEDGER_CATEGORIES = {
     # Talked about more than the window before, by how unusual the rise is:
     # a count is about as uncertain as its own square root, so 200 -> 260
     # (4.2) comes above 1 -> 6 (3.5). The floor keeps two comments against
-    # none from reading as a spike.
+    # none from reading as a spike. The rank is (current - previous) /
+    # sqrt(previous + 1), squared: the same order, a rise being above zero,
+    # and two equal rises are then equal numbers, where a rounded root made
+    # one of them the larger and the tie never reached `current`.
     "rising":   ("current >= 5 and current > previous",       # TUNE rising floor
-                 "(current - previous) / sqrt(previous + 1.0)"),
+                 "(current - previous)::float8 * (current - previous) / (previous + 1)"),
 }
 
 
@@ -1991,6 +2185,15 @@ def voices_page(conn, sub, entity_key, voice, category, sort, limit, offset,
     Permalinks of comments deleted from Reddit come back NULL (permalink_sql).
     Raises one of RATING_MISSING when the rating views are missing or stale."""
     source, voice_sql = voice_source(voice, category)
+    select = _mention_select(conn, sort, extraction, fetch_value)
+    if placepages.ready(conn, fetch_value):
+        listed = placepages.voices(
+            conn, sub, entity_key, "place_category_voices" if category else VOICE_SOURCES[voice][0], voice_sql,
+            category, sort, order, limit, offset, [like_pattern(t) for t in find_terms(q)], LEVEL_SORTS,
+            select, fetch_all)
+        if listed is not None:
+            return listed
+    _require_on_board(conn, sub, entity_key, fetch_value)
     where = ["pv.subreddit = %s", "pv.entity_key = %s", voice_sql]
     params = [sub, entity_key]
     if category:
@@ -2002,7 +2205,6 @@ def voices_page(conn, sub, entity_key, voice, category, sort, limit, offset,
     base = f"""{source}
         where {" and ".join(where)}
     """
-    select = _mention_select(conn, sort, extraction, fetch_value)
     total = fetch_value(conn, f"select count(*) {base}", params, default=0)
     rows = fetch_all(conn, f"""
         select {select}, pv.voice, pv.level
@@ -2017,6 +2219,10 @@ def top_neighborhoods(conn, sub, keys, fetch_all):
     """The neighborhood commenters most often place each entity in."""
     if not keys:
         return []
+    if placepages.ready(conn, fetch_value):
+        found = placepages.top_hoods(conn, sub, keys, fetch_all)
+        if found is not None:
+            return found
     return fetch_all(conn, f"""
         select distinct on (al.resolved_key)
                al.resolved_key as entity_key, m.neighborhood_hint as name
@@ -2155,13 +2361,6 @@ def item_extraction(conn, sub, item_id, prompt_hashes, fetch_all, fetch_one, fet
 # evidence: search_parses caches what a model made of a query, search_log
 # says what was asked.
 
-# The embedding model's key, as a literal in the statement and not a bound
-# value: comment_embeddings' vector index is partial on exactly this literal,
-# and the planner only proves a partial index applies from a constant
-# (SPEC.md, "Embeddings"). It is a module constant, never caller input.
-SEARCH_MODEL = embedding.MODEL_KEY
-assert "'" not in SEARCH_MODEL and "%" not in SEARCH_MODEL, SEARCH_MODEL
-
 # A comment that knocks a place does not count toward it in a search: "skip
 # X, it is overrated" is near "best X" in meaning and must not rank X.
 # is_negated and avoid say "do not go"; a stated opinion below zero says the
@@ -2261,46 +2460,6 @@ def _search_place_filters(include, exclude, show_chains, params):
     return " and ".join(where)
 
 
-def semantic_matches(conn, sub, vec, k, min_similarity, include, exclude, show_chains, fetch_all):
-    """The mentions in the `k` comments nearest the query vector `vec` (a
-    pgvector literal): (entity_key, mention_id, comment_id, person,
-    similarity), after the cutoff, the knocks and the place filters.
-
-    Must run inside db.transaction: the SET LOCAL only lasts that long. It
-    lets the index keep scanning when the filters below drop most of what it
-    found first (SPEC.md, "Embeddings"); without the index it does nothing.
-
-    The nearest comments are taken before any filter, so a narrow filter can
-    leave few of the `k`: the caller says so rather than pretending the count
-    is of every comment. A person is the author, or the comment itself when
-    the account is gone, so two deleted accounts are not one voice.
-    """
-    params = {"sub": sub, "vec": vec, "k": k, "min": min_similarity}
-    places = _search_place_filters(include, exclude, show_chains, params)
-    with conn.cursor() as cur:
-        cur.execute("set local hnsw.iterative_scan = relaxed_order")
-    return fetch_all(conn, f"""
-        with near as materialized (
-            select e.comment_id, e.embedding <=> %(vec)s::halfvec({embedding.DIMS}) as distance
-            from comment_embeddings e
-            where e.model = '{SEARCH_MODEL}'
-            order by 2
-            limit %(k)s
-        )
-        select w.entity_key, w.mention_id, w.comment_id,
-               coalesce(nullif(w.author, '[deleted]'), w.comment_id) as person,
-               1 - n.distance as similarity
-        from near n
-        join mentions m on m.comment_id = n.comment_id
-        join mention_weights w on w.mention_id = m.id
-        join entity_leaderboard l on l.subreddit = w.subreddit and l.entity_key = w.entity_key
-        where w.subreddit = %(sub)s
-          and 1 - n.distance >= %(min)s
-          and not {SEARCH_KNOCK}
-          and {places}
-    """, params)
-
-
 def _text_hits(words, params):
     """The SQL for the mentions a text match reads, one per place and
     comment, each with `n`: how many of `words` it uses. A word matches a
@@ -2343,7 +2502,8 @@ def text_matches(conn, sub, words, loose, include, exclude, show_chains, limit, 
     `need` on every row says how many words a counted comment uses, so the
     caller can say what was matched. The rank is still the one count.
 
-    Knocks are left out and a person is counted as in semantic_matches.
+    Knocks are left out. A person is the author, or the comment itself when
+    the account is gone, so two deleted accounts are not one voice.
     Returns (entity_key, people, comments, mention_ids, total, need):
     `comments` is every comment counted, one mention each, and `mention_ids`
     names only the `ids` most upvoted of them, since a common word is in
@@ -2440,6 +2600,21 @@ def search_evidence(conn, sub, mention_ids, fetch_all):
         join threads t on t.id = c.thread_id
         where w.subreddit = %s and w.mention_id = any(%s)
     """, (sub, list(mention_ids)))
+
+
+def mentions_by_id(conn, mention_ids, fetch_all, ms):
+    """These mentions in models.Mention's shape, each found by its key. For a
+    caller that knows already which place and city each one counts for. Gives
+    up after `ms`: the limit goes with the statement, in one trip, and ends
+    with it."""
+    return fetch_all(conn, f"""
+        select set_config('statement_timeout', '{int(ms)}', true);
+        select {MENTION_COLUMNS}
+        from mentions m
+        join comments c on c.id = m.comment_id
+        join threads t on t.id = c.thread_id
+        where m.id = any(%s)
+    """, (list(mention_ids),))
 
 
 def board_evidence(conn, sub, keys, per_place, fetch_all):

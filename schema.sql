@@ -56,9 +56,6 @@ begin
   if to_regclass('comments_parent_idx') is null then
     create index comments_parent_idx on comments(parent_comment_id);
   end if;
-  if to_regclass('comments_root_idx') is null then
-    create index comments_root_idx on comments(root_comment_id);
-  end if;
   if to_regclass('comments_created_idx') is null then
     create index comments_created_idx on comments(created_utc);
   end if;
@@ -151,6 +148,11 @@ begin
                  where attrelid = 'comments'::regclass and attname = 'subreddit'
                    and not attisdropped) then
     alter table comments add column if not exists subreddit text not null default 'FoodNYC';
+  end if;
+  -- Replies whose parent has not arrived: one comment in 300, asked for by
+  -- every boot, a city at a time (backfill.stale_thread_ids).
+  if to_regclass('comments_orphans_idx') is null then
+    create index comments_orphans_idx on comments(subreddit, thread_id) where depth is null;
   end if;
   if to_regclass('comments_sub_created_idx') is null then
     create index comments_sub_created_idx on comments(subreddit, created_utc);
@@ -371,6 +373,18 @@ begin
     alter table alias_overrides add primary key (subreddit, entity_key);
   end if;
 end $$;
+
+
+-- ---------------------------------------------------------------------------
+-- A refresh somebody asked for (POST /api/admin/refresh): one row, looked at by
+-- the poller between its polls (poller.asked). What is to be taken in is in
+-- score_changes; this only says not to wait for the next pass.
+-- ---------------------------------------------------------------------------
+create table if not exists refresh_request (
+  one      boolean primary key default true check (one),
+  asked_at timestamptz not null default now(),
+  taken_at timestamptz
+);
 
 
 -- ---------------------------------------------------------------------------
@@ -1159,6 +1173,47 @@ begin
   -- were handed over to go out alone.
   if to_regclass('extract_chunks_fallback_idx') is null then
     create index extract_chunks_fallback_idx on extract_chunks(thread_id) where fallback;
+  end if;
+end $$;
+
+-- What the items of each version have cost in all, kept as they are stored.
+-- The spend ceiling asks before every request, and adding up a cost column
+-- that lies among gigabytes of answers read 800 MB each time. A row per
+-- statement that changed a cost, so two writers never wait for one another;
+-- extract_v6.keep_spend folds them into one. The row with `whole` set is
+-- everything from before the triggers, and until it is there the total is
+-- not known here and extraction_state is added up instead.
+create table if not exists extraction_spend (
+  version text not null,
+  usd     numeric not null,
+  whole   boolean not null default false
+);
+create or replace function note_spend() returns trigger language plpgsql as $$
+begin
+  if tg_op = 'INSERT' then
+    insert into extraction_spend (version, usd)
+    select version, sum(cost_usd) from new_rows group by 1 having sum(cost_usd) <> 0;
+  elsif tg_op = 'DELETE' then
+    insert into extraction_spend (version, usd)
+    select version, -sum(cost_usd) from old_rows group by 1 having sum(cost_usd) <> 0;
+  else
+    insert into extraction_spend (version, usd)
+    select version, sum(usd)
+    from (select version, cost_usd as usd from new_rows union all select version, -cost_usd from old_rows) x
+    group by 1 having sum(usd) <> 0;
+  end if;
+  return null;
+end $$;
+do $$
+begin
+  perform set_config('lock_timeout', '5s', true);
+  if not exists (select 1 from pg_trigger where tgrelid = 'extraction_state'::regclass and tgname = 'note_spend_insert') then
+    create trigger note_spend_insert after insert on extraction_state
+      referencing new table as new_rows for each statement execute function note_spend();
+    create trigger note_spend_update after update on extraction_state
+      referencing old table as old_rows new table as new_rows for each statement execute function note_spend();
+    create trigger note_spend_delete after delete on extraction_state
+      referencing old table as old_rows for each statement execute function note_spend();
   end if;
 end $$;
 -- v6-extraction-schema:end

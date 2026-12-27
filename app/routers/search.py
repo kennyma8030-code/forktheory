@@ -1,20 +1,32 @@
 """Search: the vocabulary the browser matches against, and the query itself.
 
 The work is in app/search.py. Neither route takes a connection through
-get_conn: a search waits on an embedding provider and sometimes a model, and
-must hold no database connection while it does.
+get_conn: most of a search needs none, and one that waits on a model must
+hold none while it does.
 """
 
+import threading
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from pydantic import Field
 
 from .. import ratelimit, search
 from ..city import Sub
 from ..models import Mention, SearchResponse
 
 router = APIRouter()
+
+# How many searches are in at once, at work or waiting their turn. Each holds
+# one of the threads every page is answered on (app/main.py THREADS), and most
+# of them are only waiting: so many that the last has a few seconds to go, and
+# few enough that there are always threads left for the lists and the places.
+# One more is told so at once, as a refusal the page sits out and tries again
+# (frontend/src/lib/patience.ts), rather than left to wait unseen.
+AT_ONCE = 60
+_IN = threading.BoundedSemaphore(AT_ONCE)
+AGAIN = 2
 
 
 @router.get("/api/search/vocabulary", summary="Words search understands without a model")
@@ -24,10 +36,12 @@ def vocabulary(sub: Sub):
 
     `n` is places for a cuisine or an area (they filter) and mentions for a
     dish or a descriptor (they are searched for by meaning). Changes only
-    when the scoring views refresh, so a short cache is safe.
+    when the scoring views refresh, so a short cache is safe. One made
+    without the scans of the mentions (search._load) is nobody's to keep: the
+    whole one is seconds behind it.
     """
-    return JSONResponse(search.vocabulary(sub).compact(),
-                        headers={"Cache-Control": "public, max-age=300"})
+    v = search.vocabulary(sub)
+    return JSONResponse(v.compact(), headers={"Cache-Control": "no-store" if v.partial else "public, max-age=300"})
 
 
 @router.get("/api/search/query", response_model=SearchResponse, summary="Search by meaning")
@@ -65,14 +79,27 @@ def query(
         raise HTTPException(status_code=429, headers=ratelimit.retry_after(wait),
                             detail="Too many searches in a short time. "
                                    f"Try again {ratelimit.in_words(wait)}.")
-    return search.run(sub, q.strip(), mode, limit, who)
+    if not _IN.acquire(blocking=False):
+        raise HTTPException(status_code=429, headers=ratelimit.retry_after(AGAIN),
+                            detail="Many people are searching just now. "
+                                   f"Try again {ratelimit.in_words(AGAIN)}.")
+    try:
+        found = search.run(sub, q.strip(), mode, limit, who)
+    finally:
+        _IN.release()
+    # Checked against the shape it is promised in and written out in one go:
+    # FastAPI's own way takes three times as long over sixty comments.
+    out = SearchResponse.model_validate(found)
+    return Response(out.model_dump_json(), media_type="application/json")
 
 
 @router.get("/api/search/comments", response_model=list[Mention],
             summary="The rest of the comments a search result counts")
 def comments(
     sub: Sub,
-    ids: Annotated[list[int], Query(min_length=1, max_length=50, description=(
+    # No longer than a bigint: a longer number is no comment's, and the
+    # database refuses it as an error.
+    ids: Annotated[list[Annotated[int, Field(ge=0, lt=1 << 63)]], Query(min_length=1, max_length=50, description=(
         "mention ids from a result's `mention_ids`, at most 50 a request"))],
 ):
     """A result shows its first few comments and names more of them in

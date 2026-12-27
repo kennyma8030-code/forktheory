@@ -42,6 +42,12 @@ svg.i, svg.food { display: block; flex-shrink: 0 }
 .btn.accent:hover:not(:disabled) { background: var(--accent-deep); color: var(--on-accent) }
 .btn.wide { width: 100%; height: 42px }
 
+/* A part of the page whose code did not come (lib/later.tsx), in its place. */
+.part-miss {
+  position: absolute; inset: 0; padding: 0 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  color: var(--ink-2); font-size: 14px; line-height: 20px; text-align: center; animation: fade .3s ease;
+}
+
 /* A button that is only an icon. */
 .icon-btn {
   flex-shrink: 0; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-pill); background: none; color: var(--muted);

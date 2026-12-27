@@ -4,20 +4,25 @@ import { Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource, type MapMous
 // is; asking Vite for the worker's URL keeps the two together in dev and in
 // the build.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import "maplibre-gl/dist/maplibre-gl.css";
+import "./maplibre.css";
 import type { CuisineKind } from "../lib/cuisine";
 import { FOOD_ART } from "../lib/food";
 import { PHONE, type Edges } from "../lib/layout";
+import { mapIsDrawn } from "../lib/drawn";
+import { keepNames, namesOf, viewOf } from "../lib/mapNames";
 import { calm } from "../lib/motion";
 import { priceWord } from "../lib/details";
 import { MOST_FACES, PIN_HALF, corners, nameBox, openBox, pinBudget, pinNames, pinRoom, type Box } from "../lib/pins";
 import { outOfTen, quality } from "../lib/rating";
 import type { Theme } from "../lib/theme";
 import { ZONE_SETTLE_MS, moveWatch, visibleRect, type MapLook } from "../lib/zone";
-import { AREA_NAMES, PLACES, QUIET, dotOpacity, fontRequest, mapStyle, placeDots, type PlaceDots } from "./style";
-import "./map.css";
+import { AREA_NAMES, LABEL_FONT, PLACES, QUIET, dotOpacity, fontRequest, mapStyle, placeDots, type PlaceDots } from "./style";
 
 setWorkerUrl(workerUrl);
+// The map finds out that it needs its lettering only once the first tiles
+// have come, and the first faces wait for the names it is used for. Asked for
+// here it comes beside the tiles instead of after them.
+fetch(LABEL_FONT).catch(() => {});
 
 /** A place on the map. It is a dot in its score's colour, drawn by the map
  *  itself (map/style.ts), or, for the few the view has room for, a face: a
@@ -231,9 +236,11 @@ const MOVE_MS = 120;
 // And by how much it has to have zoomed. The room between places changes
 // with every frame of a zoom, and faces chosen for each would only flicker.
 const ZOOM_STEP = 0.8;
-// The longest the first faces wait for the map's names to be drawn, which
-// they keep clear of.
-const NAMES_MS = 1500;
+// How long after the page was opened the first faces still wait for the map's
+// names, which they keep clear of. Later than this the reader has had the
+// list for a while and the map has been slow, so the faces come first, and
+// those that turn out to stand on a name are chosen again when it is drawn.
+const NAMES_BY = 2000;
 /** How near a dot, in px, the pointer or a finger has to come to mean it. */
 const REACH = { mouse: 10, touch: 18 };
 /** The room a neighbourhood's name takes, from its middle, with half a pin
@@ -255,6 +262,26 @@ const NAMED_FROM = 13.4;
 function already(m: MapLibre, center: [number, number], zoom: number): boolean {
   const here = m.getCenter();
   return Math.abs(here.lng - center[0]) < 1e-7 && Math.abs(here.lat - center[1]) < 1e-7 && Math.abs(m.getZoom() - zoom) < 1e-4;
+}
+
+/** The view a map is in, as its names are written down by (lib/mapNames.ts). */
+function viewNow(m: MapLibre): string {
+  const c = m.getCenter();
+  const el = m.getContainer();
+  return viewOf(c.lng, c.lat, m.getZoom(), el.clientWidth, el.clientHeight);
+}
+
+/** The room the names on a map take, as far as they are drawn. */
+function drawnNames(m: MapLibre): Box[] {
+  const out: Box[] = [];
+  if (!m.getLayer(AREA_NAMES[0])) return out;
+  for (const f of m.queryRenderedFeatures({ layers: AREA_NAMES })) {
+    if (f.geometry.type !== "Point") continue;
+    const { x, y } = m.project(f.geometry.coordinates as [number, number]);
+    const room = areaRoom(String(f.properties.name ?? ""));
+    out.push({ left: x - room.x, right: x + room.x, top: y - room.y, bottom: y + room.y });
+  }
+  return out;
 }
 
 /** Whether a view (MapTarget.id) is a visit away from a list, to a restaurant
@@ -285,8 +312,9 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
   // The app's own flight: under way, being started, and when it lands.
   const flight = useRef({ on: false, starting: false, lands: 0 });
   // The zoom the faces were last chosen at, whether they may be chosen yet,
-  // and whether they have been since the names of that zoom were drawn.
-  const laid = useRef({ zoom: NaN, ready: false, named: false });
+  // whether they have been since the names of that zoom were drawn, and
+  // whether the names of the opening view are written down.
+  const laid = useRef({ zoom: NaN, ready: false, named: false, written: false });
   // The dots the map holds, and the pins they were made from.
   const sown = useRef<{ pins: MapPin[]; average: number; data: PlaceDots }>({ pins: [], average: 70, data: NO_DOTS });
 
@@ -337,6 +365,10 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
     const worn = (key: string) => up.get(key)?.guest === false;
     let show = now.pins;
     let named: Set<string> | null = null;
+    // Until the names are drawn they are taken to be where they were when
+    // this view was last opened, and then there is nothing to wait for.
+    const stood = now.live && !laid.current.written ? namesOf(viewNow(m)) : null;
+    if (stood) laid.current.ready = true;
     if (now.live && (flight.current.on || !laid.current.ready)) {
       // On the way somewhere the open place shows and the rest hold still:
       // the ones for where the camera lands are chosen when it has.
@@ -349,14 +381,8 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
       laid.current.zoom = zoom;
       laid.current.named = still;
       const taken: Box[] = corners(open, el.clientWidth > PHONE);
-      if (m.getLayer(AREA_NAMES[0])) {
-        for (const f of m.queryRenderedFeatures({ layers: AREA_NAMES })) {
-          if (f.geometry.type !== "Point") continue;
-          const { x, y } = m.project(f.geometry.coordinates as [number, number]);
-          const room = areaRoom(String(f.properties.name ?? ""));
-          taken.push({ left: x - room.x, right: x + room.x, top: y - room.y, bottom: y + room.y });
-        }
-      }
+      const names = drawnNames(m);
+      taken.push(...(names.length || !stood ? names : stood));
       const spots = now.pins.map((p) => {
         const { x, y } = m.project([p.lng, p.lat]);
         return { x, y: y - PIN_RISE };
@@ -507,11 +533,24 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
       laid.current.ready = true;
       if (asked.current.live && !m.isMoving()) lay();
     };
+    // As soon as they are: "idle" also waits for them to have faded in.
+    const drawn = () => {
+      if (!m.getLayer(AREA_NAMES[0]) || !m.areTilesLoaded() || !m.queryRenderedFeatures({ layers: AREA_NAMES }).length) return;
+      m.off("render", drawn);
+      settle();
+    };
+    m.on("render", drawn);
     m.on("idle", () => {
+      // Those of the view the page opened on, for the next visit.
+      if (!laid.current.written && asked.current.live && !m.isMoving()) {
+        keepNames(viewNow(m), drawnNames(m));
+        laid.current.written = true;
+      }
       settle();
       laid.current.named = true;
+      mapIsDrawn();
     });
-    const waiting = window.setTimeout(settle, NAMES_MS);
+    const waiting = window.setTimeout(settle, Math.max(0, NAMES_BY - performance.now()));
     // The dots are part of the style, so they can only be handed over once
     // it has loaded, and a style loaded afresh has none put away.
     m.on("style.load", () => {
@@ -599,7 +638,7 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
       away.clear();
       minor.current = [];
       moved.current = null;
-      laid.current = { zoom: NaN, ready: false, named: false };
+      laid.current = { zoom: NaN, ready: false, named: false, written: false };
       sown.current = { pins: [], average: 70, data: NO_DOTS };
     };
   }, [lay, sow, greet]);

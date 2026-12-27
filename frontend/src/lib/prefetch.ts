@@ -14,6 +14,36 @@ export function nextCity(cities: readonly string[], active: string | null, tried
 export const mayPrefetch = (connection: { saveData?: boolean } | undefined): boolean => !connection?.saveData;
 
 /**
+ * How much may be read for a reader who only looks as if they might ask for
+ * it. The server counts what one caller reads (app/ratelimit.py), and a
+ * pointer drawn slowly down a menu of neighborhoods would spend it all, so
+ * that the one finally chosen is refused. So reads ahead have a purse of their
+ * own, a third of that, which fills again far slower than a pointer moves.
+ */
+export class Purse {
+  private left: number;
+  private at: number;
+  private most: number;
+  private perSecond: number;
+  private clock: () => number;
+
+  constructor(most: number, perSecond: number, clock: () => number = Date.now) {
+    [this.most, this.perSecond, this.clock] = [most, perSecond, clock];
+    [this.left, this.at] = [most, clock()];
+  }
+
+  /** Whether `n` more may be read now; if so they are spent. */
+  take(n = 1): boolean {
+    const now = this.clock();
+    this.left = Math.min(this.most, this.left + (Math.max(0, now - this.at) / 1000) * this.perSecond);
+    this.at = now;
+    if (this.left < n) return false;
+    this.left -= n;
+    return true;
+  }
+}
+
+/**
  * Reads one city at a time through `run`, highlighted city first.
  *
  * Each city is tried once per visit, whether it worked or not: a failure is

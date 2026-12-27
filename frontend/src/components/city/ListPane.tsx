@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { Facets, HoodGroup, LedgerItem } from "../../api/types";
 import type { Ranking } from "../../hooks/useRanking";
+import { useNear } from "../../hooks/useAhead";
 import { useReveal } from "../../hooks/useReveal";
 import { cuisineKind } from "../../lib/cuisine";
 import { SORTS, WHOLE_SORTS, shareOf, sortOf } from "../../lib/sorts";
@@ -76,6 +77,7 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
   }, [shown, first]);
 
   useReveal(box, selected);
+  const near = useNear(route);
 
   const filtered = filterCount(route) > 0;
   const head = (
@@ -87,7 +89,7 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
         >
           {() => SORTS.flatMap((s, i) => [
             i === WHOLE_SORTS ? <span key="sep" className="dd-sep" /> : null,
-            <Option key={s.id} icon={s.icon} chosen={s.id === route.sort} onPick={() => go({ sort: s.id })}>{s.label}</Option>,
+            <Option key={s.id} icon={s.icon} chosen={s.id === route.sort} onPick={() => go({ sort: s.id })} near={near({ sort: s.id })}>{s.label}</Option>,
           ])}
         </Dropdown>
         {/* What acts on the whole list stands with its count, and not among the filters, where it could be left a row to itself. */}
@@ -109,8 +111,8 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
           {(items.length > 0 || current) && !error && <Count n={total} />}
         </div>
       </div>
-      <CuisineRail cuisines={facets?.cuisines ?? null} value={route.cuisine} onPick={(cuisine) => go({ cuisine })} />
-      <Filters route={route} go={go} facets={facets} hoods={hoods} />
+      <CuisineRail cuisines={facets?.cuisines ?? null} value={route.cuisine} onPick={(cuisine) => go({ cuisine })} near={(cuisine) => near({ cuisine })} />
+      <Filters route={route} go={go} near={near} facets={facets} hoods={hoods} />
     </>
   );
 

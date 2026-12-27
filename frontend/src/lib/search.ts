@@ -60,29 +60,44 @@ const indexes = new Map<string, Promise<Entry[]>>();
 export function loadNames(city: string): Promise<Entry[]> {
   const had = indexes.get(city);
   if (had) return had;
-  const index = api.names(city).then((rows: NameRow[]) =>
-      rows.map(([key, name, cuisine, borough, mentions, aliases, flags, pct, hood]) => {
-        const display = name ?? capwords(key);
-        const own = [...new Set([key, normalize(display)])];
-        return {
-          key, name: display, cuisine, borough, mentions, pct: pct ?? null, hood: hood ?? null,
-          chain: (flags & 1) !== 0, closed: (flags & 2) !== 0,
-          own,
-          aliases: (aliases ?? []).map(normalize).filter((a) => a && !own.includes(a)),
-          // log scale: 1,090 mentions is +42, 6 is +12. Enough that Katz's
-          // beats "katzes" on "katz", not enough to drown a better match.
-          weight: 14 * Math.log10(mentions + 1) - (flags & 2 ? 10 : 0),
-        };
-      }),
-  ).catch((e: unknown) => {
-    // .catch, not then's second argument: it must also cover a failure while
-    // indexing the rows, or one bad load stays cached until a page reload.
+  // The names from an earlier visit answer at once, and today's take their
+  // place for whoever asks next: a name that is new since is not worth
+  // making every search wait for.
+  const index = new Promise<Entry[]>((resolve, reject) => {
+    let kept: NameRow[] | null = null;
+    api.names(city, (rows) => {
+      kept = rows;
+      resolve(indexed(rows));
+    }).then((rows) => {
+      if (rows === kept) return;
+      const now = indexed(rows);
+      if (kept) indexes.set(city, Promise.resolve(now));
+      resolve(now);
+    }).catch(reject);
+  }).catch((e: unknown) => {
+    // It must also cover a failure while indexing the rows, or one bad load
+    // stays cached until a page reload.
     indexes.delete(city);
     throw e;
   });
   indexes.set(city, index);
   return index;
 }
+
+const indexed = (rows: NameRow[]): Entry[] =>
+  rows.map(([key, name, cuisine, borough, mentions, aliases, flags, pct, hood]) => {
+    const display = name ?? capwords(key);
+    const own = [...new Set([key, normalize(display)])];
+    return {
+      key, name: display, cuisine, borough, mentions, pct: pct ?? null, hood: hood ?? null,
+      chain: (flags & 1) !== 0, closed: (flags & 2) !== 0,
+      own,
+      aliases: (aliases ?? []).map(normalize).filter((a) => a && !own.includes(a)),
+      // log scale: 1,090 mentions is +42, 6 is +12. Enough that Katz's
+      // beats "katzes" on "katz", not enough to drown a better match.
+      weight: 14 * Math.log10(mentions + 1) - (flags & 2 ? 10 : 0),
+    };
+  });
 
 /** How well one normalized string matches the query; 0 is no match. */
 function matchScore(s: string, q: string, words: string[]): number {

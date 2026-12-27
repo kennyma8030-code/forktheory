@@ -35,6 +35,7 @@ and a spend tripwire turns it off until the poller restarts.
 """
 
 import argparse
+import datetime as dt
 import os
 import time
 import traceback
@@ -82,12 +83,6 @@ ORPHAN_MAX = 1000
 # every half hour.
 RESWEEP_HOURS = float(os.environ.get("POLL_RESWEEP_HOURS", "48"))
 RESWEEP_EVERY = float(os.environ.get("POLL_RESWEEP_EVERY_HOURS", "6")) * 3600
-# The board is refreshed after every chores pass that extracted something,
-# and otherwise at least this often. Scores decay with now(), and edits to
-# alias_overrides or excluded_entities, or a replaced live_mentions, change
-# the board without a single new mention; this bounds how long those wait.
-# A boot that did not rebuild the views refreshes in its first chores pass.
-REFRESH_EVERY = float(os.environ.get("POLL_REFRESH_HOURS", "6")) * 3600
 
 
 def pull_threads(conn, bare_ids):
@@ -435,7 +430,7 @@ def extract_v6_once(conn, days, limit, workers, max_usd, max_age_days=None):
     return stats.done
 
 
-def embed_once(conn, days, limit, max_usd, scope, workers, subs=None):
+def embed_once(conn, days, limit, max_usd, scope, workers, subs=None, state=None):
     """Embed the recent rows of `subs`: comments with mentions, and threads by scope.
 
     `subs` is what EMBED_SUBREDDITS names (r/FoodNYC alone when it is unset),
@@ -451,6 +446,13 @@ def embed_once(conn, days, limit, max_usd, scope, workers, subs=None):
     count, plus recorded errors due for a retry (embed.RETRY_FAILURES). It
     runs after extraction, because a comment is only eligible once it has a
     mention, and after the refresh, so it can never delay the board.
+
+    `state` is a dict the caller keeps from pass to pass. Once a pass has
+    looked through the whole window and left nothing, the next one looks only
+    at mentions stored since shortly before it (EMBED_OVERLAP): in between,
+    every pass read three days of every city's mentions again to find the
+    few that were new. Only for comments: a thread's window is on when it was
+    posted, and one can arrive days after that.
 
     It is bounded too, so it cannot hold up the polls for long: few retries,
     a short timeout, a per-pass spend cap, and a deadline after which no new batch
@@ -469,14 +471,20 @@ def embed_once(conn, days, limit, max_usd, scope, workers, subs=None):
         print("  embed: another embedding run holds the lock; skipping this pass")
         return 0
     budget = embedding.Budget(max_usd)
+    state = {} if state is None or scope != "comments" else state
     try:
         if subs is None:
             subs = embed.checked_subreddits()
+        started, since = _since(conn, 0), _since(conn, days)
+        if state.get("through") and state.get("subs") == subs:
+            since = max(since, state["through"] - EMBED_OVERLAP)
         stats = embed.run(conn, embed.KINDS[scope], budget, limit=limit,
-                          since=_since(conn, days), workers=workers,
+                          since=since, workers=workers,
                           attempts=EMBED_ATTEMPTS, timeout=EMBED_TIMEOUT,
                           deadline=time.monotonic() + EMBED_DEADLINE, log=lambda *_: None,
                           subs=subs)
+        if not stats.stop and stats.attempted < limit:
+            state.update(through=started, subs=subs)
     finally:
         try:
             embed.unlock(conn)
@@ -524,9 +532,37 @@ def summarize_once(conn, args):
     return stats.written if stats else 0
 
 
-def refresh_once(conn):
-    """Rebuild the board after new mentions landed."""
+# When the scoring files are to be built again after a failure, and how long
+# after that one to wait if it fails too: a build reads gigabytes, and most
+# failures are not cured by the half hour until the next pass.
+BUILD_RETRY = 3600
+_build = {"due": None, "wait": BUILD_RETRY}
+
+
+def build_scores(conn):
+    """Build what this deploy's scoring files define (refresh.apply_sql).
+
+    A failure is not the end of the boot: the tables the site reads are the
+    ones from before, whole, because a build works beside them and takes their
+    names at the very end. So the polls go on, and it is tried again later
+    (refresh_once). The board does not move meanwhile, which the alarm tells
+    (ops/pipeline_alerts.ts, Scores)."""
     import refresh
+
+    _build.update(due=time.time() + _build["wait"], wait=min(_build["wait"] * 2, 86400))
+    refresh.apply_sql(conn)
+    _build.update(due=None, wait=BUILD_RETRY)
+
+
+def refresh_once(conn):
+    """Take in what changed since the last pass: new mentions, a merge someone
+    decided, a restaurant list loaded. Costs nothing when nothing did, but for
+    once a day, when every city is scored again for the decay
+    (refresh.refresh_views)."""
+    import refresh
+
+    if _build["due"] and time.time() >= _build["due"]:
+        build_scores(conn)
 
     # Serial plan on purpose: Railway's Postgres container has a small
     # /dev/shm, and a parallel refresh of entity_leaderboard dies on it with
@@ -534,8 +570,9 @@ def refresh_once(conn):
     with conn.cursor() as cur:
         cur.execute("set max_parallel_workers_per_gather = 0")
     try:
-        refresh.refresh_views(conn, verbose=False)
-        print("  refreshed scoring views")
+        cities = refresh.refresh_views(conn, verbose=False)
+        if cities:
+            print(f"  scored {', '.join('r/' + c for c in cities)}")
         return True
     finally:
         conn.rollback()      # a failed refresh leaves the transaction aborted
@@ -550,6 +587,10 @@ def refresh_once(conn):
 EMBED_ATTEMPTS = 3
 EMBED_TIMEOUT = 60
 EMBED_DEADLINE = 5 * 60
+# How far before the last complete pass the next one looks. A mention is
+# dated when its transaction began and seen when it ended, minutes later at
+# most.
+EMBED_OVERLAP = dt.timedelta(hours=2)
 
 
 def _recover(conn):
@@ -583,6 +624,38 @@ def _idle(conn):
     return conn
 
 
+def asked(conn):
+    """Whether someone asked for a refresh (POST /api/admin/refresh) since the
+    last one taken up, which this takes up. The site never refreshes by
+    itself: it has neither the memory for it nor the time.
+
+    Taken up before the refresh and not after it, so that one asked for while
+    it runs has its own; one that fails is done by the next pass."""
+    with conn.cursor() as cur:
+        cur.execute("""
+            update refresh_request set taken_at = clock_timestamp()
+            where asked_at > coalesce(taken_at, '-infinity') returning 1""")
+        found = cur.fetchone() is not None
+    conn.commit()
+    return found
+
+
+# How often the poller looks up from its sleep for a request. One row is read.
+LOOK_UP = 30
+
+
+def nap(conn, until):
+    """Sleep until `until`, but for a refresh that is asked for meanwhile."""
+    while (left := until - time.time()) > 0:
+        time.sleep(min(left, LOOK_UP))
+        want, conn = _step("look for a request", asked, conn)
+        if want:
+            print("a refresh was asked for")
+            _, conn = _step("refresh", refresh_once, conn)
+            conn = _idle(conn)
+    return conn
+
+
 def poll_due(conn, names, due, seen, orphans=None):
     """Poll every subreddit whose time has come, then set its next due time.
 
@@ -610,7 +683,7 @@ def run_chores(conn, args):
     OpenRouter can never delay extraction or the refresh.
 
     Settling and the re-sweep are every polled city's, and the refresh
-    rebuilds every city that has mentions. What is paid for stays narrow:
+    scores every city something changed in. What is paid for stays narrow:
     extraction reads EXTRACT_SUBREDDITS and embedding EMBED_SUBREDDITS
     (r/FoodNYC unless they say otherwise), so another city's history is never
     billed by being polled.
@@ -626,25 +699,19 @@ def run_chores(conn, args):
             # Failed or not, wait a full interval: retrying at once would
             # spin on an archive outage, and the next poll pages back anyway.
             resweep.last[name] = time.time()
-    extracted = 0
     if args.extract and getattr(args, "extract_version", "legacy") == "v6":
-        extracted, conn = _step("extract", extract_v6_once, conn, args.extract_days,
+        _, conn = _step("extract", extract_v6_once, conn, args.extract_days,
                                 args.extract_limit, args.extract_workers, args.extract_max_usd)
     elif args.extract:
-        extracted, conn = _step("extract", extract_once, conn, args.extract_days,
+        _, conn = _step("extract", extract_once, conn, args.extract_days,
                                 args.extract_limit, args.extract_workers)
-    # Only the poller's own loop sets refresh_every (main); without it, the
-    # refresh follows extraction alone, as before.
-    every = getattr(args, "refresh_every", None)
-    stale = every is not None and time.time() - getattr(args, "refreshed_at", 0) >= every
-    if extracted or stale:
-        done, conn = _step("refresh", refresh_once, conn)
-        if done:
-            args.refreshed_at = time.time()
+    # Every pass, whether or not this one extracted: the daily job extracts
+    # too, and a merge or an exclusion is made by hand. It finds out for itself.
+    _, conn = _step("refresh", refresh_once, conn)
     if args.embed:
         _, conn = _step("embed", embed_once, conn, args.embed_days, args.embed_limit,
                         args.embed_max_usd, args.embed_scope, args.embed_workers,
-                        getattr(args, "embed_subs", None))
+                        getattr(args, "embed_subs", None), vars(args).setdefault("embed_state", {}))
     if getattr(args, "summarize", False):
         _, conn = _step("summarize", summarize_once, conn, args)
     return conn
@@ -843,6 +910,7 @@ def main():
 
     if args.extract and args.extract_version == "v6":
         import extract_v6
+        extract_v6.keep_spend(conn)
         if extract_v6.read_version(conn) != "v6":
             # Legal, but it means the board gets no new mentions: the old
             # extractor is off and the board still reads the old rows.
@@ -854,18 +922,10 @@ def main():
     if n:
         print(f"loaded {n:,} NYC restaurants")
 
-    # scoring.sql and resolve.sql were applied by hand until now, which is
-    # why production has no scoring views. Every statement in them is
-    # create-or-replace, so this is safe on every boot.
-    import refresh
-    rebuilt = refresh.apply_sql(conn)
-    # Rebuilt views are populated as they are created. Skipped ones hold
-    # whatever the last refresh left, which a schema change this boot (a
-    # replaced live_mentions, say) can have made stale: refresh them in the
-    # first chores pass, off the boot's critical path, and every
-    # REFRESH_EVERY after that.
-    args.refresh_every = REFRESH_EVERY
-    args.refreshed_at = time.time() if rebuilt == list(refresh.SQL_FILES) else 0.0
+    # Builds the scoring tables whose SQL changed with this deploy, beside
+    # the ones the site is reading, and nothing when none did. What changed
+    # while the poller was down is waiting for the first chores pass.
+    _, conn = _step("build of the scores", build_scores, conn)
 
     # Which cities are polled, and which are swept. Polling a city stores
     # what it says from now on, ~2,500 comments a day for the six beyond
@@ -944,7 +1004,7 @@ def main():
         sleep = max(0, wake - time.time())
         label = f"r/{nxt}" if due[nxt] <= chores_due else "chores"
         print(f"sleeping {sleep / 60:.1f} min (next: {label})\n")
-        time.sleep(sleep)
+        conn = nap(conn, wake)
 
 
 if __name__ == "__main__":

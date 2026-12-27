@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
 
 from fakes import ROOT  # noqa: F401  (puts the repo root on sys.path)
-from app import auth, main, ratelimit
+from app import auth, main, ratelimit, ready
 from app.ratelimit import Bucket, Reads, Window
 from app.routers import admin
 
@@ -225,6 +225,14 @@ class Middleware(unittest.TestCase):
         self.clock.now += 1
         self.assertEqual(self.codes("/api/stats", 1), [200])
 
+    def test_a_kept_answer_is_not_counted_as_a_ranking(self):
+        self.limits()
+        self.addCleanup(ready.ANSWERS.forget)
+        with mock.patch.object(ready.ANSWERS, "clock", return_value=1e9), self.assertLogs("uvicorn.error", "WARNING"):
+            ready.ANSWERS.make(("/api/boards", b"board=top"), lambda: ready.Answer(b"{}"))
+            self.assertEqual(self.codes("/api/boards?board=top", 3), [200] * 3)
+            self.assertEqual(self.codes("/api/boards?board=gems", 2), [200, 429])
+
     def test_log_mode_says_so_and_lets_everything_through(self):
         self.limits("log")
         with self.assertLogs("uvicorn.error", "WARNING") as logs:
@@ -329,7 +337,8 @@ class Middleware(unittest.TestCase):
 class InTheRealApp(unittest.TestCase):
     def test_it_sits_just_inside_the_gate(self):
         order = [m.cls for m in main.app.user_middleware]      # outermost first
-        self.assertEqual(order[-2:], [auth.SignInGate, ratelimit.ReadLimit])
+        # Outside the kept answers (app/ready.py): those count towards the limit too.
+        self.assertEqual(order[-3:], [auth.SignInGate, ratelimit.ReadLimit, ready.Ready])
 
 
 if __name__ == "__main__":

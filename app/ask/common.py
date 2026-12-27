@@ -87,7 +87,7 @@ class _Bounded:
 
 # Pooled connections Ask may hold at once in this process, every tool and
 # the loop's own lookups together. The arithmetic, per process:
-#   - the pool is 10 (app/db.py POOL_MAX) and serves the whole site;
+#   - the pool is 20 (app/db.py POOL_MAX) and serves the whole site;
 #   - the loop runs at most 4 tool calls at once (loop.TOOL_SLOTS), within at
 #     most 3 Ask requests (routers/ask.py ASK_CONCURRENCY);
 #   - place and read hold 1 connection a call; search up to 2 at once
@@ -96,8 +96,8 @@ class _Bounded:
 #     connection as its own role, outside the pool;
 #   - the loop takes 1 at a time, between rounds, for the daily total, the
 #     citation lookup and the log row.
-# Unbounded that is 4 x 3 + 2 = 14, more than the pool. Through this
-# semaphore Ask holds at most 5, and the site keeps at least 5. Nothing
+# Unbounded that is 4 x 3 + 2 = 14, most of the pool. Through this
+# semaphore Ask holds at most 5, and the site keeps the other 15. Nothing
 # holds one of these while waiting for another (a search's call thread holds
 # none while its queries run), so a full semaphore means a wait, bounded by
 # the call's deadline, never a deadlock.

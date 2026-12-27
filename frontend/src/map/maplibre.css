@@ -1,0 +1,4 @@
+/* MapLibre's own styles come with its code, after the page's, so they go in a
+   layer: whatever the page says of the map wins over them, as it did when
+   they stood before it. */
+@import "maplibre-gl/dist/maplibre-gl.css" layer(maplibre);

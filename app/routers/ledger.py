@@ -10,12 +10,13 @@ import math
 import string
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
-from .. import brief, geo, hoods, narrow, queries
+from .. import brief, geo, hoods, lists, narrow, queries
 from ..city import Sub
-from ..db import fetch_all, fetch_one, fetch_value, get_conn
+from ..db import connection, fetch_all, fetch_one, fetch_value
+from ..display import display_name
 from ..models import (ASPECTS, Algo, Board, CategoryRating, Good, Ledger, LedgerCategory, LedgerFlaw,
                       LedgerItem, LedgerNeed, PriceTier, Rating, RatingBoard, RatingLines)
 
@@ -58,14 +59,6 @@ def rating_only(conn, run):
         raise _NOT_BUILT
 
 
-def display_name(official, entity_key):
-    """The city lists names in capitals (KATZ'S DELICATESSEN). capwords, not
-    str.title(), because title() capitalises after apostrophes: Katz'S."""
-    if not official:
-        return string.capwords(entity_key)
-    return string.capwords(official.lower()) if official.isupper() else official
-
-
 # A list is read to its last place a page at a time, and the longest one (a
 # big city's rated places) runs past ten thousand rows. The cap only refuses
 # an offset nobody could have scrolled to.
@@ -79,16 +72,30 @@ BBOX_DOC = ("west,south,east,north in degrees: keep only places pinned inside "
             "then counts the box alone")
 
 
-def checked_box(sub, bbox):
-    """The keys pinned inside `bbox` (geo.inside) and the box as floats, or
-    (None, None) for no box; a 422 for a box geo.parse_box refuses."""
+def checked_box(bbox):
+    """`bbox` as four floats, or None for no box; a 422 for a box
+    geo.parse_box refuses."""
     if bbox is None:
-        return None, None
+        return None
     try:
-        box = geo.parse_box(bbox)
+        return list(geo.parse_box(bbox))
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from None
-    return geo.inside(sub, box), list(box)
+
+
+def checked_needs(need, flaw=()):
+    """The needs and flaws, each once: a repeated ?need=value is one filter.
+    A 422 for an aspect asked to be both."""
+    needs, flaws = list(dict.fromkeys(need)), list(dict.fromkeys(flaw))
+    if set(needs) & set(flaws):
+        raise HTTPException(status_code=422,
+                            detail="an aspect cannot be both a need and a flaw")
+    return needs, flaws
+
+
+def said(text):
+    """What was typed without the spaces around it, None where that is nothing."""
+    return (text or "").strip() or None
 
 
 # A neighborhood, for a list and its pins alike.
@@ -109,13 +116,10 @@ Goods = Annotated[list[Good], Query(description=(
     "Keep only places at least two people went to for this; repeatable"))]
 
 
-def checked_within(conn, sub, bbox, hood, price=None, open_now=False, goods=()):
-    """(within, box, hood) for a list: the keys it is kept to by the map's
-    area, by neighborhood and by what else was asked (app/narrow.py), or None
-    for none of them; the box as floats; and the neighborhood without the
-    spaces around it, None when that leaves none."""
-    within, box = checked_box(sub, bbox)
-    hood = (hood or "").strip() or None
+def kept_to(conn, sub, box, hood, price=None, open_now=False, goods=()):
+    """The keys a list is kept to by the map's area, by neighborhood and by
+    what else was asked (app/narrow.py), or None for none of them."""
+    within = None if box is None else geo.inside(sub, box)
     if hood:
         there = hoods.inside(conn, sub, hood, fetch_all)
         within = there if within is None else within & there
@@ -126,7 +130,7 @@ def checked_within(conn, sub, bbox, hood, price=None, open_now=False, goods=()):
     kept = rating_only(conn, rest) if goods else rest()
     if kept is not None:
         within = kept if within is None else within & kept
-    return within, box, hood
+    return within
 
 
 NEED_DOC = "Keep only places rated well for this; repeatable"
@@ -134,6 +138,7 @@ NEED_DOC = "Keep only places rated well for this; repeatable"
 
 @router.get("/api/ledger", response_model=Ledger, summary="Ranked over a window")
 def ledger(
+    request: Request,
     sub: Sub,
     category: LedgerCategory = "top",
     window: Annotated[int, Query(description="Days: 7, 14, 30, 90, 180 or 365")] = 7,
@@ -157,7 +162,6 @@ def ledger(
     good: Goods = [],
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
-    conn=Depends(get_conn),
 ):
     """Restaurants ranked for one category over the last `window` days.
 
@@ -177,24 +181,33 @@ def ledger(
     the counts and series are windowed.
     """
     bucket = checked_bucket(window)
-    needs = list(dict.fromkeys(need))       # repeated ?need=value is one filter
-    flaws = list(dict.fromkeys(flaw))
-    if set(needs) & set(flaws):
-        raise HTTPException(status_code=422,
-                            detail="an aspect cannot be both a need and a flaw")
+    needs, flaws = checked_needs(need, flaw)
+    box, hood, topic, goods = checked_box(bbox), said(hood), said(topic), list(dict.fromkeys(good))
+    if algo == "v1":
+        held = lists.serve(request, sub, lambda: lists.ledger(
+            sub, category, window, bucket, topic, cuisine, borough, needs, flaws, box, hood, price, open_now, goods,
+            limit, offset), keep=lasting(box, open_now))
+        if held:
+            return held
+    with connection() as conn:
+        within = kept_to(conn, sub, box, hood, price, open_now, goods)
+        # A list read past its first page is ranked once and cached for a minute
+        # (queries.LEDGER_CACHE), so the pages after it cost only their own rows.
+        rows, total = queries.ledger_page(conn, sub, category, window, cuisine, borough,
+                                          needs, flaws, limit, fetch_all, fetch_value,
+                                          algo=algo, topic=topic, offset=offset, within=within)
+        return Ledger(category=category, window_days=window, bucket_days=bucket, algo=algo, topic=topic,
+                      cuisine=cuisine, borough=borough, needs=needs, flaws=flaws, bbox=box, hood=hood,
+                      price=price, open_now=open_now, goods=goods,
+                      total=total, limit=limit, offset=offset,
+                      items=_build_items(conn, sub, rows, window, bucket, topic))
 
-    within, box, hood = checked_within(conn, sub, bbox, hood, price, open_now, good)
-    topic = (topic or "").strip() or None
-    # A list read past its first page is ranked once and cached for a minute
-    # (queries.LEDGER_CACHE), so the pages after it cost only their own rows.
-    rows, total = queries.ledger_page(conn, sub, category, window, cuisine, borough,
-                                      needs, flaws, limit, fetch_all, fetch_value,
-                                      algo=algo, topic=topic, offset=offset, within=within)
-    return Ledger(category=category, window_days=window, bucket_days=bucket, algo=algo, topic=topic,
-                  cuisine=cuisine, borough=borough, needs=needs, flaws=flaws, bbox=box, hood=hood,
-                  price=price, open_now=open_now, goods=list(dict.fromkeys(good)),
-                  total=total, limit=limit, offset=offset,
-                  items=_build_items(conn, sub, rows, window, bucket, topic))
+
+def lasting(box, open_now):
+    """Whether an answer is worth keeping for the next reader (app/ready.py):
+    not one for a stretch of map only this reader is looking at, nor one of
+    what is open, which a kept answer could get wrong by minutes."""
+    return box is None and not open_now
 
 
 # How far down a list the map's pins reach. The map draws as many of them as
@@ -235,6 +248,7 @@ def _pins(conn, sub, placed, category=None):
 
 @router.get("/api/ledger/pins", summary="Where a ledger list's places are")
 def ledger_pins(
+    request: Request,
     sub: Sub,
     category: LedgerCategory = "top",
     window: Annotated[int, Query(description="Days: 7, 14, 30, 90, 180 or 365")] = 7,
@@ -249,7 +263,6 @@ def ledger_pins(
     price: Price = None,
     open_now: OpenNow = False,
     good: Goods = [],
-    conn=Depends(get_conn),
 ):
     """The first 3,000 places of the list /api/ledger gives for the same
     filters, for the map: the ones with known coordinates, in the list's
@@ -266,20 +279,25 @@ def ledger_pins(
     area's and not the city's first that happen to fall in it.
     """
     checked_bucket(window)
-    needs, flaws = list(dict.fromkeys(need)), list(dict.fromkeys(flaw))
-    if set(needs) & set(flaws):
-        raise HTTPException(status_code=422,
-                            detail="an aspect cannot be both a need and a flaw")
-    within, _, _ = checked_within(conn, sub, bbox, hood, price, open_now, good)
-    topic = (topic or "").strip() or None
-    return _pins(conn, sub, queries.ledger_top(conn, sub, category, window, cuisine, borough,
-                                         needs, flaws, PIN_POOL, fetch_all, fetch_value,
-                                         algo=algo, topic=topic, within=within))
+    needs, flaws = checked_needs(need, flaw)
+    box, hood, topic, goods = checked_box(bbox), said(hood), said(topic), list(dict.fromkeys(good))
+    if algo == "v1":
+        held = lists.serve(request, sub, lambda: lists.ledger_pins(
+            sub, PIN_POOL, category, window, topic, cuisine, borough, needs, flaws, box, hood, price, open_now, goods),
+            keep=lasting(box, open_now))
+        if held:
+            return held
+    with connection() as conn:
+        within = kept_to(conn, sub, box, hood, price, open_now, goods)
+        return _pins(conn, sub, queries.ledger_top(conn, sub, category, window, cuisine, borough,
+                                                   needs, flaws, PIN_POOL, fetch_all, fetch_value,
+                                                   algo=algo, topic=topic, within=within))
 
 
 @router.get("/api/ledger/entity", response_model=LedgerItem,
             summary="One restaurant as a ledger row")
 def ledger_entity(
+    request: Request,
     sub: Sub,
     key: Annotated[str, Query(min_length=1, max_length=200, description="Resolved entity key")],
     window: Annotated[int, Query(description="Days: 7, 14, 30, 90, 180 or 365")] = 7,
@@ -287,7 +305,6 @@ def ledger_entity(
     topic: Annotated[Optional[str], Query(max_length=80, description=(
         "As on /api/ledger: count only mentions under this topic, so the row "
         "matches the one the list shows"))] = None,
-    conn=Depends(get_conn),
 ):
     """The row /api/ledger would return for this restaurant, whether or not it
     ranks. Search lands on places far off any list, and the detail view needs
@@ -297,19 +314,29 @@ def ledger_entity(
     who searched for one asked for it by name.
     """
     bucket = checked_bucket(window)
-    topic = (topic or "").strip() or None
-    rows = queries.ledger_one(conn, sub, key, window, fetch_all, algo, topic)
-    if not rows:
-        raise HTTPException(status_code=404,
-                            detail=f"no entity {key!r} on r/{sub}'s leaderboard")
-    return _build_items(conn, sub, rows, window, bucket, topic)[0]
+    topic = said(topic)
+    missing = HTTPException(status_code=404, detail=f"no entity {key!r} on r/{sub}'s leaderboard")
+    if algo == "v1":
+        # Not kept: a place in a hundred thousand, and a fraction of a
+        # millisecond to work out.
+        held = lists.serve(request, sub, lambda: lists.ledger_entity(sub, key, window, bucket, topic), keep=False)
+        if held:
+            return held
+        if held is False:
+            raise missing
+    with connection() as conn:
+        rows = queries.ledger_one(conn, sub, key, window, fetch_all, algo, topic)
+        if not rows:
+            raise missing
+        return _build_items(conn, sub, rows, window, bucket, topic)[0]
 
 
 @router.get("/api/names", summary="Every searchable name")
 def names(
+    request: Request,
     sub: Sub,
     min_mentions: Annotated[int, Query(ge=1, le=1000)] = 2,
-    conn=Depends(get_conn),
+    v: Annotated[Optional[int], Query(ge=0, le=99, description="The row format the caller was written for")] = None,
 ):
     """Every restaurant of one city with at least `min_mentions`, for matching in the browser.
 
@@ -333,10 +360,15 @@ def names(
     browsers keep it, the client asks for `?v=<format>`: change the row shape
     and bump that, or a cached copy of the old shape gets parsed as the new.
     """
+    held = lists.serve(request, sub, lambda: lists.names(sub, min_mentions))
+    if held:
+        return held
+    with connection() as conn:
+        percents = queries.pin_percents(conn, sub, None, fetch_all)
+        known = hoods.lookup(conn, sub, fetch_all)
+        found = queries.all_names(conn, sub, min_mentions, fetch_all)
     rows = []
-    percents = queries.pin_percents(conn, sub, None, fetch_all)
-    known = hoods.lookup(conn, sub, fetch_all)
-    for r in queries.all_names(conn, sub, min_mentions, fetch_all):
+    for r in found:
         name = display_name(r["official_name"], r["entity_key"])
         rows.append([r["entity_key"],
                      None if name == string.capwords(r["entity_key"]) else name,
@@ -349,6 +381,7 @@ def names(
 
 @router.get("/api/boards", response_model=Board, summary="Ranked by the rating")
 def boards(
+    request: Request,
     sub: Sub,
     board: Annotated[RatingBoard, Query(description=(
         "top (Highest rated): every place with a stated opinion, by lb. popular: by recommenders, among places with "
@@ -370,7 +403,6 @@ def boards(
     good: Goods = [],
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
-    conn=Depends(get_conn),
 ):
     """Restaurants ranked by one value of the rating (scoring.sql, section 8).
 
@@ -384,29 +416,38 @@ def boards(
     the rating.
     """
     bucket = checked_bucket(window)
-    needs = list(dict.fromkeys(need))
-    within, box, hood = checked_within(conn, sub, bbox, hood, price, open_now, good)
+    needs, _ = checked_needs(need)
+    box, hood, goods = checked_box(bbox), said(hood), list(dict.fromkeys(good))
+    held = lists.serve(request, sub, lambda: lists.boards(
+        sub, board, window, bucket, cuisine, borough, rated, needs, box, hood, price, open_now, goods,
+        limit, offset), keep=lasting(box, open_now))
+    if held:
+        return held
 
-    def run():
-        # Every rating read inside the guard, the page's ratings included, so
-        # a view that vanishes mid-request is a 503, never a board of nulls.
-        rows, total = queries.board_items(conn, sub, board, window, cuisine, borough,
-                                          limit, offset, fetch_all, fetch_value, rated=rated,
-                                          within=within, needs=needs)
-        ratings = queries.ratings_for(conn, sub, [r["entity_key"] for r in rows],
-                                      fetch_all, fetch_value, strict=True)
-        return rows, total, queries.rating_lines(conn, sub, fetch_one), ratings
-    rows, total, lines, ratings = rating_only(conn, run)
-    return Board(board=board, window_days=window, bucket_days=bucket,
-                 cuisine=cuisine, borough=borough, needs=needs, bbox=box, hood=hood,
-                 price=price, open_now=open_now, goods=list(dict.fromkeys(good)),
-                 lines=RatingLines(**lines),
-                 total=total, limit=limit, offset=offset,
-                 items=_build_items(conn, sub, rows, window, bucket, ratings=ratings))
+    with connection() as conn:
+        within = kept_to(conn, sub, box, hood, price, open_now, goods)
+
+        def run():
+            # Every rating read inside the guard, the page's ratings included, so
+            # a view that vanishes mid-request is a 503, never a board of nulls.
+            rows, total = queries.board_items(conn, sub, board, window, cuisine, borough,
+                                              limit, offset, fetch_all, fetch_value, rated=rated,
+                                              within=within, needs=needs)
+            ratings = queries.ratings_for(conn, sub, [r["entity_key"] for r in rows],
+                                          fetch_all, fetch_value, strict=True)
+            return rows, total, queries.rating_lines(conn, sub, fetch_one), ratings
+        rows, total, lines, ratings = rating_only(conn, run)
+        return Board(board=board, window_days=window, bucket_days=bucket,
+                     cuisine=cuisine, borough=borough, needs=needs, bbox=box, hood=hood,
+                     price=price, open_now=open_now, goods=goods,
+                     lines=RatingLines(**lines),
+                     total=total, limit=limit, offset=offset,
+                     items=_build_items(conn, sub, rows, window, bucket, ratings=ratings))
 
 
 @router.get("/api/boards/pins", summary="Where a rating board's places are")
 def board_pins(
+    request: Request,
     sub: Sub,
     board: Annotated[RatingBoard, Query()] = "top",
     cuisine: Annotated[Optional[str], Query(max_length=100)] = None,
@@ -417,7 +458,6 @@ def board_pins(
     price: Price = None,
     open_now: OpenNow = False,
     good: Goods = [],
-    conn=Depends(get_conn),
 ):
     """The first 3,000 places of the board /api/boards gives for the same
     filters, for the map, as /api/ledger/pins gives a ledger list's:
@@ -427,12 +467,19 @@ def board_pins(
     With `bbox` or `hood`, their places, numbered within them, as /api/ledger/pins.
     503 until scoring.sql has built the rating, as the board is.
     """
-    needs = list(dict.fromkeys(need))
-    within, _, _ = checked_within(conn, sub, bbox, hood, price, open_now, good)
-    placed = rating_only(conn, lambda: queries.board_top(conn, sub, board, cuisine, borough,
-                                                         PIN_POOL, fetch_all, fetch_value,
-                                                         within=within, needs=needs))
-    return _pins(conn, sub, placed, board if board in queries.RATING_CATEGORIES else None)
+    needs, _ = checked_needs(need)
+    box, hood, goods = checked_box(bbox), said(hood), list(dict.fromkeys(good))
+    held = lists.serve(request, sub, lambda: lists.board_pins(
+        sub, PIN_POOL, board, cuisine, borough, needs, box, hood, price, open_now, goods),
+        keep=lasting(box, open_now))
+    if held:
+        return held
+    with connection() as conn:
+        within = kept_to(conn, sub, box, hood, price, open_now, goods)
+        placed = rating_only(conn, lambda: queries.board_top(conn, sub, board, cuisine, borough,
+                                                             PIN_POOL, fetch_all, fetch_value,
+                                                             within=within, needs=needs))
+        return _pins(conn, sub, placed, board if board in queries.RATING_CATEGORIES else None)
 
 
 # What a place with category voices and no overall one reports overall.
