@@ -47,6 +47,20 @@ test("an older one is shown, and asked about behind it", async () => {
   assert.deepEqual(b.asked, ["force-cache", "no-cache"]);
 });
 
+test("one the server had kept is as old as it says", async () => {
+  // Sent this second, made an hour ago: shown, and the one made since is asked for.
+  const asked: string[] = [];
+  const ask = async (_url: string, init?: RequestInit) => {
+    asked.push(init?.cache ?? "default");
+    const kept = asked.length === 1;
+    return new Response(kept ? "old" : "new", { headers: { Date: new Date(NOW).toUTCString(), Age: kept ? "3600" : "0" } });
+  };
+  const l = look("/api/x", {}, ask, () => NOW);
+  assert.equal(await l.kept, "old");
+  assert.equal(await (await l.now).text(), "new");
+  assert.deepEqual(asked, ["force-cache", "no-cache"]);
+});
+
 test("one too old to show is only asked about", async () => {
   const b = browser("old", OLD_MS + 1000, "new");
   const l = b.look();

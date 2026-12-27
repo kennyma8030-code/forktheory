@@ -30,12 +30,13 @@ export interface Look {
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-/** How old an answer is by its own Date, or null where it does not say. A
+/** How old an answer is by its own Date, and by how old it was when it was
+ *  sent (Age: the server keeps some too, app/shared.py), or null where it does not say. A
  *  clock set wrong makes it older than it is or from the future; either way
  *  it is asked about, and never trusted for longer. */
 export function ageOf(res: Response, now: number): number | null {
   const at = Date.parse(res.headers.get("Date") ?? "");
-  return Number.isNaN(at) ? null : Math.abs(now - at);
+  return Number.isNaN(at) ? null : Math.abs(now - at) + (Number(res.headers.get("Age")) || 0) * 1000;
 }
 
 const oldAfter = (url: string) => (/[?&]open_now=true/.test(url) ? OPEN_NOW_MS : OLD_MS);

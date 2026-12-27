@@ -106,6 +106,13 @@ class SharedCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await ask(self.app))["body"], b'"new"')
         self.assertEqual(len(self.routes.asked), 2)
 
+    async def test_an_answer_says_how_old_it_is(self):
+        self.assertEqual((await ask(self.app))["headers"]["age"], "0")
+        self.now += 3600
+        self.assertEqual((await ask(self.app))["headers"]["age"], "3600")
+        await settle()
+        self.assertEqual((await ask(self.app))["headers"]["age"], "0")
+
     async def test_one_far_too_old_is_not_sent(self):
         await ask(self.app)
         self.routes.body = b'"new"'

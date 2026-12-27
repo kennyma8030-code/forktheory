@@ -68,10 +68,11 @@ KEPT_BYTES = 8 * 1024 * 1024
 
 
 class Answer:
-    __slots__ = ("status", "headers", "body", "packed", "due")
+    __slots__ = ("status", "headers", "body", "packed", "made", "due")
 
     def __init__(self, status, headers, body, packed):
         self.status, self.headers, self.body, self.packed = status, headers, body, packed
+        self.made = None    # when it was kept, None for one that is not
         self.due = 0.0      # when it is next asked for
 
     def size(self):
@@ -167,7 +168,8 @@ class Keep:
         await self.app({**scope, "headers": plain, "state": {}}, receive, send)
         answer = await self._packed(status, raw, b"".join(pieces))
         if status == 200 and "no-store" not in (Headers(raw=raw).get("cache-control") or "").lower():
-            answer.due = self.clock() + self.times(key[0])[0]
+            answer.made = self.clock()
+            answer.due = answer.made + self.times(key[0])[0]
             self._put(key, answer)
         return answer
 
@@ -219,11 +221,16 @@ class Shared:
             answer = await asyncio.shield(keep.make(key, scope))
         elif keep.clock() >= answer.due:
             keep.make(key, scope)
-        await _send(answer, scope, send)
+        await _send(answer, scope, send, keep.clock())
 
 
-async def _send(answer, scope, send):
+async def _send(answer, scope, send, now):
     headers, body = answer.headers, answer.body
+    if answer.made is not None:
+        # The Date is when it is sent. Without this a page would take a list
+        # made hours ago for today's, and not ask for the one being made. Said
+        # of a new one too: a 304 leaves the browser every header it is silent on.
+        headers = [*headers, (b"age", b"%d" % (now - answer.made))]
     if answer.packed:
         headers = MutableHeaders(raw=list(headers))
         if wire.accepts(Headers(scope=scope).get("accept-encoding"), "gzip"):
