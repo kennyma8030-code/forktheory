@@ -426,6 +426,7 @@ DIETS = {
 INSTEAD = {
     "loud": "quiet", "noisy": "quiet", "rowdy": "quiet", "crowded": "easy to get a table, not crowded",
     "packed": "easy to get a table, not crowded", "busy": "easy to get a table, not crowded",
+    "crowds": "easy to get a table, not crowded", "crowd": "easy to get a table, not crowded", "noise": "quiet", "hype": "underrated", "attitude": "relaxed and unpretentious",
     "touristy": "neighborhood spot where locals go", "tourist": "neighborhood spot where locals go",
     "tourists": "neighborhood spot where locals go", "tourist trap": "neighborhood spot where locals go",
     "tourist traps": "neighborhood spot where locals go", "fancy": "casual", "stuffy": "relaxed and unpretentious",
@@ -473,19 +474,21 @@ WISHES = {
                    ("date night", "date spot", "romantic", "first date", "date", "intimate")),
     "anniversary": (("anniversary", "anniversary dinner", "anniv"), ("anniversary", "anniversary dinner", "special occasion", "romantic", "splurge", "celebration")),
     "romantic proposal": (("propose", "propose at", "proposal", "get engaged", "engagement dinner"), ("romantic", "proposal", "anniversary", "special occasion")),
-    "birthday": (("birthday", "bday", "b day", "birthday dinner", "bday dinner", "birthday party", "birthday meal"),
+    "birthday": (("birthday", "bday", "b day", "birthday dinner", "bday dinner", "birthday party", "birthday meal", "sweet 16", "sweet sixteen", "quinceanera", "bday party"),
                  ("birthday", "birthday dinner", "birthday party", "celebration", "special occasion")),
-    "special occasion": (("special occasion", "celebration", "celebrate", "celebrating", "celebratory", "graduation", "graduation dinner", "promotion"),
+    "special occasion": (("special occasion", "celebration", "celebrate", "celebrating", "celebratory", "graduation", "graduation dinner", "graduation lunch", "promotion",
+                          "retirement", "retirement dinner", "retirement party", "engagement", "engagement dinner", "engagement party", "babymoon", "milestone", "big night out", "valentines",
+                          "valentines day", "valentines dinner", "mothers day", "fathers day", "baby shower", "bridal shower", "christening", "baptism", "first communion", "farewell dinner"),
                          ("special occasion", "celebration", "birthday dinner", "anniversary", "fine dining", "splurge")),
     "rehearsal dinner": (("rehearsal dinner",), ("rehearsal dinner", "private dining", "private room", "private events", "event space", "wedding")),
     "bachelorette party": (("bachelorette", "bachelorette party", "bachelorette dinner", "bach party", "bachelor party", "hen do", "girls night", "girls dinner"),
                            ("bachelorette", "bachelorette party", "girls night", "fun", "party", "group dining", "trendy", "birthday dinner")),
-    "business dinner": (("client", "clients", "business dinner", "work dinner", "business lunch", "client dinner", "client lunch", "business meeting", "team dinner", "team lunch"),
+    "business dinner": (("client", "clients", "business dinner", "work dinner", "business lunch", "client dinner", "client lunch", "business meeting", "team dinner", "team lunch", "work lunch", "coworkers", "colleagues", "office lunch", "with my boss"),
                         ("business dinner", "business lunch", "work dinner", "work lunch", "client dinner", "upscale", "steakhouse")),
     "pre theater dinner": (("pre theater", "pre theatre", "pretheater", "pretheatre", "before a show", "before a broadway show", "broadway show", "before the theater",
                             "before broadway", "pre show", "pre theater dinner", "before a concert", "pre concert"),
                            ("pre theater", "pre show", "pre show dinner", "pre theater dinner", "theater district", "prix fixe")),
-    "parents visiting": (("parents", "my parents", "in laws", "inlaws", "my mom", "my dad", "my mother", "my father", "grandparents", "grandma", "parents in town", "parents visiting"),
+    "parents visiting": (("parents", "my parents", "in laws", "inlaws", "my mom", "my dad", "my mother", "my father", "grandparents", "grandma", "grandpa", "grandmother", "parents in town", "parents visiting", "out of towners", "out of town friends", "out of town guests", "out of town family", "visiting friends", "friends visiting", "visiting family"),
                          ("parents", "family", "family dinner", "classic", "family friendly", "special occasion")),
     "live music": (("live music", "live band", "live bands", "live jazz", "jazz", "jazz club"), ("live music", "jazz", "live jazz", "jazz club", "music venue", "music")),
     "cozy": (("cozy", "cosy", "snug", "homey", "warm and inviting"), ("cozy", "homey", "intimate", "fireplace")),
@@ -583,12 +586,14 @@ WISH_AREAS = {"FoodNYC": {"broadway": "times square"}, "FoodSanDiego": {"beach":
 # Kinds of place where nobody is served at a table, as commenters call them.
 STREET = ("food truck", "taco truck", "truck", "trailer", "food trailer", "cart", "food cart", "halal cart", "coffee cart", "street food", "stand", "food stand",
           "taco stand", "street vendor", "street cart", "pop up", "street tacos")
-COUNTER = STREET + ("bakery", "deli", "sandwich shop", "fast food", "fast casual", "counter service", "takeout", "slice shop", "food court", "food hall",
-                    "grocery store", "grocery", "market", "butcher", "butcher shop", "bodega", "gas station", "coffee shop", "cafe", "donut shop", "drive thru",
-                    "catering", "taqueria", "taco shop", "ice cream shop", "bagel shop", "convenience store", "meal prep")
+COUNTER = STREET + ("bakery", "deli", "sandwich shop", "fast food", "fast casual", "counter service", "slice shop", "food court", "food hall",
+                    "grocery store", "grocery", "butcher", "butcher shop", "bodega", "gas station", "coffee shop", "donut shop", "drive thru",
+                    "taqueria", "taco shop", "ice cream shop", "bagel shop", "convenience store", "meal prep")
 TABLES = ("sit down", "date night", "date spot", "romantic", "fine dining", "upscale", "tasting menu", "cocktails", "wine list", "wine", "special occasion", "steakhouse",
           "omakase", "bar", "group dining", "bistro", "patio", "outdoor seating", "wine bar", "brunch", "small plates", "happy hour", "diner", "reservations",
           "cocktail bar", "family style", "business dinner", "anniversary", "pub", "bar seating", "gastropub", "dim sum", "hot pot", "all you can eat", "byob")
+# What is said of a place one dresses for, a little.
+DRESSED = ("date night", "date spot", "romantic", "fine dining", "upscale", "tasting menu", "cocktails", "wine list", "special occasion", "anniversary", "small plates", "steakhouse")
 # What is ruled out together with one of them: "not a cart" wants no truck either.
 SAME_KIND = {w: STREET for w in ("cart", "carts", "food cart", "food carts", "truck", "trucks", "food truck", "food trucks", "street food", "stand", "stands", "taco truck", "taco trucks")}
 SAME_KIND.update({w: STREET + ("taco shop", "taqueria", "fast food", "fast casual", "drive thru") for w in ("taco shop", "taco shops", "taco stand")})
@@ -602,12 +607,16 @@ SAME_KIND.update({w: ("bakery", "patisserie", "bakery cafe", "bagel shop", "donu
 AGAINST = {
     "loud": (("loud",), ("loud", "rowdy", "noisy"), ("quiet",), ("quiet",), 2, .01, 1),
     "very loud": (("loud",), ("loud", "rowdy", "noisy"), ("quiet",), ("quiet",), 4, .015, 2),
-    "packed": (("packed",), ("long lines", "hard to get into"), ("no wait",), ("walk in", "walk ins"), 3, .025, 2),
+    "packed": (("packed",), ("long lines", "hard to get into"), ("no wait",), ("walk in", "walk ins"), 3, .018, 2),
     "touristy": (("touristy",), ("touristy", "tourist trap", "tourist traps"), (), ("neighborhood spot", "local", "local spot"), 2, .004, 1),
-    "stuffy": (("stuffy",), ("stuffy", "pretentious", "formal"), (), ("casual", "laid back", "unpretentious", "low key"), 2, .006, 1),
+    "stuffy": (("stuffy",), ("stuffy", "pretentious", "formal"), (), ("casual", "laid back", "unpretentious", "low key", "cozy", "homey"), 2, .012, 1),
+    "formal": (("stuffy",), ("fine dining", "tasting menu", "upscale", "formal", "stuffy", "michelin", "michelin star", "jacket required"), (),
+               ("casual", "laid back", "low key", "neighborhood spot", "unpretentious"), 3, .05, 2),
     "tasting menu only": (("tasting menu only",), ("tasting menu", "chefs counter", "chefs table"), (), ("a la carte",), 2, .07, 2),
     "counter": (("no seating",), COUNTER, ("sit down",), TABLES, 2, .012, 1),
 }
+# What a cafe is asked for that others are known for as well.
+CAFE_TERMS = frozenset(("matcha", "matcha latte", "tea", "chai", "boba", "hot chocolate", "pastry", "pastries", "croissant", "croissants", "cookies", "cake", "cakes", "scones"))
 # Licences of places that serve at a counter, unless enough people speak of sitting down there.
 COUNTER_LABELS = frozenset(("Bagels/Pretzels", "Donuts", "Sandwiches", "Bakery Products/Desserts", "Coffee/Tea", "Frozen Desserts", "Hotdogs", "Hotdogs/Pretzels",
                             "Juice, Smoothies, Fruit Salads", "Sandwiches/Salads/Mixed Buffet", "Soups/Salads/Sandwiches"))
@@ -621,19 +630,19 @@ SPOILS = {
 }
 # Ruled out in so many words, and the same measure.
 SHUNNED = {
-    **dict.fromkeys(("loud", "noisy", "rowdy"), "loud"),
-    **dict.fromkeys(("crowded", "packed", "busy", "wait", "long wait", "line", "lines", "long line", "long lines"), "packed"),
+    **dict.fromkeys(("loud", "noisy", "noise", "rowdy"), "loud"),
+    **dict.fromkeys(("crowded", "crowds", "crowd", "packed", "busy", "wait", "long wait", "line", "lines", "long line", "long lines"), "packed"),
     **dict.fromkeys(("touristy", "tourist", "tourists", "tourist trap", "tourist traps"), "touristy"),
-    **dict.fromkeys(("stuffy", "pretentious", "formal", "snobby"), "stuffy"), "takeout": "counter",
+    **dict.fromkeys(("stuffy", "pretentious", "snobby"), "stuffy"), **dict.fromkeys(("formal", "fancy", "upscale", "dressy", "dress code"), "formal"), "takeout": "counter",
 }
 # Words that say little of whether a place has what is asked for, or that
 # nobody writes down: a place with beer is seldom praised for having it.
 PLAIN_TERMS = frozenset("""spicy sides corn reservations combo smoked beer beers wine drinks drink music sandwich sandwiches dessert desserts snacks appetizers
     bread cheese meat chicken beef pork fish vegetables salad sauce coffee food breakfast""".split())
 # Wishes that a place meets or does not, so that somebody has to say it does.
-TOLD_WISHES = frozenset(("byob", "dog friendly", "kid friendly", "outdoor seating", "live music", "pizza by the slice", "happy hour", "nut free"))
+TOLD_WISHES = frozenset(("byob", "dog friendly", "kid friendly", "outdoor seating", "live music", "waterfront", "rooftop", "pizza by the slice", "happy hour", "nut free"))
 # Names too wide to say what a place is like.
-WIDE = frozenset(("Asian", "East Asian", "Southeast Asian", "American", "New American", "Southern", "Bar", "Bakery", "Coffee", "Mediterranean", "Middle Eastern", "Latin American"))
+WIDE = frozenset(("Asian", "East Asian", "Southeast Asian", "American", "New American", "Southern", "Latin American"))
 # Bought at a counter anywhere: with one of these in it a wish for a birthday
 # is after a cake and not a table.
 OVER_THE_COUNTER = frozenset("""cake cakes cupcake cupcakes dessert desserts pastry pastries cookie cookies pie pies donut donuts bakery bakeries coffee cafe cafes

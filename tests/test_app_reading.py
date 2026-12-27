@@ -6,6 +6,7 @@ area by its nickname, misspell, name a place or ask for one like it.
 
 import datetime
 import unittest
+from unittest import mock
 
 import subreddits
 from app import reading
@@ -29,10 +30,11 @@ def city():
     places += [place("via carota", 900), place("via carotta", 3), place("minetta tavern", 700), place("ippudo", 500),
                place("ippudo 5th ave", 4), place("ichiran", 400), place("home", 60), place("shut cafe", 40),
                place("greek astoria", 12), place("starbucks", 80, chain=True), place("tatiana", 600), place("tadhana", 25),
-               place("best sushi", 60), place("astoria", 45), place("ramen", 6), place("burst", 90)]
+               place("best sushi", 60), place("astoria", 45), place("ramen", 6), place("burst", 90), place("tranquil", 16)]
+    places += [place(f"sweet {i}", cuisine="Bakery Products/Desserts") for i in range(6)] + [place(f"pie {i}", cuisine="Pizza") for i in range(12)]
     areas = [(f"italian {i}", "west village") for i in range(10)] + [(f"sushi {i}", "williamsburg") for i in range(10)]
     areas += [(f"taverna {i}", "astoria") for i in range(5)]
-    extra = {"price": {"italian 0": 4, "italian 1": 1, "sushi 0": 3},
+    extra = {"price": {"italian 0": 4, "italian 12": 4, "italian 1": 1, "sushi 0": 3},
              "hours": {**{f"italian {i}": WEEK for i in range(12)}, **{f"sushi {i}": LATE for i in range(10)}},
              "pinned": {}, "closed": {"shut cafe": [9, 12], "ichiran": [3, 300], "burst": [8, 12, 1, 4]},
              "heard": {"loud": {"italian 3": 5, "italian 5": 1, "italian 6": 4}, "quiet": {"italian 6": 9}, "packed": {"via carota": 60},
@@ -277,10 +279,34 @@ class Reading(unittest.TestCase):
         self.assertEqual(read("sushi in williamsburg").tell, [])
 
     def test_a_place_like_another_is_of_its_kind(self):
-        r = read("like italian 0")
-        self.assertEqual(r.similar, "italian 0")
+        with mock.patch.object(reading, "KIND", 10):
+            r = read("like italian 12")
+        self.assertEqual(r.similar, "italian 12")
         self.assertTrue({"sushi 1", "taverna 1", "italian 1"} <= r.unlike)       # italian 1 costs a quarter
         self.assertNotIn("italian 2", r.unlike)
+
+    def test_a_vegetarian_place_is_that_before_its_cuisine(self):
+        with mock.patch.object(reading, "KIND", 5):
+            r = read("like italian 0")
+        self.assertIn("italian 15", r.unlike)
+        self.assertNotIn("italian 2", r.unlike)
+
+    def test_not_a_bakery_leaves_out_those_with_the_licence(self):
+        r = read("dinner, not a bakery")
+        self.assertIn(("cuisine", "Bakery"), named(r.exclude))
+        self.assertIn("sweet 0", keys_of(r.exclude, "cuisine"))
+
+    def test_without_the_crowds_leaves_out_the_packed(self):
+        self.assertEqual(self.left_out("dinner without the crowds", "packed"), {"via carota"})
+
+    def test_an_ordinary_word_is_no_name_inside_a_sentence(self):
+        self.assertIsNone(read("a tranquil spot to read").place)
+        self.assertEqual(read("tranquil").place, "tranquil")
+
+    def test_pizza_but_not_a_slice_joint_is_after_pizza(self):
+        r = read("pizza, but not a slice joint")
+        self.assertIn(("cuisine", "Pizza"), named(r.include))
+        self.assertNotIn(("cuisine", "Pizza"), named(r.exclude))
 
     def test_a_portion_and_a_pie(self):
         self.assertEqual(read("a slice of cheesecake").include, [])

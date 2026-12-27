@@ -195,7 +195,7 @@ class Meaning:
         # or to let it into "late".
         unpriced = self.people.keys() - self.price.keys()
         dear, cheap = self.counted(lexicon.DEAR_TAGS), self.counted(lexicon.CHEAP_TAGS)
-        self.seems_dear = frozenset(k for k in unpriced if dear.get(k, 0) >= max(3, 4 * cheap.get(k, 0)))
+        self.seems_dear = frozenset(k for k in unpriced if dear.get(k, 0) >= max(2, 4 * cheap.get(k, 0)))
         self.seems_cheap = frozenset(k for k in unpriced if cheap.get(k, 0) >= max(2, 2 * dear.get(k, 0)))
         self.said_late = self._tagged(lexicon.LATE_TAGS, LATE_SHARE)
         self.said_all_night = self._tagged(lexicon.ALL_NIGHT_TAGS, LATE_SHARE)
@@ -259,14 +259,21 @@ class Meaning:
                             out[k] = n
                 return out
             bad, good = most(notes, tags), most(other_notes, other_tags)
-            # One is enough about a place that few wrote of.
-            keys = {k for k, n in bad.items() if (n >= max(least, share * self.people[k]) or n >= .03 * self.people[k])
+            # Of a place that few wrote of, one is enough to say it is a truck.
+            keys = {k for k, n in bad.items() if (n >= max(least, share * self.people[k]) or what == "counter" and n >= .03 * self.people[k])
                     and n > times * good.get(k, 0)}
             if what == "counter":
                 keys |= {k for k, label in self.official.items() if label in lexicon.COUNTER_LABELS and k in self.people
                          and good.get(k, 0) < max(2, .02 * self.people[k])}
             self._spoiled[what] = frozenset(keys)
         return self._spoiled[what]
+
+    def meatless(self):
+        """The places with no meat at all, as far as their commenters say."""
+        if "meatless" not in self._spoiled:
+            only = self.counted(("vegan", "vegetarian", "vegan restaurant", "vegetarian restaurant", "plant based"))
+            self._spoiled["meatless"] = frozenset(k for k, n in only.items() if self.official.get(k) == "Vegetarian" or n >= max(3, .15 * self.people[k]))
+        return self._spoiled["meatless"]
 
     def until(self, at):
         """The places somebody named with that hour of the night or a later
@@ -299,8 +306,8 @@ class Meaning:
         names = [n for n in self.cuisines if n not in lexicon.WIDE and place in self.cuisines[n]]
         held = [n for n in names if self.official.get(place) in lexicon.CUISINES[n][0]]
         if not held and names:
-            count = {n: self.counted(lexicon.CUISINES[n][1]).get(place, 0) for n in names}
-            held = [n for n in names if count[n] == max(count.values())]
+            count = {n: self.counted(lexicon.CUISINES[n][1] + lexicon.CUISINES[n][2]).get(place, 0) for n in names}
+            held = [n for n in names if count[n] == max(count.values()) and count[n] >= .05 * self.people[place]]
         return (held[0], self.cuisines[held[0]]) if held else None
 
     # --- cuisines

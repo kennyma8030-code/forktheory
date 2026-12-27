@@ -403,6 +403,7 @@ _TALK = [(re.compile(a), b) for a, b in (
     # "no brisket snobbery" has nothing against brisket.
     (r"\b(?:no|without|minus|zero) (?:the )?(?:\w+ )?(?:snobbery|snobs|snobbishness|attitude|pretension|pretense|pretentiousness)\b", " unpretentious "),
     (r"\b(?:an? |single |one |just a )*slices? of (?:cheese )?pizza\b", " pizza by the slice "),
+    (r"\bwithout (?:the|all the|any|so many) (?=(?:tourists?|crowds?|noise|wait|lines?|long lines?|long wait|attitude|hype|dress code|kids|influencers)\b)", " not "),
     # A portion of something else is no pizza.
     (r"\b(?:an? |single |one |just a )*slices? of (?!pizza|pepperoni|cheese pizza|sicilian|margherita|grandma)(?=\w)", " "),
     (r"\b(\d{1,2}) in the morning\b", r"\1am"), (r"\b(\d{1,2}) (?:in the (?:evening|afternoon)|at night)\b", r"\1pm"),
@@ -521,11 +522,15 @@ def _name_at(words, lx, alone):
         return key
     strange = [w for w in spelled.split() if w not in common_words() and w not in lx.known]
     if strange:
+        # "a peaceful spot" is not after the place called Peaceful.
+        if len(words) == 1 and spelled in spelled_words() and n < 40:
+            return None
         return key if n >= (3 if len(words) > 1 else 10) else None
     # "near raoul's" is said of its neighbours and makes no common word of it.
     # A place's whole name does, or one that is hardly said of anything else.
     if len(words) == 1 and spelled not in common_words() and spelled not in lx.areas and lx.term(spelled) is None \
-            and n >= max(100, 2 * lx.known[spelled]) and (key == spelled or n >= 250 and lx.known[spelled] <= 15):
+            and n >= max(100, 2 * lx.known[spelled]) and \
+            (key == spelled or n >= 250 and (lx.known[spelled] <= 15 or key.startswith(spelled + " ") and n >= 10 * lx.known[spelled])):
         return key
     # Every word is an ordinary one ("breakfast republic", "the butchers daughter"): only a name many use, and never one that is a dish.
     return key if len(words) > 1 and n >= 40 and lx.term(spelled) is None else None
@@ -1133,7 +1138,9 @@ def _rule_out(units, j, cue, r, lx):
                 units[j + n].used = True
             return True
         if len(run) == n and phrase in lexicon.SAME_KIND:
-            r.exclude.append(("tag", phrase, m.described(phrase).union(*(m.described(w) for w in lexicon.SAME_KIND[phrase]))))
+            keys, name = m.described(phrase).union(*(m.described(w) for w in lexicon.SAME_KIND[phrase])), m.cuisine_words.get(phrase)
+            # A bakery is one by its licence too, where nobody calls it that.
+            r.exclude.append(("cuisine", name, keys | m.cuisines[name]) if name else ("tag", phrase, keys))
             for v in run:
                 v.used = True
             return True
@@ -1141,7 +1148,10 @@ def _rule_out(units, j, cue, r, lx):
         # Who cannot do gluten asks for a gluten free place.
         u.kind, u.value = "diet", _GOES_WITHOUT[u.raw]
         return True
-    if u.kind == "cuisine":
+    if u.kind == "cuisine" and "slice" in u.raw:
+        # "pizza, but not a slice joint" is still after pizza.
+        r.exclude.append(("tag", u.raw, m._tagged(lexicon.WISHES["pizza by the slice"][1])))
+    elif u.kind == "cuisine":
         r.exclude.append(("cuisine", u.value, m.cuisines[u.value]))
     elif u.kind == "area" and u.raw != "msg":
         r.exclude.append(("area", m.area_label[u.value], m.areas[u.value]))
@@ -1268,11 +1278,22 @@ def _wishes(units, r, lx, now):
     _settle(r, m, out)
     _spoil(r, m, out)
     r.text, r.terms = _text(out, units, lx)
+    known = [m._tagged(t) for t in r.terms if t[0] in lexicon.CAFE_TERMS]
+    if known:
+        # A tea house known for its matcha, and a bakery with tables for its pastries.
+        r.include = [(k, name, keys.union(*known)) if (k, name) == ("cuisine", "Coffee") else (k, name, keys) for k, name, keys in r.include]
+    # Somebody at the table eats meat, so a kitchen without any is no answer.
+    if any(k[1] in ("vegetarian", "vegan") for u in out if u.kind == "text" and (k := u.value)) and _MEAT_TOO.search(" ".join(u.raw for u in units)):
+        r.exclude.append(("tag", "no meat", m.meatless()))
+        r.maybe = [f for f in r.maybe if f[0] != "diet"]        # those known for it are the meatless ones
     _tell(r, m, out)
     _akin(r, m, any(u.kind in ("cheap", "mid") and not u.used for u in units))
     _thin(r, lx)
     _say(r, m)
     r.unknown = [u.raw for u in units if u.kind == "unknown" and not u.used]
+
+
+_MEAT_TOO = re.compile(r"\b(?:(?:eats?|loves?|wants?|likes?|needs?) (?:only |mostly |basically |his |her |their )*meat|meat (?:eaters?|lovers?)|carnivores?|omnivores?|mixed (?:group|party|table|crowd))\b")
 
 
 def _tell(r, m, out):
@@ -1289,6 +1310,9 @@ def _tell(r, m, out):
             if whole != t[0] and whole not in lexicon.PLAIN_TERMS and (some := m.counted((whole,))):
                 r.tell.append(has.union(some))
     r.tell += [frozenset(m.counted(lexicon.DIETS[u.value[1]][1])) | m.diets[u.value[1]] for u in out if u.kind == "text" and u.value and u.value[0] == "diet"]
+    # A cuisine that nobody there has was made into words (_settle).
+    r.tell += [frozenset(m.counted(lexicon.CUISINES[u.value[1]][1] + lexicon.CUISINES[u.value[1]][2])) | m.cuisines[u.value[1]]
+               for u in out if u.kind == "text" and u.value and u.value[0] == "cuisine"]
     r.tell += [frozenset(m.counted(lexicon.WISHES[u.value][1])) for u in out if u.kind == "wish" and u.value in lexicon.TOLD_WISHES]
     r.tell = [has for has in r.tell if has]
     if not r.tell or not any(k == "area" for k, _, _ in r.include):
@@ -1317,17 +1341,25 @@ def _akin(r, m, cheap):
     gone, kind = set(), m.akin(r.similar)
     if kind is not None:
         left = _left(r)
-        if len(kind[1] if left is None else kind[1] & left) > ENOUGH:
+        if len(kind[1] if left is None else kind[1] & left) >= KIND:
             gone |= m.people.keys() - kind[1]
             r.notes.append(f"Only {kind[0]} places are compared with it.")
+    dressed = m.counted(lexicon.DRESSED)
+    if dressed.get(r.similar, 0) >= max(3, .02 * m.people[r.similar]):
+        left = _left(r)
+        some = frozenset(dressed) - gone if left is None else left & dressed.keys() - gone
+        if len(some) >= KIND:
+            gone |= m.people.keys() - dressed.keys()
     tier = m.price.get(r.similar) or (3 if r.similar in m.seems_dear else 1 if r.similar in m.seems_cheap else None)
     if tier is not None:
         if cheap:
-            gone |= m.dearer(max(1, tier - 1))
+            gone |= m.dearer(max(1, min(2, tier - 1)))
         elif tier >= 3:
             gone |= m.below(tier - 1)
         else:
             gone |= m.dearer(tier + 1)
+    if r.similar not in m.spoiled("counter"):
+        gone |= m.spoiled("counter")
     r.unlike = frozenset(gone)
 
 
@@ -1337,11 +1369,14 @@ def _spoil(r, m, out):
     names = [k for k, _, _ in r.exclude]
     table = not any(lexicon.OVER_THE_COUNTER & set(u.raw.split()) for u in out) and not any(k == "cuisine" and l in ("Coffee", "Bakery") for k, l, _ in r.include)
     for what in dict.fromkeys(r.against + [w for u in out if u.kind == "wish" for w in lexicon.SPOILS.get(u.value, ())]):
-        if what == "counter" and not table or what == "very loud" and "loud" in r.against:
+        if what == "counter" and not table:
             continue
         keys = m.spoiled(what)
         if keys:
-            r.exclude.append(("tag", what.removeprefix("very ") if what != "counter" else "counter service", keys))
+            label = what.removeprefix("very ") if what != "counter" else "counter service"
+            r.exclude = [f for f in r.exclude if f[:2] != ("tag", label) or not f[2] <= keys]       # "loud" says all that "very loud" does
+            if not any(f[:2] == ("tag", label) for f in r.exclude):
+                r.exclude.append(("tag", label, keys))
 
 
 def _areas_of(areas, units, m):
@@ -1371,7 +1406,7 @@ def _price(u, r, m, out):
         r.exclude.append(("price", "expensive", m.dearer(2)))
         out.append(Unit("cheap", "wish", "cheap", raw=u.raw))
     elif u.kind == "mid":
-        r.exclude.append(("price", "very expensive", m.dearer(3)))
+        r.exclude.append(("price", "very expensive", m.dearer(3) | m.seems_dear))
         out.append(Unit("reasonably priced", "wish", "reasonably priced", raw=u.raw))
     else:
         r.exclude.append(("price", "cheap", m.below(3)))
@@ -1413,6 +1448,7 @@ def _hours(r, m, now, exact, day, late, part):
 # as a term it would only speak for the few places somebody did.
 NO_TERMS = frozenset(("dinner", "lunch", "food", "meal", "night", "weeknight", "weekend", "bowl", "dishes", "dish", "menu", "restaurant", "lunch spot", "work"))
 ENOUGH = 8                   # TUNE: places a filter on a thin fact has to leave
+KIND = 30                    # TUNE: places of one kind to choose the fifteen most alike from
 FEW = 3                      # TUNE: places a cuisine has to have inside the other filters
 
 
