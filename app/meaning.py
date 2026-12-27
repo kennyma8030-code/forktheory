@@ -25,7 +25,6 @@ leave out places, all rebuilt from the comments and the lookups.
 """
 
 import collections
-import functools
 import json
 import math
 import re
@@ -223,7 +222,6 @@ class Meaning:
                 out.add(key)
         return frozenset(out)
 
-    @functools.lru_cache(256)
     def described(self, word):
         """The places described as `word`, in the singular or the plural: what
         is left out for somebody who asked for none of it."""

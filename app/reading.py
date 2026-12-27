@@ -298,6 +298,9 @@ class Lexicon:
         return None
 
     def term(self, phrase):
+        first, _, rest = phrase.partition(" ")
+        if first in ("the", "best", "good") and rest in self.m.cuisine_words:
+            return None              # "skip the italian" is no sandwich of that name
         return self.vocab.lookup(phrase, ("tag", "dish"))
 
     def people(self, key):
