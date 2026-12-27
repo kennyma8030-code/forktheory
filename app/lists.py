@@ -216,8 +216,9 @@ class Store:
             select subreddit, built_at from list_packs where format = %s
         """, (FORMAT,))} if there else {}
         loaded = self._see_beside(conn, now)
-        for sub in [s for s in self.cities if s not in packs]:
-            del self.cities[sub]
+        if any(s not in packs for s in self.cities):
+            # A new dict, not one changed under a request going through it.
+            self.cities = {s: c for s, c in self.cities.items() if s in packs}
             self._replaced()
         for sub in sorted(packs, key=lambda s: s != subreddits.HOME):
             have = self.cities.get(sub)
@@ -235,15 +236,24 @@ class Store:
                 from unnest(%s::text[]) z
             """, (zones,))}
             self.views = queries.view_health(conn, fetch_all)
-            newest = queries.facets_version(conn, fetch_value) if self.views.get("mention_weights") else None
-            behind = any(c.scored_to != newest and time.time() - c.version.timestamp() > TOO_OLD
-                         for c in self.cities.values())
+            # The newest of the packs speaks for all: a refresh may pack only
+            # the cities that changed, and a quiet city's is then old and right.
+            newest, last = self._newest(conn), max(self.cities.values(), key=lambda c: c.version, default=None)
+            behind = (last is not None and newest is not None and newest > (last.scored_to or 0)
+                      and time.time() - last.version.timestamp() > TOO_OLD)
             if behind != self._ahead:
                 self._ahead = behind
                 self._replaced()
                 log.warning("lists: the packs %s", "are hours behind the scoring views; answering from the views"
                             if behind else "have caught up with the scoring views")
         return loaded
+
+    @staticmethod
+    def _newest(conn):
+        """The newest mention the scoring layer has weighed; None without one."""
+        if not fetch_value(conn, "select to_regclass('mention_weights') is not null", default=False):
+            return None
+        return queries.facets_version(conn, fetch_value)
 
     def _load_city(self, conn, sub):
         began = time.monotonic()
@@ -258,7 +268,7 @@ class Store:
             # One that cannot be read must not stop the others; without it
             # the city is answered from the views.
             log.exception("lists: the pack of r/%s could not be read", sub)
-            self.cities.pop(sub, None)
+            self.cities = {s: c for s, c in self.cities.items() if s != sub}
             self._replaced()
             return
         self.cities = {**self.cities, sub: city}

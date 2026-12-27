@@ -209,6 +209,14 @@ class Without(MemoryCase):
         self.load()
         self.assertIsNone(lists.STORE.city(HOME))        # nobody is making packs
         self.assertTrue(self.answers())
+        # Another city's is newer and has seen the newest mention: this one
+        # is old because nothing happened in it.
+        self.q("create temp table other as select * from list_packs")
+        self.q("update other set subreddit = 'austinfood', built_at = now(), scored_to = (select max(mention_id) from mention_weights)")
+        self.q("insert into list_packs select * from other; drop table other")
+        lists.STORE.forget()
+        self.load()
+        self.assertIsNotNone(lists.STORE.city(HOME))
 
     def test_the_database_is_gone(self):
         self.load()

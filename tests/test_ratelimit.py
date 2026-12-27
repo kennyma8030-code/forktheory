@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
 
 from fakes import ROOT  # noqa: F401  (puts the repo root on sys.path)
-from app import auth, main, ratelimit
+from app import auth, main, ratelimit, ready
 from app.ratelimit import Bucket, Reads, Window
 from app.routers import admin
 
@@ -329,7 +329,7 @@ class Middleware(unittest.TestCase):
 class InTheRealApp(unittest.TestCase):
     def test_it_sits_just_inside_the_gate(self):
         order = [m.cls for m in main.app.user_middleware]      # outermost first
-        self.assertEqual(order[-2:], [auth.SignInGate, ratelimit.ReadLimit])
+        self.assertEqual(order[-3:], [auth.SignInGate, ratelimit.ReadLimit, ready.Ready])
 
 
 if __name__ == "__main__":
