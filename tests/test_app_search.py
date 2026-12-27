@@ -1396,7 +1396,8 @@ class FromARefreshToAnAnswer(FromPacks, SearchCase):
         super().setUp()
         search.forget()
         for p in (mock.patch.dict(os.environ, {"DATABASE_URL": pgtest.URL, "SEARCH_PACK_DIR": searchpack.DIR}),
-                  mock.patch.object(searchpack, "CHECK", .1)):
+                  mock.patch.object(searchpack, "CHECK", .1),
+                  mock.patch.object(search, "REQUESTS", search.Window([(100_000, 60)]))):
             p.start()
             self.addCleanup(p.stop)
         self.runs, run = [], searchpack.subprocess.run
