@@ -532,12 +532,37 @@ def summarize_once(conn, args):
     return stats.written if stats else 0
 
 
+# When the scoring files are to be built again after a failure, and how long
+# after that one to wait if it fails too: a build reads gigabytes, and most
+# failures are not cured by the half hour until the next pass.
+BUILD_RETRY = 3600
+_build = {"due": None, "wait": BUILD_RETRY}
+
+
+def build_scores(conn):
+    """Build what this deploy's scoring files define (refresh.apply_sql).
+
+    A failure is not the end of the boot: the tables the site reads are the
+    ones from before, whole, because a build works beside them and takes their
+    names at the very end. So the polls go on, and it is tried again later
+    (refresh_once). The board does not move meanwhile, which the alarm tells
+    (ops/pipeline_alerts.ts, Scores)."""
+    import refresh
+
+    _build.update(due=time.time() + _build["wait"], wait=min(_build["wait"] * 2, 86400))
+    refresh.apply_sql(conn)
+    _build.update(due=None, wait=BUILD_RETRY)
+
+
 def refresh_once(conn):
     """Take in what changed since the last pass: new mentions, a merge someone
     decided, a restaurant list loaded. Costs nothing when nothing did, but for
     once a day, when every city is scored again for the decay
     (refresh.refresh_views)."""
     import refresh
+
+    if _build["due"] and time.time() >= _build["due"]:
+        build_scores(conn)
 
     # Serial plan on purpose: Railway's Postgres container has a small
     # /dev/shm, and a parallel refresh of entity_leaderboard dies on it with
@@ -868,8 +893,7 @@ def main():
     # Builds the scoring tables whose SQL changed with this deploy, beside
     # the ones the site is reading, and nothing when none did. What changed
     # while the poller was down is waiting for the first chores pass.
-    import refresh
-    refresh.apply_sql(conn)
+    _, conn = _step("build of the scores", build_scores, conn)
 
     # Which cities are polled, and which are swept. Polling a city stores
     # what it says from now on, ~2,500 comments a day for the six beyond

@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
+from pydantic import Field
 
 from .. import ratelimit, search
 from ..city import Sub
@@ -77,7 +78,9 @@ def query(
             summary="The rest of the comments a search result counts")
 def comments(
     sub: Sub,
-    ids: Annotated[list[int], Query(min_length=1, max_length=50, description=(
+    # No longer than a bigint: a longer number is no comment's, and the
+    # database refuses it as an error.
+    ids: Annotated[list[Annotated[int, Field(ge=0, lt=1 << 63)]], Query(min_length=1, max_length=50, description=(
         "mention ids from a result's `mention_ids`, at most 50 a request"))],
 ):
     """A result shows its first few comments and names more of them in

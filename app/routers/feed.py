@@ -9,11 +9,10 @@ from typing import Annotated, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from .. import feeds, lists
+from .. import feeds, lists, pagecache
 from ..city import Sub
 from ..db import connection
 from ..models import Feed
-from ..ready import Answer
 from .ledger import said
 
 router = APIRouter()
@@ -58,12 +57,12 @@ def feed(
         if held:
             return held.response(request.headers)
 
-    def read():
-        with connection() as conn:
-            return feeds.read(conn, sub, q, places_only, before, after, limit)
+    def read(conn):
+        return feeds.read(conn, sub, q, places_only, before, after, limit)
     # The pages below the first are the same for everyone who scrolls that far.
+    # Kept with the places' pages and not with the lists, because they too show
+    # comments, and those are dropped when one is found deleted.
     if q is None and before:
-        held = lists.serve(request, sub, lambda: Answer(read().model_dump_json().encode("utf-8")))
-        if held:
-            return held
-    return read()
+        return pagecache.serve(request, ("feed", sub, before, places_only, limit), read)
+    with connection() as conn:
+        return read(conn)

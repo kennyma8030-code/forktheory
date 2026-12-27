@@ -33,7 +33,7 @@ interface Props {
  * when they could not be read, there is nothing here, not even a heading.
  */
 export function Similar({ entityKey, name, ready, onOpen }: Props) {
-  const read = useFetch(`${currentCity()}|${entityKey}`, () => api.similar(entityKey));
+  const read = useFetch<SimilarPlace[]>(`${currentCity()}|${entityKey}`, (_, show) => api.similar(entityKey, show));
   const places = read.current ? read.data : null;
   const [asked, setAsked] = useState<SimilarPlace | null>(null);
   const shown = useLinger(asked, FOLD_MS);

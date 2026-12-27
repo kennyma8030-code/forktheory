@@ -22,6 +22,12 @@ is the only thing here that touches the database, and it never holds a search
 up: until a city is loaded current() says None and search.py uses the live
 tables, and after that an old copy serves until the new one is ready.
 
+It also looks whether the packs are as new as the scores, and which places have
+been taken off the site since they were made (_see). An old pack still serves:
+what search counts is who said what, which a day does not change as it does a
+score, and the live tables know no meaning. But it shows no place that is gone,
+and /healthz says how old it is (trouble).
+
 A city nobody has searched for IDLE seconds gives its memory back (_rest), its
 codes and its vocabulary: the memory of the site is paid by the hour, and the
 next search there has both again in a tenth of a second.
@@ -109,7 +115,7 @@ class City:
 
     def __init__(self, sub, version, serve, runs=(), joined=None, vocab=None):
         self.sub, self.version, self.vocab = sub, version, vocab
-        self.used, self.rested = time.monotonic(), 0.0
+        self.used, self.rested, self.left = time.monotonic(), 0.0, 0.0       # by a search; _rest, its files, all of it
         self.files = set()
         self.a = a = serve
         self.places = len(a["place_people"])
@@ -149,8 +155,9 @@ class City:
             one = np.zeros(self.places, bool)
             one[[self.index[k] for k in keys if k in self.index]] = True
             ok &= one
-        if exclude:
-            ok[[self.index[k] for k in exclude if k in self.index]] = False
+        for keys in (exclude, hidden(self.sub)):
+            if keys:
+                ok[[self.index[k] for k in keys if k in self.index]] = False
         return ok
 
     def show(self, place):
@@ -171,7 +178,8 @@ class City:
         """{mention id: place} for those of `mention_ids` this city counts."""
         ids = np.asarray(mention_ids, np.int64)
         rows = np.flatnonzero(np.isin(self.a["m_id"], ids))
-        return {int(self.a["m_id"][m]): int(self.a["m_place"][m]) for m in rows}
+        ok = self.allowed(chains=True)
+        return {int(self.a["m_id"][m]): int(self.a["m_place"][m]) for m in rows if ok[self.a["m_place"][m]]}
 
     # -- words
 
@@ -372,7 +380,7 @@ class City:
         """One page of the mentions by_words counts for a place, in the order
         its first ones were named in."""
         ok = np.zeros(self.places, bool)
-        ok[place] = True
+        ok[place] = self.allowed(chains=True)[place]
         m, _ = self.typed(words, ok, False, need)
         ids = {}
         for row, comment in self._liked(m):
@@ -512,26 +520,72 @@ def _uncache(path):
             os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
 
 
+SUM = 4                           # bytes at the end of a file: the checksum of those before
+
+
 def write(path, data):
-    """Whole or not at all: another process may be looking for it."""
+    """Whole or not at all: another process may be looking for it. Nothing is
+    left of one there was no room for."""
     tmp = f"{path}.{os.getpid()}"
-    with open(tmp, "wb") as f:
-        f.write(data)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+            f.write(zlib.crc32(data).to_bytes(SUM, "little"))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def sound(path):
+    """Whether the file is there and is what write() was given. A disk can
+    lose a page of a file and leave its length as it was; opened as it is, it
+    would answer every search with nonsense and nobody would know."""
+    try:
+        with open(path, "rb") as f:
+            left, crc = os.fstat(f.fileno()).st_size - SUM, 0
+            while left > 0:
+                part = f.read(min(left, 1 << 20))
+                if not part:
+                    return False
+                crc, left = zlib.crc32(part, crc), left - len(part)
+            good = left == 0 and f.read() == crc.to_bytes(SUM, "little")
+    except FileNotFoundError:
+        return False
+    if not good:
+        log.warning("search file %s is damaged and is made again", os.path.basename(path))
+    return good
 
 
 @contextmanager
-def one_at_a_time(name):
+def one_at_a_time(name, wait=None):
     """Held while files are made, so that two processes starting together
-    fetch each file once. A lock of the system's, gone with its holder."""
+    fetch each file once. A lock of the system's, gone with its holder.
+    `wait`: go on without it after so many seconds, for a request. Both make
+    the same file then, and either is right."""
+    os.makedirs(DIR, exist_ok=True)
     with open(os.path.join(DIR, name), "a+") as f:
         try:
             import fcntl
-            fcntl.flock(f, fcntl.LOCK_EX)
         except ImportError:                 # Windows: both fetch, and both are right
-            pass
+            fcntl = None
+        if fcntl is not None and wait is None:
+            fcntl.flock(f, fcntl.LOCK_EX)
+        elif fcntl is not None:
+            until = time.monotonic() + wait
+            while True:
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= until:
+                        break
+                    time.sleep(0.05)
         yield
 
 
@@ -560,6 +614,28 @@ _first = threading.Event()        # set once every city was tried
 _coming = {}                      # sub -> Event, for a city whose first data is on its way here
 _listeners = []
 _resters = []
+_again = {}                       # sub -> (version, tries, when to try again) of one that could not be loaded
+AGAIN_AT_MOST = 3600.0
+_hidden = {}                      # sub -> the places of its pack that are not to be shown any more
+_behind = {}                      # sub -> how its pack is behind the scores, for people to read
+_missing = ()                     # the cities that are packed and not here
+_unseen = None                    # why the packs could not be looked for, if so
+
+
+def hidden(sub):
+    """The places taken off the site since the city was packed, by key."""
+    return _hidden.get(sub, frozenset())
+
+
+def trouble():
+    """What is not as it should be with search, a sentence each, for /healthz.
+    Nothing where this process does not watch (a test, a script)."""
+    if _thread is None or _stop.is_set():
+        return []
+    out = [_unseen] if _unseen else []
+    if _missing:
+        out.append("search answers by words, from the views, for " + ", ".join(f"r/{s}" for s in _missing))
+    return out + [f"search: {why}" for _, why in sorted(dict(_behind).items())]
 
 
 def current(sub):
@@ -590,10 +666,10 @@ def put(city):
 
 
 def forget():
-    """For tests, which swap databases under a running process."""
-    _cities.clear()
-    _files.clear()
-    _coming.clear()
+    """For tests, which swap databases under a running process, and for the
+    process that makes the files of one city after another."""
+    for kept_here in (_cities, _files, _coming, _again, _hidden, _behind):
+        kept_here.clear()
 
 
 def _versions(conn):
@@ -610,6 +686,15 @@ def _versions(conn):
             runs.setdefault(sub, []).append((run, v))
     return {sub: (v, packs[(sub, "vocab")], tuple(runs.get(sub, ())))
             for (sub, part), v in packs.items() if part == "serve" and (sub, "vocab") in packs}
+
+
+def _have(path):
+    """Whether the file is there to be used. One already open here was looked
+    at then; one that somebody deleted since is not there."""
+    if not os.path.exists(path):
+        _files.pop(path, None)
+        return False
+    return path in _files or sound(path)
 
 
 def _open(path):
@@ -638,16 +723,16 @@ def _load(conn, sub, version, pause):
     join_at = path(f"join2.{serve_v}.{zlib.crc32(repr((codec.version, runs_v)).encode()):08x}")
     with one_at_a_time(f"lock.{sub}"):
         for at, part, v in ((serve_at, "serve", serve_v), (vocab_at, "vocab", vocab_v)):
-            if not os.path.exists(at):
+            if not _have(at):
                 write(at, zlib.decompress(fetch(pack, (sub, part, FORMAT, v))[0]))
         for at, (run, v) in zip(runs_at, runs_v):
-            if not os.path.exists(at):
+            if not _have(at):
                 write(at, run_file(*fetch("""select ids, codes from search_codes
                                               where subreddit = %s and codec = %s and run = %s and version = %s""",
                                            (sub, codec.version, run, v))))
                 time.sleep(pause)
         serve, runs = _open(serve_at), [_open(p) for p in runs_at]
-        if runs and not os.path.exists(join_at):
+        if runs and not _have(join_at):
             write(join_at, join(serve, runs, codec, pause))
     joined = _open(join_at) if runs else None
     city = City(sub, version, serve, runs, joined, vocab_at)
@@ -655,10 +740,21 @@ def _load(conn, sub, version, pause):
     return city
 
 
-def vocab_rows(city):
-    """The rows of the city's vocabulary (search.vocabulary_rows)."""
-    with open(city.vocab, "rb") as f:
-        return json.loads(f.read())
+def vocab_rows(city, conn=None):
+    """The rows of the city's vocabulary (search.vocabulary_rows). With a
+    connection they come from the database, for when the file is gone: None
+    where a refresh has replaced them there."""
+    if conn is None:
+        if not sound(city.vocab):
+            raise FileNotFoundError(city.vocab)
+        with open(city.vocab, "rb") as f:
+            return json.loads(f.read()[:-SUM])
+    with conn.cursor() as cur:
+        cur.execute("""select data from search_packs
+                       where subreddit = %s and part = 'vocab' and format = %s and version = %s""",
+                    (city.sub, FORMAT, city.version[1]))
+        row = cur.fetchone()
+    return None if row is None else json.loads(zlib.decompress(row[0]))
 
 
 _unused = {}                      # path -> when it was first seen that no city here needs it
@@ -685,8 +781,8 @@ def _tidy():
 
 
 def _prepare(version):
-    """Have another process fetch and make the files, once for the two that
-    serve the site. It takes seconds of work that would otherwise be taken
+    """Have another process fetch and make the files, once for all that serve
+    the site. It takes seconds of work that would otherwise be taken
     from whatever requests are answered here meanwhile, and memory that this
     process would keep holes of. Whatever goes wrong there, sync() makes here
     what is missing."""
@@ -700,7 +796,7 @@ def _prepare(version):
         except FileNotFoundError:
             pass
         try:
-            done = subprocess.run([sys.executable, "-m", "app.searchprep"], timeout=600, capture_output=True,
+            done = subprocess.run([sys.executable, "-m", "app.searchprep", *sorted(version)], timeout=600, capture_output=True,
                                   cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         except (OSError, subprocess.SubprocessError) as e:
             log.warning("search data is made in the web process: %s", type(e).__name__)
@@ -716,12 +812,14 @@ def sync(conn, pause=0.0, helper=False, only=None):
     is there. A city that fails keeps its old copy and holds up no other.
     `helper`: leave the making of files to processes of their own. `only`:
     one city, for such a process."""
+    global _missing
     os.makedirs(DIR, exist_ok=True)
     versions = _versions(conn)
     if only is not None:
         versions = {sub: v for sub, v in versions.items() if sub == only}
     stale = [s for s in sorted(versions, key=lambda s: (s != subreddits.HOME, s))
-             if s not in _cities or _cities[s].version != versions[s]]
+             if (s not in _cities or _cities[s].version != versions[s] or not _whole(_cities[s]))
+             and not (s in _again and _again[s][0] == versions[s] and time.monotonic() < _again[s][2])]
     gone = [s for s in _cities if s not in versions]
     for sub in gone:
         del _cities[sub]
@@ -729,7 +827,7 @@ def sync(conn, pause=0.0, helper=False, only=None):
     changed = []
     try:
         if stale and helper:
-            _prepare(versions)
+            _prepare({sub: versions[sub] for sub in stale})
         for sub in stale:
             city = None
             try:
@@ -742,6 +840,12 @@ def sync(conn, pause=0.0, helper=False, only=None):
                     raise
                 conn.rollback()
                 city = None
+                # Each try fetches the city whole again, so a disk that stays
+                # full, say, is not asked every CHECK seconds.
+                tries = _again[sub][1] + 1 if sub in _again and _again[sub][0] == versions[sub] else 1
+                _again[sub] = (versions[sub], tries, time.monotonic() + min(AGAIN_AT_MOST, CHECK * 2 ** tries))
+            else:
+                _again.pop(sub, None)
             if city is None:
                 _discard(sub)               # after the exception is gone, which still held its files
             else:
@@ -758,9 +862,67 @@ def sync(conn, pause=0.0, helper=False, only=None):
             _coming.pop(sub).set()
         if changed or gone:
             memory.give_back()
+        _missing = tuple(s for s in versions if s not in _cities)
         _first.set()
     _tidy()
     return changed
+
+
+def _whole(city):
+    """Whether the files a city was loaded from are still there."""
+    return all(os.path.exists(p) for p in city.files if p in _files or p == city.vocab)
+
+
+TOO_OLD = 3 * 3600.0              # as app/lists.py has it: longer than any refresh takes
+
+
+def _see(conn):
+    """How far the packs are behind the scores, and which of their places are
+    not on the site any more. A place that is excluded is gone at once,
+    whenever the next refresh is; one that was merged into another or found
+    closed, once the scores have moved on without the pack."""
+    with conn.cursor() as cur:
+        cur.execute("select to_regclass('excluded_entities') is not null, "
+                    "to_regclass('scoring_clock') is not null and to_regclass('serving_cities') is not null")
+        exclusions, clock = cur.fetchone()
+        gone = {}
+        if exclusions:
+            cur.execute("select subreddit, entity_key from excluded_entities")
+            for sub, key in cur.fetchall():
+                gone.setdefault(sub, set()).add(key)
+        behind, late = {}, []
+        if clock:
+            cur.execute("""
+                select k.subreddit, extract(epoch from now() - k.as_of), coalesce(c.failures, 0), coalesce(c.distrusted, false)
+                from scoring_clock k
+                left join serving_cities c on c.area = 'search' and c.subreddit = k.subreddit
+                where c.scored_at is distinct from k.as_of or c.distrusted
+            """)
+            for sub, age, failures, distrusted in cur.fetchall():
+                if sub not in _cities:
+                    continue
+                if age > TOO_OLD:
+                    behind[sub] = f"r/{sub} is {age / 3600:.0f} hours behind the scores"
+                elif failures or distrusted:
+                    behind[sub] = f"r/{sub} could not be packed after the last refresh"
+                late += [sub] if sub in behind else []
+        for sub in late:
+            cur.execute("select entity_key from entity_leaderboard where subreddit = %s and not coalesce(closed, false)",
+                        (sub,))
+            there = {k for k, in cur.fetchall()}
+            a = _cities[sub].a
+            if there:                       # an empty board is one that is being made, not one without places
+                gone.setdefault(sub, set()).update(
+                    k for k in _texts(a["place_key"], a["place_key_at"]) if k not in there)
+    conn.commit()
+    for sub in sorted(behind.keys() - _behind.keys()):
+        log.warning("search: %s", behind[sub])
+    for held, new in ((_behind, behind), (_hidden, {s: frozenset(g) for s, g in gone.items()})):
+        for sub in set(held) - set(new):
+            del held[sub]
+        for sub, value in new.items():
+            if held.get(sub) != value:      # the same object for as long as it says the same: it keys answers
+                held[sub] = value
 
 
 def _discard(sub):
@@ -777,7 +939,7 @@ def _discard(sub):
                 pass
 
 
-def _rest(city):
+def _rest(city, files_only=False):
     """Give back the memory of a city nobody searches: its files', and of
     what was made from them. Its next search has it all back in a twentieth
     of a second."""
@@ -787,37 +949,50 @@ def _rest(city):
             f.rest()
         elif os.path.exists(path):
             _uncache(path)
-    city._keys = city._index = None
     city.rested = time.monotonic()
+    if files_only:
+        return
+    city._keys = city._index = None
+    city.left = city.rested
     for fn in _resters:
         fn(city.sub)
 
 
 def _rest_those_unused():
-    """Cities nobody searched for IDLE seconds, and those past WARM however
-    lately they were."""
-    now, room, tired = time.monotonic(), WARM, []
+    """Cities nobody searched for IDLE seconds, and the files of those past
+    WARM however lately they were. Only the files: letting go of the words of
+    a city that is being searched, to read them again a moment later, left
+    holes in this process's memory that were larger than the words."""
+    now, room, tired = time.monotonic(), WARM, False
     for city in sorted(_cities.values(), key=lambda c: -c.used):
-        if city.sub == subreddits.HOME or city.used < city.rested:
+        if city.sub == subreddits.HOME:
             continue
-        room -= sum(os.path.getsize(p) for p in city.files if p in _files)
-        if now - city.used >= IDLE or room < 0:
-            tired.append(city)
-    for city in tired:
-        _rest(city)
+        if now - city.used >= IDLE:
+            if city.left < city.used:
+                _rest(city)
+                tired = True
+        elif city.rested < city.used:
+            room -= sum(os.path.getsize(p) for p in city.files if p in _files and os.path.exists(p))
+            if room < 0:
+                _rest(city, files_only=True)
     if tired:
         memory.give_back()
 
 
 def _watch(connect):
+    global _unseen
     down = 0
     while not _stop.is_set():
         try:
             conn = connect()
             try:
                 # In no hurry once the process answers requests.
+                with conn.cursor() as cur:
+                    cur.execute("set statement_timeout = '60s'")
+                conn.commit()
                 sync(conn, pause=0.05 if _first.is_set() else 0.0, helper=True)
-                down = 0
+                _see(conn)
+                down, _unseen = 0, None
             finally:
                 conn.close()
             _rest_those_unused()
@@ -826,6 +1001,7 @@ def _watch(connect):
             # with what it has. Said once, not every CHECK seconds.
             _first.set()
             down += 1
+            _unseen = "search could not look for new data" + ("" if _cities else " and answers by words, from the views")
             if down == 1:
                 log.warning("search data not checked: %s: %s", type(e).__name__, str(e).strip()[:200])
         _stop.wait(CHECK)

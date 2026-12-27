@@ -357,7 +357,7 @@ class Meaning:
             for f, n in v.items():
                 if n >= enough and (said[f] >= AREA_PEOPLE or f in labels):
                     areas[f].add(key)
-        pins = geo.pins(sub)
+        pins = {k: rows for k, rows in geo.pins(sub).items() if rows}
         for f, keys in self._around(areas, pins, votes).items():
             areas[f] |= keys
         for p in places:

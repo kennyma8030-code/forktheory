@@ -65,6 +65,30 @@ active one. A build step that is skipped rather than failed is different:
 `/healthz` reads the database and never looks at the page, so the deploy comes
 up with a working API and the 503 above at every page path.
 
+## What a visit downloads, and when
+
+A request to the server is a trip across the country, so what counts is how
+many of them wait for each other. In the order they happen:
+
+1. `index.html`, with `src/early.ts` built into it by `plugins.js`. Before
+   anything else has been fetched it asks for everything the address opens on
+   (`src/lib/paths.ts` `firstReads`), the list first. The client
+   (`src/api/client.ts`) then takes those answers instead of asking again.
+   A read added to the first screen belongs in `firstReads` too; an address
+   that differs in one letter is a different answer, asked for twice.
+2. The entry bundle: the frame, the list and the search. Beside it, where the
+   connection has room, the map's own files, which are three times its size.
+3. Once the list is up (`src/hooks/useAhead.ts`): the panels left out of the
+   bundle (`later` in `src/App.tsx`) and the city's names for the search.
+
+A returning reader is shown what they were last sent while the server is asked
+whether it still holds (`src/lib/keep.ts`). The store is the browser's own
+HTTP cache, so an answer marked `no-store` is never shown this way.
+
+The styles of the panels stay in the main stylesheet (`src/styles/parts.ts`),
+because their order decides between them. The build leaves a `.br` and a `.gz`
+beside every file, which `app/pages.py` sends as they are.
+
 ## The map
 
 One MapLibre map stays in the page behind the landing page and in a city's

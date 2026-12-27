@@ -1,4 +1,5 @@
-"""The pages about places a worker answered lately, kept as they were sent.
+"""The pages about places a worker answered lately, kept as they were sent,
+and those of the live feed: every page that holds comments.
 
 People open the same places: the ones at the top of a list, the one in a
 link someone shared. A page about a place changes only when the scores are
@@ -17,25 +18,20 @@ have. So a permalink outlives the discovery that its comment was deleted by
 no more than those seconds. What the version does not cover (a summary, a
 phone number looked up, how long ago "30 days" was) is at most TTL old.
 
-Every answer carries an ETag, so a browser that has the page already is told
-so in a few bytes (304). `no-cache` means "ask before using what you have",
-not "do not keep it"; the site can be behind a password, so nothing between
-the browser and here may keep it at all.
+They are kept finished, as the lists' answers are (ready.Answer).
 
 Without those tables nothing is kept and every request is answered
 from the database, as before there was a cache.
 """
 
-import gzip
-import hashlib
 import threading
 import time
 
 import psycopg2
-from fastapi import Response
 
 from .db import PoolTimeout, connection, fetch_all
 from .rankcache import RankCache
+from .ready import Answer
 
 VERSION_TTL = 3.0
 # How long an old version may be used when the database cannot say what the
@@ -109,26 +105,6 @@ def _versions():
         _reading.release()
 
 
-class _Kept:
-    """One answer as it goes out: its compressed bytes and their tag."""
-
-    __slots__ = ("body", "etag")
-
-    def __init__(self, model):
-        raw = model if isinstance(model, bytes) else model.model_dump_json().encode("utf-8")
-        # mtime=0, or the same answer would compress to different bytes each
-        # second. Level 6 is within 1% of 9 here and three times as fast.
-        self.body = gzip.compress(raw, compresslevel=6, mtime=0)
-        self.etag = f'W/"{hashlib.blake2b(raw, digest_size=12).hexdigest()}"'
-
-
-def _knows(if_none_match, etag):
-    """Whether the browser's copy is this one. Compared weakly, as the header
-    is for (RFC 9110, 13.1.2)."""
-    tags = [t.strip().removeprefix("W/") for t in (if_none_match or "").split(",")]
-    return "*" in tags or etag.removeprefix("W/") in tags
-
-
 def serve(request, key, make, keep=True):
     """The answer to `request` as a Response: the kept one for `key`, or
     make(conn), a pydantic model or JSON bytes, kept from now on. `key` is the
@@ -136,7 +112,8 @@ def serve(request, key, make, keep=True):
     are the route's own and are never kept."""
     def fresh():
         with connection() as conn:
-            return _Kept(make(conn))
+            made = make(conn)
+        return Answer(made if isinstance(made, bytes) else made.model_dump_json().encode("utf-8"))
 
     now = version(key[1]) if keep else None
     if now is None:
@@ -144,11 +121,6 @@ def serve(request, key, make, keep=True):
     else:
         key = (now, *key)
         page = PAGES.get(key, fresh, on_timeout=fresh)
-        if len(page.body) > MAX_BYTES:
+        if len(page.packed) > MAX_BYTES:
             PAGES.discard(key)
-    headers = {"ETag": page.etag, "Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"}
-    if _knows(request.headers.get("if-none-match"), page.etag):
-        return Response(status_code=304, headers=headers)
-    if "gzip" in request.headers.get("accept-encoding", ""):
-        return Response(page.body, media_type="application/json", headers={**headers, "Content-Encoding": "gzip"})
-    return Response(gzip.decompress(page.body), media_type="application/json", headers=headers)
+    return page.response(request.headers)

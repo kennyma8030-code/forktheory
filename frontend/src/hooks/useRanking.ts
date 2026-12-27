@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, boardsPath, forgetPage, ledgerParams, ledgerPath, peekPage } from "../api/client";
+import { api, forgetPage, peekPage } from "../api/client";
 import type { BoardResponse, LedgerItem, LedgerResponse, PinRow, RatingLines, WindowDays } from "../api/types";
+import { boardsPath, ledgerParams, rankingPath } from "../lib/paths";
 import { NO_TAIL, RANKING_PAGE, hasMore, sharesFirstPage, withPage, type Tail } from "../lib/paging";
 import { poolToDraw } from "../lib/pins";
 import { sortOf } from "../lib/sorts";
@@ -44,6 +45,7 @@ export interface Ranking extends Ranked {
   poolNumbered: boolean;
   /** Whether the list goes on past the rows loaded so far. */
   hasMore: boolean;
+  /** The next page is on its way, or waits for today's first one. */
   loadingMore: boolean;
   /** Why the next page did not arrive. The rows already shown stay. */
   moreError: string | null;
@@ -87,32 +89,25 @@ function shaped(d: BoardResponse | LedgerResponse): Ranked {
   return r;
 }
 
-/** Where `route`'s ranking is asked for: the path, which is also what the shared first page is kept under. */
-function pathOf(route: Route, offset: number, bbox = ""): string {
-  const sort = sortOf(route.sort);
-  const window = route.window ?? sort.window;
-  return sort.board
-    ? boardsPath(sort.board, window, route, RANKING_PAGE, offset, bbox)
-    : ledgerPath(ledgerFilters(route, window), RANKING_PAGE, offset, bbox);
-}
-
 /** One page of `route`'s ranking, kept to the map area `bbox` if one is
  *  given. The first page of a freshly opened city, with no area, is shared
- *  with whoever else asks for it (api/client.ts). */
-export async function readRanking(route: Route, offset: number, signal?: AbortSignal, bbox = ""): Promise<Ranked> {
+ *  with whoever else asks for it (api/client.ts). `show` is handed the page
+ *  as it was on an earlier visit, while today's is read. */
+export async function readRanking(route: Route, offset: number, signal?: AbortSignal, bbox = "", show?: (kept: Ranked) => void): Promise<Ranked> {
   const sort = sortOf(route.sort);
   const window = route.window ?? sort.window;
   const share = sharesFirstPage(offset, bbox, isDefault(route));
+  const kept = show && ((d: BoardResponse | LedgerResponse) => show(shaped(d)));
   if (sort.board) {
-    return shaped(await api.boards(sort.board, window, route, signal, RANKING_PAGE, route.city, offset, share, bbox));
+    return shaped(await api.boards(sort.board, window, route, signal, RANKING_PAGE, route.city, offset, share, bbox, kept));
   }
-  return shaped(await api.ledger(ledgerFilters(route, window), signal, RANKING_PAGE, route.city, offset, share, bbox));
+  return shaped(await api.ledger(ledgerFilters(route, window), signal, RANKING_PAGE, route.city, offset, share, bbox, kept));
 }
 
 /** The first page, if the landing page has already read it. */
 function readyRanking(route: Route, bbox: string): Ranked | undefined {
   if (!sharesFirstPage(0, bbox, isDefault(route))) return undefined;
-  const d = peekPage<BoardResponse | LedgerResponse>(pathOf(route, 0), route.city);
+  const d = peekPage<BoardResponse | LedgerResponse>(rankingPath(route, 0), route.city);
   return d && shaped(d);
 }
 
@@ -138,11 +133,11 @@ export function useRanking(route: Route, enabled: boolean, bbox = ""): Ranking {
   const list = `${route.city}|${query}`;
   const key = enabled ? `${list}|${bbox}|${attempt}` : null;
 
-  const page = (offset: number, signal: AbortSignal) => readRanking(route, offset, signal, bbox);
+  const page = (offset: number, signal: AbortSignal, show?: (kept: Ranked) => void) => readRanking(route, offset, signal, bbox, show);
   const pageRef = useRef(page);
   pageRef.current = page;
 
-  const state = useFetch<Ranked>(key, (signal) => page(0, signal), () => readyRanking(route, bbox));
+  const state = useFetch<Ranked>(key, (signal, show) => page(0, signal, show), () => readyRanking(route, bbox));
   // The same list's places for the map, asked for beside its first page. A
   // page is fifty rows of a list of thousands, and pins for those alone lie
   // in a heap on the best-known streets and leave the rest of the map bare.
@@ -153,8 +148,8 @@ export function useRanking(route: Route, enabled: boolean, bbox = ""): Ranking {
   // ask is usually cached, and the map should not stay on a page of pins.
   const [pinTry, setPinTry] = useState<{ key: string | null; n: number }>({ key: null, n: 0 });
   const tries = pinTry.key === key ? pinTry.n : 0;
-  const placed = useFetch<PinRow[]>(key && `${key}#${tries}`, (signal) =>
-    (sort.board ? api.boardPins(sort.board, route, signal, bbox) : api.ledgerPins(filters, signal, bbox)));
+  const placed = useFetch<PinRow[]>(key && `${key}#${tries}`, (signal, show) =>
+    (sort.board ? api.boardPins(sort.board, route, signal, bbox, show) : api.ledgerPins(filters, signal, bbox, show)));
   useEffect(() => {
     if (!placed.error || !key || tries >= PIN_RETRIES) return;
     const t = setTimeout(() => setPinTry({ key, n: tries + 1 }), PIN_RETRY_MS);
@@ -173,11 +168,13 @@ export function useRanking(route: Route, enabled: boolean, bbox = ""): Ranking {
 
   const first = state.current && state.data && !state.error ? state.data : null;
   const tail = first && more.key === key ? more.tail : NO_TAIL;
+  // A page from an earlier visit is not built on: the ones after it are
+  // today's, and its own rows may be about to change places with them.
   const further = first !== null && hasMore(first.items.length, tail);
   const loadingMore = more.key === key && more.loading;
 
   const loadMore = useCallback(() => {
-    if (!first || !key || !further || loadingMore) return;
+    if (!first || !key || !further || loadingMore || state.refreshing) return;
     ctl.current?.abort();
     const c = new AbortController();
     ctl.current = c;
@@ -190,7 +187,7 @@ export function useRanking(route: Route, enabled: boolean, bbox = ""): Ranking {
         if (!c.signal.aborted) setMore({ key, tail, loading: false, error: e instanceof Error ? e.message : String(e) });
       },
     );
-  }, [first, key, further, loadingMore, tail]);
+  }, [first, key, further, loadingMore, tail, state.refreshing]);
 
   // The previous list only while this one is loading in the same city, and
   // never after a failure: nothing may sit under a heading it was not ranked for.
@@ -202,7 +199,7 @@ export function useRanking(route: Route, enabled: boolean, bbox = ""): Ranking {
   // Only the whole city's first page is shared: a list kept to an area
   // never read it, and dropping it would send the whole city back to the API.
   forget.current = () => {
-    if (sharesFirstPage(0, bbox, isDefault(route))) forgetPage(pathOf(route, 0), route.city);
+    if (sharesFirstPage(0, bbox, isDefault(route))) forgetPage(rankingPath(route, 0), route.city);
   };
   const retry = useCallback(() => {
     forget.current();
@@ -219,6 +216,6 @@ export function useRanking(route: Route, enabled: boolean, bbox = ""): Ranking {
   return {
     items, total: tail.total ?? shown.total, lines: shown.lines, lead: shown.items, pool, poolNumbered, areaRows: shown.areaRows, list,
     window, current: state.current, loading: state.loading, error: state.error, retry,
-    hasMore: further, loadingMore, moreError: more.key === key ? more.error : null, loadMore,
+    hasMore: further, loadingMore: loadingMore || state.refreshing, moreError: more.key === key ? more.error : null, loadMore,
   };
 }

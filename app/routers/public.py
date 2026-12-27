@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Query, Request
 
 import subreddits
 
-from .. import hoods, lists, queries
+from .. import hoods, lists, queries, searchpack
 from ..city import Sub
 from ..db import connection, fetch_all, fetch_one, fetch_value, get_conn
 from ..models import (Algo, City, Facets, Health, HoodGroup, LeaderboardQuery, LeaderboardRow,
@@ -242,8 +242,11 @@ def healthz():
     time read all of it. `database` is then whether it answered when it was
     last looked at, a few seconds ago.
     """
+    search = searchpack.trouble()
     held = lists.health()
     if held is not None:
+        if search:
+            held.status, held.detail = "degraded", "; ".join([*([held.detail] if held.detail else []), *search])
         return held
     with connection() as conn:
         views = queries.view_health(conn, fetch_all)
@@ -251,10 +254,10 @@ def healthz():
         rows = (fetch_value(conn, "select count(*) from entity_leaderboard", (), default=0)
                 if ready else None)
     return Health(
-        status="ok" if ready else "degraded",
+        status="ok" if ready and not search else "degraded",
         database=True,
         views_populated=views,
         leaderboard_rows=rows,
-        detail=None if ready else "entity_leaderboard is missing or unpopulated -- "
-                                  "run python refresh.py --apply",
+        detail="; ".join([*([] if ready else ["entity_leaderboard is missing or unpopulated -- "
+                                              "run python refresh.py --apply"]), *search]) or None,
     )

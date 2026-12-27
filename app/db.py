@@ -16,7 +16,7 @@ inside libpq -- so the threads genuinely overlap instead of queueing. An
 `async def` holding a blocking psycopg2 call would stall the whole event loop
 and every other request sharing the process.
 
-Forty threads and ten connections means a burst can have more requests than
+Forty threads and twenty connections means a burst can have more requests than
 connections. psycopg2's pool does not wait for one to come back: getconn
 raises PoolError the moment all of them are out, which turned every burst
 into a run of 500s. So checkout goes through a semaphore sized to the pool,
@@ -25,6 +25,7 @@ told 503 (PoolTimeout), which a client can retry.
 """
 
 import os
+import socket
 import threading
 import time
 from contextlib import contextmanager
@@ -36,13 +37,13 @@ from psycopg2.pool import ThreadedConnectionPool
 
 import db as pipeline_db          # DATABASE_URL + the .env loader already live there
 
-POOL_MAX = int(os.environ.get("DB_POOL_MAX", "10"))
+POOL_MAX = int(os.environ.get("DB_POOL_MAX", "20"))
 # psycopg2's pool keeps at most POOL_MIN connections idle and CLOSES every
 # other one as it comes back, so a minimum of 1 meant nearly every concurrent
 # request paid a fresh TCP + TLS + backend fork -- the cost this module exists
 # to avoid. Defaulting it to the maximum keeps them all warm. The price is
-# opening POOL_MAX connections per worker at boot (2 x 10 of the database's
-# 100), which the sizing above already budgets for.
+# opening POOL_MAX connections per worker at boot (20 of the database's
+# 100, for the one worker there is), which the sizing above already budgets for.
 POOL_MIN = min(int(os.environ.get("DB_POOL_MIN", str(POOL_MAX))), POOL_MAX)
 # How long a request waits for a connection before answering 503.
 POOL_TIMEOUT = float(os.environ.get("DB_POOL_TIMEOUT", "5"))
@@ -108,6 +109,7 @@ def open_pool():
 
 def close_pool():
     global _pool, _slots
+    KEEPER.close()
     with _lock:
         if _pool is not None:
             _pool.closeall()
@@ -195,6 +197,79 @@ def connection(timeout=None):
             pool.putconn(conn, close=bool(conn.closed))
         finally:
             slots.release()
+
+
+class _Told(_Conn):
+    """A connection that knows when its current statement was begun: fetch_all
+    and its like open a cursor for each."""
+
+    begun = 0.0
+
+    def cursor(self, *args, **kwargs):
+        self.begun = time.monotonic()
+        return super().cursor(*args, **kwargs)
+
+
+class OwnConnection:
+    """One connection kept apart from the pool, for a thread that must not be
+    held up for good by a database that has stopped answering.
+
+    The statement timeout is the server's to keep, and a server that hangs
+    keeps nothing: the caller would wait inside libpq until it came back, and
+    with it whatever the thread was there to notice. So a statement that has
+    had `patience` seconds has its socket shut from this side, and fails like
+    any lost connection. Not for the pool's connections: a visitor's request
+    is given up on by the visitor."""
+
+    def __init__(self, patience=STATEMENT_TIMEOUT_MS / 1000 + 5):
+        self.patience = patience
+        self._conn = None
+
+    @contextmanager
+    def __call__(self):
+        conn = self._conn
+        if conn is None or conn.closed:
+            conn = self._conn = psycopg2.connect(
+                pipeline_db.DATABASE_URL, connection_factory=_Told, options=_options(),
+                connect_timeout=max(2, int(self.patience)))
+            conn.autocommit = True
+        done = threading.Event()
+        watch = threading.Thread(target=self._watch, args=(conn, done), name="own connection", daemon=True)
+        watch.start()
+        try:
+            yield conn
+        except Exception:
+            # Whatever state it was left in, the next look starts afresh.
+            self._conn = None
+            done.set()
+            watch.join()
+            conn.close()
+            raise
+        finally:
+            done.set()
+            watch.join()        # or it could shut a socket that is someone else's by then
+
+    def _watch(self, conn, done):
+        active = psycopg2.extensions.TRANSACTION_STATUS_ACTIVE
+        while not done.wait(min(1.0, self.patience / 4)):
+            if conn.info.transaction_status == active and time.monotonic() - conn.begun > self.patience:
+                line = socket.socket(fileno=conn.fileno())
+                try:
+                    line.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                finally:
+                    line.detach()       # libpq's to close
+                return
+
+    def close(self):
+        conn, self._conn = self._conn, None
+        if conn is not None:
+            conn.close()
+
+
+# What the lists' keeper reads through (app/lists.py).
+KEEPER = OwnConnection()
 
 
 def get_conn():

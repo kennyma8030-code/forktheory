@@ -13,7 +13,7 @@ test("a repeated need is one filter, as the API reads it", async () => {
 
 test("fetchView labels data with the key it was loaded for", () => {
   const settled: FetchInner<string> = { key: "a", data: "A", dataKey: "a", error: null, loading: false };
-  assert.deepEqual(fetchView(settled, "a"), { data: "A", dataKey: "a", current: true, error: null, loading: false });
+  assert.deepEqual(fetchView(settled, "a"), { data: "A", dataKey: "a", current: true, error: null, loading: false, refreshing: false });
 
   // The render after the key changed, before the effect has run.
   const v = fetchView(settled, "b");
@@ -22,7 +22,7 @@ test("fetchView labels data with the key it was loaded for", () => {
 
   // An error is reported for its own key only, and leaves no data behind.
   const failed: FetchInner<string> = { key: "b", data: null, dataKey: null, error: "500", loading: false };
-  assert.deepEqual(fetchView(failed, "b"), { data: null, dataKey: null, current: false, error: "500", loading: false });
+  assert.deepEqual(fetchView(failed, "b"), { data: null, dataKey: null, current: false, error: "500", loading: false, refreshing: false });
   assert.equal(fetchView(failed, "c").error, null);
   assert.equal(fetchView(failed, "c").loading, true);
 
