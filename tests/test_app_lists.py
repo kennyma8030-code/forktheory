@@ -469,6 +469,13 @@ class Fresh(MemoryCase):
         self.load()
         url = "/api/ledger/entity?key=alpha&window=365"
         self.assertEqual(self.client.get(url).json()["price_tier"], "$$")
+        still = mock.patch.object(ready.ANSWERS, "clock", return_value=time.time())
+        still.start()
+        self.addCleanup(still.stop)
+
+        def price():
+            return next(i["price_tier"] for i in self.client.get("/api/ledger?window=365").json()["items"] if i["entity_key"] == "alpha")
+        self.assertEqual(price(), "$$")
         self.addCleanup(self.q, "update restaurant_details set value = '$$' where field = 'price_tier'")
         self.q("update restaurant_details set value = '$$$' where field = 'price_tier'")
         self.q("select pg_stat_force_next_flush()")
@@ -477,8 +484,17 @@ class Fresh(MemoryCase):
         lists.STORE._beside_at -= lists.BESIDE_EVERY
         self.load()
         self.assertEqual(self.client.get(url).json()["price_tier"], "$$$")
+        # And no list that was kept goes on saying the old one, a second later
+        # or in the same (the clock stands still here).
+        self.assertEqual(price(), "$$$")
 
     def test_a_new_pack_drops_only_its_own_citys_answers(self):
+        # The other two reasons to drop an answer are kept out of it: the
+        # clock's next step, and a small table written to by another case.
+        for what in (mock.patch.object(ready.ANSWERS, "clock", return_value=time.time()),
+                     mock.patch.object(lists, "BESIDE_EVERY", 1e9), mock.patch.object(lists, "BESIDE_AT_LEAST", 1e9)):
+            what.start()
+            self.addCleanup(what.stop)
         self.load()
         url = "/api/ledger?window=365"
         self.client.get(url)

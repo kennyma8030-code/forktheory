@@ -144,6 +144,14 @@ class WireCase(unittest.TestCase):
         self.assertNotIn("content-encoding", again.headers)
         self.assertEqual(self.client.get("/api/finished", headers=PLAIN).json(), LONG)
 
+    def test_what_is_sent_in_two_forms_says_so(self):
+        # A cache on the way would otherwise hand the packed one to a client
+        # that cannot read it. What was kept says it itself (app/ready.py).
+        done = ready.Answer(json.dumps(LONG).encode())
+        for headers in ({"accept-encoding": "gzip"}, {}):
+            self.assertEqual(done.response(headers).headers["vary"], "Accept-Encoding")
+        self.assertNotIn("vary", ready.Answer(b"{}").response({}).headers)
+
     def test_a_browser_that_has_it_is_told_so(self):
         for headers in (GZIP, PLAIN):
             first = self.client.get("/api/long", headers=headers)

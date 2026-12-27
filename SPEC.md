@@ -539,6 +539,17 @@ dropping the tables loses only the time to build them, a few minutes.
   has said nothing for 30 seconds, make `/healthz` say `degraded` and name the
   city or the cause, with status 200: restarting a worker would lose what it
   holds.
+* **A database that hangs** (`app/db.py`) keeps no thread for long: a
+  connection is made in 4 seconds or not at all, a statement unanswered 2
+  seconds past its own time limit has its socket shut from this side, and
+  whoever comes next is told 503 at once until one request in every 2 seconds
+  finds it back. At most 48 requests are at the database or waiting for it, of
+  140 threads, so what is held here is always answered, and `/healthz` within
+  2 seconds in every state.
+* **The admin's refresh** is a row in `refresh_request`, which the poller looks
+  at every 30 seconds and which it runs. The site only asks: the work takes
+  more memory than its container has. Without that table, on an older poller,
+  the answer is that the next pass will take it.
 * **A deleted comment** leaves the feed's first page at the next look (five
   seconds), and the pages below with the places' pages (`app/pagecache.py`).
 * **To check** a change on a copy of the real data:

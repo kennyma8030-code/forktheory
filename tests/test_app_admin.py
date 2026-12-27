@@ -1,15 +1,21 @@
 """The admin refresh: the site asks for it and the poller does it."""
 
+import http.client
 import io
+import threading
 import time
+import unittest
 from contextlib import redirect_stdout
 from unittest import mock
+
+import uvicorn
+from fastapi import BackgroundTasks
 
 from apptest import AppCase
 import pgtest
 import poller
 import refresh
-from app import locks
+from app import locks, main
 from app.routers import admin
 
 
@@ -83,3 +89,35 @@ class AdminRefresh(AppCase):
         r = self.post()
         self.assertFalse(r["started"])
         self.assertIn("next pass", r["detail"])
+
+
+class AfterTheAnswer(unittest.TestCase):
+    def test_a_background_task_of_the_app_holds_no_answer_up(self):
+        """Through every middleware there is, on a real socket: one that keeps
+        an answer until its route is done keeps it until the task is."""
+        go = threading.Event()
+
+        def slow(tasks: BackgroundTasks):
+            tasks.add_task(go.wait, 20)
+            return {"ok": True}
+
+        routes = main.app.router.routes
+        main.app.add_api_route("/api/made-up-for-a-test", slow, methods=["GET", "POST"])
+        routes.insert(0, routes.pop())
+        self.addCleanup(routes.pop, 0)
+        server = uvicorn.Server(uvicorn.Config(main.app, port=0, log_level="warning", lifespan="off"))
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        while not server.started:
+            time.sleep(0.02)
+        try:
+            port = server.servers[0].sockets[0].getsockname()[1]
+            for method in ("GET", "POST"):
+                asked = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                asked.request(method, "/api/made-up-for-a-test")
+                self.assertEqual(asked.getresponse().read(), b'{"ok":true}')
+                asked.close()
+        finally:
+            go.set()
+            server.should_exit = True
+            thread.join(10)
