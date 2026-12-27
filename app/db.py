@@ -25,6 +25,7 @@ told 503 (PoolTimeout), which a client can retry.
 """
 
 import os
+import socket
 import threading
 import time
 from contextlib import contextmanager
@@ -108,6 +109,7 @@ def open_pool():
 
 def close_pool():
     global _pool, _slots
+    KEEPER.close()
     with _lock:
         if _pool is not None:
             _pool.closeall()
@@ -195,6 +197,79 @@ def connection(timeout=None):
             pool.putconn(conn, close=bool(conn.closed))
         finally:
             slots.release()
+
+
+class _Told(_Conn):
+    """A connection that knows when its current statement was begun: fetch_all
+    and its like open a cursor for each."""
+
+    begun = 0.0
+
+    def cursor(self, *args, **kwargs):
+        self.begun = time.monotonic()
+        return super().cursor(*args, **kwargs)
+
+
+class OwnConnection:
+    """One connection kept apart from the pool, for a thread that must not be
+    held up for good by a database that has stopped answering.
+
+    The statement timeout is the server's to keep, and a server that hangs
+    keeps nothing: the caller would wait inside libpq until it came back, and
+    with it whatever the thread was there to notice. So a statement that has
+    had `patience` seconds has its socket shut from this side, and fails like
+    any lost connection. Not for the pool's connections: a visitor's request
+    is given up on by the visitor."""
+
+    def __init__(self, patience=STATEMENT_TIMEOUT_MS / 1000 + 5):
+        self.patience = patience
+        self._conn = None
+
+    @contextmanager
+    def __call__(self):
+        conn = self._conn
+        if conn is None or conn.closed:
+            conn = self._conn = psycopg2.connect(
+                pipeline_db.DATABASE_URL, connection_factory=_Told, options=_options(),
+                connect_timeout=max(2, int(self.patience)))
+            conn.autocommit = True
+        done = threading.Event()
+        watch = threading.Thread(target=self._watch, args=(conn, done), name="own connection", daemon=True)
+        watch.start()
+        try:
+            yield conn
+        except Exception:
+            # Whatever state it was left in, the next look starts afresh.
+            self._conn = None
+            done.set()
+            watch.join()
+            conn.close()
+            raise
+        finally:
+            done.set()
+            watch.join()        # or it could shut a socket that is someone else's by then
+
+    def _watch(self, conn, done):
+        active = psycopg2.extensions.TRANSACTION_STATUS_ACTIVE
+        while not done.wait(min(1.0, self.patience / 4)):
+            if conn.info.transaction_status == active and time.monotonic() - conn.begun > self.patience:
+                line = socket.socket(fileno=conn.fileno())
+                try:
+                    line.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                finally:
+                    line.detach()       # libpq's to close
+                return
+
+    def close(self):
+        conn, self._conn = self._conn, None
+        if conn is not None:
+            conn.close()
+
+
+# What the lists' keeper reads through (app/lists.py).
+KEEPER = OwnConnection()
 
 
 def get_conn():

@@ -114,6 +114,14 @@ class RankCache:
         with self._lock:
             self._entries.pop(key, None)
 
+    def drop(self, of):
+        """Forget every entry whose key `of` says yes to, for values made from
+        something that has been replaced: they would never be asked for again
+        and stay until pushed out."""
+        with self._lock:
+            for key in [k for k in self._entries if of(k)]:
+                del self._entries[key]
+
     def _fresh(self, key):
         """The (computed_at, value) cached for `key` if it has not expired,
         else None. Call with self._lock held."""
