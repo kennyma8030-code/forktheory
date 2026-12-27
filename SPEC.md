@@ -342,10 +342,16 @@ scores are ordinary tables rebuilt from them, a city at a time.
   Decay moves no place past another in the same city by volume: every place
   fades by the same factor. What a day moves is the pull of the city mean on
   an aspect, and the mentions that leave a window (momentum's 14 to 365 days,
-  the rating's 365). @@DECAY@@
+  the rating's 365). Measured on December 27,
+  2026 over all seven cities, a day alone changed no place's rank by volume
+  and no aspect score by more than 0.0013; it changed 42 rising or falling
+  marks (536 were showing), 28 of 7,455 badges and 9 flags. After a week those
+  are 184, 85 and 79, which is why a day is the longest a city waits.
 - **A file that changed is built beside the live tables** (`refresh.apply_sql`,
   every poller boot): in the schema `scoring_next`, then swapped in by one
-  transaction of a few milliseconds. `scoring_mentions.sql` is the only file
+  transaction of a few milliseconds. If a build fails the tables before it stay,
+  and the poller polls on and tries again after an hour, then two
+  (`poller.build_scores`). `scoring_mentions.sql` is the only file
   that reads the raw tables, so a change to a formula in `scoring.sql` or
   `scoring_v2.sql` rebuilds from `mention_weights`. Changing what the board
   reads (`live_mentions`, `read_version`) builds everything again.
