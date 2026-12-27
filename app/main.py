@@ -16,7 +16,6 @@ psycopg2 -- a blocking call on the event loop stalls every request in the
 process.
 """
 
-import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -27,13 +26,12 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from . import auth, memory, ratelimit
+from . import auth, lists, memory, ratelimit, ready
 from .db import PoolTimeout, close_pool, open_pool
 from .pages import Pages
 from .routers import auth as auth_routes
 from .routers import admin, extraction, feed, ledger, me, password, public, restaurants, search
 from .routers import ask as ask_routes
-from .shared import Keep, Shared
 from .wire import Wire
 
 # Before the first request starts the first thread (app/memory.py).
@@ -57,24 +55,6 @@ Every score clicks through to the comments that produced it, at
 """.strip()
 
 
-# The answers every reader shares (app/shared.py).
-KEEP = Keep()
-
-# What the bare address asks for as it opens, and then what its search is
-# answered from, with the parameters in the page's own order, since an
-# answer is found again only under the very same address
-# (frontend/src/lib/paths.ts firstReads).
-FIRST_SCREEN = [
-    ("/api/ledger", {"algo": "v1", "category": "top", "window": 365, "limit": 50}),
-    ("/api/ledger/pins", {"algo": "v1", "category": "top", "window": 365}),
-    ("/api/facets", {"places": "true"}),
-    ("/api/neighborhoods", {}),
-    ("/api/cities", {}),
-    ("/api/names", {"v": 3}),
-    ("/api/search/vocabulary", {}),
-]
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Fail at boot rather than on the first request, so a bad DATABASE_URL is
@@ -89,11 +69,9 @@ async def lifespan(app: FastAPI):
     else:
         log.warning("sign-in gate: OFF, the site is public (its variables are not set)")
     log.info("read limit: %s (RATE_LIMIT)", ratelimit.MODE)
-    # Behind the first requests rather than before them: a worker that is up
-    # answers, however slow the database is just now.
-    warming = asyncio.create_task(KEEP.warm(app, FIRST_SCREEN))
+    lists.STORE.start()
     yield
-    warming.cancel()
+    lists.STORE.stop()
     close_pool()
 
 
@@ -105,20 +83,18 @@ app = FastAPI(
 )
 
 # The middleware added last is the outermost, so a request meets CORS, then
-# Wire, then the sign-in gate, then the read limit, then Shared, then the
-# routes. The gate
-# is inside CORS on purpose: CORS answers a preflight itself, which carries no
+# Wire, then the sign-in gate, then the read limit, then Ready, then the
+# routes. The gate is inside CORS on purpose: CORS answers a preflight itself, which carries no
 # cookie and so could never pass the gate, and it puts its headers on the
 # gate's 401, which a page on another origin could not otherwise read. With
 # its variables unset the gate passes everything through (app/auth.py). The
 # read limit is inside the gate so that only requests let in are counted
-# (app/ratelimit.py). Wire, which packs an answer and tells a browser it has
-# it already (app/wire.py), is outside both: nothing it says is said before
-# the gate has let the request in, and a caller's place is free again before
-# the download starts. Shared, which holds the answers that are everybody's
-# (app/shared.py), is inside both, so that being kept is never a way past
-# either.
-app.add_middleware(Shared, keep=KEEP)
+# (app/ratelimit.py). Wire, which finishes what a route says (app/wire.py), is
+# outside both: nothing it says is said before the gate has let the request
+# in, and a caller's place is free again before the download starts. Ready,
+# which holds the lists' answers finished (app/ready.py), is inside both, so
+# that being kept is never a way past either.
+app.add_middleware(ready.Ready)
 app.add_middleware(ratelimit.ReadLimit)
 app.add_middleware(auth.SignInGate)
 app.add_middleware(Wire)

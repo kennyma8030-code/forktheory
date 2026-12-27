@@ -51,6 +51,12 @@ def locations(sub, entity_key):
             for lat, lng, address, borough in _LOCATIONS.get(sub, {}).get(entity_key, ())]
 
 
+def pins(sub):
+    """{entity key: its locations as rows, [lat, lng, ...], the pinned one
+    first} for a whole city: for a caller that wants thousands of them."""
+    return _LOCATIONS.get(sub, {})
+
+
 def parse_box(text):
     """`west,south,east,north` in degrees, as the map's visible area is sent
     (?bbox=), checked and returned as four floats; ValueError says what is

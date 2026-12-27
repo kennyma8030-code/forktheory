@@ -3,18 +3,19 @@ not sent twice, and sent only once the route has let go of everything. And the
 built page's files (app/pages.py). No database."""
 
 import gzip
+import json
 import os
 import tempfile
 import unittest
 from unittest import mock
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.testclient import TestClient
 from starlette.responses import Response
 
 from fakes import ROOT  # noqa: F401  (puts the repo root on sys.path)
-from app import pages, wire
+from app import pages, ready, wire
 
 LONG = [{"entity_key": f"place {n}", "mentions": n} for n in range(200)]
 GZIP = {"Accept-Encoding": "gzip"}
@@ -42,6 +43,12 @@ class WireCase(unittest.TestCase):
         @app.get("/api/kept")
         def kept():
             return JSONResponse(LONG, headers={"Cache-Control": "public, max-age=300"})
+
+        done = ready.Answer(json.dumps(LONG).encode())
+
+        @app.get("/api/finished")
+        def finished(request: Request):
+            return done.response(request.headers)
 
         @app.get("/api/named")
         def named():
@@ -72,14 +79,13 @@ class WireCase(unittest.TestCase):
             return JSONResponse(LONG)
 
         inner = app
-        self.packed = wire.Packed()
 
         async def outer(scope, receive, send):
             async def told(message):
                 if message["type"] == "http.response.body":
                     events.append("sent")
                 await send(message)
-            await wire.Wire(inner, self.packed)(scope, receive, told)
+            await wire.Wire(inner)(scope, receive, told)
         self.client = TestClient(outer)
 
     def test_a_long_answer_is_packed_and_still_the_answer(self):
@@ -101,11 +107,15 @@ class WireCase(unittest.TestCase):
         self.assertNotIn("content-encoding", r.headers)
         self.assertEqual(r.json(), {"ok": True})
 
-    def test_the_same_answer_is_packed_once(self):
-        with mock.patch.object(wire, "pack", wraps=wire.pack) as pack:
-            for _ in range(3):
-                self.assertEqual(self.client.get("/api/long", headers=GZIP).json(), LONG)
-        self.assertEqual(pack.call_count, 1)
+    def test_what_comes_finished_is_left_as_it_is(self):
+        with mock.patch.object(wire, "pack", side_effect=AssertionError("packed twice")), \
+                mock.patch.object(wire, "etag_of", side_effect=AssertionError("named twice")):
+            r = self.client.get("/api/finished", headers=GZIP)
+            self.assertEqual((r.json(), r.headers["content-encoding"]), (LONG, "gzip"))
+            again = self.client.get("/api/finished", headers={**GZIP, "If-None-Match": r.headers["etag"]})
+        self.assertEqual((again.status_code, again.content), (304, b""))
+        self.assertNotIn("content-encoding", again.headers)
+        self.assertEqual(self.client.get("/api/finished", headers=PLAIN).json(), LONG)
 
     def test_a_browser_that_has_it_is_told_so(self):
         for headers in (GZIP, PLAIN):
@@ -144,16 +154,6 @@ class WireCase(unittest.TestCase):
         self.assertNotIn("content-encoding", r.headers)
         self.assertNotIn("etag", r.headers)
         self.assertGreater(self.events.count("sent"), 2)
-
-    def test_what_is_kept_packed_has_a_limit(self):
-        kept = wire.Packed(limit=10)
-        kept.put("a", b"12345")
-        kept.put("b", b"12345")
-        kept.get("a")
-        kept.put("c", b"12345")
-        self.assertEqual([kept.get(k) is not None for k in "abc"], [True, False, True])
-        kept.put("d", b"12345678901")
-        self.assertIsNone(kept.get("d"))
 
 
 class PagesCase(unittest.TestCase):

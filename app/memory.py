@@ -22,6 +22,15 @@ HEAPS = 2
 BIG = 128 * 1024
 
 
+def give_back():
+    """Hand what has been let go of back to the system: after a load that
+    needed far more than it leaves behind (app/lists.py)."""
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
+
+
 def keep_small():
     """Called once, before any thread is started. Does nothing where the C
     library is not glibc. Returns whether it did."""

@@ -10,14 +10,16 @@ all of them about the trip to the browser and none about what it says:
   * It names an API answer by its bytes (ETag), and answers 304 to a browser that
     already holds the same ones. The data moves a few times a day, so most of
     what a returning reader asks for is what they were sent last time.
-  * It compresses, and keeps what it compressed under that name. The same few
-    answers go out again and again, and packing the longest of them (the city's
-    names, over a megabyte) takes longer than looking everything up. Starlette's
-    own gzip packs each answer afresh, and on the event loop, where every other
-    request of the process waits for it.
+  * It compresses what is not compressed already, a long answer in a thread:
+    Starlette's own gzip does it on the event loop, where every other request
+    of the process waits for it.
   * It says the browser may keep the answer but has to ask before using it,
     where the route said nothing. Without that a browser may keep nothing at
     all, and the page has nothing to draw while it asks (frontend/src/lib/keep.ts).
+
+It keeps nothing. The answers worth keeping come to it finished, packed and
+named by the functions below (ready.Answer), from the two places that keep
+them: the lists' (app/ready.py) and the places' (app/pagecache.py).
 
 An answer a route sends in pieces (Ask's stream of words) goes straight
 through, untouched.
@@ -25,8 +27,6 @@ through, untouched.
 
 import gzip
 import hashlib
-import threading
-from collections import OrderedDict
 
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
@@ -38,38 +38,6 @@ MIN_SIZE = 1024
 THREAD_SIZE = 64 * 1024
 # Level 9 is five times slower than 6 and saves two or three percent.
 LEVEL = 6
-# What one worker keeps of its packed answers, in bytes. The longest is about
-# 0.2 MB and a list about 25 KB, so this is every city's names and pins and
-# some hundreds of places.
-KEPT_BYTES = 6 * 1024 * 1024
-
-
-class Packed:
-    """Compressed answers by the name of what they hold, the least recently
-    used dropped first once they take more than `limit` bytes together. The
-    name is a digest of the answer, so an entry can never be out of date."""
-
-    def __init__(self, limit=KEPT_BYTES):
-        self.limit = limit
-        self._by = OrderedDict()
-        self._size = 0
-        self._lock = threading.Lock()
-
-    def get(self, name):
-        with self._lock:
-            packed = self._by.get(name)
-            if packed is not None:
-                self._by.move_to_end(name)
-            return packed
-
-    def put(self, name, packed):
-        with self._lock:
-            if len(packed) > self.limit or name in self._by:
-                return
-            self._by[name] = packed
-            self._size += len(packed)
-            while self._size > self.limit:
-                self._size -= len(self._by.popitem(last=False)[1])
 
 
 def accepts(header, coding):
@@ -103,14 +71,10 @@ def keepable(control):
     return ", ".join(parts if said & {"max-age", "no-cache"} else [*parts, "no-cache"])
 
 
-def name_of(body):
-    """What an answer is called: the same bytes always have the same name."""
-    return hashlib.blake2b(body, digest_size=16).hexdigest()
-
-
 def etag_of(body):
-    # Weak, because the packed and the plain answer share it.
-    return f'W/"{name_of(body)}"'
+    """What an answer is called: the same bytes have the same name whichever
+    worker sends them. Weak, because the packed and the plain one share it."""
+    return f'W/"{hashlib.blake2b(body, digest_size=12).hexdigest()}"'
 
 
 def pack(body):
@@ -125,9 +89,8 @@ def _compressible(content_type):
 
 
 class Wire:
-    def __init__(self, app, packed=None):
+    def __init__(self, app):
         self.app = app
-        self.packed = packed or Packed()
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -172,12 +135,11 @@ class Wire:
         packable = (len(body) >= MIN_SIZE and "content-encoding" not in headers
                     and _compressible(headers.get("content-type")))
 
-        name = name_of(body) if named or packable else None
         if named:
             headers["Cache-Control"] = keepable(headers.get("cache-control"))
             etag = headers.get("etag")
             if etag is None:
-                etag = headers["ETag"] = f'W/"{name}"'
+                etag = headers["ETag"] = etag_of(body)
             if matches(asked.get("if-none-match"), etag):
                 for gone in ("content-length", "content-type", "content-encoding"):
                     if gone in headers:
@@ -191,11 +153,7 @@ class Wire:
         if packable:
             headers.add_vary_header("Accept-Encoding")
             if accepts(asked.get("accept-encoding"), "gzip"):
-                packed = self.packed.get(name)
-                if packed is None:
-                    packed = await run_in_threadpool(pack, body) if len(body) >= THREAD_SIZE else pack(body)
-                    self.packed.put(name, packed)
-                body = packed
+                body = await run_in_threadpool(pack, body) if len(body) >= THREAD_SIZE else pack(body)
                 headers["Content-Encoding"] = "gzip"
                 headers["Content-Length"] = str(len(body))
         await send({**start, "headers": headers.raw})

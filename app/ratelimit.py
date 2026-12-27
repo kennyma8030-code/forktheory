@@ -235,8 +235,9 @@ def kind_of(method, path, query_string=b""):
         # every mention of the city.
         return "heavy" if says("topic") else "read"
     if place and not part:
-        # The workings take a mean over the whole city; the site's own page
-        # leaves them out (routers/restaurants.py detail).
+        # The workings add up every mention of the place, and during a refresh
+        # may take a mean over the whole city (queries.aspect_detail). The
+        # site's own page leaves them out (routers/restaurants.py detail).
         off = query.get("workings", [""])[-1].strip().lower() in ("false", "0", "no", "off", "f", "n")
         return "read" if off else "heavy"
     return "read"
