@@ -43,6 +43,10 @@ TAG_PEOPLE = 2
 # A place is taken for closed when three say so and they are a third of all
 # who wrote since. Of 63 judged pairs with such a place one was a good answer. TUNE
 GONE_PEOPLE, GONE_SHARE, GONE_SURE = 3, .3, .5
+# Eight people in one thread can all be wrong together, or speak of one branch.
+# What nearly all said in one week stands only while hardly anybody writes
+# about the place afterwards without a word of it.                        TUNE
+WEEK, GONE_AFTER = 7 * 86400, .25
 TELLING = .67            # the middle place over all seven cities
 LATE_SHARE = .04         # TUNE: few say "late night" even of a place open until four
 TAG_SHARE = 0.10
@@ -71,7 +75,9 @@ def extra_rows(conn, sub, said, fetch_all, fetch_value):
     price    {entity_key: 1 to 4}, the researched tier
     hours    {entity_key: its week}, as load_details.py checked it
     pinned   {entity_key: neighborhood}, from place_labels
-    closed   {entity_key: [people who call it closed, people who wrote since]}
+    closed   {entity_key: [people who call it closed, people who wrote since,
+             those of the first outside the week most did so in, people who
+             wrote after the last of them without a word of it]}
     """
     price, hours, pinned = {}, {}, {}
     if fetch_value(conn, "select to_regclass('restaurant_details') is not null", default=False):
@@ -111,7 +117,11 @@ def _closed(said):
             # The first quarter, as percentile_disc has it.
             times = np.sort(when[says])
             since = times[max(0, -(-len(times) // 4) - 1)]
-            out[said.keys[p]] = [closers, int(len(np.unique(who[when >= since])))]
+            week, last = times // WEEK, times[-1] + WEEK
+            most = np.bincount(week - week[0]).argmax() + week[0]
+            apart = closers - len(np.unique(who[says][when[says] // WEEK == most]))
+            out[said.keys[p]] = [closers, int(len(np.unique(who[when >= since]))), int(apart),
+                                 int(len(np.unique(who[(when > last) & ~says])))]
     return out
 
 
@@ -173,8 +183,7 @@ class Meaning:
         self.hours = {k: v for k, v in (extra.get("hours") or {}).items() if k in self.people}
         self.diets = {name: self._tagged(tags) | self._labelled(places, labels)
                       for name, (_, tags, labels) in lexicon.DIETS.items()}
-        self.gone = frozenset(k for k, (shut, since) in (extra.get("closed") or {}).items()
-                              if shut >= (GONE_PEOPLE if shut < GONE_SURE * since else 2) and shut >= GONE_SHARE * since)
+        self.gone = frozenset(k for k, said in (extra.get("closed") or {}).items() if _gone(*said))
         # Only one place in five has a known price or known hours. For the
         # rest what people call it says enough to leave it out of "cheap",
         # or to let it into "late".
@@ -343,6 +352,12 @@ class Meaning:
 
     def shut_on(self, day):
         return frozenset(k for k, week in self.hours.items() if not week.get(DAYS[day]))
+
+
+def _gone(shut, since, apart=2, after=0):
+    """Whether what people say of a place's closing is enough to leave it out."""
+    return (shut >= (GONE_PEOPLE if shut < GONE_SURE * since else 2) and shut >= GONE_SHARE * since
+            and (apart > max(1, GONE_AFTER * shut) or after <= max(1, GONE_AFTER * shut)))
 
 
 def _plain(text):
