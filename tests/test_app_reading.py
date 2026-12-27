@@ -171,6 +171,12 @@ class Reading(unittest.TestCase):
     def test_an_allergy_comes_with_a_word_of_care(self):
         self.assertTrue(any("ask the restaurant" in n for n in read("shellfish allergy ramen").notes))
 
+    def test_what_is_ordered_at_a_place_tells_its_price(self):
+        # "sushi 7" has no known price and is called fine dining; "italian 5" neither.
+        dear = keys_of(read("cheap sushi").exclude, "price")
+        self.assertIn("sushi 7", dear)
+        self.assertNotIn("italian 5", dear)
+
     def test_misspelled_words(self):
         r = read("omikase in willamsburg")
         self.assertEqual((named(r.include), r.text), ([("area", "Williamsburg")], "omakase"))

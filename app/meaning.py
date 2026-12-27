@@ -44,7 +44,6 @@ TAG_PEOPLE = 2
 # who wrote since. Of 63 judged pairs with such a place one was a good answer. TUNE
 GONE_PEOPLE, GONE_SHARE, GONE_SURE = 3, .3, .5
 TELLING = .67            # the middle place over all seven cities
-SEEMS_SHARE = .15        # TUNE: of the people who tag a place, for its price
 LATE_SHARE = .04         # TUNE: few say "late night" even of a place open until four
 TAG_SHARE = 0.10
 ALONE_SHARE = 0.5
@@ -180,8 +179,9 @@ class Meaning:
         # rest what people call it says enough to leave it out of "cheap",
         # or to let it into "late".
         unpriced = self.people.keys() - self.price.keys()
-        self.seems_dear = (self._tagged(lexicon.DEAR_TAGS, SEEMS_SHARE) - self._tagged(lexicon.CHEAP_TAGS, SEEMS_SHARE)) & unpriced
-        self.seems_cheap = (self._tagged(lexicon.CHEAP_TAGS, SEEMS_SHARE) - self._tagged(lexicon.DEAR_TAGS, SEEMS_SHARE)) & unpriced
+        dear, cheap = self.counted(lexicon.DEAR_TAGS), self.counted(lexicon.CHEAP_TAGS)
+        self.seems_dear = frozenset(k for k in unpriced if dear.get(k, 0) >= max(3, 4 * cheap.get(k, 0)))
+        self.seems_cheap = frozenset(k for k in unpriced if cheap.get(k, 0) >= max(2, 2 * dear.get(k, 0)))
         self.said_late = self._tagged(lexicon.LATE_TAGS, LATE_SHARE)
         self.said_all_night = self._tagged(lexicon.ALL_NIGHT_TAGS, LATE_SHARE)
 

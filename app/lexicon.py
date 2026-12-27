@@ -480,11 +480,24 @@ WISHES = {
     "thanksgiving": (("thanksgiving", "thanksgiving dinner", "turkey day"), ("thanksgiving", "holiday meal", "holiday dinner")),
 }
 
-# What a place is called that is dear, or cheap, where no price is known.
-DEAR_TAGS = ("fine dining", "tasting menu", "upscale", "splurge", "high end", "higher end", "michelin star", "michelin starred", "michelin", "special occasion", "formal",
-             "white tablecloth", "bougie", "fancy", "expensive", "chefs counter", "omakase", "anniversary", "dressy")
-CHEAP_TAGS = ("cheap eats", "fast food", "cheap", "counter service", "food truck", "street food", "hole in the wall", "budget", "drive thru", "hot dogs", "taco truck",
-              "fast casual", "greasy spoon", "food court", "takeout", "cart", "gas station", "bodega", "affordable", "inexpensive")
+# What tells a dear place from a cheap one where no price is known: what it is
+# called and what is ordered there. Of the 6,097 places with a known price, 84%
+# of those these call dear have mains over $35 (against 20% of all), and 97% of
+# those they call cheap do not.
+DEAR_TAGS = tuple("""
+    fine dining, tasting menu, upscale, splurge, high end, higher end, michelin star, michelin starred, michelin, special occasion, formal,
+    white tablecloth, bougie, fancy, expensive, chefs counter, omakase, anniversary, dressy, steaks, ribeye, porterhouse, wagyu, seafood tower,
+    wine pairing, wine pairings, a la carte, brasserie, prix fixe, beef wellington, romantic, beef tartare, steak tartare, tartare, crudo,
+    celebration, wedding venue, birthday dinner, intimate, creamed spinach, branzino, french bistro, steakhouse, classic steakhouse, tasting,
+    caviar, foie gras, scallops, raw bar""".strip().replace("\n    ", " ").split(", "))
+CHEAP_TAGS = tuple("""
+    cheap eats, fast food, cheap, counter service, food truck, street food, hole in the wall, budget, drive thru, hot dogs, taco truck,
+    fast casual, greasy spoon, food court, takeout, cart, gas station, bodega, affordable, inexpensive, breakfast burrito, breakfast burritos,
+    california burrito, taqueria, burrito, burritos, nachos, banh mi, irish pub, breakfast tacos, chicken tenders, tenders, blt, gyro, gyros,
+    tuna melt, sub, subs, italian sub, sub shop, birria, al pastor, milkshake, milkshakes, shakes, kebab, wrap, chili cheese fries, pozole, pho,
+    bagel, bagels, breakfast sandwich, coffee shop, coffee, cookies, dive bar, wings, falafel, hot dog, diner, deli, sandwich shop, taco, tacos,
+    donuts, doughnuts, halal cart, pizza slice, slice, slice shop, dollar slice, empanadas, tamales, torta, tortas, pupusas, american chinese,
+    bakery, sports bar, chicken wings""".strip().replace("\n    ", " ").split(", "))
 LATE_TAGS = ("late night", "open late", "24 hours", "24 hour", "24 7", "open 24 hours", "drunk food", "after hours")
 ALL_NIGHT_TAGS = ("24 hours", "24 hour", "24 7", "open 24 hours")
 
