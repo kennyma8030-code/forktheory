@@ -367,8 +367,8 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
     let named: Set<string> | null = null;
     // Until the names are drawn they are taken to be where they were when
     // this view was last opened, and then there is nothing to wait for.
-    const before = now.live && !laid.current.written ? namesOf(viewNow(m)) : null;
-    if (before) laid.current.ready = true;
+    const stood = now.live && !laid.current.written ? namesOf(viewNow(m)) : null;
+    if (stood) laid.current.ready = true;
     if (now.live && (flight.current.on || !laid.current.ready)) {
       // On the way somewhere the open place shows and the rest hold still:
       // the ones for where the camera lands are chosen when it has.
@@ -382,7 +382,7 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
       laid.current.named = still;
       const taken: Box[] = corners(open, el.clientWidth > PHONE);
       const names = drawnNames(m);
-      taken.push(...(names.length || !before ? names : before));
+      taken.push(...(names.length || !stood ? names : stood));
       const spots = now.pins.map((p) => {
         const { x, y } = m.project([p.lng, p.lat]);
         return { x, y: y - PIN_RISE };
