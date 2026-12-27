@@ -240,12 +240,42 @@ class Vocabulary:
                 "dishes": rows("dish", 1500), "tags": rows("tag", 1500)}
 
 
-def build_vocabulary(conn, sub, version, scans=True):
-    """`scans` False leaves out all that is counted over the city's mentions:
-    what is left, from the board alone, is the places' names, their official
-    cuisines and the boroughs."""
-    from .routers.ledger import display_name
+def extra_rows(conn, sub, said=None):
+    """What else the reading of a query needs from the database, as plain
+    JSON. Kept with the vocabulary's rows and handed to build_vocabulary as
+    rows["extra"].
+
+    `said` is every mention of the city the board counts, as arrays, where a
+    refresh calls this (serving_search.Said); a scan of `mentions` for the
+    same would take minutes there. None inside a request."""
+    return {}
+
+
+def vocabulary_rows(conn, sub, scans=True):
+    """The rows a vocabulary is made of, from the live tables. A refresh
+    keeps the same rows ready made (serving_search.py), so this runs only
+    where that has not happened yet. `scans` False leaves out all that is
+    counted over the city's mentions: what is left, from the board alone, is
+    the places' names, their official cuisines and the boroughs."""
     places = queries.vocab_places(conn, sub, fetch_all)
+    if not scans:
+        return {"places": places, "tags": [], "areas": [], "terms": [], "extra": {}}
+    cuisines = {p["cuisine"].lower() for p in places if p["cuisine"]}
+    return {"places": places,
+            "tags": queries.vocab_cuisine_tags(conn, sub, cuisines, CUISINE_TAG_MIN, fetch_all),
+            "areas": queries.vocab_areas(conn, sub, fetch_all),
+            "terms": queries.vocab_terms(conn, sub, TERM_MIN, fetch_all),
+            "extra": extra_rows(conn, sub)}
+
+
+def build_vocabulary(sub, version, rows, term_places=None, partial=False):
+    """The vocabulary from its rows (vocabulary_rows), reading nothing else.
+
+    term_places(term) answers which places a tag or dish was said of:
+    [(entity key, people)], most people first. None where the city's search
+    data is not here (app/searchpack.py)."""
+    from .routers.ledger import display_name
+    places = rows["places"]
     known = {p["entity_key"] for p in places}
 
     # Names: the most talked-about place wins a spelling two places share.
@@ -264,9 +294,8 @@ def build_vocabulary(conn, sub, version, scans=True):
             f = fold(p["cuisine"])
             cuisine_label.setdefault(f, p["cuisine"])
             cuisine_keys.setdefault(f, set()).add(p["entity_key"])
-    lowered = {label.lower() for label in cuisine_label.values()}
     people = {p["entity_key"]: p["people"] for p in places}
-    for r in queries.vocab_cuisine_tags(conn, sub, lowered, CUISINE_TAG_MIN, fetch_all) if scans else ():
+    for r in rows["tags"]:
         f = fold(r["term"])
         if (f in cuisine_keys and r["entity_key"] in known
                 and r["n"] >= CUISINE_TAG_SHARE * people[r["entity_key"]]):
@@ -285,12 +314,11 @@ def build_vocabulary(conn, sub, version, scans=True):
                 area_label.setdefault(fold(b), b)
                 area_keys.setdefault(fold(b), set()).add(p["entity_key"])
     hinted, total = {}, {}
-    rows = [r for r in (queries.vocab_areas(conn, sub, fetch_all) if scans else ())
-            if r["entity_key"] in known and fold(r["term"])]
-    for r in rows:
+    said = [r for r in rows["areas"] if r["entity_key"] in known and fold(r["term"])]
+    for r in said:
         hinted[r["entity_key"]] = hinted.get(r["entity_key"], 0) + r["n"]
         total[fold(r["term"])] = total.get(fold(r["term"]), 0) + r["n"]
-    for r in rows:
+    for r in said:
         f = fold(r["term"])
         if total[f] >= AREA_MIN and r["n"] / hinted[r["entity_key"]] >= AREA_SHARE:
             area_label.setdefault(f, r["term"])
@@ -301,7 +329,7 @@ def build_vocabulary(conn, sub, version, scans=True):
     # Dishes and descriptors are text to search for, not filters. One that
     # is also a cuisine or an area is that instead.
     text = {"tag": {}, "dish": {}}
-    for r in queries.vocab_terms(conn, sub, TERM_MIN, fetch_all) if scans else ():
+    for r in rows["terms"]:
         f = fold(r["term"])
         if not f or f in cuisines or f in areas or f in FILLER:
             continue
@@ -316,7 +344,7 @@ def build_vocabulary(conn, sub, version, scans=True):
 
     return Vocabulary(sub=sub, version=version,
                       terms={"cuisine": cuisines, "area": areas, **text},
-                      names=names, labels=labels, boroughs=sorted(boroughs), partial=not scans)
+                      names=names, labels=labels, boroughs=sorted(boroughs), partial=partial)
 
 
 # How long a request waits for another request's build of the same city's
@@ -369,10 +397,10 @@ def _load(sub):
         version = queries.facets_version(conn, fetch_value)
         try:
             with _limited(conn, VOCAB_FIRST_MS):
-                return build_vocabulary(conn, sub, version)
+                return build_vocabulary(sub, version, vocabulary_rows(conn, sub))
         except psycopg2.errors.QueryCanceled:
             log.warning("search vocabulary for %s: the scans timed out, starting without them", sub)
-        found = build_vocabulary(conn, sub, version, scans=False)
+        found = build_vocabulary(sub, version, vocabulary_rows(conn, sub, scans=False), partial=True)
         found.checked = float("-inf")       # due for a rebuild as soon as it is used
         return found
 
@@ -381,7 +409,7 @@ def _rebuild(sub):
     with connection() as conn:
         version = queries.facets_version(conn, fetch_value)
         with _limited(conn, VOCAB_SCAN_MS):
-            return build_vocabulary(conn, sub, version)
+            return build_vocabulary(sub, version, vocabulary_rows(conn, sub))
 
 
 def _refresh(sub, old):
