@@ -148,6 +148,21 @@ class Database(PgCase):
         self.assertEqual(self.rebuild({}), [])
         self.assertIn("broken", self.ready())
 
+    def test_an_area_filled_by_python(self):
+        self.write(packed="-- after: base\ncreate table if not exists packed (n int)")
+        with open(os.path.join(self.dir.name, "serving_packed.py"), "w", encoding="utf-8") as f:
+            f.write("def build(conn, verbose=True):\n"
+                    "    with conn.cursor() as cur:\n"
+                    "        cur.execute('insert into packed select count(*) from packed')\n")
+        self.apply()
+        self.rebuild()
+        self.assertEqual(self.q("select n from packed"), [(0,)])
+        self.assertIn("packed", self.ready())
+        self.rebuild({})
+        self.assertEqual(self.q("select count(*) from packed"), [(1,)], "nothing changed")
+        self.rebuild({"A": []})
+        self.assertEqual(self.q("select count(*) from packed"), [(2,)])
+
     def test_a_file_that_does_not_apply_stops_nothing(self):
         self.write(bad="create tabel x")
         with redirect_stderr(io.StringIO()):

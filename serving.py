@@ -22,6 +22,12 @@ A file named serving_<area>.sql
     can be empty, which means only the scores moved. Every call may find new
     scores for every place of the city, since scores fade with time.
 
+An area whose tables SQL cannot fill has a module beside its file instead of
+the function: serving_<area>.py, whose `build(conn, verbose)` is called once,
+with nothing else, after a refresh in which any score or place changed, and
+finds out for itself what that means for it. It must leave the connection
+usable and be safe to stop anywhere.
+
 Each call is its own transaction, so readers see the old rows until the new
 ones are all there, and one city's rebuild never holds up another's. After the
 last call the version in data_version moves, once: that is what the web
@@ -31,6 +37,7 @@ pass; the others, and the scores, carry on.
 
 import glob
 import hashlib
+import importlib.util
 import os
 import re
 import sys
@@ -57,12 +64,27 @@ class Area:
         self.path = path
         with open(path, encoding="utf-8") as f:
             self.sql = f.read()
+        self.module = path[:-len(".sql")] + ".py"
+        self.python = os.path.exists(self.module)
         after = re.search(r"^--\s*after:(.*)$", self.sql, re.M | re.I)
         self.after = [a for a in re.split(r"[,\s]+", after.group(1).strip()) if a] if after else []
         # Of the statements alone: a reworded comment must not send the site
         # back to its slow queries until the next rebuild.
         bare = re.sub(r"\s+", " ", re.sub(r"--[^\n]*", "", self.sql)).strip()
         self.sha = hashlib.sha256(bare.encode("utf-8")).hexdigest()[:16]
+
+
+def _build_in_python(conn, area, verbose):
+    """serving_<area>.py's build(conn, verbose)."""
+    name = f"serving_{area.name}"
+    module = sys.modules.get(name)
+    if module is None or os.path.abspath(module.__file__) != os.path.abspath(area.module):
+        spec = importlib.util.spec_from_file_location(name, area.module)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    module.build(conn, verbose)
+    conn.commit()
 
 
 def areas(folder=HERE):
@@ -194,8 +216,12 @@ def rebuild(conn, changes=None, only=None, verbose=True, folder=HERE, pause=0.0)
             every = cities(conn)
         todo = [(c, None) for c in every] if whole else sorted(changes.items())
         began, wrote = time.time(), 0
+        if area.python and not todo:
+            continue
         try:
-            for city, places in todo:
+            if area.python:
+                _build_in_python(conn, area, verbose)
+            for city, places in [] if area.python else todo:
                 wrote += _run(conn, f"select serving_{area.name}(%s, %s::text[])",
                               (city, None if places is None else sorted(places))) or 0
                 if pause:
@@ -210,7 +236,7 @@ def rebuild(conn, changes=None, only=None, verbose=True, folder=HERE, pause=0.0)
             _failed(conn, area, "not rebuilt", e)
             failed.append(area.name)
             continue
-        if verbose:
+        if verbose and not area.python:
             print(f"  serving_{area.name}: {wrote:,} row(s) over {len(todo)} "
                   f"cit{'y' if len(todo) == 1 else 'ies'} ({time.time() - began:.1f}s)", flush=True)
     if changes is None or every is not None:
