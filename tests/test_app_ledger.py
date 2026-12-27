@@ -97,7 +97,7 @@ class LedgerEcho(AppCase):
             # Cached no longer than the rows they are numbered against, which say nothing.
             rows = self.client.get(f"/api/ledger?{url}")
             self.assertEqual(got.headers.get("cache-control"), rows.headers.get("cache-control"))
-            self.assertIsNone(got.headers.get("cache-control"))
+            self.assertEqual(got.headers.get("cache-control"), "no-cache")   # kept, and asked about each time
             with mock.patch.object(ledger, "PIN_POOL", 1):
                 self.assertEqual([p[1] for p in self.client.get(f"/api/ledger/pins?{url}").json()],
                                  [items[0]["entity_key"]])

@@ -10,9 +10,10 @@ query, and loads what has. Requests never do, so:
   * a database that is slow, rebuilding or gone does not touch these pages:
     they go on answering from what was last read.
 
-What is exact and what is not. Counts, series and "open now" are worked out
-for the moment they are asked about, from the time of every mention. An
-answer is then kept a minute (app/ready.py). Everything that is not a count,
+What is exact and what is not. Counts and series are worked out from the time
+of every mention, for windows that end at the last whole hour (ready.moment),
+and "open now" for the minute it is asked. The answer is then kept until one
+of those moves (app/ready.py). Everything that is not a count,
 the scores, names and badges, is as of the last refresh, as it was in the
 scoring views. A new refresh is here within POLL seconds, new summaries,
 prices, hours and labels too.
@@ -24,7 +25,6 @@ ask the scoring views, as they always did (app/routers/ledger.py), and the
 two must give the same answer: tests/test_app_lists.py.
 """
 
-import ctypes
 import json
 import logging
 import os
@@ -34,13 +34,13 @@ import time
 
 import subreddits
 
-from . import brief, feeds, geo, hoods, narrow, pack, queries
+from . import brief, feeds, geo, hoods, memory, narrow, pack, queries
 from .db import KEEPER, connection, fetch_all, fetch_one, fetch_value
 from .display import display_name
 from .models import Health
 from .pack import BADGES, BADGE_SHIFT, FLAGS, FORMAT, RATING_INTS
 from .rankcache import RankCache
-from .ready import ANSWERS, Answer, key_of
+from .ready import ANSWERS, STEP, Answer, key_of, moment
 
 log = logging.getLogger("uvicorn.error")
 
@@ -77,16 +77,6 @@ FEED = ("comments", "threads", "mentions")
 
 def _dumps(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-
-
-def _give_back():
-    """Hand the memory a load has let go of back to the system. glibc keeps
-    it otherwise, some 30 MB a worker of the text the packs arrive as, and it
-    would be paid for around the clock. Nothing to do on another libc."""
-    try:
-        ctypes.CDLL("libc.so.6").malloc_trim(0)
-    except (OSError, AttributeError):
-        pass
 
 
 # ------------------------------------------------------- what is beside a pack
@@ -214,7 +204,8 @@ class Store:
     def _check(self, conn):
         loaded = self._look(conn)
         if loaded:
-            _give_back()
+            # The text the packs arrive as, some 30 MB of it.
+            memory.give_back()
 
     def _seen(self):
         self.seen_at = time.monotonic()
@@ -441,18 +432,18 @@ class Store:
 STORE = Store()
 
 # One city's counts over one window, and the two rankings made from them,
-# kept as long as an answer is fresh: the one thing here that takes more than
+# kept as long as an answer is: the one thing here that takes more than
 # a few milliseconds, and the same for a list's pages, its pins and every
 # filter on it. About 0.4 MB each for the largest city.
-_COUNTS = RankCache(60.0, 14, 4.0)
+_COUNTS = RankCache(STEP, 14, 4.0)
 
 
 class _Window:
     """A city's counts at one moment, with the orders worked out of them. Not
     the city itself, which it would keep in memory after a new one came."""
 
-    def __init__(self, city, window):
-        self.now = time.time()
+    def __init__(self, city, window, now):
+        self.now = now
         self.counts = city.counts(window, self.now)
         self.orders = {}
 
@@ -464,9 +455,11 @@ class _Window:
 
 
 def _window(city, window, topic=None):
+    now = moment()
+
     def work_out():
-        return _Window(city, window)
-    return _COUNTS.get((city.sub, city.version, window, topic), work_out, on_timeout=work_out)
+        return _Window(city, window, now)
+    return _COUNTS.get((city.sub, city.version, window, topic, now), work_out, on_timeout=work_out)
 
 
 # The mentions under a topic (City.under), which every window, page and filter
@@ -665,7 +658,7 @@ def ledger_entity(sub, key, window, bucket, topic):
     i = city.at.get(key)
     if i is None or not city.flags[i] & FLAGS["listed"]:
         return False
-    return _answer(_item(city, STORE.about(sub), i, window, bucket, time.time()))
+    return _answer(_item(city, STORE.about(sub), i, window, bucket, moment()))
 
 
 def boards(sub, board, window, bucket, cuisine, borough, rated, needs, box, hood, price, open_now, goods,
@@ -677,7 +670,7 @@ def boards(sub, board, window, bucket, cuisine, borough, rated, needs, box, hood
     rated = rated and board not in pack.CATEGORIES
     order = _narrowed(city, city.board_order(board), cuisine, borough, needs, (), rated, box, hood, price, open_now,
                       goods)
-    about, now = STORE.about(sub), time.time()
+    about, now = STORE.about(sub), moment()
     return _answer({
         "board": board, "window_days": window, "bucket_days": bucket, "cuisine": cuisine, "borough": borough,
         "needs": needs, "bbox": box, "hood": hood, "price": price, "open_now": open_now, "goods": goods,

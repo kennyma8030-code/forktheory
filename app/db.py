@@ -16,7 +16,7 @@ inside libpq -- so the threads genuinely overlap instead of queueing. An
 `async def` holding a blocking psycopg2 call would stall the whole event loop
 and every other request sharing the process.
 
-Forty threads and ten connections means a burst can have more requests than
+Forty threads and twenty connections means a burst can have more requests than
 connections. psycopg2's pool does not wait for one to come back: getconn
 raises PoolError the moment all of them are out, which turned every burst
 into a run of 500s. So checkout goes through a semaphore sized to the pool,
@@ -37,13 +37,13 @@ from psycopg2.pool import ThreadedConnectionPool
 
 import db as pipeline_db          # DATABASE_URL + the .env loader already live there
 
-POOL_MAX = int(os.environ.get("DB_POOL_MAX", "10"))
+POOL_MAX = int(os.environ.get("DB_POOL_MAX", "20"))
 # psycopg2's pool keeps at most POOL_MIN connections idle and CLOSES every
 # other one as it comes back, so a minimum of 1 meant nearly every concurrent
 # request paid a fresh TCP + TLS + backend fork -- the cost this module exists
 # to avoid. Defaulting it to the maximum keeps them all warm. The price is
-# opening POOL_MAX connections per worker at boot (2 x 10 of the database's
-# 100), which the sizing above already budgets for.
+# opening POOL_MAX connections per worker at boot (20 of the database's
+# 100, for the one worker there is), which the sizing above already budgets for.
 POOL_MIN = min(int(os.environ.get("DB_POOL_MIN", str(POOL_MAX))), POOL_MAX)
 # How long a request waits for a connection before answering 503.
 POOL_TIMEOUT = float(os.environ.get("DB_POOL_TIMEOUT", "5"))

@@ -1,22 +1,21 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+// First, so that these stand before everything else's.
+import "./styles/parts";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api } from "./api/client";
 import type { LedgerItem, MyPlace, SearchItem } from "./api/types";
 import type { MatchView } from "./components/place/Comments";
 import { BRAND_NAME } from "./brand";
-import { AskPane } from "./components/ask/AskPane";
 import { ListPane } from "./components/city/ListPane";
 import { OwnPane } from "./components/city/OwnPane";
-import { PlacePanel } from "./components/place/PlacePanel";
-import { Profile } from "./components/profile/Profile";
 import type { Scope } from "./components/Search";
 import { Palette } from "./components/search/Palette";
 import { SearchPane } from "./components/search/SearchPane";
 import { MapWindow } from "./components/shell/MapWindow";
 import { PhoneBars, Sidebar } from "./components/shell/Sidebar";
-import { TrendingPane } from "./components/trending/TrendingPane";
 import { RatePop } from "./components/ui/RatePop";
 import { Tips } from "./components/ui/Tip";
 import { Toaster } from "./components/ui/Toast";
+import { useAhead, usePlaceAhead } from "./hooks/useAhead";
 import { useAsk, useAskEnabled } from "./hooks/useAsk";
 import { useCities } from "./hooks/useCities";
 import { useFacets, useHoods } from "./hooks/useFacets";
@@ -43,7 +42,8 @@ import { arriving, enters, levelPercent, onRanking, returning } from "./lib/sett
 import { shareOf, sortOf } from "./lib/sorts";
 import { adopt, boxParam, listCamera, reframe, zoneFor, type DefaultView, type Holding, type MapLook, type Zone } from "./lib/zone";
 import { calm } from "./lib/motion";
-import MapView, { type MapControls, type MapPin, type MapTarget } from "./map/MapView";
+import { later } from "./lib/later";
+import type { MapControls, MapPin, MapTarget } from "./map/MapView";
 import { setCurrentCity } from "./state/city";
 import { readAgain, useMine } from "./state/mine";
 import { formatRoute, type Route } from "./state/route";
@@ -59,8 +59,28 @@ const NOT_HOLDING: Holding = { leaving: null, held: null };
 const LEAVE_MS = 460;
 
 const NO_HITS: SearchItem[] = [];
-// Apart from the page, which is on screen before it is asked for.
-const Snow = lazy(() => import("./components/snow/Snow"));
+// What the first screen can be drawn without, in files of their own, so that
+// the list waits for none of it. The map is the most of it by far: a megabyte
+// (index.html asks for that ahead). Their styles stay with the page's own
+// (styles/parts.ts), whose order decides between them.
+const MapView = later(() => import("./map/MapView").then((m) => m.default));
+const PlacePanel = later(() => import("./components/place/PlacePanel").then((m) => m.PlacePanel));
+const AskPane = later(() => import("./components/ask/AskPane").then((m) => m.AskPane));
+const TrendingPane = later(() => import("./components/trending/TrendingPane").then((m) => m.TrendingPane));
+const Profile = later(() => import("./components/profile/Profile").then((m) => m.Profile));
+const Snow = later(() => import("./components/snow/Snow").then((m) => m.default));
+
+/** Fetches the parts `route` opens on, without waiting for the first draw to
+ *  find out that it needs them (main.tsx). */
+export function readParts(route: Route): void {
+  void MapView.read();
+  if (route.screen === "profile") void Profile.read();
+  if (route.place) void PlacePanel.read();
+  if (route.page === "trending") void TrendingPane.read();
+  if (route.page === "ask") void AskPane.read();
+}
+/** And the others, before anyone opens them (hooks/useAhead.ts). */
+const readRest = () => [PlacePanel, TrendingPane, AskPane, Profile].forEach((part) => void part.read());
 const NO_PINS: MapPin[] = [];
 /** What a pin says a place is: its food's picture, and the word for it. */
 const facts = (cuisine: string | null | undefined) => ({ icon: cuisineKind(cuisine), cuisine: cuisine ? cuisineLabel(cuisine) : null });
@@ -187,6 +207,8 @@ export default function App() {
     [answered],
   );
   const [hot, setHot] = useState<string | null>(null);
+  useAhead(route.city, !listing || ranking.current || ranking.error !== null, readRest);
+  usePlaceAhead(route.city, inCity ? hot : null);
   const [peek, setPeek] = useState(false);
 
   // ---- The open restaurant, as a list row: the list's own when it is on
@@ -203,9 +225,9 @@ export default function App() {
   const shownKey = lingering?.startsWith(shownIn) ? lingering.slice(shownIn.length) : null;
   const listed = rowOf(shownKey);
   const [tries, setTries] = useState(0);
-  const lone = useFetch(
+  const lone = useFetch<LedgerItem>(
     shownKey && !listed ? `${route.city}|${shownKey}|${ranking.window}|${tries}` : null,
-    () => api.ledgerEntity(shownKey as string, ranking.window),
+    (_, show) => api.ledgerEntity(shownKey as string, ranking.window, "", show),
   );
   const loneItem = lone.current && lone.data?.entity_key === shownKey ? lone.data : null;
   // Kept while the same place is open, so a list reloading under it does not blank the panel.
@@ -474,7 +496,7 @@ export default function App() {
         />
       </div>
 
-      {settings.snow && !calm() && <Suspense fallback={null}><Snow theme={theme} /></Suspense>}
+      {settings.snow && !calm() && <Snow theme={theme} />}
 
       <div className={["shell", layout.phone ? "phone" : "", layout.icons ? "icons" : "", layout.over ? "over" : "", key ? "placed" : ""].filter(Boolean).join(" ")} style={widths}>
         {view.phone ? <PhoneBars {...bars} /> : <Sidebar {...bars} />}
