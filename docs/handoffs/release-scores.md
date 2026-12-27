@@ -52,7 +52,8 @@ scripts from a checkout of what is being released, with production's
 
 9. Postgres's memory limit back to what it was.
 10. extract-runner must have redeployed too; paste `ops/pipeline_alerts.ts`
-   into its function.
+   into its function. Do not leave that for later: the old one fails a fifth of
+   the requests of 50 visitors for the 50 seconds it runs, every hour.
 11. Whenever it suits, one at a time: `vacuum (analyze) comments;`, the same
    for `extraction_state`, `extract_chunks` and `mentions`, and
    `drop index concurrently if exists comments_root_idx;`. No `vacuum full`:
