@@ -41,13 +41,17 @@ not been measured against real searches yet.
 """
 
 import difflib
+import io
 import logging
 import os
+import pathlib
+import pickle
 import queue
 import re
 import threading
 import time
 import unicodedata
+import zlib
 from collections import OrderedDict
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -139,9 +143,13 @@ TEXT_KINDS = ("tag", "dish")
 def fold(text):
     """Case, apostrophes (straight and curly), accents and punctuation folded
     away, so "Katz’s" and "katzs", "Café" and "cafe" meet in one form."""
-    s = re.sub(r"['’‘]", "", (text or "").lower())
-    s = "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", s).split())
+    s = (text or "").lower().replace("'", "").replace("’", "").replace("‘", "")
+    if not s.isascii():         # nearly all is, and a vocabulary folds a few hundred thousand
+        s = "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+    return " ".join(_PLAIN.findall(s))
+
+
+_PLAIN = re.compile(r"[a-z0-9]+")
 
 
 def stem(word):
@@ -389,9 +397,47 @@ def _limited(conn, ms):
                 cur.execute("reset statement_timeout")
 
 
+class _Pickler(pickle.Pickler):
+    """A vocabulary holds on to its city, which is not part of it."""
+    def persistent_id(self, x):
+        return "city" if isinstance(x, searchpack.City) else None
+
+
+class _Unpickler(pickle.Unpickler):
+    city = None
+
+    def persistent_load(self, x):
+        return self.city
+
+
+# The code a vocabulary was made by, so that none is read by other code.
+_CODE = f"{zlib.crc32(b''.join(p.read_bytes() for p in sorted(pathlib.Path(__file__).parent.glob('*.py')))):08x}"
+
+
 def _packed(city):
-    """The vocabulary from the rows a refresh counted, with no query."""
-    return build_vocabulary(city.sub, city.version, searchpack.vocab_rows(city), city.term_places)
+    """The vocabulary from the rows a refresh counted, with no query. Making
+    it takes a second or two and reading it back a fiftieth of that, so the
+    first process to make it leaves it in a file for the other and for later."""
+    path = os.path.join(searchpack.DIR, f"{city.sub}.words.{zlib.crc32(repr(city.version).encode()):08x}.{_CODE}")
+    city.files.add(path)
+    with searchpack.one_at_a_time(f"lock.{city.sub}"):
+        try:
+            with open(path, "rb") as f:
+                reader = _Unpickler(f)
+                reader.city = city
+                return reader.load()
+        except FileNotFoundError:
+            pass
+        except Exception as e:
+            log.warning("search vocabulary of %s made again: %s", city.sub, type(e).__name__)
+        vocab = build_vocabulary(city.sub, city.version, searchpack.vocab_rows(city), city.term_places)
+        out = io.BytesIO()
+        _Pickler(out, 5).dump(vocab)
+        try:
+            searchpack.write(path, out.getvalue())
+        except OSError as e:
+            log.warning("search vocabulary of %s not kept: %s", city.sub, e)
+        return vocab
 
 
 def _city_changed(city):
@@ -401,6 +447,7 @@ def _city_changed(city):
 
 
 searchpack.on_change(_city_changed)
+searchpack.on_rest(_VOCAB.discard)
 
 
 def _load(sub):
@@ -410,7 +457,10 @@ def _load(sub):
     matched), and vocabulary() has the whole one built behind it."""
     city = searchpack.current(sub)
     if city is not None:
-        return _packed(city)
+        try:
+            return _packed(city)
+        except OSError as e:                # the folder of the files is gone or full
+            log.error("search vocabulary of %s comes from the live tables: %s", sub, e)
     with connection() as conn:
         version = queries.facets_version(conn, fetch_value)
         try:

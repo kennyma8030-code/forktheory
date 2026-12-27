@@ -22,17 +22,20 @@ is the only thing here that touches the database, and it never holds a search
 up: until a city is loaded current() says None and search.py uses the live
 tables, and after that an old copy serves until the new one is ready.
 
-A city nobody has searched for IDLE seconds gives its memory back (_rest): the
-memory of the site is paid by the hour, and seven cities' codes are most of
-what search needs of it.
+A city nobody has searched for IDLE seconds gives its memory back (_rest), its
+codes and its vocabulary: the memory of the site is paid by the hour, and the
+next search there has both again in a tenth of a second.
 """
 
 import ctypes
+import gc
 import json
 import logging
 import mmap
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -51,6 +54,7 @@ FORMAT = 1                        # serving_search.FORMAT, which writes them
 DIR = os.environ.get("SEARCH_PACK_DIR") or os.path.join(tempfile.gettempdir(), "nyceats-search")
 CHECK = 20.0
 IDLE = 900.0
+COMING = 8.0                      # how long a search waits for a city that is being loaded
 
 # How a search decides which comments count. All measured on the judged
 # queries of eval/search (nDCG@10 over seven cities), and flat around these.
@@ -98,8 +102,8 @@ class City:
 
     def __init__(self, sub, version, serve, runs=(), joined=None, vocab=None):
         self.sub, self.version, self.vocab = sub, version, vocab
-        self.used = time.monotonic()
-        self._maps = []
+        self.used, self.resting = time.monotonic(), False
+        self.files = set()
         self.a = a = serve
         self.places = len(a["place_people"])
         self.keys = _texts(a["place_key"], a["place_key_at"])
@@ -455,7 +459,7 @@ class _File:
             os.posix_fadvise(self.f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
 
 
-def _write(path, data):
+def write(path, data):
     """Whole or not at all: another process may be looking for it."""
     tmp = f"{path}.{os.getpid()}"
     with open(tmp, "wb") as f:
@@ -466,10 +470,10 @@ def _write(path, data):
 
 
 @contextmanager
-def _one_at_a_time():
+def one_at_a_time(name):
     """Held while files are made, so that two processes starting together
     fetch each file once. A lock of the system's, gone with its holder."""
-    with open(os.path.join(DIR, "lock"), "a+") as f:
+    with open(os.path.join(DIR, name), "a+") as f:
         try:
             import fcntl
             fcntl.flock(f, fcntl.LOCK_EX)
@@ -487,9 +491,15 @@ def _libc():
         return None
 
 
-def _give_back():
-    """Return what loading a city freed to the system. glibc keeps it for the
-    next allocation otherwise, a hundred megabytes that nobody uses again."""
+def _settle():
+    """After cities came or went: free what they left, and set what stays
+    apart from the garbage collector. Their words are half a million small
+    objects, and looking through them all took 65 ms out of whatever request
+    was being answered. glibc keeps freed memory for the next allocation
+    unless told otherwise, a hundred megabytes that nobody uses again."""
+    gc.unfreeze()
+    gc.collect()
+    gc.freeze()
     libc = _libc()
     if libc is not None:
         libc.malloc_trim(0)
@@ -509,17 +519,32 @@ _files = {}                       # path -> _File in use
 _thread = None
 _stop = threading.Event()
 _first = threading.Event()        # set once every city was tried
+_coming = {}                      # sub -> Event, for a city whose first data is on its way here
 _listeners = []
+_resters = []
 
 
 def current(sub):
-    """The city's data, or None while there is none here."""
-    return _cities.get(sub)
+    """The city's data, or None where there is none. One that is on its way
+    is waited for: a second or two, where the live tables take longer and
+    know less."""
+    city = _cities.get(sub)
+    coming = _coming.get(sub) if city is None else None
+    if coming is not None:
+        coming.wait(COMING)
+        city = _cities.get(sub)
+    return city
 
 
 def on_change(fn):
     """fn(city) runs on the watching thread before a city's new data is used."""
     _listeners.append(fn)
+
+
+def on_rest(fn):
+    """fn(sub) runs on the watching thread when nobody has searched a city
+    for a while, to let go of what can be had again."""
+    _resters.append(fn)
 
 
 def put(city):
@@ -530,6 +555,7 @@ def forget():
     """For tests, which swap databases under a running process."""
     _cities.clear()
     _files.clear()
+    _coming.clear()
 
 
 def _versions(conn):
@@ -572,22 +598,22 @@ def _load(conn, sub, version, pause):
     serve_at, vocab_at = path(f"serve.{serve_v}"), path(f"vocab.{vocab_v}")
     runs_at = [path(f"codes.{codec.version}.{run}.{v}") for run, v in runs_v]
     join_at = path(f"join.{serve_v}.{zlib.crc32(repr((codec.version, runs_v)).encode()):08x}")
-    with _one_at_a_time():
+    with one_at_a_time(f"lock.{sub}"):
         for at, part, v in ((serve_at, "serve", serve_v), (vocab_at, "vocab", vocab_v)):
             if not os.path.exists(at):
-                _write(at, zlib.decompress(fetch(pack, (sub, part, FORMAT, v))[0]))
+                write(at, zlib.decompress(fetch(pack, (sub, part, FORMAT, v))[0]))
         for at, (run, v) in zip(runs_at, runs_v):
             if not os.path.exists(at):
-                _write(at, run_file(*fetch("""select ids, codes from search_codes
+                write(at, run_file(*fetch("""select ids, codes from search_codes
                                               where subreddit = %s and codec = %s and run = %s and version = %s""",
                                            (sub, codec.version, run, v))))
                 time.sleep(pause)
         serve, runs = _open(serve_at), [_open(p) for p in runs_at]
         if runs and not os.path.exists(join_at):
-            _write(join_at, join(serve, runs, codec, pause))
+            write(join_at, join(serve, runs, codec, pause))
     joined = _open(join_at) if runs else None
     city = City(sub, version, serve, runs, joined, vocab_at)
-    city.files = {serve_at, vocab_at, join_at, *runs_at}
+    city.files |= {serve_at, vocab_at, join_at, *runs_at}
     return city
 
 
@@ -597,61 +623,125 @@ def vocab_rows(city):
         return json.loads(f.read())
 
 
-def _tidy(sub, city):
-    """Let go of the files of the version before, and delete them. Another
-    process that still reads one keeps its own hold on it."""
-    for path in [p for p in _files if os.path.basename(p).startswith(sub + ".") and p not in city.files]:
-        _files.pop(path, None)
+_unused = {}                      # path -> when it was first seen that no city here needs it
+KEEP_UNUSED = 180.0               # for the other process, which may be a few checks behind
+
+
+def _tidy():
+    """Let go of files no city needs any more, and delete them after a while.
+    A process that still has one mapped keeps its own hold on it."""
+    needed = {p for c in _cities.values() for p in c.files}
+    for path in [p for p in _files if p not in needed]:
+        del _files[path]
+    now = time.monotonic()
     for name in os.listdir(DIR):
         path = os.path.join(DIR, name)
-        # Young ones may be another process's next version, or half written.
-        if name.startswith(sub + ".") and path not in city.files:
+        if path in needed or name.split(".")[0] not in _cities:
+            _unused.pop(path, None)
+        elif now - _unused.setdefault(path, now) > KEEP_UNUSED:
+            del _unused[path]
             try:
-                if time.time() - os.path.getmtime(path) > 120:
-                    os.remove(path)
+                os.remove(path)
             except OSError:
                 pass                        # Windows, or gone already
 
 
-def sync(conn, pause=0.0):
+def _prepare(version):
+    """Have another process fetch and make the files, once for the two that
+    serve the site. It takes seconds of work that would otherwise be taken
+    from whatever requests are answered here meanwhile, and memory that this
+    process would keep holes of. Whatever goes wrong there, sync() makes here
+    what is missing."""
+    mark = os.path.join(DIR, "ready")
+    want = f"{zlib.crc32(repr(sorted(version.items())).encode()):08x}"
+    with one_at_a_time("preparing"):
+        try:
+            with open(mark, encoding="ascii") as f:
+                if f.read() == want:
+                    return
+        except FileNotFoundError:
+            pass
+        try:
+            done = subprocess.run([sys.executable, "-m", "app.searchprep"], timeout=600, capture_output=True,
+                                  cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        except (OSError, subprocess.SubprocessError) as e:
+            log.warning("search data is made in the web process: %s", type(e).__name__)
+            return
+        if done.returncode:
+            log.warning("search data is made in the web process: %s", done.stderr.decode("utf-8", "replace").strip()[-300:])
+            return
+        write(mark, want.encode())
+
+
+def sync(conn, pause=0.0, helper=False, only=None):
     """Bring every city up to date. The home city first: nearly every search
-    is there. A city that fails keeps its old copy and holds up no other."""
+    is there. A city that fails keeps its old copy and holds up no other.
+    `helper`: leave the making of files to processes of their own. `only`:
+    one city, for such a process."""
     os.makedirs(DIR, exist_ok=True)
     versions = _versions(conn)
+    if only is not None:
+        versions = {sub: v for sub, v in versions.items() if sub == only}
+    stale = [s for s in sorted(versions, key=lambda s: (s != subreddits.HOME, s))
+             if s not in _cities or _cities[s].version != versions[s]]
+    gone = [s for s in _cities if s not in versions]
+    for sub in gone:
+        del _cities[sub]
+    _coming.update({sub: threading.Event() for sub in stale if sub not in _cities})
     changed = []
     try:
-        for sub in sorted(versions, key=lambda s: (s != subreddits.HOME, s)):
-            old = _cities.get(sub)
-            if old is None or old.version != versions[sub]:
-                try:
-                    city = _load(conn, sub, versions[sub], pause)
-                except Exception as e:
-                    log.warning("search data of %s not loaded: %s: %s", sub, type(e).__name__, str(e)[:200])
-                    if conn.closed:
-                        raise
-                    conn.rollback()
-                    continue
-                if old is None and sub != subreddits.HOME:
-                    _rest(city)
+        if stale and helper:
+            _prepare(versions)
+        for sub in stale:
+            try:
+                city = _load(conn, sub, versions[sub], pause)
                 for fn in _listeners:
                     fn(city)
+            except Exception as e:
+                log.warning("search data of %s not loaded: %s: %s", sub, type(e).__name__, str(e)[:200])
+                if conn.closed:
+                    raise
+                conn.rollback()
+                _discard(sub)
+            else:
+                if sub not in _cities and sub != subreddits.HOME:
+                    _rest(city)
                 put(city)
                 changed.append(sub)
-                _tidy(sub, city)
-                _give_back()
+            if sub in _coming:
+                _coming.pop(sub).set()
     finally:
+        for sub in list(_coming):
+            _coming.pop(sub).set()
+        if changed or gone:
+            _settle()
         _first.set()
-    for sub in [s for s in _cities if s not in versions]:
-        del _cities[sub]
+    _tidy()
     return changed
 
 
+def _discard(sub):
+    """Delete the files of a city that could not be loaded, but for those in
+    use: one of them may be damaged, and is fetched anew the next time."""
+    used = _cities[sub].files if sub in _cities else ()
+    for name in os.listdir(DIR):
+        path = os.path.join(DIR, name)
+        if name.startswith(sub + ".") and path not in used:
+            _files.pop(path, None)
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+
 def _rest(city):
-    """Give back the memory of a city's codes."""
+    """Give back the memory of a city's codes and words."""
     for path in city.files:
         f = _files.get(path)
         if f is not None and ".codes." in os.path.basename(path):
             f.rest()
+    for fn in _resters:
+        fn(city.sub)
     city.resting = True
 
 
@@ -663,15 +753,18 @@ def _watch(connect):
             conn = connect()
             try:
                 # In no hurry once the process answers requests.
-                sync(conn, pause=0.05 if _first.is_set() else 0.0)
+                sync(conn, pause=0.05 if _first.is_set() else 0.0, helper=True)
                 down = 0
             finally:
                 conn.close()
-            for city in list(_cities.values()):
-                if time.monotonic() - city.used < IDLE:
-                    city.resting = False
-                elif not getattr(city, "resting", False) and city.sub != subreddits.HOME:
-                    _rest(city)
+            idle = [c for c in _cities.values() if c.sub != subreddits.HOME and time.monotonic() - c.used >= IDLE]
+            for city in _cities.values():
+                city.resting = city.resting and city in idle
+            tired = [c for c in idle if not c.resting]
+            for city in tired:
+                _rest(city)
+            if tired:
+                _settle()
         except Exception as e:
             # No tables yet, or a database that is starting: search goes on
             # with what it has. Said once, not every CHECK seconds.

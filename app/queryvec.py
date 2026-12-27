@@ -5,7 +5,7 @@ comparable with them as that model would have put it. Asking it takes a call
 to another company: half a second usually, four at worst, and sometimes no
 answer. So a small network was taught, on some seven hundred thousand things
 people could type, to give the large one's answer (eval/searchpack/student.py).
-It reads the words and their letters, and runs here in a millisecond or two.
+It reads the words and their letters, and runs here in about ten milliseconds.
 
 How good it is was measured where it matters, on the judged queries of
 eval/search: its lists are as good as the large model's within what those
@@ -136,7 +136,7 @@ def encoder():
             try:
                 if not os.path.exists(at):
                     os.makedirs(searchpack.DIR, exist_ok=True)
-                    searchpack._write(at, spread(blob))
+                    searchpack.write(at, spread(blob))
                 _encoder = Encoder(arrays.open_file(at))
             except OSError as e:
                 # Nowhere to write: it works as well from this process's memory.

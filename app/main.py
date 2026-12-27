@@ -39,8 +39,8 @@ from .routers import ask as ask_routes
 # uvicorn configures this logger, so a line here lands in the Railway log.
 log = logging.getLogger("uvicorn.error")
 
-# How long a starting process waits for the home city's search data. It took
-# three seconds from a database that had to read it from the disk.
+# How long a starting process waits for the cities' search data. All seven took
+# ten seconds from a database that had to read them from the disk.
 SEARCH_WAIT = float(os.environ.get("SEARCH_WAIT", "20"))
 
 DESCRIPTION = """
@@ -72,9 +72,9 @@ async def lifespan(app: FastAPI):
     else:
         log.warning("sign-in gate: OFF, the site is public (its variables are not set)")
     log.info("read limit: %s (RATE_LIMIT)", ratelimit.MODE)
-    # Search answers from arrays this process keeps. The home city's are here
-    # before the first request, unless the database takes too long over them;
-    # a deploy waits for this, and the old process serves meanwhile.
+    # Search answers from arrays this process keeps. They are here before the
+    # first request, unless the database takes too long over them; a deploy
+    # waits for this, and the old process serves meanwhile.
     searchpack.start(pipeline_db.connect, wait=SEARCH_WAIT)
     yield
     searchpack.stop()
