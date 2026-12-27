@@ -1,0 +1,410 @@
+"""The lists from memory (serving_lists.sql, app/lists.py, app/pack.py,
+app/ready.py): the same answers as from the scoring views, and answers still
+when the packs or the database are not there.
+
+The answers kept ready are tested on their own and run anywhere; the rest
+needs TEST_DATABASE_URL (tests/pgtest.py)."""
+
+import gzip
+import io
+import json
+import threading
+import unittest
+from contextlib import redirect_stderr
+from unittest import mock
+
+import psycopg2
+
+import apptest
+import test_app_rating
+from apptest import AppCase
+
+import refresh
+import serving
+import subreddits
+from app import geo, lists, main, narrow, pack, queries, ready
+from app.ready import Answer, Answers
+
+HOME = subreddits.HOME
+WINDOWS = (7, 30, 365)
+BOARDS = ("top", "popular", "gems", "taste", "value", "service", "atmosphere", "wait")
+WHERE = {HOME: {"alpha": [[40.72, -73.99, "1 A ST", "Manhattan"], [40.75, -73.98, "", ""]],
+                "beta": [[40.68, -73.95, "", ""]]}}
+
+
+def build(conn):
+    serving.apply(conn, verbose=False)
+    if serving.rebuild(conn, only=["lists"], verbose=False):
+        raise AssertionError("the packs were not made")
+
+
+class MemoryCase(AppCase):
+    """The rating tests' places, which have voices, badges and categories, and
+    a little of everything the lists are kept to."""
+
+    @classmethod
+    def setUpClass(cls):
+        with mock.patch.object(apptest, "seed", test_app_rating.seed):
+            super().setUpClass()
+        cur = cls.conn.cursor()
+        cur.execute("""insert into restaurants (name, name_key, cuisine, boroughs)
+                       values ('ALPHA''S BAR', 'alpha', 'Pizza', '{Manhattan,Queens}')""")
+        for key, field, value in (("alpha", "price_tier", "$$"), ("beta", "hours", json.dumps(
+                {d: ["00:00-24:00"] for d in narrow.DAYS}))):
+            cur.execute("""insert into restaurant_details (subreddit, entity_key, field, value, source_url, confidence, checked_at)
+                           values (%s, %s, %s, %s, 'https://a.example/', 'high', now())""", (HOME, key, field, value))
+        cur.execute("""update mentions set tags = '["date night"]', neighborhood_hint = 'SoHo', dishes = '["Clam Pie", "50% off"]'
+                       where id in (select mention_id from rating_mentions where entity_key = 'beta')""")
+        # The first build has read these mentions, and one is read only once.
+        cur.execute("delete from mention_notes_state")
+        # So has the places' (serving_places.sql), which knows a mention by its id.
+        cur.execute("delete from place_pages")
+        # Reddit's times are whole seconds, and a pack holds them so.
+        cur.execute("update comments set created_utc = date_trunc('second', created_utc)")
+        cls.conn.commit()
+        with mock.patch("builtins.print"):
+            refresh.refresh_views(cls.conn, verbose=False)
+        cls.conn.commit()
+
+    def setUp(self):
+        queries.forget_rating_ready()
+        where = mock.patch.dict(geo._LOCATIONS, WHERE)
+        where.start()
+        self.addCleanup(where.stop)
+        lists.STORE.forget()
+        self.addCleanup(lists.STORE.forget)
+
+    def load(self):
+        lists.STORE.check()
+        self.assertIsNone(lists.STORE.error)
+
+    def old_and_new(self, url):
+        """`url` answered by the views and from memory."""
+        lists.STORE.forget()
+        queries.LEDGER_CACHE.clear()
+        with mock.patch.object(lists, "_answer", side_effect=AssertionError("from memory")):
+            old = self.client.get(url)
+        self.load()
+        with mock.patch.object(queries, "ledger_page", side_effect=AssertionError("from the views")), \
+                mock.patch.object(queries, "board_items", side_effect=AssertionError("from the views")), \
+                mock.patch.object(queries, "ledger_one", side_effect=AssertionError("from the views")):
+            new = self.client.get(url)
+        return old, new
+
+    def assertSame(self, url):
+        old, new = self.old_and_new(url)
+        self.assertEqual((old.status_code, old.json()), (new.status_code, new.json()), url)
+        return new
+
+
+class Same(MemoryCase):
+    def test_every_list_is_what_the_views_say(self):
+        urls = [f"/api/ledger{pins}?category={c}&window={w}" for pins in ("", "/pins")
+                for c in ("top", "rising", "gems") for w in WINDOWS]
+        urls += [f"/api/boards{pins}?board={b}{w}" for b in BOARDS for pins, w in (("", "&window=30"), ("", "&rated=true"), ("/pins", ""))]
+        urls += [f"/api/ledger/entity?key={k}&window={w}" for k in ("alpha", "beta") for w in WINDOWS]
+        urls += ["/api/names", "/api/names?min_mentions=5", "/api/facets?places=true", "/api/neighborhoods", "/api/cities"]
+        for url in urls:
+            with self.subTest(url=url):
+                self.assertEqual(self.assertSame(url).status_code, 200)
+
+    def test_the_seed_puts_something_on_them(self):
+        # Two empty lists are equal too.
+        for url in ("/api/ledger?window=365", "/api/boards?board=top", "/api/boards?board=taste"):
+            self.assertTrue(self.assertSame(url).json()["items"], url)
+        item = self.assertSame("/api/ledger/entity?key=alpha").json()
+        self.assertEqual((item["name"], item["cuisine"], item["borough"], item["price_tier"]),
+                         ("Alpha's Bar", "Pizza", "Manhattan", "$$"))
+        self.assertTrue(item["rating"]["categories"])
+
+    def test_every_filter_and_page(self):
+        some = 0
+        for f in ("cuisine=Pizza", "cuisine=None", "borough=Queens", "borough=Bronx", "price=%24%24", "price=%24", "open_now=true",
+                  "good=date", "good=drinks", "good=date&good=date", "need=food", "need=wait", "hood=SoHo", "hood=%20",
+                  "bbox=-74,40.7,-73.985,40.73", "bbox=-1,-1,1,1", "limit=1", "limit=1&offset=1", "offset=9",
+                  "cuisine=Pizza&price=%24%24&need=food"):
+            for url in ("/api/ledger?window=365&", "/api/ledger/pins?window=365&", "/api/boards?", "/api/boards/pins?"):
+                if "pins" in url and ("limit" in f or "offset" in f):
+                    continue
+                with self.subTest(url=url + f):
+                    got = self.assertSame(url + f).json()
+                    some += bool(got if isinstance(got, list) else got["items"])
+        with self.subTest("flaw"):
+            self.assertSame("/api/ledger?window=365&flaw=wait")
+        self.assertGreater(some, 20)
+
+    def test_a_topic(self):
+        for topic, some in (("pizza", True), ("CLAM", True), ("50%25", True), ("nothing%20said", False), ("_", False), ("%20", True)):
+            for url in ("/api/ledger?window=365", "/api/ledger?category=rising&window=30", "/api/ledger/pins?window=365",
+                        "/api/ledger/entity?key=beta", "/api/ledger/entity?key=alpha"):
+                with self.subTest(url=url, topic=topic):
+                    got = self.assertSame(f"{url}&topic={topic}").json()
+                    if url == "/api/ledger?window=365":
+                        self.assertEqual(bool(got["items"]), some)
+
+    def test_what_is_refused_is_refused_alike(self):
+        for url, status in (("/api/ledger?window=31", 422), ("/api/ledger?need=food&flaw=food", 422), ("/api/boards?bbox=1,2", 422),
+                            ("/api/ledger/entity?key=nobody", 404), ("/api/boards?subreddit=nowhere", 422)):
+            with self.subTest(url=url):
+                self.assertEqual(self.assertSame(url).status_code, status)
+
+    def test_the_first_page_of_the_feed(self):
+        url = "/api/feed?limit=30&places_only=true"
+        old = self.client.get(url).json()
+        self.assertTrue(old["items"])
+        self.load()
+        lists.STORE.check_feeds()
+        with mock.patch.object(queries, "feed_items", side_effect=AssertionError("asked")):
+            self.assertEqual(self.client.get(url).json(), old)
+        before = old["items"][0]["cursor"].replace("+", "%2B")
+        page = self.client.get(f"{url}&before={before}").json()
+        self.assertEqual(page["items"][:29], old["items"][1:])
+        self.assertEqual(self.client.get(f"{url}&before=yesterday").status_code, 422)
+
+
+class Without(MemoryCase):
+    """What the site does when something it leans on is not there."""
+
+    URLS = ("/api/ledger?window=365", "/api/ledger/pins?window=365", "/api/boards", "/api/boards/pins", "/api/names",
+            "/api/facets?places=true", "/api/neighborhoods", "/api/cities", "/api/ledger/entity?key=alpha", "/healthz",
+            "/api/ledger?window=365&topic=pizza")
+
+    def answers(self):
+        got = {u: self.client.get(u) for u in self.URLS}
+        self.assertEqual({r.status_code for r in got.values()}, {200})
+        return {u: r.json() for u, r in got.items()}
+
+    def rebuilt(self):
+        self.addCleanup(build, self.conn)
+
+    def test_the_tables_are_not_there_yet(self):
+        self.load()
+        want = self.answers()
+        self.rebuilt()
+        self.q("drop table list_packs, topic_packs, mention_notes, mention_words, mention_notes_state")
+        self.q("delete from serving_files where area = 'lists'")
+        lists.STORE.forget()
+        self.load()
+        self.assertIsNone(lists.STORE.city(HOME))
+        self.assertEqual(self.answers(), want)
+
+    def test_a_pack_of_another_format_or_a_broken_one_is_left_alone(self):
+        for change in ("format = format + 1", "times = '\\x00'::bytea", "keys_json = '['"):
+            with self.subTest(change):
+                build(self.conn)
+                self.q(f"update list_packs set {change}")
+                lists.STORE.forget()
+                with self.assertLogs("uvicorn.error") if "format" not in change else mock.MagicMock():
+                    self.load()
+                self.assertIsNone(lists.STORE.city(HOME))
+                self.assertTrue(self.answers())
+        self.rebuilt()
+
+    def test_views_that_moved_on_without_the_packs(self):
+        self.rebuilt()
+        self.q("update list_packs set scored_to = -1")
+        self.load()
+        self.assertIsNotNone(lists.STORE.city(HOME))     # a refresh under way
+        self.q("update list_packs set built_at = now() - interval '4 hours'")
+        lists.STORE.forget()
+        self.load()
+        self.assertIsNone(lists.STORE.city(HOME))        # nobody is making packs
+        self.assertTrue(self.answers())
+        # Another city's is newer and has seen the newest mention: this one
+        # is old because nothing happened in it.
+        self.q("create temp table other as select * from list_packs")
+        self.q("update other set subreddit = 'austinfood', built_at = now(), scored_to = (select max(mention_id) from mention_weights)")
+        self.q("insert into list_packs select * from other; drop table other")
+        lists.STORE.forget()
+        self.load()
+        self.assertIsNotNone(lists.STORE.city(HOME))
+
+    def test_the_database_is_gone(self):
+        self.load()
+        lists.STORE.check_feeds()
+        urls = [u for u in self.URLS if "topic" not in u and u != "/healthz"] + ["/api/feed?limit=30&places_only=true"]
+        want = {u: self.client.get(u).json() for u in urls}
+        self.client.get("/api/ledger?window=365&topic=pizza")
+        ready.ANSWERS.forget()
+        with mock.patch.object(lists, "connection", side_effect=psycopg2.OperationalError("gone")):
+            lists.STORE.check()
+            lists.STORE.check_feeds()
+            self.assertIn("gone", lists.STORE.error)
+            for u in urls:
+                with self.subTest(u):
+                    self.assertEqual(self.client.get(u).json(), want[u])
+            # A topic asked for before is remembered too.
+            self.assertEqual(self.client.get("/api/ledger?window=365&topic=pizza").status_code, 200)
+            health = self.client.get("/healthz")
+            self.assertEqual((health.status_code, health.json()["status"], health.json()["database"]), (200, "degraded", False))
+        self.load()
+        self.assertEqual(self.client.get("/healthz").json()["status"], "ok")
+
+    def test_a_build_that_fails_keeps_the_last_packs(self):
+        before = self.q("select subreddit, built_at from list_packs")
+        self.addCleanup(self.q, "alter table topic_packs drop constraint if exists full_disk")
+        self.q("alter table topic_packs add constraint full_disk check (built_at < now() - interval '1 year') not valid")
+        with redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(serving.rebuild(self.conn, only=["lists"], verbose=False), ["lists"])
+        self.assertIn("ERROR", said.getvalue())
+        self.assertEqual(self.q("select subreddit, built_at from list_packs"), before)
+
+    def test_a_refresh_is_on_the_lists_at_the_next_look(self):
+        self.load()
+        url = "/api/ledger/entity?key=alpha&window=365"
+        self.assertEqual(self.client.get("/api/ledger?window=365").json()["items"][0]["cuisine"] is None, False)
+        self.addCleanup(refresh.refresh_views, self.conn, verbose=False)
+        self.addCleanup(self.q, "update restaurants set cuisine = 'Pizza' where name_key = 'alpha'")
+        self.q("update restaurants set cuisine = 'Thai' where name_key = 'alpha'")
+        self.assertEqual(self.client.get(url).json()["cuisine"], "Pizza")
+        refresh.refresh_views(self.conn, verbose=False)
+        lists.STORE.check()
+        self.assertEqual(self.client.get(url).json()["cuisine"], "Thai")
+
+    def test_notes_are_read_once_and_all_again_by_another_rule(self):
+        def notes():
+            return self.q("select count(*), max(mention_id) from mention_words"), self.q("select sum(goods) from mention_notes")
+        first = notes()
+        build(self.conn)
+        self.assertEqual(notes(), first)
+        self.q("update mention_notes set goods = 0")
+        build(self.conn)                                # nothing new, nothing read
+        self.assertNotEqual(notes(), first)
+        self.q("update mention_notes_state set rule = 'another'")
+        build(self.conn)
+        self.assertEqual(notes(), first)
+
+    def test_a_city_that_lost_its_board_loses_its_pack(self):
+        self.q("insert into list_packs select 'gone', p.format, p.built_at, p.scored_to, p.keys_json, p.names_json, p.cuisines_json, "
+               "p.areas_json, p.flags, p.mentions, p.authors, p.aspects, p.time_counts, p.times, p.rating, p.lb, p.last_voice, "
+               "p.categories, p.category_lb, p.lines_json, p.facets_json, p.aliases_json, p.said_json from list_packs p")
+        build(self.conn)
+        self.assertEqual(self.q("select subreddit from list_packs"), [(HOME,)])
+
+
+class Sending(MemoryCase):
+    def setUp(self):
+        super().setUp()
+        self.load()
+
+    def test_the_second_answer_is_the_first_one_kept(self):
+        url = "/api/boards?board=top"
+        first = self.client.get(url)
+        with mock.patch.object(lists, "boards", side_effect=AssertionError("worked out again")):
+            second = self.client.get(url)
+        self.assertEqual((first.content, first.headers["etag"]), (second.content, second.headers["etag"]))
+        again = self.client.get(url, headers={"If-None-Match": first.headers["etag"]})
+        self.assertEqual((again.status_code, again.content), (304, b""))
+        self.assertEqual(self.client.get(url, headers={"If-None-Match": '"other"'}).status_code, 200)
+
+    def test_compressed_once_and_only_for_those_who_take_it(self):
+        url = "/api/ledger?window=365"
+        for _ in range(2):
+            plain = self.client.get(url, headers={"Accept-Encoding": "identity"})
+            self.assertNotIn("content-encoding", plain.headers)
+            packed = self.client.get(url, headers={"Accept-Encoding": "gzip"})
+            self.assertEqual(packed.headers["content-encoding"], "gzip")
+            self.assertEqual(plain.json(), packed.json())
+
+    def test_what_is_open_and_one_readers_map_are_not_kept(self):
+        for f in ("open_now=true", "bbox=-75,40,-72,42"):
+            self.client.get("/api/boards?" + f)
+            self.client.get("/api/ledger/pins?window=30&" + f)
+        self.assertEqual(len(ready.ANSWERS), 0)
+
+    def test_the_gate_and_the_limit_come_first(self):
+        order = [m.cls.__name__ for m in main.app.user_middleware]
+        self.assertEqual(order[-1], "Ready")
+        for name in ("SignInGate", "ReadLimit", "GZipMiddleware"):
+            self.assertTrue(any(name in o for o in order[:-1]), order)
+
+
+class Agreed(unittest.TestCase):
+    def test_the_file_and_the_app_mean_the_same(self):
+        with open(f"{refresh.HERE}/serving_lists.sql", encoding="utf-8") as f:
+            sql = f.read()
+        for pattern in queries.GOODS.values():
+            self.assertIn(f"text := '{pattern}';", sql)
+        self.assertIn(f"having count(distinct r.person) >= {queries.GOOD_PEOPLE}\n", sql)
+        self.assertIn(f"select p_city, {pack.FORMAT}, now()", sql)
+        for names in (pack.BADGES, pack.CATEGORIES):
+            self.assertIn("'{%s}'::text[]" % ",".join(names), sql)
+        self.assertIn(f"interval '{2 * max(WINDOWS) + 1} days'", sql)
+
+
+class Kept(unittest.TestCase):
+    """app/ready.Answers, on a clock of its own."""
+
+    def setUp(self):
+        self.now = 0.0
+        self.kept = Answers(max_bytes=10_000, clock=lambda: self.now)
+        self.made = 0
+        self.done = threading.Event()
+
+    def make(self):
+        self.made += 1
+        self.done.set()
+        return Answer(b"answer %d" % self.made)
+
+    def settle(self):
+        self.kept._later.submit(lambda: None).result(5)
+
+    def test_an_old_answer_is_served_while_a_new_one_is_made(self):
+        self.kept.make("k", self.make)
+        self.now = ready.FRESH - 1
+        self.assertEqual(self.kept.get("k").body(), b"answer 1")
+        self.settle()
+        self.assertEqual(self.made, 1)
+        self.now = ready.FRESH + 1
+        self.assertEqual(self.kept.get("k").body(), b"answer 1")
+        self.settle()
+        self.assertEqual((self.kept.get("k").body(), self.made), (b"answer 2", 2))
+
+    def test_a_very_old_one_is_not_served(self):
+        self.kept.make("k", self.make)
+        self.now = ready.STALE
+        self.assertIsNone(self.kept.get("k"))
+
+    def test_one_that_cannot_be_renewed_stands_and_is_tried_again(self):
+        self.kept.make("k", self.make)
+        self.now = ready.FRESH + 1
+        self.kept._by["k"].make = mock.Mock(side_effect=RuntimeError("no database"))
+        for tries in (1, 2):
+            with self.assertLogs("uvicorn.error"):
+                self.assertEqual(self.kept.get("k").body(), b"answer 1")
+                self.settle()
+            self.assertEqual(self.kept._by["k"].make.call_count, tries)
+
+    def test_nothing_from_before_a_refresh_is_kept_after_it(self):
+        def slow():
+            self.kept.forget()              # a refresh lands meanwhile
+            return Answer(b"old")
+        self.assertEqual(self.kept.make("k", slow).body(), b"old")
+        self.assertIsNone(self.kept.get("k"))
+
+    def test_a_citys_new_pack_leaves_the_others_answers(self):
+        for key, of in (("a", "x"), ("b", "y"), ("cities", None)):
+            self.kept.make(key, self.make, of)
+        self.kept.forget("x")
+        self.assertEqual([self.kept.get(k) is not None for k in ("a", "b", "cities")], [False, True, False])
+        self.assertEqual(self.kept._bytes, 8)
+        self.kept.forget()
+        self.assertEqual((len(self.kept), self.kept._bytes), (0, 0))
+
+    def test_no_more_than_its_share_of_memory(self):
+        for n in range(40):
+            self.kept.make(n, lambda: Answer(b"x" * 900))
+        self.assertLessEqual(self.kept._bytes, 10_000)
+        self.assertEqual(len(self.kept), 11)
+        self.assertIsNone(self.kept.get(0))
+        self.assertIsNotNone(self.kept.get(39))
+
+    def test_a_large_answer_is_gzip_and_a_small_one_is_not(self):
+        body = b"a list " * 1000
+        large = Answer(body)
+        self.assertEqual((gzip.decompress(large.packed), large.body()), (body, body))
+        self.assertEqual(Answer(b"[]").packed, b"[]")
+
+
+if __name__ == "__main__":
+    unittest.main()

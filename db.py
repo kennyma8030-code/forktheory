@@ -439,6 +439,16 @@ def unsettled_thread_ids(conn, limit=100, skip=()):
     return _unsettled(conn, "post", limit, skip)
 
 
+def _forget_kept_pages(cur):
+    """Tell the web app its kept pages may link to something that is gone
+    (app/pagecache.py): in the transaction that flags it, so no page read
+    after the flag is taken for one read before. A database that has not had
+    serving_places.sql has no pages kept from it."""
+    cur.execute("select to_regclass('place_version') is not null")
+    if cur.fetchone()[0]:
+        cur.execute("update place_version set version = version + 1, at = now()")
+
+
 def settle_items(conn, kind, fetched, missing_ids=()):
     """Store what a re-read at SETTLE_HOURS found, and mark the items settled.
 
@@ -487,6 +497,8 @@ def settle_items(conn, kind, fetched, missing_ids=()):
             given_up = cur.rowcount
         else:
             given_up = 0
+        if gone or given_up:
+            _forget_kept_pages(cur)
     conn.commit()
     return len(gone) + given_up
 

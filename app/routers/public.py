@@ -5,11 +5,11 @@ import time
 
 from typing import Annotated, Literal, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 
 import subreddits
 
-from .. import hoods, queries
+from .. import hoods, lists, queries
 from ..city import Sub
 from ..db import connection, fetch_all, fetch_one, fetch_value, get_conn
 from ..models import (Algo, City, Facets, Health, HoodGroup, LeaderboardQuery, LeaderboardRow,
@@ -121,7 +121,7 @@ def _cached_facets(sub, version):
 
 
 @router.get("/api/facets", response_model=Facets, summary="Filter values")
-def facets(sub: Sub, places: Annotated[bool, Query(
+def facets(request: Request, sub: Sub, places: Annotated[bool, Query(
         description="Only cuisines and boroughs; statuses and descriptors come back empty")] = False):
     """Values for one city's filter controls, drawn from what is actually present.
 
@@ -145,6 +145,9 @@ def facets(sub: Sub, places: Annotated[bool, Query(
     at all. So it never runs them, and never queues behind a request that is.
     """
     if places:
+        held = lists.serve(request, sub, lambda: lists.facets(sub))
+        if held:
+            return held
         with connection() as conn:
             def compute():
                 return Facets(**queries.place_facets(conn, sub, fetch_all), statuses=[], descriptors=[])
@@ -173,7 +176,7 @@ _HOODS_CACHE = RankCache(FACETS_MAX_AGE, 16, queries.LEDGER_CACHE_WAIT)
 
 @router.get("/api/neighborhoods", response_model=list[HoodGroup],
             summary="Neighborhoods to filter by")
-def neighborhoods(sub: Sub, conn=Depends(get_conn)):
+def neighborhoods(request: Request, sub: Sub):
     """The values `hood` takes on the lists, grouped by the part of the city
     each is in: a borough in New York. Areas and their neighborhoods come
     with the most places first. `n` counts the places of the Highest rated
@@ -184,11 +187,15 @@ def neighborhoods(sub: Sub, conn=Depends(get_conn)):
     nobody has worked the neighborhoods out for is an empty list. 503 until
     scoring.sql has built the rating, as the board is.
     """
-    def compute():
-        return hoods.grouped(sub, queries.board_areas(conn, sub, fetch_all),
-                             hoods.lookup(conn, sub, fetch_all))
-    key = (queries.facets_version(conn, fetch_value), sub)
-    return rating_only(conn, lambda: _HOODS_CACHE.get(key, compute, on_timeout=compute))
+    held = lists.serve(request, sub, lambda: lists.neighborhoods(sub))
+    if held:
+        return held
+    with connection() as conn:
+        def compute():
+            return hoods.grouped(sub, queries.board_areas(conn, sub, fetch_all),
+                                 hoods.lookup(conn, sub, fetch_all))
+        key = (queries.facets_version(conn, fetch_value), sub)
+        return rating_only(conn, lambda: _HOODS_CACHE.get(key, compute, on_timeout=compute))
 
 
 @router.get("/api/stats", response_model=Stats, summary="Corpus counters")
@@ -197,7 +204,7 @@ def stats(sub: Sub, conn=Depends(get_conn)):
 
 
 @router.get("/api/cities", response_model=list[City], summary="The cities with a board")
-def cities(conn=Depends(get_conn)):
+def cities(request: Request):
     """Every subreddit that has a board, r/FoodNYC first, then by size.
 
     A city is collected long before it is scored, and has a board only once
@@ -205,11 +212,16 @@ def cities(conn=Depends(get_conn)):
     and not from the list of subreddits collected. Pass `subreddit` to any
     other route as `?subreddit=`.
     """
-    rows = {r["subreddit"]: r["places"] for r in queries.cities(conn, fetch_all)}
+    held = lists.serve(request, None, lists.cities)
+    if held:
+        return held
+    with connection() as conn:
+        rows = {r["subreddit"]: r["places"] for r in queries.cities(conn, fetch_all)}
+        means = queries.city_averages(conn, fetch_all)
     known = [s for s in subreddits.SUBREDDITS if s in rows]
     known.sort(key=lambda s: (s != subreddits.HOME, -rows[s]))
     averages: dict[str, dict[str, float]] = {}
-    for r in queries.city_averages(conn, fetch_all):
+    for r in means:
         if r["mean"] is not None:
             averages.setdefault(r["subreddit"], {})[r["category"]] = round(float(r["mean"]) * 100, 1)
     return [City(subreddit=s, name=subreddits.city(s).name, short=subreddits.city(s).short,
@@ -217,17 +229,27 @@ def cities(conn=Depends(get_conn)):
 
 
 @router.get("/healthz", response_model=Health, summary="Liveness and readiness")
-def healthz(conn=Depends(get_conn)):
+def healthz():
     """Readiness, not just liveness.
 
     A populated materialized view is the difference between an empty
     leaderboard and a broken one, so the check reports which views exist and
     hold data rather than only whether Postgres answered.
+
+    Once the lists are held in memory this answers from what their keeper
+    last saw (app/lists.py), a minute ago at the most, and asks the database
+    nothing: whoever watches this asks often, and counting the board each
+    time read all of it. `database` is then whether it answered when it was
+    last looked at, a few seconds ago.
     """
-    views = queries.view_health(conn, fetch_all)
-    ready = views.get("entity_leaderboard", False)
-    rows = (fetch_value(conn, "select count(*) from entity_leaderboard", (), default=0)
-            if ready else None)
+    held = lists.health()
+    if held is not None:
+        return held
+    with connection() as conn:
+        views = queries.view_health(conn, fetch_all)
+        ready = views.get("entity_leaderboard", False)
+        rows = (fetch_value(conn, "select count(*) from entity_leaderboard", (), default=0)
+                if ready else None)
     return Health(
         status="ok" if ready else "degraded",
         database=True,

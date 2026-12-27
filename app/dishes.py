@@ -138,14 +138,20 @@ def _build(path):
     return places
 
 
-def groups(sub, entity_key):
-    """The place's lookup as ({folded name: label}, {folded dropped names}),
-    empty for a place the file does not mention."""
+def places(sub):
+    """Every place of the city its file decides something about, as {key:
+    ({folded name: label}, {folded dropped names})}."""
     if sub not in _PLACES:
         with _LOCK:
             if sub not in _PLACES:
                 _PLACES[sub] = _build(_path(sub))
-    return _PLACES[sub].get(entity_key, ({}, set()))
+    return _PLACES[sub]
+
+
+def groups(sub, entity_key):
+    """The place's lookup as ({folded name: label}, {folded dropped names}),
+    empty for a place the file does not mention."""
+    return places(sub).get(entity_key, ({}, set()))
 
 
 def top(rows, sub, entity_key, limit=15):

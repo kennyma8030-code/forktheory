@@ -446,6 +446,40 @@ problem (resolve.sql), not the rating's.
 
 ---
 
+## Decided — the lists are answered from memory
+
+The ledger, its pins, the rating boards, one place's row, the names, the
+filters' values, the neighborhoods, the cities and the first page of the feed
+are answered by the web process itself, not by a query. After each refresh
+`serving_lists.sql` packs every city into one row of `list_packs`; each web
+worker loads them at boot and whenever a newer one is there (it looks every
+five seconds, from a thread of its own), and ranks in Python
+(`app/lists.py`, `app/pack.py`). It is a **cache**, like every score:
+dropping the tables loses only the time to build them, half a minute.
+
+* **The definitions stay in SQL.** What a pack holds comes from the scoring
+  views. Only the counting, ordering and filtering that a request asks for is
+  written twice, once in `app/queries.py` and once in `app/pack.py`, and
+  `tests/test_app_lists.py` asks both the same questions. Change a sort or a
+  filter in both.
+* **What is exact.** A pack holds the time of every mention of the last two
+  years, so counts and series are worked out for the moment of the request
+  and not of the refresh. The finished answer is then kept (`app/ready.py`):
+  renewed behind the reader's back once it is a minute old, and never served
+  older than ten minutes. "Open now" and a map area are never kept. Scores,
+  badges and names are as of the last refresh, as they always were.
+* **A tie in the rising list** goes to the higher count, then the name. The
+  old ranking took a rounded square root, so of two equal rises one could
+  come out larger by a rounding error.
+* **A topic** (`?topic=`) is looked up in `mention_words` and `topic_packs`,
+  which are read when asked for and not held.
+* **Without the packs** (not built yet, another format, hours behind the
+  views, `LISTS=off`) the same routes ask the scoring views, slower. **Without
+  the database** the lists go on as they were last read, and `/healthz` says
+  `degraded` with status 200: restarting a worker would lose what it holds.
+
+---
+
 ## Decided — semantic search embeddings
 
 Vectors for semantic search are a **cache**, like every score: three tables
@@ -651,6 +685,44 @@ A dims change past 1,024 also needs a new column type, since the columns are
   does for the board's comment lists.
 - Embed the query with `embedding.embed_query`. It uses the same model,
   provider, instruction, cut and keep-alive session.
+
+---
+
+## Decided — a place's page
+
+What one restaurant's page reads is laid out by place in two tables
+(`serving_places.sql`), because the evidence is laid out by when it was
+written: Katz's 3,900 mentions lie all over two tables of a gigabyte or more,
+and opening a page cold read thousands of blocks to show twenty comments.
+
+They are a **cache**, brought up to date after the scores by the contract in
+`serving.py`:
+
+- **`place_pages`**, one row per place on a board: its mentions as four lists
+  (id, time, upvotes, and what the page filters by packed into one number), its
+  dish names, and its descriptors and neighborhoods already counted. A page of
+  comments in any order is picked from that row.
+- **`place_texts`**, the comments of places with 100 mentions or more, for the
+  search inside a place's comments, which has to look at every one.
+
+Only places whose mentions or upvotes changed are rewritten.
+
+- **What is shown of a comment is read live**, from `comments`, whatever the
+  lists say. So a permalink goes the moment `was_deleted_later` is set.
+- **What waits for the next refresh:** a new comment joins the page together
+  with the number on the card that counts it. Upvotes order the list as they
+  were at the last refresh, and a comment deleted since still counts in the
+  total until then.
+- **Without the tables** (not built yet, or a place newer than they are) every
+  page is answered from the scoring views and the raw tables as before, slower
+  and the same (`tests/test_serving_places.py` compares the two).
+
+Each web worker also keeps the pages it answered lately (`app/pagecache.py`),
+under the version of the data they came from: the city's number in
+`data_version`, which moves after a refresh, and `place_version`, which
+`db.settle_items` moves when it finds something deleted. The version is read
+again every 3 seconds, so a kept page can link to a deleted comment for
+that long at most. A summary or a looked-up phone number can be 5 minutes old.
 
 ---
 
