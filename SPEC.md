@@ -671,7 +671,8 @@ They are a **cache**, brought up to date after the scores by the contract in
 - **`place_texts`**, the comments of places with 100 mentions or more, for the
   search inside a place's comments, which has to look at every one.
 
-Only places whose mentions or upvotes changed are rewritten.
+Only places whose mentions, upvotes or deleted comments changed are rewritten, or
+all of them when the rules in `scoring_v2.sql` do.
 
 - **What is shown of a comment is read live**, from `comments`, whatever the
   lists say. So a permalink goes the moment `was_deleted_later` is set.
@@ -685,10 +686,10 @@ Only places whose mentions or upvotes changed are rewritten.
 
 Each web worker also keeps the pages it answered lately (`app/pagecache.py`),
 under the version of the data they came from: the city's number in
-`data_version`, which moves after a refresh, and `place_version`, which
-`db.settle_items` moves when it finds something deleted. The version is read
-again every 3 seconds, so a kept page can link to a deleted comment for
-that long at most. A summary or a looked-up phone number can be 5 minutes old.
+`data_version`, which moves after a refresh, and `place_version`, which a
+trigger on `comments` and `threads` moves whenever `was_deleted_later` changes,
+whoever changes it. The version is read again every 3 seconds, so a kept page
+can link to a deleted comment for that long at most. A summary or a looked-up phone number can be 5 minutes old.
 
 ---
 

@@ -8,7 +8,8 @@ or a query. It is a cache of answers, never a store of them: each entry is
 under the version of the data it was read from, and a new version makes every
 older one unreachable at once. The version is two numbers: the city's in
 data_version, which moves when its scores have been rebuilt (serving.sql), and
-place_version, which moves when comments are found deleted (serving_places.sql).
+place_version, which moves when a comment is marked deleted, by whoever does it
+(serving_places.sql).
 
 They are a few small rows, read again at most every VERSION_TTL seconds
 by whichever request finds it old, while the others go on with the one they
@@ -51,6 +52,10 @@ PAGES = RankCache(ttl=TTL, max_entries=ENTRIES, wait=10.0)
 
 _version = {"at": None, "value": None}
 _reading = threading.Lock()
+# The requests that find no version to go on with share one reading of it, and
+# its failure too: in a line of their own each would wait the pool's whole
+# timeout after the one before. Nothing is kept here (ttl=0), _version is.
+_FIRST = RankCache(ttl=0, max_entries=1, wait=10.0)
 
 
 def forget():
@@ -59,12 +64,14 @@ def forget():
 
 
 def _read_version():
-    """{city: version, '': version}, or None without the tables."""
+    """{city: version, '': version}, or None without the tables, or with
+    either of them empty."""
     try:
         with connection() as conn:
-            return {r["subreddit"]: (r["version"], r["deleted"]) for r in fetch_all(conn, """
+            found = {r["subreddit"]: (r["version"], r["deleted"]) for r in fetch_all(conn, """
                 select d.subreddit, d.version, p.version as deleted from data_version d cross join place_version p
             """, ())}
+            return found or None
     except psycopg2.errors.UndefinedTable:
         return None
 
@@ -76,25 +83,28 @@ def version(sub):
     return every and every.get(sub, every.get(""))
 
 
+def _look():
+    began = time.monotonic()        # its age counts from before a wait for a connection
+    value = _read_version()
+    _version.update(at=began, value=value)
+    return value
+
+
 def _versions():
     now = time.monotonic()
     at, value = _version["at"], _version["value"]
     if at is not None and now - at < VERSION_TTL:
         return value
-    # Someone is reading it already: go on with the last one, if there is one.
-    if not _reading.acquire(blocking=at is None):
+    if at is None or now - at >= VERSION_GRACE:
+        # Kept nothing rather than waited longer, if the reading takes that long.
+        return _FIRST.get("version", _look, on_timeout=lambda: None)
+    # Someone is reading it already: go on with the last one.
+    if not _reading.acquire(blocking=False):
         return value
     try:
-        if _version["at"] != at:
-            return _version["value"]        # read while this request waited its turn
-        try:
-            value = _read_version()
-        except (PoolTimeout, psycopg2.OperationalError):
-            if at is None or now - at >= VERSION_GRACE:
-                raise
-            return value                    # `at` stays, so the grace runs out
-        _version.update(at=now, value=value)
-        return value
+        return _look()
+    except (PoolTimeout, psycopg2.OperationalError):
+        return value                        # `at` stays, so the grace runs out
     finally:
         _reading.release()
 
