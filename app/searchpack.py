@@ -564,6 +564,16 @@ def sound(path):
     return good
 
 
+def read(path):
+    """What write() was given for this file, or None where it is not there or
+    damaged. The one way to have a file's content: opened as it is, it ends in
+    a checksum the reader must know of."""
+    if not sound(path):
+        return None
+    with open(path, "rb") as f:
+        return f.read()[:-SUM]
+
+
 @contextmanager
 def one_at_a_time(name, wait=None):
     """Held while files are made, so that two processes starting together
@@ -747,10 +757,10 @@ def vocab_rows(city, conn=None):
     connection they come from the database, for when the file is gone: None
     where a refresh has replaced them there."""
     if conn is None:
-        if not sound(city.vocab):
+        text = read(city.vocab)
+        if text is None:
             raise FileNotFoundError(city.vocab)
-        with open(city.vocab, "rb") as f:
-            return json.loads(f.read()[:-SUM])
+        return json.loads(text)
     with conn.cursor() as cur:
         cur.execute("""select data from search_packs
                        where subreddit = %s and part = 'vocab' and format = %s and version = %s""",
@@ -791,12 +801,8 @@ def _prepare(version):
     mark = os.path.join(DIR, "ready")
     want = f"{zlib.crc32(repr(sorted(version.items())).encode()):08x}"
     with one_at_a_time("preparing"):
-        try:
-            with open(mark, "rb") as f:
-                if f.read()[:-SUM] == want.encode():        # write() ends it with a checksum
-                    return
-        except FileNotFoundError:
-            pass
+        if read(mark) == want.encode():
+            return
         try:
             done = subprocess.run([sys.executable, "-m", "app.searchprep", *sorted(version)], timeout=600, capture_output=True,
                                   cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -829,7 +835,10 @@ def sync(conn, pause=0.0, helper=False, only=None):
     changed = []
     try:
         if stale and helper:
-            _prepare({sub: versions[sub] for sub in stale})
+            try:
+                _prepare({sub: versions[sub] for sub in stale})
+            except Exception as e:          # it only saves this process work, and must never keep a pack from it
+                log.warning("search data is made in the web process: %s: %s", type(e).__name__, str(e)[:200])
         for sub in stale:
             city = None
             try:
