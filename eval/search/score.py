@@ -5,6 +5,7 @@
     python eval/search/score.py run --app . --gold       --out runs/gold.json   # retrieval alone, on fixed readings
     python eval/search/score.py show runs/mine.json [--split dev] [--types] [--worst 15]
     python eval/search/score.py compare runs/today.json runs/mine.json
+    python eval/search/score.py read --misses 40        # only how practice.json is read
 
 A run is only what a system answered: {query id: {"keys": [...], "parse": ..., "ms": ...}}.
 Scoring reads the judgements beside this file, so an old run is scored again
@@ -274,6 +275,24 @@ def show(a):
                   f"{json.dumps(answers[q['id']].get('parse'), ensure_ascii=False)[:300]}")
 
 
+def read_practice(a):
+    """How the practice queries are read: no search is run and no place graded,
+    so a change to the reader shows here in seconds."""
+    sys.path.insert(0, os.path.abspath(a.app))
+    from app import search
+    fields, whole, missed = collections.defaultdict(list), [], []
+    for q in json.load(open(os.path.join(HERE, "practice.json"), encoding="utf-8")):
+        right = read_right(q, search.understand(q["sub"], q["q"], "fast", search.vocabulary(q["sub"])).as_json())
+        for k, ok in right.items():
+            fields[k].append(ok)
+        whole.append(all(right.values()))
+        if not whole[-1]:
+            missed.append((q, [k for k, ok in right.items() if not ok]))
+    print(f"every field right {statistics.mean(whole):.3f} of {len(whole)}; " + ", ".join(f"{k} {statistics.mean(v):.3f}" for k, v in fields.items()))
+    for q, bad in missed[:a.misses]:
+        print(q["id"], q["sub"], bad, q["q"])
+
+
 def interval(diffs, rounds=5000):
     rng = random.Random(7)
     n = len(diffs)
@@ -323,8 +342,11 @@ def main():
     c.add_argument("a")
     c.add_argument("b")
     c.add_argument("--split", default="all")
+    d = s.add_parser("read")
+    d.add_argument("--app", default=os.path.join(HERE, "..", ".."))
+    d.add_argument("--misses", type=int, default=0)
     a = p.parse_args()
-    {"run": run, "show": show, "compare": compare}[a.cmd](a)
+    {"read": read_practice, "run": run, "show": show, "compare": compare}[a.cmd](a)
 
 
 if __name__ == "__main__":
