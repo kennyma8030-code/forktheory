@@ -184,7 +184,7 @@ def ledger(
     needs, flaws = checked_needs(need, flaw)
     box, hood, topic, goods = checked_box(bbox), said(hood), said(topic), list(dict.fromkeys(good))
     if algo == "v1":
-        held = lists.serve(request, lambda: lists.ledger(
+        held = lists.serve(request, sub, lambda: lists.ledger(
             sub, category, window, bucket, topic, cuisine, borough, needs, flaws, box, hood, price, open_now, goods,
             limit, offset), keep=lasting(box, open_now))
         if held:
@@ -282,7 +282,7 @@ def ledger_pins(
     needs, flaws = checked_needs(need, flaw)
     box, hood, topic, goods = checked_box(bbox), said(hood), said(topic), list(dict.fromkeys(good))
     if algo == "v1":
-        held = lists.serve(request, lambda: lists.ledger_pins(
+        held = lists.serve(request, sub, lambda: lists.ledger_pins(
             sub, PIN_POOL, category, window, topic, cuisine, borough, needs, flaws, box, hood, price, open_now, goods),
             keep=lasting(box, open_now))
         if held:
@@ -319,7 +319,7 @@ def ledger_entity(
     if algo == "v1":
         # Not kept: a place in a hundred thousand, and a fraction of a
         # millisecond to work out.
-        held = lists.serve(request, lambda: lists.ledger_entity(sub, key, window, bucket, topic), keep=False)
+        held = lists.serve(request, sub, lambda: lists.ledger_entity(sub, key, window, bucket, topic), keep=False)
         if held:
             return held
         if held is False:
@@ -359,7 +359,7 @@ def names(
     browsers keep it, the client asks for `?v=<format>`: change the row shape
     and bump that, or a cached copy of the old shape gets parsed as the new.
     """
-    held = lists.serve(request, lambda: lists.names(sub, min_mentions))
+    held = lists.serve(request, sub, lambda: lists.names(sub, min_mentions))
     if held:
         return held
     with connection() as conn:
@@ -417,7 +417,7 @@ def boards(
     bucket = checked_bucket(window)
     needs, _ = checked_needs(need)
     box, hood, goods = checked_box(bbox), said(hood), list(dict.fromkeys(good))
-    held = lists.serve(request, lambda: lists.boards(
+    held = lists.serve(request, sub, lambda: lists.boards(
         sub, board, window, bucket, cuisine, borough, rated, needs, box, hood, price, open_now, goods,
         limit, offset), keep=lasting(box, open_now))
     if held:
@@ -468,7 +468,7 @@ def board_pins(
     """
     needs, _ = checked_needs(need)
     box, hood, goods = checked_box(bbox), said(hood), list(dict.fromkeys(good))
-    held = lists.serve(request, lambda: lists.board_pins(
+    held = lists.serve(request, sub, lambda: lists.board_pins(
         sub, PIN_POOL, board, cuisine, borough, needs, box, hood, price, open_now, goods),
         keep=lasting(box, open_now))
     if held:

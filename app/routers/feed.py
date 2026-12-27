@@ -63,7 +63,7 @@ def feed(
             return feeds.read(conn, sub, q, places_only, before, after, limit)
     # The pages below the first are the same for everyone who scrolls that far.
     if q is None and before:
-        held = lists.serve(request, lambda: Answer(read().model_dump_json().encode("utf-8")))
+        held = lists.serve(request, sub, lambda: Answer(read().model_dump_json().encode("utf-8")))
         if held:
             return held
     return read()

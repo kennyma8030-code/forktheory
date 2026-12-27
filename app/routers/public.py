@@ -145,7 +145,7 @@ def facets(request: Request, sub: Sub, places: Annotated[bool, Query(
     at all. So it never runs them, and never queues behind a request that is.
     """
     if places:
-        held = lists.serve(request, lambda: lists.facets(sub))
+        held = lists.serve(request, sub, lambda: lists.facets(sub))
         if held:
             return held
         with connection() as conn:
@@ -187,7 +187,7 @@ def neighborhoods(request: Request, sub: Sub):
     nobody has worked the neighborhoods out for is an empty list. 503 until
     scoring.sql has built the rating, as the board is.
     """
-    held = lists.serve(request, lambda: lists.neighborhoods(sub))
+    held = lists.serve(request, sub, lambda: lists.neighborhoods(sub))
     if held:
         return held
     with connection() as conn:
@@ -212,7 +212,7 @@ def cities(request: Request):
     and not from the list of subreddits collected. Pass `subreddit` to any
     other route as `?subreddit=`.
     """
-    held = lists.serve(request, lists.cities)
+    held = lists.serve(request, None, lists.cities)
     if held:
         return held
     with connection() as conn:

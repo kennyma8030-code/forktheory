@@ -14,7 +14,8 @@ An answer is served as it is for FRESH seconds. After that the next request
 still gets it at once, and a thread of its own works it out again behind it;
 past STALE it is not served. The window a count covers slides with the
 clock, so a count can be that much behind it and no more: a year's window
-that ends two minutes ago. A new refresh empties the lot (forget).
+that ends two minutes ago. A city's new pack
+empties what was kept of that city (forget).
 """
 
 import hashlib
@@ -82,10 +83,10 @@ def _matches(asked, etag):
 
 
 class _Kept:
-    __slots__ = ("answer", "make", "at", "busy")
+    __slots__ = ("answer", "make", "of", "at", "busy")
 
-    def __init__(self, answer, make, at):
-        self.answer, self.make, self.at, self.busy = answer, make, at, False
+    def __init__(self, answer, make, of, at):
+        self.answer, self.make, self.of, self.at, self.busy = answer, make, of, at, False
 
 
 class Answers:
@@ -122,15 +123,16 @@ class Answers:
             self._later.submit(self._again, key, kept, asked_in)
         return kept.answer
 
-    def make(self, key, make):
+    def make(self, key, make, of=None):
         """make() -> Answer, kept under `key`. make() is kept too, to work
         the answer out again when it has aged; it returns None when it no
-        longer can (the packs are gone), and then nothing is kept."""
+        longer can (the packs are gone), and then nothing is kept. `of` is
+        what the answer is about, for forget(); None is about everything."""
         with self._lock:
             asked_in = self._round
         answer = make()
         if answer is not None:
-            self._put(key, answer, make, asked_in)
+            self._put(key, answer, make, of, asked_in)
         return answer
 
     def _again(self, key, kept, asked_in):
@@ -146,16 +148,16 @@ class Answers:
                 if self._by.get(key) is kept:
                     self._drop(key)
         else:
-            self._put(key, answer, kept.make, asked_in)
+            self._put(key, answer, kept.make, kept.of, asked_in)
 
-    def _put(self, key, answer, make, asked_in):
+    def _put(self, key, answer, make, of, asked_in):
         with self._lock:
             # Worked out from what forget() has since thrown away.
             if asked_in != self._round:
                 return
             if key in self._by:
                 self._drop(key)
-            self._by[key] = _Kept(answer, make, self.clock())
+            self._by[key] = _Kept(answer, make, of, self.clock())
             self._bytes += len(answer.packed)
             while self._bytes > self.max_bytes and len(self._by) > 1:
                 self._drop(next(iter(self._by)))
@@ -164,13 +166,13 @@ class Answers:
         """With the lock held."""
         self._bytes -= len(self._by.pop(key).answer.packed)
 
-    def forget(self):
-        """Everything kept is from before; keep none of it, nor what is
-        being worked out at this moment."""
+    def forget(self, of=None):
+        """Everything kept is from before, or everything about `of`: keep
+        none of it, nor anything being worked out at this moment."""
         with self._lock:
             self._round += 1
-            self._by.clear()
-            self._bytes = 0
+            for key in [k for k, kept in self._by.items() if of is None or kept.of in (None, of)]:
+                self._drop(key)
 
     def __len__(self):
         with self._lock:

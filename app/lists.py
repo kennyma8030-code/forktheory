@@ -269,15 +269,18 @@ class Store:
             # the city is answered from the views.
             log.exception("lists: the pack of r/%s could not be read", sub)
             self.cities = {s: c for s, c in self.cities.items() if s != sub}
-            self._replaced()
+            self._replaced(sub)
             return
         self.cities = {**self.cities, sub: city}
-        self._replaced()
+        self._replaced(sub)
         log.info("lists: r/%s loaded, %d places, %d mentions (%.2fs)", sub, len(city.keys), len(city.times),
                  time.monotonic() - began)
 
-    def _replaced(self):
-        ANSWERS.forget()
+    @staticmethod
+    def _replaced(sub=None):
+        """A city's answers are from before now, or every city's: packs come
+        in one by one, and each should cost only its own city's readers."""
+        ANSWERS.forget(sub)
 
     def _see_beside(self, conn, now):
         """Read the small tables again if they have changed."""
@@ -406,9 +409,11 @@ def _city(sub, topic=None):
             if row is None:
                 # Packed again since this city was loaded: the views, once.
                 return None
-            said = {r["mention_id"] for r in fetch_all(conn, """
-                select mention_id from mention_words where words like %s
-            """, (queries.like_pattern(topic.lower()),))}
+            # Packed, because a common word is in a hundred thousand
+            # mentions, and as many rows take longer to read than to find.
+            said = pack.ids(fetch_value(conn, """
+                select string_agg(int4send(mention_id::int), ''::bytea) from mention_words where words like %s
+            """, (queries.like_pattern(topic.lower()),), default=b""))
         return pack.Topics(row).under(city, topic, said)
     key = (sub, city.version, topic.lower())
     found = _TOPICS.get(key, find, on_timeout=find)
@@ -657,12 +662,12 @@ def health():
                   "the database does not answer; the lists are served from memory")
 
 
-def serve(request, make, keep=True):
+def serve(request, sub, make, keep=True):
     """The response to `request` from make(), one of the functions above
     called with what was asked, or None (or False) where make() has none.
-    Kept for whoever asks the same next, unless `keep` is off: an answer that
+    `sub` is the city it is about, None for all of them. Kept for whoever asks the same next, unless `keep` is off: an answer that
     is only right this minute, or that one reader in thousands asks for."""
     if not ON:
         return None
-    answer = ANSWERS.make(key_of(request.scope), make) if keep and not STORE.eager else make()
+    answer = ANSWERS.make(key_of(request.scope), make, sub) if keep and not STORE.eager else make()
     return answer.response(request.headers) if answer else answer

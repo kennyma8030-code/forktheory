@@ -72,6 +72,11 @@ def _numbers(kind, data):
     return out
 
 
+def ids(data):
+    """The set of numbers in a column of packed int4s."""
+    return set(_numbers("i", data or b""))
+
+
 def _coded(text):
     """(the values, which each place has: its index, or -1)."""
     d = json.loads(text)

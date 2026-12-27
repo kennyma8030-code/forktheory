@@ -9,7 +9,6 @@ import gzip
 import io
 import json
 import threading
-import time
 import unittest
 from contextlib import redirect_stderr
 from unittest import mock
@@ -380,6 +379,15 @@ class Kept(unittest.TestCase):
             return Answer(b"old")
         self.assertEqual(self.kept.make("k", slow).body(), b"old")
         self.assertIsNone(self.kept.get("k"))
+
+    def test_a_citys_new_pack_leaves_the_others_answers(self):
+        for key, of in (("a", "x"), ("b", "y"), ("cities", None)):
+            self.kept.make(key, self.make, of)
+        self.kept.forget("x")
+        self.assertEqual([self.kept.get(k) is not None for k in ("a", "b", "cities")], [False, True, False])
+        self.assertEqual(self.kept._bytes, 8)
+        self.kept.forget()
+        self.assertEqual((len(self.kept), self.kept._bytes), (0, 0))
 
     def test_no_more_than_its_share_of_memory(self):
         for n in range(40):
