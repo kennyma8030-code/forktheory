@@ -416,6 +416,21 @@ class Live(Served):
         kept = self.get("big place/mentions", sort="recent", include_deleted="false")["items"]
         self.assertNotIn(victim["mention_id"], [m["mention_id"] for m in kept])
 
+    def test_nor_is_it_in_an_older_page_of_the_feed(self):
+        def page(before=None):
+            r = self.client.get("/api/feed", params={"limit": 5, **({"before": before} if before else {})})
+            self.assertEqual(r.status_code, 200, r.text)
+            return r.json()["items"]
+        cursor = page()[-1]["cursor"]
+        victim = next(i for i in page(cursor) if i["permalink"] and i["id"].startswith("t1_"))
+        self.assertGreater(len(pagecache.PAGES), 0)
+        self.q("update comments set was_deleted_later = true where id = %s", victim["id"])
+        try:
+            with mock.patch.object(pagecache, "VERSION_TTL", 0.0):
+                self.assertIsNone(next(i for i in page(cursor) if i["id"] == victim["id"])["permalink"])
+        finally:
+            self.q("update comments set was_deleted_later = false where id = %s", victim["id"])
+
     def moved(self, change):
         """How far the version of the links goes up over change()."""
         version = "select version from place_version"
