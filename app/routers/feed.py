@@ -7,13 +7,14 @@ subreddit in time order, which is what the poller's ~30-minute runs feed.
 from datetime import datetime
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 
-from .. import geo, hoods, queries
+from .. import feeds, lists
 from ..city import Sub
-from ..db import fetch_all, get_conn
-from ..models import Feed, FeedItem, FeedPlace
-from .ledger import display_name
+from ..db import connection
+from ..models import Feed
+from ..ready import Answer
+from .ledger import said
 
 router = APIRouter()
 
@@ -29,6 +30,7 @@ def parse_cursor(cursor):
 
 @router.get("/api/feed", response_model=Feed, summary="Every post and comment, newest first")
 def feed(
+    request: Request,
     sub: Sub,
     q: Annotated[Optional[str], Query(max_length=100,
         description="Only posts and comments whose text contains this")] = None,
@@ -39,7 +41,6 @@ def feed(
     after: Annotated[Optional[str], Query(max_length=120,
         description="An item's cursor: items newer than it (what arrived since)")] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 30,
-    conn=Depends(get_conn),
 ):
     """Posts and comments newest first, comments with the restaurants they mention.
 
@@ -50,34 +51,19 @@ def feed(
     """
     if before and after:
         raise HTTPException(status_code=422, detail="pass before or after, not both")
-    rows = queries.feed_items(conn, sub, (q or "").strip() or None, places_only,
-                              parse_cursor(before) if before else None,
-                              parse_cursor(after) if after else None,
-                              limit, fetch_all)
-    keys = list({p["key"] for r in rows for p in r["places"]})
-    cuisines = queries.pin_cuisines(conn, sub, keys, fetch_all)
-    percents = queries.pin_percents(conn, sub, keys, fetch_all)
-    near = hoods.lookup(conn, sub, fetch_all) if keys else {}
+    q = said(q)
+    before, after = (parse_cursor(c) if c else None for c in (before, after))
+    if q is None and places_only and not (before or after) and limit == feeds.FIRST:
+        held = lists.STORE.feed(sub)
+        if held:
+            return held.response(request.headers)
 
-    def place(p):
-        key = p["key"]
-        return FeedPlace(key=key, name=display_name(p["official_name"], key), cuisine=cuisines.get(key),
-                         neighborhood=near.get(key), pct=percents.get(key),
-                         location=next(iter(geo.locations(sub, key)), None))
-    return Feed(items=[
-        FeedItem(
-            kind=r["kind"],
-            id=r["id"],
-            cursor=f"{r['created_utc'].isoformat()}|{r['id']}",
-            author=r["author"],
-            score=r["score"],
-            created_utc=r["created_utc"],
-            body=r["body"],
-            permalink=r["permalink"],
-            was_deleted_later=r["was_deleted_later"],
-            title=r["title"],
-            num_comments=r["num_comments"],
-            places=[place(p) for p in r["places"]],
-        )
-        for r in rows
-    ])
+    def read():
+        with connection() as conn:
+            return feeds.read(conn, sub, q, places_only, before, after, limit)
+    # The pages below the first are the same for everyone who scrolls that far.
+    if q is None and before:
+        held = lists.serve(request, lambda: Answer(read().model_dump_json().encode("utf-8")))
+        if held:
+            return held
+    return read()

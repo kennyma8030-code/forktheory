@@ -446,6 +446,40 @@ problem (resolve.sql), not the rating's.
 
 ---
 
+## Decided — the lists are answered from memory
+
+The ledger, its pins, the rating boards, one place's row, the names, the
+filters' values, the neighborhoods, the cities and the first page of the feed
+are answered by the web process itself, not by a query. After each refresh
+`serving_lists.sql` packs every city into one row of `list_packs`; each web
+worker loads them at boot and whenever a newer one is there (it looks every
+five seconds, from a thread of its own), and ranks in Python
+(`app/lists.py`, `app/pack.py`). It is a **cache**, like every score:
+dropping the tables loses only the time to build them, about ten seconds.
+
+* **The definitions stay in SQL.** What a pack holds comes from the scoring
+  views. Only the counting, ordering and filtering that a request asks for is
+  written twice, once in `app/queries.py` and once in `app/pack.py`, and
+  `tests/test_app_lists.py` asks both the same questions. Change a sort or a
+  filter in both.
+* **What is exact.** A pack holds the time of every mention of the last two
+  years, so counts and series are worked out for the moment of the request
+  and not of the refresh. The finished answer is then kept (`app/ready.py`):
+  renewed behind the reader's back once it is a minute old, and never served
+  older than ten minutes. "Open now" and a map area are never kept. Scores,
+  badges and names are as of the last refresh, as they always were.
+* **A tie in the rising list** goes to the higher count, then the name. The
+  old ranking took a rounded square root, so of two equal rises one could
+  come out larger by a rounding error.
+* **A topic** (`?topic=`) is looked up in `mention_words` and `topic_packs`,
+  which are read when asked for and not held.
+* **Without the packs** (not built yet, another format, hours behind the
+  views, `LISTS=off`) the same routes ask the scoring views, slower. **Without
+  the database** the lists go on as they were last read, and `/healthz` says
+  `degraded` with status 200: restarting a worker would lose what it holds.
+
+---
+
 ## Decided — semantic search embeddings
 
 Vectors for semantic search are a **cache**, like every score: three tables

@@ -28,7 +28,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, ratelimit
+from . import auth, lists, ratelimit, ready
 from .db import PoolTimeout, close_pool, open_pool
 from .routers import auth as auth_routes
 from .routers import admin, extraction, feed, ledger, me, password, public, restaurants, search
@@ -66,7 +66,9 @@ async def lifespan(app: FastAPI):
     else:
         log.warning("sign-in gate: OFF, the site is public (its variables are not set)")
     log.info("read limit: %s (RATE_LIMIT)", ratelimit.MODE)
+    lists.STORE.start()
     yield
+    lists.STORE.stop()
     close_pool()
 
 
@@ -84,7 +86,9 @@ app = FastAPI(
 # gate's 401, which a page on another origin could not otherwise read. With
 # its variables unset the gate passes everything through (app/auth.py). The
 # read limit is inside the gate so that only requests let in are counted
-# (app/ratelimit.py).
+# (app/ratelimit.py). Answers kept ready are sent from inside both of those,
+# and compressed already, so gzip passes them on (app/ready.py).
+app.add_middleware(ready.Ready)
 app.add_middleware(ratelimit.ReadLimit)
 app.add_middleware(auth.SignInGate)
 
