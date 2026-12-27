@@ -68,8 +68,13 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm test
-      - run: npm run build # typechecks first
+      # The typecheck and the build are what `npm run build` does in turn.
+      - name: Test, typecheck and build at once
+        run: |
+          npm test & tests=$!
+          npm run typecheck & types=$!
+          npx vite build & build=$!
+          wait $tests && wait $types && wait $build
 
   python:
     name: python (${{ matrix.shard }} of 8)
@@ -102,3 +107,6 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}/8
         run: python -m pytest tests -n "$WORKERS" --dist loadscope --no-loadscope-reorder -ra --durations=10
+      - name: What the test servers said
+        if: failure()
+        run: cat servers.log; docker ps --all; docker logs pg0 | tail -50

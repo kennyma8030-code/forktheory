@@ -657,11 +657,11 @@ class ProviderDown(Case):
         self.assertEqual({r["comment_id"] for r in self.saved(out)}, {"t1_a", "t1_b", "t1_d"})
 
     def test_queries_run_concurrently_but_no_more_than_the_cap(self):
-        self.w.delay = {t: 0.2 for t in ("a", "b", "c", "d", "e", "f")}
+        self.w.delay = {t: 0.4 for t in ("a", "b", "c", "d", "e", "f")}
         started = time.monotonic()
         self.run_tool({"queries": ["a", "b", "c", "d", "e", "f"]})
         self.assertEqual(self.w.max_active, S.CONCURRENCY)
-        self.assertLess(time.monotonic() - started, 6 * 0.2)
+        self.assertLess(time.monotonic() - started, 6 * 0.4)
 
 
 class ReplySize(Case):
