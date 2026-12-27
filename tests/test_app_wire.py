@@ -102,7 +102,7 @@ class WireCase(unittest.TestCase):
         self.assertEqual(r.json(), {"ok": True})
 
     def test_the_same_answer_is_packed_once(self):
-        with mock.patch.object(wire, "_pack", wraps=wire._pack) as pack:
+        with mock.patch.object(wire, "pack", wraps=wire.pack) as pack:
             for _ in range(3):
                 self.assertEqual(self.client.get("/api/long", headers=GZIP).json(), LONG)
         self.assertEqual(pack.call_count, 1)

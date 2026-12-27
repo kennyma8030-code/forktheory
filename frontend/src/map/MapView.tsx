@@ -506,6 +506,13 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
       laid.current.ready = true;
       if (asked.current.live && !m.isMoving()) lay();
     };
+    // As soon as they are: "idle" also waits for them to have faded in.
+    const drawn = () => {
+      if (!laid.current.ready && (!m.getLayer(AREA_NAMES[0]) || !m.areTilesLoaded() || !m.queryRenderedFeatures({ layers: AREA_NAMES }).length)) return;
+      m.off("render", drawn);
+      if (!laid.current.ready) settle();
+    };
+    m.on("render", drawn);
     m.on("idle", () => {
       settle();
       laid.current.named = true;

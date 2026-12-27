@@ -28,6 +28,7 @@ from app import auth, guesses, main, ratelimit
 from app.routers import admin
 from app.routers import auth as auth_routes
 from app.routers import password as password_routes
+from app.shared import Shared
 from app.wire import Wire
 
 PASSWORD = "open sesame, please"
@@ -971,7 +972,7 @@ class TheRealApp(unittest.TestCase):
 
     def test_the_gate_is_inside_cors_and_wire(self):
         order = [m.cls for m in main.app.user_middleware]
-        self.assertEqual(order, [CORSMiddleware, Wire, auth.SignInGate, ratelimit.ReadLimit])
+        self.assertEqual(order, [CORSMiddleware, Wire, auth.SignInGate, ratelimit.ReadLimit, Shared])
 
     def test_the_docs_the_schema_and_the_admin_routes_are_gated(self):
         fresh_guesses(self)

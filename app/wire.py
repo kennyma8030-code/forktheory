@@ -17,7 +17,7 @@ all of them about the trip to the browser and none about what it says:
     request of the process waits for it.
   * It says the browser may keep the answer but has to ask before using it,
     where the route said nothing. Without that a browser may keep nothing at
-    all, and the page has nothing to draw while it asks (frontend/src/lib/swr.ts).
+    all, and the page has nothing to draw while it asks (frontend/src/lib/keep.ts).
 
 An answer a route sends in pieces (Ask's stream of words) goes straight
 through, untouched.
@@ -103,7 +103,17 @@ def keepable(control):
     return ", ".join(parts if said & {"max-age", "no-cache"} else [*parts, "no-cache"])
 
 
-def _pack(body):
+def name_of(body):
+    """What an answer is called: the same bytes always have the same name."""
+    return hashlib.blake2b(body, digest_size=16).hexdigest()
+
+
+def etag_of(body):
+    # Weak, because the packed and the plain answer share it.
+    return f'W/"{name_of(body)}"'
+
+
+def pack(body):
     # No time in the header, so that the same answer packs to the same bytes.
     return gzip.compress(body, compresslevel=LEVEL, mtime=0)
 
@@ -162,12 +172,11 @@ class Wire:
         packable = (len(body) >= MIN_SIZE and "content-encoding" not in headers
                     and _compressible(headers.get("content-type")))
 
-        name = hashlib.blake2b(body, digest_size=16).hexdigest() if named or packable else None
+        name = name_of(body) if named or packable else None
         if named:
             headers["Cache-Control"] = keepable(headers.get("cache-control"))
             etag = headers.get("etag")
             if etag is None:
-                # Weak, because the packed and the plain answer share it.
                 etag = headers["ETag"] = f'W/"{name}"'
             if matches(asked.get("if-none-match"), etag):
                 for gone in ("content-length", "content-type", "content-encoding"):
@@ -184,7 +193,7 @@ class Wire:
             if accepts(asked.get("accept-encoding"), "gzip"):
                 packed = self.packed.get(name)
                 if packed is None:
-                    packed = await run_in_threadpool(_pack, body) if len(body) >= THREAD_SIZE else _pack(body)
+                    packed = await run_in_threadpool(pack, body) if len(body) >= THREAD_SIZE else pack(body)
                     self.packed.put(name, packed)
                 body = packed
                 headers["Content-Encoding"] = "gzip"

@@ -104,6 +104,7 @@ class AppCase(unittest.TestCase):
         # Every case seeds or changes rows of its own, and a ranking cached
         # by an earlier case would answer with the earlier rows. Here rather
         # than in setUp, which subclasses override without calling super().
+        main.KEEP.clear()
         queries.LEDGER_CACHE.clear()
         queries.BOARD_ORDER.clear()
         hoods.forget()
