@@ -790,8 +790,8 @@ def _prepare(version):
     want = f"{zlib.crc32(repr(sorted(version.items())).encode()):08x}"
     with one_at_a_time("preparing"):
         try:
-            with open(mark, encoding="ascii") as f:
-                if f.read() == want:
+            with open(mark, "rb") as f:
+                if f.read()[:-SUM] == want.encode():        # write() ends it with a checksum
                     return
         except FileNotFoundError:
             pass
