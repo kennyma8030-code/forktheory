@@ -10,7 +10,7 @@ from unittest import mock
 
 from fakes import ROOT  # noqa: F401  (puts the repo root on sys.path)
 
-from app import dishes, queries
+from app import dishes, placepages, queries
 
 SUB = "FoodNYC"
 FILE = {
@@ -229,7 +229,8 @@ class TopDishesQuery(unittest.TestCase):
             seen["params"] = params
             return [{"dishes": ["tacos"]}] * 3
 
-        with mock.patch.dict(dishes._PLACES, {SUB: {}}, clear=True):
+        with mock.patch.dict(dishes._PLACES, {SUB: {}}, clear=True), \
+                mock.patch.object(placepages, "ready", return_value=False):
             got = queries.top_dishes(None, SUB, "x", fake)
         self.assertEqual(got, [{"name": "tacos", "n": 3}])
         self.assertEqual(seen["params"], (SUB, "x"))

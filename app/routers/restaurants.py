@@ -44,14 +44,21 @@ WithExtraction = Annotated[bool, Query(description=(
     "it, null for a row an older prompt wrote"))]
 
 
-def _extraction_or_503(run):
-    """run(), or a 503 when it needs the v6 extraction and this database has
-    none: an old or local copy, where the columns to sort on do not exist."""
+def _comments(sub, entity_key, run):
+    """run(), or a 404 when the board has no such place, or a 503 when it
+    needs the v6 extraction and this database has none: an old or local copy,
+    where the columns to sort on do not exist."""
     try:
         return run()
+    except queries.NotOnBoard:
+        raise _unknown(sub, entity_key)
     except queries.NoExtraction:
         raise HTTPException(status_code=503,
                             detail="this database has no v6 extraction to sort by or show")
+
+
+def _unknown(sub, entity_key):
+    return HTTPException(status_code=404, detail=f"no entity {entity_key!r} on r/{sub}'s leaderboard")
 
 
 def _require_entity(conn, sub, entity_key, algo="v1"):
@@ -60,8 +67,7 @@ def _require_entity(conn, sub, entity_key, algo="v1"):
         # Distinguish "no such entity" from "an entity with no mentions": the
         # board only holds entities that have at least one weighted mention,
         # so a miss here really is unknown.
-        raise HTTPException(status_code=404,
-                            detail=f"no entity {entity_key!r} on r/{sub}'s leaderboard")
+        raise _unknown(sub, entity_key)
     return row
 
 
@@ -83,29 +89,27 @@ def detail(entity_key: EntityKey, sub: Sub, algo: Algo = "v1",
     every mention in the city, which is tens of seconds on a database that has
     not been read for a while, and the panel shows none of them.
     """
-    summary = _require_entity(conn, sub, entity_key, algo)
-    official = queries.official_record(conn, sub, entity_key, fetch_one) or {}
-    # Null rather than a 500 when the rating views are not built (ratings_for).
-    ratings = queries.ratings_for(conn, sub, [entity_key], fetch_all, fetch_value)
-    found = queries.place_summary(conn, sub, entity_key, fetch_one, fetch_value)
-    looked_up = queries.researched_details(conn, sub, entity_key, fetch_all, fetch_value)
+    got = queries.place_detail(conn, sub, entity_key, fetch_all, fetch_one, fetch_value, algo)
+    if got is None:
+        raise _unknown(sub, entity_key)
     return RestaurantDetail(
         entity_key=entity_key,
-        place_summary=PlaceSummary(**found) if found else None,
-        researched=ResearchedDetails(**looked_up) if looked_up else None,
-        summary=LeaderboardRow(**summary),
-        rating=build_rating(ratings.get(entity_key)),
+        place_summary=PlaceSummary(**got["place_summary"]) if got["place_summary"] else None,
+        researched=ResearchedDetails(**got["researched"]) if got["researched"] else None,
+        summary=LeaderboardRow(**got["summary"]),
+        # Null rather than a 500 when the rating views are not built.
+        rating=build_rating(got["rating"]),
         aspects=[AspectDetail(**a) for a in
                  queries.aspect_detail(conn, sub, entity_key, fetch_all, algo)] if workings else [],
         momentum=[MomentumWindow(**m) for m in
                   queries.momentum_windows(conn, sub, entity_key, fetch_all)] if workings else [],
         spellings=[Spelling(**s) for s in
                    queries.spellings(conn, sub, entity_key, fetch_all)] if workings else [],
-        addresses=official.get("addresses"),
+        addresses=got["addresses"],
         locations=geo.locations(sub, entity_key),
-        top_dishes=queries.top_dishes(conn, sub, entity_key, fetch_all),
-        top_descriptors=queries.top_descriptors(conn, sub, entity_key, fetch_all),
-        neighborhoods=queries.neighborhoods(conn, sub, entity_key, fetch_all),
+        top_dishes=got["dishes"],
+        top_descriptors=got["descriptors"],
+        neighborhoods=got["hoods"],
     )
 
 
@@ -142,11 +146,10 @@ def mentions(
                                              "atmosphere", "wait"):
         raise HTTPException(status_code=422, detail=f"unknown aspect {aspect!r}")
 
-    _require_entity(conn, sub, entity_key)
     q = MentionQuery(aspect=aspect, negated=negated, firsthand=firsthand,
                      include_deleted=include_deleted, q=q, sort=sort, order=order,
                      extraction=extraction, limit=limit, offset=offset)
-    rows, total = _extraction_or_503(lambda: queries.mentions_page(
+    rows, total = _comments(sub, entity_key, lambda: queries.mentions_page(
         conn, sub, entity_key, q, fetch_all, fetch_value))
     return Page(items=rows, total=total, limit=limit, offset=offset)
 
@@ -184,8 +187,7 @@ def voices(
     if category is not None and voice not in CATEGORY_VOICE_FILTERS:
         raise HTTPException(status_code=422,
                             detail=f"voice {voice!r} does not apply to a category")
-    _require_entity(conn, sub, entity_key)
-    rows, total = _extraction_or_503(lambda: rating_only(conn, lambda: queries.voices_page(
+    rows, total = _comments(sub, entity_key, lambda: rating_only(conn, lambda: queries.voices_page(
         conn, sub, entity_key, voice, category, sort, limit, offset, fetch_all, fetch_value,
         order=order, extraction=extraction, q=q)))
     return Page(items=rows, total=total, limit=limit, offset=offset)
@@ -205,8 +207,8 @@ def standout_negatives(
     shown without the evidence for it. Returned whatever the flag says: a
     place with one bad night is not flagged, but you may still want to read it.
     """
-    _require_entity(conn, sub, entity_key)
-    return queries.standout_negatives(conn, sub, entity_key, limit, fetch_all)
+    return _comments(sub, entity_key, lambda: queries.standout_negatives(
+        conn, sub, entity_key, limit, fetch_all))
 
 
 @router.get("/{entity_key}/similar", response_model=list[SimilarPlace],
@@ -216,20 +218,19 @@ def similar(entity_key: EntityKey, sub: Sub, conn=Depends(get_conn)):
     by how alike the two are described and by nothing else: the score beside
     each is only shown. Empty for a place fewer than three people named, or
     one nothing could be matched to with a reason."""
-    _require_entity(conn, sub, entity_key)
     rows = queries.similar_places(conn, sub, entity_key, fetch_all, fetch_value)
-    keys = [r["entity_key"] for r in rows]
-    if not keys:
+    if rows is None:
+        raise _unknown(sub, entity_key)
+    if not rows:
         return []
-    near = hoods.names(conn, sub, keys, fetch_all)
-    percents = queries.pin_percents(conn, sub, keys, fetch_all)
+    near = hoods.names(conn, sub, [r["entity_key"] for r in rows], fetch_all)
     return [SimilarPlace(
         entity_key=r["entity_key"],
         name=display_name(r["official_name"], r["entity_key"]),
         cuisine=r["cuisine"],
         area=near.get(r["entity_key"]) or (r["boroughs"] or [None])[0],
         location=next(iter(geo.locations(sub, r["entity_key"])), None),
-        pct=percents.get(r["entity_key"]),
+        pct=r["pct"],
         reasons=r["reasons"],
     ) for r in rows]
 

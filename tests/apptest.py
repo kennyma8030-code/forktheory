@@ -20,7 +20,7 @@ import db as pipeline_db
 import refresh
 import subreddits
 from app import db as appdb
-from app import hoods, main, narrow, queries
+from app import hoods, main, narrow, placepages, queries
 
 NOW = datetime.now(timezone.utc)
 
@@ -108,6 +108,8 @@ class AppCase(unittest.TestCase):
         queries.BOARD_ORDER.clear()
         hoods.forget()
         narrow.forget()
+        queries.forget_tables_ready()
+        placepages.forget_ready()
         return super().run(result)
 
     def tearDown(self):
