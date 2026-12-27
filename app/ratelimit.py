@@ -12,13 +12,13 @@ Two kinds of limit, because they protect two different things:
 
 ReadLimit puts every /api route behind the buckets, so a new route is covered
 without anyone remembering to, and holds each caller to a few reads running
-at once. That last one is what protects the database: a worker has ten
-connections (app/db.py), and a handful of slow queries fills them at a rate
+at once. That last one is what protects the database: a worker has twenty
+connections (app/db.py), and a few callers' slow queries fill them at a rate
 no per-second limit would notice. A read past it waits its turn instead of
 being refused, because one page of the site opens with more than that.
 
-Everything here is in memory and per process. With two uvicorn workers a
-caller gets up to twice each limit, and a deploy starts everyone over. That
+Everything here is in memory and per process. There is one (Procfile); with
+two a caller would get up to twice each limit. A deploy starts everyone over. That
 is still a ceiling, and the alternative is a shared store written on every
 request. More workers or replicas would change that answer.
 

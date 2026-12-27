@@ -6,7 +6,7 @@ JSON and already compressed, under the path and query it was asked by, and
 the next request for it is answered by the middleware below before a route,
 a thread or a database connection is involved: a lookup in a dict.
 
-That is worth more than the milliseconds. A worker has forty threads and ten
+That is worth more than the milliseconds. A worker has forty threads and twenty
 connections, and when the database is slow the requests that need it hold
 all of them; the first page of the site must not stand in that queue.
 

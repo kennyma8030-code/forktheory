@@ -1,13 +1,14 @@
 """The FastAPI application.
 
     uvicorn app.main:app --reload          local
-    uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 2   Railway
+    uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1   Railway
 
-One uvicorn worker is one OS process, each with its own connection pool, so
-`--workers N` means N * DB_POOL_MAX connections against Postgres. At this
-traffic the bottleneck is the database, not the server: two workers is plenty,
-and the thing that actually made the board fast was materializing
-entity_leaderboard, not adding processes.
+One uvicorn worker is one OS process, with its own connection pool and its own
+copy of every city's lists (app/lists.py). One is enough: 200 visitors at once
+use a fraction of a processor, since most answers are kept or worked out in a
+few milliseconds, and a second one takes as much memory again and made nobody's
+wait shorter. What one process must not have is a call that keeps the
+interpreter for long, in Python or in C: everyone else waits exactly that long.
 
 Endpoints are sync `def` throughout. Starlette runs them in its anyio
 threadpool and psycopg2 releases the GIL inside libpq, so requests genuinely

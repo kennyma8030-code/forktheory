@@ -7,7 +7,7 @@ logs or keeps it):
 
   * It lets the route finish before the first byte is sent. FastAPI gives a
     route's database connection back only once its answer has been sent, so a
-    phone on a slow network held one of a worker's ten connections, and one of
+    phone on a slow network held one of a worker's connections, and one of
     its caller's places (app/ratelimit.py), for as long as its download took.
   * It names an API answer by its bytes (ETag), and answers 304 to a browser that
     already holds the same ones. The data moves a few times a day, so most of
