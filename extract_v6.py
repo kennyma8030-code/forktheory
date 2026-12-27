@@ -445,7 +445,16 @@ def spend_on_record(cur):
     may have been billed (the run's own Budget charges those), and answers a
     comment-mode batch returned for items no longer attached to it (nothing
     ties a comment-mode item's cost to its batch)."""
-    cur.execute("""select (select coalesce(sum(cost_usd), 0) from extraction_state where version = %(v)s)
+    cur.execute("""select to_regclass('extraction_spend') is not null""")
+    kept = cur.fetchone()[0]
+    if kept:
+        cur.execute("select sum(usd) from extraction_spend where version = %s having bool_or(whole)", (VERSION,))
+        kept = cur.fetchone()
+    items = (kept[0] if kept else None)
+    if items is None:         # not counted yet (keep_spend): the slow way
+        cur.execute("select coalesce(sum(cost_usd), 0) from extraction_state where version = %s", (VERSION,))
+        items = cur.fetchone()[0]
+    cur.execute("""select %(items)s::numeric
                         + (select coalesce(sum(cost_usd), 0) from extract_chunks
                            where version = %(v)s and status = 'failed')
                         + (select coalesce(sum(hold_usd), 0) from extract_batches
@@ -457,9 +466,34 @@ def spend_on_record(cur):
                            where b.version = %(v)s and b.status = 'collected' and b.cost_usd is not null
                              and exists (select 1 from extract_chunks k where k.batch_id = b.id)),
                           (select coalesce(sum(hold_usd), 0) from extract_batches
-                           where version = %(v)s and status in ('pending', 'submitted'))""", {"v": VERSION})
+                           where version = %(v)s and status in ('pending', 'submitted'))""", {"v": VERSION, "items": items})
     recorded, inflight = cur.fetchone()
     return float(recorded), float(inflight)
+
+
+def keep_spend(conn):
+    """Make the running total of extraction_spend whole, or fold its rows into
+    one. The first time adds up extraction_state once, without a lock: one
+    statement sees one moment, in which the sum of all items less what the
+    triggers have noted is exactly what came before them."""
+    with conn.cursor() as cur:
+        cur.execute("select to_regclass('extraction_spend') is not null")
+        if cur.fetchone()[0]:
+            # Against another process doing the same; readers and writers go on.
+            cur.execute("lock table extraction_spend in share update exclusive mode")
+            cur.execute("select count(*), coalesce(bool_or(whole), false) from extraction_spend where version = %s",
+                        (VERSION,))
+            rows, whole = cur.fetchone()
+            if not whole:
+                cur.execute("""insert into extraction_spend (version, usd, whole)
+                               select %(v)s, (select coalesce(sum(cost_usd), 0) from extraction_state where version = %(v)s)
+                                           - (select coalesce(sum(usd), 0) from extraction_spend where version = %(v)s), true""",
+                            {"v": VERSION})
+            elif rows > 100:
+                cur.execute("""with gone as (delete from extraction_spend where version = %(v)s returning usd)
+                               insert into extraction_spend (version, usd, whole)
+                               select %(v)s, sum(usd), true from gone""", {"v": VERSION})
+    conn.commit()
 
 
 class Ceiling:
@@ -3406,6 +3440,7 @@ def _main_locked(conn, args, kinds, since, ids, opts=None, subs=None):
         conn.commit()
 
     cl = connect_api(conn)
+    keep_spend(conn)
     ceiling = Ceiling(limit, db.connect) if limit is not None else None
     budget = Budget(args.max_usd, ceiling)
     if ceiling is not None:
