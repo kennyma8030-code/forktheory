@@ -603,6 +603,7 @@ class Parsed:
     # The wishes in the query, each as the tags and dishes that say it.
     terms: list = field(default_factory=list)
     similar: str = None           # an entity key: places like this one
+    also: str = None              # a place named with the very words of a wish, listed first
     # Places left out without being shown among the filters: closed for good,
     # and the one a query asks for something like.
     drop: frozenset = frozenset()
@@ -764,7 +765,8 @@ def read_query(query, vocab):
     for typed, meant in r.fixed:
         text = re.sub(rf"\b{re.escape(typed)}\b", meant, text, flags=re.I)
     return Parsed(search_text=r.text, include=include, exclude=fs(r.exclude), ignored=r.ignored,
-                  embed_text=text, terms=r.terms, similar=r.similar, drop=drop, notes=notes), r.unknown + r.ignored
+                  embed_text=text, terms=r.terms, similar=r.similar, also=r.also,
+                  drop=drop - {r.also}, notes=notes), r.unknown + r.ignored
 
 
 def understand(sub, query, mode, vocab, caller=None):
@@ -810,7 +812,7 @@ def _with_reading(found, parsed):
     found.exclude += [f for f in parsed.exclude if f.kind in ours]
     found.no_data = [x for x in found.no_data if x not in ours]
     found.embed_text, found.terms, found.similar = parsed.embed_text, parsed.terms, parsed.similar
-    found.drop, found.notes = parsed.drop, parsed.notes
+    found.drop, found.notes, found.also = parsed.drop, parsed.notes, parsed.also
     return found
 
 
@@ -937,12 +939,13 @@ class _Wanted:
     exclude: tuple
     named: bool
     similar: str                  # a place, for those most like it
+    also: str                     # a place to list first, before what the words find
     limit: int
 
 
 def _wanted(parsed, limit):
     return _Wanted(parsed.search_text, parsed.embed_text or parsed.search_text, _wishes(parsed),
-                   *_filters(parsed), parsed.similar, limit)
+                   *_filters(parsed), parsed.similar, parsed.also, limit)
 
 
 # How many searches of a process go over the arrays at once. It is all
@@ -961,7 +964,12 @@ def _find(city, want):
         except OSError as e:
             log.error("search has no encoder, so it matches words only: %s", e)
     with _TURN:
-        return _look(city, want, vector)
+        found, total, *how = _look(city, want, vector)
+        if want.also in city.index:
+            rest = [f for f in found if f.place != city.index[want.also]]
+            total += len(rest) == len(found)
+            found = city.board(city.allowed([{want.also}], (), True), 1)[0] + rest[:want.limit - 1]
+        return found, total, *how
 
 
 def _look(city, want, vector):

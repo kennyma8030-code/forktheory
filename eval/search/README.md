@@ -21,7 +21,9 @@ were graded, and `score.py` at its top what the numbers mean.
 - `paraphrases.json`: groups of the same wish in other words, for stability.
 - `names.py` and `rules.py` make queries by rule, with no grading needed: every
   busy place asked for by name (exact, in a question, cut short, one slip),
-  and every cuisine and area ruled out in every wording.
+  and every cuisine and area ruled out in every wording. `check_rules.py` reads
+  them all, and every place's own name, "best <dish>" and "<dish> under $20",
+  with the words of all seven cities: run it after any change to the reader.
 - `practice.json`: 540 more queries with what a person would read in them and
   no graded places, for work on the reader (`score.py read`). They may be read
   and tuned on. The labels are one reader's: about half of what counts as a

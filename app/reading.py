@@ -22,11 +22,14 @@ import collections
 import dataclasses
 import datetime
 import functools
+import logging
 import os
 import re
 from dataclasses import dataclass, field
 
 from . import lexicon
+
+log = logging.getLogger("uvicorn.error")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -132,6 +135,7 @@ class Reading:
     terms: list = field(default_factory=list)        # the wishes inside text, each as the tags and dishes that say it
     similar: str = None                              # an entity key
     place: str = None                                # an entity key
+    also: str = None                                 # a place of just this name, listed first, where the words are also a wish
     ignored: list = field(default_factory=list)
     fixed: list = field(default_factory=list)        # (typed, read as)
     unknown: list = field(default_factory=list)      # words nothing knew
@@ -361,6 +365,7 @@ def _pieces(query):
     from .search import fold
     q = re.sub(r"\bw/o(?:ut)?\b", " without ", query.lower()).replace("w/", " with ").replace("&", " and ")
     q = re.sub(r"(?<=\w)-(?=\w)", " ", q)
+    q = re.sub(r"(?<=\d)['’](?=s\b)", "", q)              # "cafe 50's"
     q = _plain_talk(_plain_money(q))
     # "serves food til 2", "past 11": an hour of the night.
     q = re.sub(r"\b(?:til|till|until|past|after)\s+(1[0-2]|[1-4])\b(?!\s*(?::|am|pm|min|hour|day|year|people|drinks|weeks))",
@@ -390,6 +395,8 @@ _TALK = [(re.compile(a), b) for a, b in (
     # Where they come from is no wish.
     (r"\b(?:visiting|coming|in town|moved here|moved|flying in|flying|flew in|driving in|driving back|here) (?:\w+ )?from (?:new |san |los |st )?\w+", " "),
     (r"\b(?:sorry|oops|no|wait|actually)[ ,]*i mean[t]?\b|\bi meant\b|\bscratch that\b|\bmake that\b|\bno wait\b|\bactually wait\b", " , correcting , "),
+    (r"\bnot (?:too |so |very |that |all that )?far from\b", " near "),
+    (r"\b(?:have ?n[o']?t|haven'?t|have not|havent|never|(?:can'?t|cannot|cant) (?:seem to )?(?:find|get)|yet to (?:find|have)|struggling to find) (?:(?:really |ever |yet )*(?:had|found|tried|eaten|been able to find|come across) )?(?:any |an? )?(?:truly |really )?(?:good|great|decent|proper|solid|real)\b", " "),
     (r"\b(\d{1,2}) in the morning\b", r"\1am"), (r"\b(\d{1,2}) (?:in the (?:evening|afternoon)|at night)\b", r"\1pm"),
     (r"\bni(?:te|ght) owls?\b", " late night "), (r"\bstn\b", "station"),
 )]
@@ -459,12 +466,14 @@ def _money(pieces, i):
         return Unit("", kind, raw=p), 1
     amount = None
     if "$" in p:
-        amount = float(re.sub(r"[^\d.]", "", p) or 0)
+        # "$20..." and "$1.2.3" are typed too: the first number in it counts.
+        n = re.search(r"\d+(?:\.\d+)?", p.replace(",", ""), re.ASCII)
+        amount = float(n[0]) * (1000 if p.endswith("k") else 1) if n else 0
     elif p.isdigit() and i:
         after = pieces[i + 1] if i + 1 < len(pieces) else ""
         if after in ("bucks", "dollars", "usd", "cad", "each", "pp", "per") or (pieces[i - 1] in ("under", "below", "<", "than") and 5 <= int(p) <= 1000
                                                                              and after not in ("minutes", "min", "mins", "people", "miles", "am", "pm")):
-            amount = float(p)
+            amount = float(p) if p.isascii() else None
     if not amount:
         return None
     n = 1
@@ -473,6 +482,17 @@ def _money(pieces, i):
     while n > 1 and pieces[i + n - 1] in ("a", "or", "in", "all", "per"):
         n -= 1
     return Unit("", "amount", amount, raw=p), n
+
+
+# Said of what is wanted. "best pizza" is a wish, whatever Best Pizza thinks.
+_PRAISE = frozenset("best good great top favorite favourite nice amazing decent solid better".split())
+
+
+def _praised(words, lx):
+    """Whether these words are praise and then a cuisine, an area or a dish."""
+    n = next((i for i, w in enumerate(words) if w not in _PRAISE and w != "the"), len(words))
+    rest = " ".join(words[n:])
+    return bool(_PRAISE.intersection(words[:n])) and not all(w in CHATTER for w in words[n:]) and (_is_wish(rest, lx) or lx.term(rest) is not None)
 
 
 def _name_at(words, lx, alone):
@@ -486,7 +506,7 @@ def _name_at(words, lx, alone):
         if key is not None and (lx.people(key) < REAL or spelled in lx.known or spelled in common_words()):
             key = None
         spelled = spelled[:-1]
-    if key is None:
+    if key is None or not alone and _praised(words, lx):
         return None
     n = lx.people(key)
     if alone:
@@ -558,6 +578,8 @@ def _unit(words, lx):
             t = lx.term(SAYS[f])
             return Unit(SAYS[f], "text", t and (t.kind, t.label), raw=f)
         if kind == "wish":
+            if f in lx.areas and m.area_label[lx.areas[f]] != lx.areas[f]:
+                return Unit(f, "area", lx.areas[f], raw=f)      # Toronto's Waterfront
             return Unit(f, "wish", ASKED[f], raw=f)
         return Unit(f, kind, raw=f)
     if YEARS.match(f):
@@ -693,6 +715,8 @@ REAL = 25                    # TUNE: people for a name that also reads as a wish
 def _whole_name(pieces, lx):
     """The place the whole query names, chatter around it aside, or None."""
     words = [p for p in pieces if p not in _BREAK]
+    if _praised(words, lx):
+        return None
     key = _named(words, lx, 1)
     if key is not None:
         return key
@@ -727,7 +751,7 @@ def _named(words, lx, times):
         real = area is None and f not in lx.m.cuisine_words and f not in _PHRASES and key in lx.m.official
         if not (hall or real) or n < (15 if real else REAL):
             return None
-    return _known_as(key, lx.name_key(f).split(), lx)
+    return key
 
 
 def _begins(words, lx):
@@ -745,14 +769,21 @@ def _begins(words, lx):
     return found[0][1] if found[0][0] >= 3 * rest else None
 
 
-def _known_as(key, words, lx):
-    """The well-known place `key` is a misspelled double of, or `key`. People
+def _double(key, words, lx):
+    """The well-known place `key` is a misspelled double of, or None. People
     misspell names in comments too, so "minneta tavern" is a place of its own
-    here, with the few people who wrote it so."""
-    if lx.people(key) >= 20:
-        return key
+    here, with the few people who wrote it so. A place with a licence, or one
+    ten people call by that name, is nobody's slip: Maman is not Mama's Too."""
+    if lx.people(key) >= 10 or key in lx.m.official:
+        return None
     better = _guess_name(words, lx, but=key)
-    return better if better is not None and lx.people(better) >= 10 * max(1, lx.people(key)) else key
+    if better is None or lx.people(better) < 10 * max(1, lx.people(key)):
+        return None
+    # A slip, and not only a name of nearly the same letters.
+    near = lambda w, h: distance(w, h, 1) <= 1 or skeleton(w) == skeleton(h)
+    return better if any(all(any(near(w, h) for h in s.split()) for w in words)
+                         for w0 in {words[0], lx.name_speller.fix(words[0])} - {None}
+                         for s in lx.starts.get(w0, ()) if lx.vocab.names[s] == better) else None
 
 
 def _guess_name(words, lx, but=None):
@@ -785,7 +816,65 @@ def _guess_name(words, lx, but=None):
 
 def read(query, lx, now=None):
     """What `query` asks of the city `lx` describes. `now` is (weekday, "HH:MM")
-    there, for "open now"; without it such a wish stays in the text."""
+    there, for "open now"; without it such a wish stays in the text. Whatever
+    somebody types is answered: a text this cannot read is matched as it is."""
+    try:
+        r = _read(query, lx, now)
+    except Exception:
+        log.exception("a search could not be read")      # without its words: they are somebody's
+        return Reading(text=" ".join(w for w in _lexical(query) if w not in CHATTER))
+    if r.place is None:
+        _called(query, r, lx)
+    else:
+        better = _double(r.place, lx.name_key(r.place).split(), lx)
+        if better is not None:
+            label = lambda k: lx.vocab.labels.get(k, k)
+            r.include = [("restaurant", label(k), frozenset([k])) for k in (better, r.place)]
+            r.notes.append(f"{label(better)} is shown too, because only {lx.people(r.place)} people wrote “{label(r.place)}”.")
+            r.place = None
+        elif r.place in lx.m.gone:
+            r.notes.append(f"Commenters say {lx.vocab.labels.get(r.place, r.place)} has closed.")
+    return r
+
+
+def _lexical(query):
+    from .search import fold
+    return fold(query).split()
+
+
+# How many times more people than its own may use a place's name for something
+# else before the name is not taken for it at all. With fewer the place comes
+# first in the list of the other meaning.                                 TUNE
+USUAL = 60
+
+
+def _called(query, r, lx):
+    """The place of exactly the name typed, where the words were read as a
+    wish: "union" is a square and a restaurant, "burger joint" a kind of place
+    and one of them. It stands first, before what else the words mean."""
+    words = [p for p in _pieces(query) if p not in _BREAK]
+    key = _name_at(words, lx, True) if words else None
+    n = lx.people(key) if key is not None else 0
+    if n < 5 or key in lx.m.gone and n < REAL:
+        return
+    label = lx.vocab.labels.get(key, key)
+    f = " ".join(words)
+    if _praised(words, lx):
+        r.notes.append(f"There is also a place called {label}.")
+        return
+    t, area = lx.term(f), lx.areas.get(f)
+    other = max(t.n if t is not None else 0, len(lx.m.areas[area]) if area is not None else 0,
+                len(lx.m.cuisines[lx.m.cuisine_words[f]]) if f in lx.m.cuisine_words else 0)
+    if n * USUAL < other or n < REAL and n * 3 < other:
+        if n >= REAL:
+            r.notes.append(f"There is also a place called {label}.")
+        return
+    r.also = key
+    r.exclude = [(k, l, keys - {key}) for k, l, keys in r.exclude]
+    r.notes.insert(0, f"{label} is a place of that name and comes first. The others are what the words also mean.")
+
+
+def _read(query, lx, now):
     r, m = Reading(), lx.m
     pieces = _pieces(query)
     if not pieces:
@@ -1034,7 +1123,7 @@ def _rule_out(units, j, cue, r, lx):
         return True
     if u.kind == "cuisine":
         r.exclude.append(("cuisine", u.value, m.cuisines[u.value]))
-    elif u.kind == "area":
+    elif u.kind == "area" and u.raw != "msg":
         r.exclude.append(("area", m.area_label[u.value], m.areas[u.value]))
     elif u.kind == "name":
         r.exclude.append(("restaurant", lx.vocab.labels.get(u.value, u.value), lx.family(u.value)))
@@ -1044,6 +1133,16 @@ def _rule_out(units, j, cue, r, lx):
     elif u.kind == "cheap":
         u.kind, u.used = "dear", False
         return True
+    elif u.kind in ("late", "clock") or u.kind == "wish" and u.value in ("late night", "open 24 hours"):
+        # "bars not open late": the places that are, left out.
+        late = m.said_late | frozenset(k for k in m.hours if sum(k in m.open_at(d, "23:15") for d in range(7)) >= 2) if u.kind != "clock" else m.said_all_night
+        r.exclude.append(("hours", "open late" if u.kind != "clock" else "open 24 hours", late))
+    elif u.kind in ("now", "at", "day"):
+        # "not open now", "not sunday": nobody means the places that are shut
+        # then, and which they do mean the words do not say.
+        r.ignored.append(u.raw)
+    elif u.kind == "area" and u.raw == "msg":
+        r.ignored.append(u.raw)                 # what is in the food, not the arena
     elif u.kind == "wish":
         r.exclude.append(("tag", u.raw, m._tagged(lexicon.WISHES[u.value][1][:3], .2)))
     elif u.kind == "diet":
@@ -1170,7 +1269,7 @@ def _areas_of(areas, units, m):
 def _price(u, r, m, out):
     if u.kind == "amount":
         tier = tier_for(u.value)
-        r.exclude.append(("price", f"over ${u.value:.0f}", m.dearer(tier)))
+        r.exclude.append(("price", f"over ${u.value:.2f}".replace(".00", ""), m.dearer(tier)))
         if tier <= 2:
             out.append(Unit("cheap" if tier == 1 else "reasonably priced", "wish", "cheap" if tier == 1 else "reasonably priced", raw=u.raw))
     elif u.kind == "cheap":
@@ -1262,6 +1361,8 @@ def _thin(r, lx):
             keys = keys & h
         if len(keys) >= ENOUGH:
             r.include.append(f)
+            if f[0] == "hours":     # none of these is known to be shut: once is enough to say it
+                r.exclude = [x for x in r.exclude if x[0] != "hours" or not x[1].startswith("closed " + f[1].removeprefix("open ")) and x[1] != "closed at " + f[1].removeprefix("open ")]
 
 
 def _say(r, m):
@@ -1278,6 +1379,8 @@ def _say(r, m):
         r.notes.append("What is safe with an allergy is known here only from what commenters say, so ask the restaurant.")
     if "hours" in kinds:
         r.notes.append(f"Opening hours are {hours or 'not known here'}, and only places known or said to be open then are listed.")
+    elif any(k == "hours" and l.startswith("open") for k, l, _ in r.exclude):
+        r.notes.append(f"Opening hours are {hours or 'not known here'}. Those known or said to be open then are left out, others may be too.")
     elif any(k == "hours" for k, _, _ in r.exclude):
         r.notes.append(f"Opening hours are {hours}. Those known to be closed then are left out, the rest may be." if hours
                        else "Opening hours are not known here, so any of these may be closed then.")
