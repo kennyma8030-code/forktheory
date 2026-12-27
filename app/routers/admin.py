@@ -14,10 +14,8 @@ someone else's.
 import hmac
 import os
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from typing import Annotated, Optional
-
-import db as pipeline_db
 
 from .. import locks, queries
 from ..city import Sub
@@ -27,6 +25,8 @@ from ..models import AliasIn, AliasOut, JobAccepted, Page, UnresolvedRow
 router = APIRouter(prefix="/api/admin")
 
 ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN")
+# A refresh asked for this many seconds ago and not begun is not about to.
+UNHEARD = 300
 
 
 def token_matches(value: Optional[str]) -> bool:
@@ -106,47 +106,34 @@ def delete_alias(entity_key: str, sub: Sub, conn=Depends(get_conn)):
     return None
 
 
-def _run_refresh(conn):
-    """Runs after the response, on the connection that already holds the lock.
-
-    Its own connection, not a pooled one: a refresh can take minutes and
-    must not hold a slot the request path needs.
-    """
-    try:
-        import refresh
-        refresh.refresh_views(conn, verbose=True)
-    except Exception as e:
-        print(f"[admin] refresh failed: {type(e).__name__}: {e}", flush=True)
-    finally:
-        try:
-            locks.unlock(conn)
-        except Exception:
-            pass              # closing the session releases it anyway
-        conn.close()
-
-
 @router.post("/refresh", response_model=JobAccepted, status_code=202,
              dependencies=[Depends(require_token)],
              summary="Bring the scores up to date")
-def refresh_views(background: BackgroundTasks):
+def refresh_views(conn=Depends(get_conn)):
     """Take in what changed since the last refresh: new mentions, a merge or
     an exclusion just decided, a list loaded. refresh.py finds out what that
     is and owns the order it is done in.
 
-    One refresh at a time, whoever runs it. The advisory lock (app/locks.py)
-    is taken here, before answering, so `started` says whether this call is
-    the one running.
+    Never done here: a refresh holds a city's mentions in memory and tripled
+    this process, which is allowed no more than it needs to serve. It leaves
+    word (refresh_request in schema.sql), and the poller, which does every
+    other refresh too, looks for it twice a minute.
+
+    `started` is true when this call is why one will run. What it is to take
+    in needs no word of its own: the edits note themselves (changes.sql).
     """
-    conn = pipeline_db.connect()
-    try:
-        taken = locks.try_lock(conn)
-    except Exception:
-        conn.close()
-        raise
-    if not taken:
-        conn.close()
+    if fetch_value(conn, "select to_regclass('refresh_request') is null"):
+        # A poller from before it. It takes the same in at its next pass.
         return JobAccepted(job="refresh", started=False,
-                           detail="a refresh is already running")
-    background.add_task(_run_refresh, conn)
+                           detail="the poller does not take requests yet; its next pass, "
+                                  "within half an hour, takes in every change")
+    waiting = queries.ask_for_refresh(conn, fetch_value)
+    if waiting is not None and waiting > UNHEARD:
+        return JobAccepted(job="refresh", started=False,
+                           detail=f"asked for {waiting / 60:.0f} minutes ago and not begun: the poller "
+                                  "is busy with something long, or not running")
+    if locks.held(conn):
+        return JobAccepted(job="refresh", started=False,
+                           detail="a refresh is already running; another follows it, for what it missed")
     return JobAccepted(job="refresh", started=True,
-                       detail="running in the background; poll /healthz")
+                       detail="asked for; the poller begins within a minute, or after what it is doing")

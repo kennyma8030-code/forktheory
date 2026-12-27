@@ -628,6 +628,7 @@ _listeners = []
 _resters = []
 _again = {}                       # sub -> (version, tries, when to try again) of one that could not be loaded
 AGAIN_AT_MOST = 3600.0
+_why = {}                         # sub -> what went wrong with those, for people to read
 _hidden = {}                      # sub -> the places of its pack that are not to be shown any more
 _behind = {}                      # sub -> how its pack is behind the scores, for people to read
 _missing = ()                     # the cities that are packed and not here
@@ -647,6 +648,8 @@ def trouble():
     out = [_unseen] if _unseen else []
     if _missing:
         out.append("search answers by words, from the views, for " + ", ".join(f"r/{s}" for s in _missing))
+    # A city that keeps its old data is not missing, and would say nothing.
+    out += [f"search data of r/{s} could not be loaded: {why}" for s, why in sorted(dict(_why).items())]
     return out + [f"search: {why}" for _, why in sorted(dict(_behind).items())]
 
 
@@ -680,7 +683,7 @@ def put(city):
 def forget():
     """For tests, which swap databases under a running process, and for the
     process that makes the files of one city after another."""
-    for kept_here in (_cities, _files, _coming, _again, _hidden, _behind):
+    for kept_here in (_cities, _files, _coming, _again, _why, _hidden, _behind):
         kept_here.clear()
 
 
@@ -836,6 +839,7 @@ def sync(conn, pause=0.0, helper=False, only=None):
     gone = [s for s in _cities if s not in versions]
     for sub in gone:
         del _cities[sub]
+        _why.pop(sub, None)
     _coming.update({sub: threading.Event() for sub in stale if sub not in _cities})
     changed = []
     try:
@@ -860,8 +864,11 @@ def sync(conn, pause=0.0, helper=False, only=None):
                 # full, say, is not asked every CHECK seconds.
                 tries = _again[sub][1] + 1 if sub in _again and _again[sub][0] == versions[sub] else 1
                 _again[sub] = (versions[sub], tries, time.monotonic() + min(AGAIN_AT_MOST, CHECK * 2 ** tries))
+                # "No space left on device" is for whoever can do something about it.
+                _why[sub] = (getattr(e, "strerror", None) or type(e).__name__).lower()
             else:
                 _again.pop(sub, None)
+                _why.pop(sub, None)
             if city is None:
                 _discard(sub)               # after the exception is gone, which still held its files
             else:

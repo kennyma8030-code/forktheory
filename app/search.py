@@ -1057,7 +1057,7 @@ def _evidence(city, places, wait=None):
         return {}
     wait = EVIDENCE_WAIT if wait is None else wait
     until = time.monotonic() + wait
-    with connection(timeout=wait) as conn:
+    with connection(timeout=wait, patience=wait + 0.5) as conn:
         rows = queries.mentions_by_id(conn, list(places), fetch_all, max(100, (until - time.monotonic()) * 1000))
     return {r["mention_id"]: {"entity_key": city.keys[places[r["mention_id"]]], **r} for r in rows}
 

@@ -26,7 +26,7 @@ import fake_anthropic as fake
 import pgtest
 from apptest import AppCase
 
-from app import geo, meaning, parse, queries, queryvec, reading, search, searchcodec, searchpack  # before numpy
+from app import geo, main, meaning, parse, queries, queryvec, reading, search, searchcodec, searchpack  # before numpy
 
 import numpy as np
 
@@ -34,6 +34,7 @@ import embedding
 import load_codes
 import serving_search
 import subreddits
+from app.routers import search as search_routes
 from app.search import Filter, Term, Vocabulary
 
 
@@ -970,6 +971,24 @@ class Endpoint(SearchCase):
         self.assertEqual(self.client.get("/api/search/query", params={"q": "   "}).status_code, 422)
         self.assertEqual(self.client.get("/api/search/query", params={"q": "x" * 201}).status_code, 422)
 
+    def test_one_search_too_many_is_told_so_at_once_and_lets_the_next_in(self):
+        def look():
+            return self.client.get("/api/search/query", params={"q": "pizza"})
+        with mock.patch.object(search_routes, "_IN", threading.BoundedSemaphore(1)):
+            with search_routes._IN:
+                full = look()
+            self.assertEqual(full.status_code, 429)
+            # Short enough for the page to sit it out unseen (lib/patience.ts).
+            self.assertLessEqual(int(full.headers["retry-after"]), 5)
+            self.assertIn("Many people are searching", full.json()["detail"])
+            # A search gives its place back, one that failed too.
+            with mock.patch.object(search, "run", side_effect=RuntimeError):
+                self.assertRaises(RuntimeError, look)
+            self.assertEqual([look().status_code for _ in range(2)], [200, 200])
+
+    def test_searches_that_wait_leave_threads_for_the_pages(self):
+        self.assertLess(search_routes.AT_ONCE, main.THREADS)
+
     def test_a_search_survives_a_database_that_cannot_be_written(self):
         with mock.patch.object(queries, "search_log_put",
                                side_effect=psycopg2.errors.ReadOnlySqlTransaction("read only")):
@@ -1264,6 +1283,8 @@ class EndpointFromPacks(FromPacks, Endpoint):
                 n = wrote.call_count
                 self.assertEqual((n, searchpack.sync(self.conn), wrote.call_count), (1, [], 1))
                 self.assertEqual(searchpack._missing, (subreddits.HOME,))
+                with mock.patch.object(searchpack, "_thread", object()), mock.patch.object(searchpack, "_unseen", None):
+                    self.assertIn(f"search data of r/{subreddits.HOME} could not be loaded: no space left on device", searchpack.trouble())
                 version, tries, until = searchpack._again[subreddits.HOME]
                 searchpack._again[subreddits.HOME] = (version, tries, 0)
                 with self.assertLogs("uvicorn.error", "WARNING"):
@@ -1272,7 +1293,23 @@ class EndpointFromPacks(FromPacks, Endpoint):
                 self.assertGreater(searchpack._again[subreddits.HOME][2], until)
             searchpack._again[subreddits.HOME] = (version, tries, 0)
             self.assertEqual(searchpack.sync(self.conn), [subreddits.HOME])      # there is room again
-            self.assertEqual((searchpack._again, searchpack._missing), ({}, ()))
+            self.assertEqual((searchpack._again, searchpack._missing, searchpack._why), ({}, (), {}))
+
+    def test_the_files_are_made_once_for_each_version(self):
+        """By a process of their own, which leaves word of what it has made.
+        Read wrongly, that word stopped every load after the first: a restart
+        searched by words only, and no refresh was ever seen."""
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        made = mock.Mock(returncode=0)
+        with mock.patch.object(searchpack, "DIR", folder.name), \
+                mock.patch.object(searchpack.subprocess, "run", return_value=made) as run:
+            for version, runs in (("a", 1), ("a", 1), ("b", 2), ("b", 2)):
+                searchpack._prepare({subreddits.HOME: (version, "v")})
+                self.assertEqual(run.call_count, runs)
+            for _ in range(2):              # and through sync(), twice over
+                search.forget()
+                self.assertIn(subreddits.HOME, searchpack.sync(self.conn, helper=True))
 
     def test_a_file_is_whole_or_not_there(self):
         path = os.path.join(searchpack.DIR, "x")

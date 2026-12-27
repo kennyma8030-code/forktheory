@@ -18,7 +18,14 @@ try {
     /* blocked: the settings are the usual ones */
   }
   const early = (window.__early = new Map());
+  // Where the places are is as much as all the rest asked for here, and of no
+  // use before the map. On a slow line (index.html has the same rule for the
+  // map's files) the app asks for it beside the map's own code instead, and
+  // the list is there half a second sooner.
+  const net = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string; downlink?: number } }).connection;
+  const slow = !!net && (!!net.saveData || (!!net.effectiveType && net.effectiveType !== "4g") || (net.downlink ?? 10) < 3);
   for (const path of firstReads(opened(parseRoute(window.location.search), loadSettings(store)))) {
+    if (slow && /\/pins\b/.test(path)) continue;
     early.set(path, look(BASE + path, { headers: { Accept: "application/json" } }));
   }
 } catch {

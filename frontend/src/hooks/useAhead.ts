@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, type PointerEvent as Pointer } from "react";
 import { api, readAhead } from "../api/client";
 import { whenDrawn } from "../lib/drawn";
-import { mayPrefetch } from "../lib/prefetch";
+import { Purse, mayPrefetch } from "../lib/prefetch";
 import { rankingPath, rankingPinsPath } from "../lib/paths";
 import { loadNames } from "../lib/search";
 import { applyPatch, type Route } from "../state/route";
@@ -28,6 +28,11 @@ function whenIdle(what: () => void, after: number): () => void {
  *  for the map as well, whose tiles are wanted sooner. */
 const NAMES_AFTER = 1500;
 
+/** The longest the panels' code waits for the map, in ms. It is small, but on
+ *  a slow line it came between the reader and the map's own; and a reader who
+ *  opens a restaurant meanwhile only fetches it then. */
+const PARTS_BY = 3000;
+
 /**
  * Once the first screen is up (`ready`), what the reader is likely to want
  * next: the code of the panels they may open, and then the city's names and
@@ -40,7 +45,14 @@ export function useAhead(city: string, ready: boolean, parts: () => void): void 
   run.current = parts;
   useEffect(() => {
     if (!ready) return;
-    return whenIdle(() => run.current(), 0);
+    let here = true;
+    const stop = whenIdle(() => void whenDrawn(PARTS_BY).then(() => {
+      if (here) run.current();
+    }), 0);
+    return () => {
+      here = false;
+      stop();
+    };
   }, [ready]);
   useEffect(() => {
     if (!ready || !allowed()) return;
@@ -63,6 +75,10 @@ export function useAhead(city: string, ready: boolean, parts: () => void): void 
 /** How long the pointer rests on a place before it counts as interest. Moving
  *  down the list crosses a card in less. */
 const DWELL_MS = 110;
+/** A list and its pins are two reads of the dearer kind, of which a caller has
+ *  60 and two more a second; a restaurant is one of the 120 cheap ones. */
+const LISTS = new Purse(20, 0.5);
+const PLACES = new Purse(40, 1);
 
 /**
  * Reads a restaurant while the pointer rests on its row or its pin, and as
@@ -74,7 +90,7 @@ export function usePlaceAhead(city: string, hot: string | null): void {
   useEffect(() => {
     if (hot === null || !allowed()) return;
     const t = window.setTimeout(() => {
-      if (busy.current) return;
+      if (busy.current || !PLACES.take()) return;
       busy.current = true;
       api.restaurant(hot).catch(() => {}).finally(() => void (busy.current = false));
     }, DWELL_MS);
@@ -112,7 +128,7 @@ export function useNear(route: Route): (patch: Partial<Route>) => Near {
       timer.current = window.setTimeout(() => {
         const next = applyPatch(route, patch);
         const path = rankingPath(next, 0);
-        if (busy.current || path === rankingPath(route, 0)) return;
+        if (busy.current || path === rankingPath(route, 0) || !LISTS.take(2)) return;
         busy.current = true;
         void readAhead([path, rankingPinsPath(next)], next.city).finally(() => void (busy.current = false));
       }, e.pointerType === "mouse" ? DWELL_MS : 0);

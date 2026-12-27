@@ -591,7 +591,7 @@ class Kept(Served):
                 mock.patch.object(pagecache, "connection", side_effect=psycopg2.OperationalError("away")):
             self.assertEqual(self.fetch("big place").json(), first.json())
             with mock.patch.object(pagecache, "VERSION_GRACE", 0.0):
-                self.assertEqual(self.fetch("big place").status_code, 500)
+                self.assertEqual(self.fetch("big place").status_code, 503)
 
     def test_the_first_requests_of_a_worker_share_one_failure(self):
         """Ten at once, with no connection to be had: all are told so after

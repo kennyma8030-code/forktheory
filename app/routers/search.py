@@ -5,6 +5,7 @@ get_conn: most of a search needs none, and one that waits on a model must
 hold none while it does.
 """
 
+import threading
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -16,6 +17,16 @@ from ..city import Sub
 from ..models import Mention, SearchResponse
 
 router = APIRouter()
+
+# How many searches are in at once, at work or waiting their turn. Each holds
+# one of the threads every page is answered on (app/main.py THREADS), and most
+# of them are only waiting: so many that the last has a few seconds to go, and
+# few enough that there are always threads left for the lists and the places.
+# One more is told so at once, as a refusal the page sits out and tries again
+# (frontend/src/lib/patience.ts), rather than left to wait unseen.
+AT_ONCE = 60
+_IN = threading.BoundedSemaphore(AT_ONCE)
+AGAIN = 2
 
 
 @router.get("/api/search/vocabulary", summary="Words search understands without a model")
@@ -68,9 +79,17 @@ def query(
         raise HTTPException(status_code=429, headers=ratelimit.retry_after(wait),
                             detail="Too many searches in a short time. "
                                    f"Try again {ratelimit.in_words(wait)}.")
+    if not _IN.acquire(blocking=False):
+        raise HTTPException(status_code=429, headers=ratelimit.retry_after(AGAIN),
+                            detail="Many people are searching just now. "
+                                   f"Try again {ratelimit.in_words(AGAIN)}.")
+    try:
+        found = search.run(sub, q.strip(), mode, limit, who)
+    finally:
+        _IN.release()
     # Checked against the shape it is promised in and written out in one go:
     # FastAPI's own way takes three times as long over sixty comments.
-    out = SearchResponse.model_validate(search.run(sub, q.strip(), mode, limit, who))
+    out = SearchResponse.model_validate(found)
     return Response(out.model_dump_json(), media_type="application/json")
 
 

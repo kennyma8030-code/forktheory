@@ -103,9 +103,23 @@
       // included, so none of this runs after that.
       (function () {
         var BAIL_MS = 15000;
-        function fail() {
+        // A page the browser kept (app/pages.py) can name files a deploy has
+        // since taken away. Loading it again asks the server for the page of
+        // today. Once: src/lib/later.tsx shares the note, and where there is
+        // nowhere to write it, it could go on for ever.
+        function again() {
+          try {
+            if (Date.now() - Number(sessionStorage.getItem("nyceats.reloaded") || 0) < 60000) return false;
+            sessionStorage.setItem("nyceats.reloaded", String(Date.now()));
+          } catch (e) { return false; }
+          window.location.reload();
+          return true;
+        }
+        function fail(e) {
           var el = document.getElementById("loading");
           if (!el || el.hasAttribute("data-live") || el.classList.contains("failed")) return;
+          var gone = e && e.target && (e.target.tagName === "SCRIPT" || (e.target.tagName === "LINK" && e.target.rel === "stylesheet"));
+          if (gone && again()) return;
           el.classList.add("failed");
           el.textContent = "The page could not be loaded. ";
           var a = document.createElement("a");
@@ -118,6 +132,19 @@
         window.addEventListener("error", fail, true);
         window.addEventListener("unhandledrejection", fail);
         window.setTimeout(fail, BAIL_MS);
+
+        // Opened from the browser's own copy, the page asks after itself once
+        // it is up, and the answer takes the copy's place for the next
+        // opening. Here and not in the app, so that a copy whose app is
+        // broken is replaced too.
+        var here = window.location.pathname + window.location.search;
+        window.addEventListener("load", function () {
+          var trip = performance.getEntriesByType("navigation")[0];
+          if (trip && trip.transferSize > 0) return;
+          window.setTimeout(function () {
+            fetch(here, { cache: "no-cache", redirect: "manual", priority: "low" }).catch(function () {});
+          }, 2000);
+        });
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

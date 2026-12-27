@@ -5,10 +5,12 @@ all of them about the trip to the browser and none about what it says (and it
 turns away an address no page of the site would ask, before anything reads,
 logs or keeps it):
 
-  * It lets the route finish before the first byte is sent. FastAPI gives a
+  * It lets the route finish while its answer is sent. FastAPI gives a
     route's database connection back only once its answer has been sent, so a
     phone on a slow network held one of a worker's connections, and one of
     its caller's places (app/ratelimit.py), for as long as its download took.
+    The answer leaves meanwhile and waits for nothing: what a route does
+    after it (a background task) may take minutes.
   * It names an API answer by its bytes (ETag), and answers 304 to a browser that
     already holds the same ones. The data moves a few times a day, so most of
     what a returning reader asks for is what they were sent last time.
@@ -27,6 +29,7 @@ An answer a route sends in pieces (Ask's stream of words) goes straight
 through, untouched.
 """
 
+import asyncio
 import gzip
 import hashlib
 
@@ -108,15 +111,17 @@ class Wire:
             return
 
         start = None        # the headers, held until the body is whole
-        body = None         # the whole body; None once it is sent in pieces
+        leaving = None      # the whole answer on its way; None where it is sent in pieces
 
         async def hold(message):
-            nonlocal start, body
+            nonlocal start, leaving
             kind = message["type"]
             if kind == "http.response.start":
                 start = message
             elif kind == "http.response.body" and start is not None and not message.get("more_body"):
-                body = message.get("body", b"")
+                # Beside the route and not after it, nor in its way.
+                whole, start = start, None
+                leaving = asyncio.create_task(self._send(scope, whole, message.get("body", b""), send))
             else:
                 # The first of several pieces, or something else entirely.
                 if start is not None:
@@ -124,14 +129,19 @@ class Wire:
                     await send(first)
                 await send(message)
 
-        await self.app(scope, receive, hold)
-        if start is None:
-            return
-        if body is None:
+        try:
+            await self.app(scope, receive, hold)
+        except BaseException:
+            # What failed after the answer (a background task) does not take
+            # it back, as it would not without this.
+            if leaving is not None:
+                await asyncio.wait([leaving])
+            raise
+        if leaving is not None:
+            await leaving
+        elif start is not None:
             # Headers and no body: not an answer. The server says so better.
             await send(start)
-            return
-        await self._send(scope, start, body, send)
 
     async def _send(self, scope, start, body, send):
         asked = Headers(scope=scope)

@@ -68,7 +68,7 @@ const PlacePanel = later(() => import("./components/place/PlacePanel").then((m) 
 const AskPane = later(() => import("./components/ask/AskPane").then((m) => m.AskPane));
 const TrendingPane = later(() => import("./components/trending/TrendingPane").then((m) => m.TrendingPane));
 const Profile = later(() => import("./components/profile/Profile").then((m) => m.Profile));
-const Snow = later(() => import("./components/snow/Snow").then((m) => m.default));
+const Snow = later(() => import("./components/snow/Snow").then((m) => m.default), { quiet: true });
 
 /** Fetches the parts `route` opens on, without waiting for the first draw to
  *  find out that it needs them (main.tsx). */

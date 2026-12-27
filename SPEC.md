@@ -539,11 +539,38 @@ dropping the tables loses only the time to build them, a few minutes.
   has said nothing for 30 seconds, make `/healthz` say `degraded` and name the
   city or the cause, with status 200: restarting a worker would lose what it
   holds.
+* **A database that hangs** (`app/db.py`) keeps no thread for long: a
+  connection is made in 4 seconds or not at all, a statement unanswered 2
+  seconds past its own time limit has its socket shut from this side, and
+  whoever comes next is told 503 at once until one request in every 2 seconds
+  finds it back. At most 48 requests are at the database or waiting for it, of
+  140 threads, so what is held here is always answered, and `/healthz` within
+  2 seconds in every state.
+* **The admin's refresh** is a row in `refresh_request`, which the poller looks
+  at every 30 seconds and which it runs. The site only asks: the work takes
+  more memory than its container has. Without that table, on an older poller,
+  the answer is that the next pass will take it.
 * **A deleted comment** leaves the feed's first page at the next look (five
   seconds), and the pages below with the places' pages (`app/pagecache.py`).
 * **To check** a change on a copy of the real data:
   `tests/lists_compare.py` puts random questions to the lists and to the
   views and prints where they differ.
+
+---
+
+## Decided — what a returning browser already has
+
+* **The page itself is kept for a day** (`app/pages.py`) and asked after
+  behind the reader's back once it is up (`frontend/index.html`), so a repeat
+  visit waits for no trip to the server. The price: the first opening after a
+  deploy can still show the old page, on the old files, which that browser
+  has. A page that names a file it does not have loads itself again, once.
+  The page holds nothing about its reader; without access its first request
+  is refused and it goes to the password page.
+* **Every answer** it holds is shown at once and asked about behind it
+  (`frontend/src/lib/keep.ts`), unless it is over a week old.
+* **Where the map's names stood** (`frontend/src/lib/mapNames.ts`), so that
+  the faces, which keep clear of them, need not wait for the map to draw them.
 
 ---
 
@@ -890,6 +917,9 @@ other half, with the held-out scores in view beside them.
   until then;
 - the disk is full: what is loaded serves, and the rest is tried again after a
   minute, then after twice as long each time, up to an hour.
+- more than 60 searches are in at once: the next is refused for two seconds
+  (429), which the page waits out by itself, so that waiting searches never
+  hold the threads the other pages are answered on (`app/routers/search.py`).
 
 **A new codec** (another fit, other sizes) has another version and its codes
 stand beside the old ones. Build New York's (`serving_search.py`), run
