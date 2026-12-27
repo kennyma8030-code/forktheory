@@ -501,8 +501,9 @@ dropping the tables loses only the time to build them, half a minute.
   at the refresh, for windows that end at the last whole hour: the same for
   every worker, or a browser would seldom hear that it has the answer already.
   The finished answer is then kept (`app/ready.py`) until the hour, the city's
-  pack or a table beside it moves. After the hour one reader may still get the
-  old one while it is made again. "Open now" and a map area are never kept.
+  pack or a table beside it moves, so a list and its pins are always of the
+  same hour. "Open now", a map area and a parameter no route knows are never
+  kept.
   Scores, badges and names are as of the last refresh, as they always were.
 * **A tie in the rising list** goes to the higher count, then the name. The
   old ranking took a rounded square root, so of two equal rises one could
