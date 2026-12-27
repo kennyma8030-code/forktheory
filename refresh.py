@@ -278,7 +278,7 @@ def _build(conn, todo, verbose, waits):
         _do(conn, ("select set_config('search_path', %s, false)", (path,)))
         _vacuum(conn, [r[0] for r in db._read(conn, """
             select format('%%I.%%I', nspname, relname) from pg_class c join pg_namespace n on n.oid = relnamespace
-            where nspname = %s and relkind = 'r'""", (NEXT,))])
+            where nspname = %s and relkind = 'r'""", (NEXT,))], "(analyze)")
         # `waits` shorter than the usual is a caller in a hurry (a test).
         db.with_lock_retry(conn, "swap in the new scoring tables", lambda cur: _swap(cur, names, home),
                            SWAP_WAITS if waits == db.LOCK_RETRY_WAITS else waits, log=_now_and_then())
@@ -343,7 +343,7 @@ def _now(conn):
     return db._read(conn, "select now()", ())[0][0]
 
 
-def _vacuum(conn, tables):
+def _vacuum(conn, tables, analyze=""):
     """Clear the rows a rebuild replaced, so the next one fills their space and
     a table stays one size, and note its pages as all visible, which is what
     lets an index answer alone. Needs a connection outside a transaction."""
@@ -352,7 +352,7 @@ def _vacuum(conn, tables):
     try:
         with conn.cursor() as cur:
             for t in tables:
-                cur.execute(f"vacuum (analyze) {t}")
+                cur.execute(f"vacuum {analyze} {t}")
     finally:
         conn.autocommit = was
 

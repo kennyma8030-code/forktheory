@@ -150,7 +150,7 @@ create table entity_leaderboard_v2 (
   trend_pct         int,
   rank_score        float8,
   constraint entity_leaderboard_v2_pk primary key (subreddit, entity_key)
-);
+) with (autovacuum_vacuum_scale_factor = 2, autovacuum_analyze_scale_factor = 2);
 
 -- Score one city, after score_board has. One pass over the city's mentions:
 -- first one row per (place, person), then one per place.

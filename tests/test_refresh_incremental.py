@@ -354,9 +354,10 @@ class When(Corpus):
 
     def test_a_serving_area_is_told_of_every_place_that_changed(self):
         asked = self.serve()
-        c, place = self.q("select comment_id, entity_key from mention_weights where subreddit = 'FoodNYC' limit 1")[0]
+        c, place = self.q("select comment_id, entity_key from mention_weights where subreddit = 'FoodNYC' "
+                          "order by mention_id desc limit 1")[0]
         votes, voted = self.q("select comment_id, entity_key from mention_weights where subreddit = 'FoodNYC' "
-                              "and entity_key <> %s limit 1", place)[0]
+                              "and entity_key <> %s and not was_deleted_later order by mention_id limit 1", place)[0]
         self.mention(c, "one more")
         self.sql("update comments set score = 77, score_settled = true where id = %s", votes)
         self.refresh()
@@ -368,7 +369,7 @@ class When(Corpus):
         self.assertEqual(self.refresh(), [])
         self.assertIn(voted, asked()["FoodNYC"])
         self.sql("update comments set root_comment_id = %s where id = %s", c, votes)
-        self.mention(c, "one more")
+        self.mention(c, "and another")
         self.refresh()
         self.assertIn(voted, asked()["FoodNYC"])
         self.sql("insert into alias_overrides (subreddit, entity_key, resolved_key) values ('FoodNYC', 'one more', %s)", place)
