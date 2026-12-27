@@ -1,0 +1,21 @@
+# The search yardstick
+
+274 queries over the seven cities, 137 to tune on (`queries_dev.json`) and 137
+held out (`queries_heldout.json`), with graded places for each. Nobody who
+tunes the search reads the held-out half: score it, never open it.
+`QUERIES_SPEC.md` says how the queries were written, `JUDGING.md` how places
+were graded, and `score.py` at its top what the numbers mean.
+
+    python eval/search/score.py run --app . --out run.json          # or --url http://127.0.0.1:8000
+    python eval/search/score.py show run.json --types --worst 15    # worst: dev half only
+    python eval/search/score.py compare before.json after.json      # paired, 95% intervals
+
+- `judgements.jsonl`: one line per query and place, `g` 0 to 3, `v` 1 where the
+  place breaks a hard constraint. Candidates were the first ten or twelve of
+  eight systems, shuffled and unlabelled, judged from the comments by separate
+  readers. 17% were judged twice: 90% the same grade, weighted kappa 0.96
+  (the readers are one model, so they also share its blind spots).
+- `unjudged` in the tables says how much of a new system's first ten nobody has
+  graded. Above about 5%, judge those places before trusting a difference.
+- "open now" is judged as Friday 20:00: run the app with `SEARCH_NOW=4,20:00`.
+- `paraphrases.json`: groups of the same wish in other words, for stability.
