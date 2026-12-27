@@ -28,6 +28,7 @@ import gzip
 import hashlib
 import mimetypes
 import os
+import time
 
 from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException
@@ -119,6 +120,10 @@ class Pages:
     @staticmethod
     def _answer(found, asked, method):
         headers = {"ETag": found.etag, "Cache-Control": found.keep}
+        if found.keep == PAGE:
+            # What time it is here, for a device whose clock is off
+            # (frontend/src/lib/keep.ts). A page cannot read its own Date.
+            headers["Server-Timing"] = f"clock;dur={int(time.time())}"
         if found.packed:
             headers["Vary"] = "Accept-Encoding"
         if matches(asked.get("if-none-match"), found.etag):

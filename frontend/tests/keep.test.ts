@@ -3,7 +3,7 @@
 // `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FRESH_MS, OLD_MS, OPEN_NOW_MS, look } from "../src/lib/keep.ts";
+import { FRESH_MS, OLD_MS, OPEN_NOW_MS, clockAhead, learnClock, look } from "../src/lib/keep.ts";
 import { FACETS, HOODS, firstReads, rankingPath, rankingPinsPath } from "../src/lib/paths.ts";
 import { opened, loadSettings } from "../src/lib/settings.ts";
 import { parseRoute } from "../src/state/route.ts";
@@ -66,6 +66,25 @@ test("a clock set wrong only means that it is asked about", async () => {
   const l = b.look();
   assert.equal(await l.kept, "old");
   assert.equal(await (await l.now).text(), "new");
+});
+
+test("a device clock that is off is corrected by the first answer known to be the server's", async () => {
+  const OFF = 5 * 60_000;
+  const said = Date.now() + OFF; // the server's clock, five minutes ahead of ours
+  const asked: string[] = [];
+  const ask = async (_url: string, init?: RequestInit) => {
+    asked.push(init?.cache ?? "default");
+    return new Response("x", { headers: { Date: new Date(said).toUTCString() } });
+  };
+  assert.equal(clockAhead(), 0);
+  await look("/api/a", {}, ask).now;
+  assert.deepEqual(asked, ["force-cache", "no-cache"]);
+  assert.ok(Math.abs(clockAhead() - OFF) < 3000);
+  // From here on, one trip for what the browser did not have.
+  await look("/api/b", {}, ask).now;
+  assert.deepEqual(asked.slice(2), ["force-cache"]);
+  learnClock(Date.now(), Date.now());
+  assert.equal(clockAhead(), 0);
 });
 
 test("a refusal is never shown as an answer from before", async () => {

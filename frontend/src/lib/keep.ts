@@ -30,6 +30,47 @@ export interface Look {
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
+const CLOCK = "nyceats.clock";
+
+/**
+ * How far the server's clock is ahead of this device's, in ms. An answer's age
+ * is counted from the server's Date, and a device a few minutes off would
+ * otherwise take every answer for an old one and ask for it twice. It is told
+ * by the page itself where that has just come from the server (app/pages.py
+ * Server-Timing), then by every answer that is known to have, and written
+ * down, because a page out of the browser's cache tells nothing.
+ */
+let ahead: number | null = null;
+
+export function clockAhead(): number {
+  if (ahead !== null) return ahead;
+  ahead = 0;
+  try {
+    ahead = Number(window.localStorage.getItem(CLOCK)) || 0;
+    const page = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    const said = page && page.transferSize > 0 ? page.serverTiming?.find((t) => t.name === "clock") : undefined;
+    if (page && said?.duration) learnClock(said.duration * 1000, Date.now() - (performance.now() - page.responseStart));
+  } catch {
+    /* Not a browser, or one that keeps nothing: its clock is taken as it is. */
+  }
+  return ahead;
+}
+
+/** `server` is what its clock said when this device's said `here`. A Date has
+ *  whole seconds and took a moment to arrive, so a few seconds are no news. */
+export function learnClock(server: number, here: number): void {
+  const now = server - here;
+  if (!Number.isFinite(now) || Math.abs(now - (ahead ?? 0)) < 5000) return;
+  ahead = now;
+  try {
+    window.localStorage.setItem(CLOCK, String(Math.round(now)));
+  } catch {
+    /* Learnt again on the next visit. */
+  }
+}
+
+const serverNow = (): number => Date.now() + clockAhead();
+
 /** How old an answer is by its own Date, or null where it does not say. A
  *  clock set wrong makes it older than it is or from the future; either way
  *  it is asked about, and never trusted for longer. */
@@ -42,11 +83,14 @@ const oldAfter = (url: string) => (/[?&]open_now=true/.test(url) ? OPEN_NOW_MS :
 
 /** Reads `url` from what the browser holds, whatever its age, and from the
  *  server where it holds nothing or something not fresh. */
-export function look(url: string, init: RequestInit = {}, ask: Fetch = (u, i) => fetch(u, i), clock: () => number = Date.now): Look {
+export function look(url: string, init: RequestInit = {}, ask: Fetch = (u, i) => fetch(u, i), clock: () => number = serverNow): Look {
   // "force-cache" is the stored answer if there is one and otherwise an
   // ordinary request, so a first visit waits for nothing extra.
   const had = ask(url, { ...init, cache: "force-cache" });
-  const again = () => ask(url, { ...init, cache: "no-cache" });
+  const again = () => ask(url, { ...init, cache: "no-cache" }).then((res) => {
+    if (clock === serverNow) learnClock(Date.parse(res.headers.get("Date") ?? ""), Date.now());
+    return res;
+  });
   const read = had.then(async (res): Promise<{ kept: string | null; now: Promise<Response> | null }> => {
     const age = ageOf(res, clock());
     // A refusal is never from before: the server marks them so. If one was
