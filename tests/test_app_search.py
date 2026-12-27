@@ -1071,7 +1071,8 @@ class EndpointFromPacks(FromPacks, Endpoint):
         self.assertEqual(searchpack.sync(self.conn), [])
         self.assertIs(searchpack.current(subreddits.HOME), before)
         self.add("t1_e1", "u11", "cellos", descriptors='["cash only"]')
-        self.assertEqual(serving_search.build(self.conn, verbose=False), [subreddits.HOME])
+        # The refresh itself packed it (serving.py), so nothing is left to do.
+        self.assertEqual(serving_search.build(self.conn, verbose=False), [])
         self.assertEqual(searchpack.sync(self.conn), [subreddits.HOME])
         after = searchpack.current(subreddits.HOME)
         self.assertNotEqual(before.version, after.version)

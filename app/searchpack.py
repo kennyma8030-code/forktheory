@@ -27,7 +27,6 @@ codes and its vocabulary: the memory of the site is paid by the hour, and the
 next search there has both again in a tenth of a second.
 """
 
-import ctypes
 import gc
 import json
 import logging
@@ -46,7 +45,7 @@ import numpy as np
 
 import subreddits
 
-from . import arrays, searchcodec
+from . import arrays, memory, searchcodec
 
 log = logging.getLogger("uvicorn.error")
 
@@ -531,13 +530,6 @@ def one_at_a_time(name):
 
 # --- keeping up --------------------------------------------------------------
 
-def _libc():
-    try:
-        return ctypes.CDLL("libc.so.6")
-    except OSError:                         # not Linux, or not glibc
-        return None
-
-
 def kept(make):
     """make(), whose result stays for hours: set apart from the garbage
     collector, which would otherwise go through a city's words, some hundred
@@ -551,23 +543,6 @@ def kept(make):
     finally:
         gc.freeze()
         gc.enable()
-
-
-def _settle():
-    """After cities came or went: give back the memory they left. glibc keeps
-    it for the next allocation unless told otherwise."""
-    libc = _libc()
-    if libc is not None:
-        libc.malloc_trim(0)
-
-
-def _large_blocks_apart():
-    """Have every allocation over four megabytes taken from the system and
-    given back when it is freed. By default the first few such teach glibc to
-    keep them in its heap instead, where they leave holes."""
-    libc = _libc()
-    if libc is not None:
-        libc.mallopt(-3, int(os.environ.get("BIGT", 128 << 10)))           # M_MMAP_THRESHOLD
 
 
 _cities = {}                      # sub -> City; replaced whole, never changed
@@ -775,7 +750,7 @@ def sync(conn, pause=0.0, helper=False, only=None):
         for sub in list(_coming):
             _coming.pop(sub).set()
         if changed or gone:
-            _settle()
+            memory.give_back()
         _first.set()
     _tidy()
     return changed
@@ -824,12 +799,11 @@ def _rest_those_unused():
     for city in tired:
         _rest(city)
     if tired:
-        _settle()
+        memory.give_back()
 
 
 def _watch(connect):
     down = 0
-    _large_blocks_apart()
     while not _stop.is_set():
         try:
             conn = connect()

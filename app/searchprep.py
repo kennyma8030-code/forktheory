@@ -11,13 +11,13 @@ from concurrent.futures import ProcessPoolExecutor
 import db
 import subreddits
 
-from . import queryvec, search, searchpack        # search, for the vocabularies it makes when a city changes
+from . import memory, queryvec, search, searchpack        # search, for the vocabularies it makes when a city changes
 
 AT_ONCE = 3
 
 
 def city(sub):
-    searchpack._large_blocks_apart()
+    memory.keep_small()
     conn = db.connect()
     try:
         searchpack.sync(conn, only=sub)
