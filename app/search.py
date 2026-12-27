@@ -54,14 +54,14 @@ import unicodedata
 import zlib
 from collections import OrderedDict
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import psycopg2
 import psycopg2.errors
 
 import subreddits
 
-from . import brief, geo, lexicon
+from . import brief, doubles, geo, lexicon
 from . import parse as model_parse
 from . import queries, queryvec, searchcodec, searchpack
 from .db import POOL_TIMEOUT, STATEMENT_TIMEOUT_MS, PoolTimeout, connection, fetch_all, fetch_value
@@ -216,6 +216,7 @@ class Vocabulary:
     built: float = field(default_factory=time.monotonic)
     checked: float = field(default_factory=time.monotonic)
     partial: bool = False         # built without the scans of the mentions (_load)
+    twice: dict = field(default_factory=dict)     # {a place's second name in the data: its first}
     reader: object = None         # reading.Lexicon: what a query is read with
     _prompt: tuple = None         # (system prompt, its hash), made on first use
 
@@ -276,7 +277,7 @@ def vocabulary_rows(conn, sub, scans=True):
             "extra": extra_rows(conn, sub)}
 
 
-def build_vocabulary(sub, version, rows, term_places=None, partial=False):
+def build_vocabulary(sub, version, rows, term_places=None, partial=False, terms_of=None):
     """The vocabulary from its rows (vocabulary_rows), reading nothing else.
 
     term_places(term) answers which places a tag or dish was said of:
@@ -356,6 +357,11 @@ def build_vocabulary(sub, version, rows, term_places=None, partial=False):
     from . import meaning, reading
     m = meaning.Meaning(sub, rows, term_places)
     vocab.reader = reading.Lexicon(vocab, m)
+    if terms_of is not None:
+        licensed = {p["entity_key"]: p["official_name"] for p in places}
+        for a, b, _, sure, _ in doubles.pairs(m, licensed, terms_of):
+            if sure:
+                vocab.twice.setdefault(b, a)
     # A model's filters keep the same places as the code's, and one copy of
     # the sets does for both.
     for f, t in cuisines.items():
@@ -477,7 +483,7 @@ def _packed(city, wait=None):
         if vocab is not None:
             return vocab
         vocab = searchpack.kept(lambda: build_vocabulary(
-            city.sub, city.version, searchpack.vocab_rows(city), city.term_places))
+            city.sub, city.version, searchpack.vocab_rows(city), city.term_places, terms_of=doubles.terms_of(city)))
         out = io.BytesIO()
         _Pickler(out, 5).dump(vocab)
         try:
@@ -517,7 +523,8 @@ def _load(sub):
     with connection() as conn:
         rows = searchpack.vocab_rows(city, conn) if city is not None else None
         if rows is not None:
-            return searchpack.kept(lambda: build_vocabulary(sub, city.version, rows, city.term_places))
+            return searchpack.kept(lambda: build_vocabulary(sub, city.version, rows, city.term_places,
+                                                              terms_of=doubles.terms_of(city)))
         # By the city's version where there is one, or every search would find
         # that it is not that and scan again (vocabulary()).
         version = queries.facets_version(conn, fetch_value) if city is None else city.version
@@ -628,9 +635,13 @@ class Parsed:
     # For each thing asked for, the places somebody says it of: they come first.
     tell: list = field(default_factory=list)
     also: str = None              # a place named with the very words of a wish, listed first
+    mood: bool = False            # read by the rules, which tell a dish or a cuisine from other wishes
     # Places left out without being shown among the filters: closed for good,
     # and the one a query asks for something like.
     drop: frozenset = frozenset()
+    # {a place's lesser name in the data: the one most people write}. Not part
+    # of what is asked for, so it keys nothing.
+    twice: dict = field(default_factory=dict)
     notes: list = field(default_factory=list)      # sentences on how far a filter can be trusted
 
     def as_json(self):
@@ -790,7 +801,7 @@ def read_query(query, vocab):
         text = re.sub(rf"\b{re.escape(typed)}\b", meant, text, flags=re.I)
     return Parsed(search_text=r.text, include=include, exclude=fs(r.exclude), ignored=r.ignored,
                   embed_text=text, terms=r.terms, similar=r.similar, also=r.also, tell=r.tell,
-                  drop=(drop | r.unlike) - {r.also}, notes=notes), r.unknown + r.ignored
+                  drop=(drop | r.unlike) - {r.also}, twice=vocab.twice, mood=True, notes=notes), r.unknown + r.ignored
 
 
 def understand(sub, query, mode, vocab, caller=None):
@@ -836,7 +847,7 @@ def _with_reading(found, parsed):
     found.exclude += [f for f in parsed.exclude if f.kind in ours]
     found.no_data = [x for x in found.no_data if x not in ours]
     found.embed_text, found.terms, found.similar = parsed.embed_text, parsed.terms, parsed.similar
-    found.drop, found.notes, found.also, found.tell = parsed.drop, parsed.notes, parsed.also, parsed.tell
+    found.drop, found.notes, found.also, found.tell, found.twice, found.mood = parsed.drop, parsed.notes, parsed.also, parsed.tell, parsed.twice, parsed.mood
     return found
 
 
@@ -965,12 +976,14 @@ class _Wanted:
     similar: str                  # a place, for those most like it
     tell: tuple                   # for each thing asked for, the places somebody says it of
     also: str                     # a place to list first, before what the words find
+    mood: bool                    # a wish was understood, and it is no dish or cuisine
     limit: int
 
 
 def _wanted(parsed, limit):
     return _Wanted(parsed.search_text, parsed.embed_text or parsed.search_text, _wishes(parsed),
-                   *_filters(parsed), parsed.similar, tuple(parsed.tell), parsed.also, limit)
+                   *_filters(parsed), parsed.similar, tuple(parsed.tell), parsed.also,
+                   parsed.mood and bool(parsed.terms) and not parsed.tell and not any(f.kind == "cuisine" for f in parsed.include), limit)
 
 
 # How many searches of a process go over the arrays at once. It is all
@@ -980,8 +993,28 @@ def _wanted(parsed, limit):
 _TURN = threading.BoundedSemaphore(2)
 
 
-def _find(city, want):
+# How many more places are looked up than are shown, for those that turn out to
+# be one of the others under a second name.
+SPARE = 6
+
+
+def _once(city, want, found, total, twice):
+    """The list with each place in it once: of two names for one place, the
+    one that more people write (app/doubles.py). Only where both came up, so
+    nobody misses a place because it is known by another name too."""
+    shown = {city.keys[f.place] for f in found}
+    if want.similar:
+        shown = shown - {twice.get(want.similar)} | {want.similar}
+    double = lambda k: k in twice and twice[k] in shown or bool(want.similar) and k == twice.get(want.similar)
+    kept = [f for f in found if not double(city.keys[f.place])]
+    return kept[:want.limit], total - (len(found) - len(kept))
+
+
+def _find(city, want, twice=None):
     """(matches, total, semantic, ranked_by, matched) from a city's arrays."""
+    if twice and not want.named:
+        found, total, *how = _find(city, replace(want, limit=want.limit + SPARE))
+        return *_once(city, want, found, total, twice), *how
     vector = None
     if want.meaning and city.meaning:       # before the turn: it may have to be asked for
         try:
@@ -1009,7 +1042,11 @@ def _look(city, want, vector):
             return (*city.board(ok, want.limit), "ok", "people", None)
     if vector is not None:
         ask = searchcodec.codec().ask(vector)
-        found, total = city.near(ask, ok, want.limit if not want.tell else city.places, want.wishes)
+        found, total = city.near(ask, ok, city.places if want.tell or want.mood else want.limit, want.wishes)
+        if want.mood:
+            known = [f for f in found if f.people >= KNOWN_FOR * city.a["place_people"][f.place]]
+            found, total = (known, len(known)) if len(known) >= TOLD_ENOUGH else (found, total)
+            found = found[:want.limit]
         if want.tell:
             found = _told_first(city, found, want.tell)
             total, found = len(found), found[:want.limit]
@@ -1019,6 +1056,15 @@ def _look(city, want, vector):
         found, total, need = city.by_words(words, ok, not NEGATIONS.intersection(words), want.limit, TEXT_IDS)
         return found, total, "text", "matching_people", {"words": words, "need": need}
     return (*city.board(ok, want.limit), "unavailable" if want.text else "none", "people", None)
+
+
+# A place that two thousand people write about has a dozen who found it
+# relaxed, and is not what somebody means who asks for a relaxed place. Where
+# a wish was understood and it is no dish or cuisine, this share of all who
+# write about a place has to match, as long as that leaves enough. With a dish
+# or a cuisine it does no good: a dish is on the menu however few mention it.
+# With no wish at all ("open on mondays") there is nothing to be known for.  TUNE
+KNOWN_FOR = 0.03
 
 
 # Where this many of the places have all that was asked for, the others are
@@ -1062,11 +1108,11 @@ def _evidence(city, places, wait=None):
     return {r["mention_id"]: {"entity_key": city.keys[places[r["mention_id"]]], **r} for r in rows}
 
 
-def _from_pack(city, want):
+def _from_pack(city, want, twice=None):
     """The ranked places for one retrieval, with the comments first shown for
     each. The one statement it makes is for the text of those comments."""
     from .routers.ledger import display_name
-    found, total, semantic, ranked_by, matched = _find(city, want)
+    found, total, semantic, ranked_by, matched = _find(city, want, twice)
     unread = False
     try:
         comments = _evidence(city, {m: f.place for f in found for m in f.mentions[:EVIDENCE_PER_PLACE]})
@@ -1195,7 +1241,7 @@ def retrieve(sub, parsed, limit):
     want, city = _wanted(parsed, limit), searchpack.current(sub)
     # Shared between requests, so nothing in it may be changed by a caller.
     key = (sub, city.version if city else None, searchpack.hidden(sub), want)
-    found = _RETRIEVED.get(key, lambda: _from_pack(city, want) if city else _from_tables(sub, want))
+    found = _RETRIEVED.get(key, lambda: _from_pack(city, want, parsed.twice) if city else _from_tables(sub, want))
     why, slow = found["why"], found["slow"]
     if found["unread"]:
         # Whoever was waiting on this shares it; the next search asks the

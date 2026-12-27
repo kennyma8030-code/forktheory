@@ -1693,6 +1693,32 @@ class Semantic(FromPacks, SearchCase):
         with mock.patch.object(search, "TOLD_ENOUGH", 2):
             self.assertEqual(keys(frozenset(["katzs", "abc"])), ["abc", "katzs"])
 
+    def test_a_mood_is_what_a_place_is_known_for(self):
+        def keys(**more):
+            search._RETRIEVED.clear()
+            return self.keys(search.retrieve(subreddits.HOME, search.Parsed(search_text="x", embed_text="x", mood=True, **{"terms": [("quiet",)], **more}), 20))
+        # One of the four who write about katzs says so.
+        with mock.patch.multiple(search, KNOWN_FOR=0.3, TOLD_ENOUGH=2):
+            self.assertEqual(keys(), ["cellos", "abc"])
+            self.assertIn("katzs", keys(include=[Filter("cuisine", "Any", frozenset(["cellos", "abc", "katzs"]))]))
+            self.assertIn("katzs", keys(tell=[frozenset(["katzs"])]))
+            self.assertIn("katzs", keys(terms=[]))
+        # Where that leaves too few, all are listed.
+        with mock.patch.object(search, "KNOWN_FOR", 0.3):
+            self.assertEqual(keys(), ["cellos", "abc", "katzs"])
+
+    def test_a_place_under_two_names_is_shown_once(self):
+        def shown(limit=20, **more):
+            out = search.retrieve(subreddits.HOME, search.Parsed(search_text="x", embed_text="x", twice={"abc": "cellos", "katzs": "gone"}, **more), limit)
+            return self.keys(out), out["total"]
+        # katzs stays: the place it is a second name of did not come up.
+        self.assertEqual(shown(), (["cellos", "katzs"], 2))
+        search._RETRIEVED.clear()
+        self.assertEqual(shown(2)[0], ["cellos", "katzs"])      # the row it leaves is filled
+        search._RETRIEVED.clear()
+        # Whoever names a place gets it, whatever it is called.
+        self.assertEqual(shown(include=[Filter("restaurant", "abc", frozenset(["abc"]))])[0], ["abc"])
+
     def test_what_the_notes_say_is_counted_with_those_who_knock_the_place(self):
         loud = '[{"about": "atmosphere", "text": "very loud inside"}]'
         self.add("t1_n1", "u21", "cellos", notes=loud)
