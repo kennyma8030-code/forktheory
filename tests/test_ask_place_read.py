@@ -554,7 +554,7 @@ class Tools(AppCase):
         self.assertEqual(mine["badge"], common.badge_wording(site["badge"]))
         self.assertAlmostEqual(mine["pct_pos"], site["pct_pos"], places=4)
         self.assertAlmostEqual(mine["lb"], site["lb"], places=4)
-        self.assertEqual(mine["percent_shown"], round(15 / 21 * 100))
+        self.assertEqual(mine["percent_shown"], round(15 / 22 * 100))
         columns = got["legend"]["rating_category_columns"]
         self.assertEqual(got["legend"]["rating_window_days"], site["window_days"])
         for name, row in mine["categories"].items():
@@ -596,7 +596,7 @@ class Tools(AppCase):
         c = self.comments("alpha", limit=0)
         self.assertEqual((c["total"], c["comments"], c["people"]), (site, 33, 29))
         self.assertNotIn("items", c)
-        for voice, n in (("pos", 15), ("neg", 6), ("opinions", 21), ("superlative", 1)):
+        for voice, n in (("pos", 15), ("neg", 7), ("opinions", 22), ("superlative", 1)):
             self.assertEqual(self.comments("alpha", voice=voice, limit=0)["total"], n, voice)
         taste = self.client.get("/api/restaurants/alpha/voices?voice=opinions&category=taste").json()
         self.assertEqual(self.comments("alpha", voice="opinions", aspect="taste", limit=0)["total"],

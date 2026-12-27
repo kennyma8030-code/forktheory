@@ -135,7 +135,7 @@ join public.entity_alias al on al.subreddit = c.subreddit and al.entity_key = m.
 where c.subreddit = current_setting('ask.sub');
 
 -- One row per place on the city's board: its attention (all time) and its
--- rating (the last 365 days), side by side and never combined. The legacy
+-- rating (all time too), side by side and never combined. The legacy
 -- aspect scores and the volume internals are left out: the category
 -- ratings below are what the site shows.
 create view ask.places with (security_barrier) as
@@ -193,7 +193,7 @@ from public.entity_category_rating r
 where r.subreddit = current_setting('ask.sub');
 
 -- The people behind a rating: each person's latest stated opinion of a
--- place in the window, the exact mention the count was made from.
+-- place, the exact mention the count was made from.
 create view ask.place_voices with (security_barrier) as
 select v.entity_key as entity_key,
        v.person as person,

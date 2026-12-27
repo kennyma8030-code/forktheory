@@ -319,7 +319,8 @@ export interface CategoryRating {
   rankable: boolean;
 }
 
-/** People, one voice each (their latest in the window). pos, neg and neutral
+/** People, one voice each (their latest in the window, which is all time
+ *  while window_days is 0). pos, neg and neutral
  *  are stated opinions; endorse is a bare recommendation. */
 export interface Rating {
   window_days: number;

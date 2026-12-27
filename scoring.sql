@@ -427,13 +427,25 @@ end $$;
 -- ---------------------------------------------------------------------------
 create view rating_params as
 select
-  365            as window_days,         -- TUNE  voices this recent count
+  0              as window_days,         -- TUNE  voices this recent count; 0 is all of them
   1.28::float8   as z,                   -- TUNE  Wilson z (one-sided ~90%)
   10             as min_rated,           -- TUNE  rankable: stated non-neutral people
   8              as min_category_rated,  -- TUNE  the same, per category
   0.10::float8   as busy_pct,            -- TUNE  busy = recommenders in this top share
   0.50::float8   as share_pct,           -- TUNE  share_line = this percentile of lb
   0.85::float8   as gem_pct;             -- TUNE  gem_line = this percentile of lb, non-busy
+
+
+-- The moment after which a voice counts, for a rating made at `at`. Every
+-- voice does while window_days is 0: with a year's window a third of the
+-- places with 30 comments had no score, and one that nobody had written about
+-- lately lost its score as the days went by (December 27, 2026). Each person
+-- still counts once, by the last thing they said.
+create function rating_from(at timestamptz) returns timestamptz language sql stable as $$
+  select case when window_days > 0 then at - make_interval(days => window_days)
+              else '-infinity'::timestamptz end
+  from rating_params
+$$;
 
 
 -- The lower bound of the Wilson score interval for pos successes in n. NULL
@@ -453,7 +465,8 @@ $$;
 -- One place for the exclusions, so the rating, the volume and the categories
 -- cannot drift apart:
 --
---   * the window, and AutoModerator, who is not a person. '[deleted]' is a
+--   * the window, if there is one (rating_from), and AutoModerator, who is
+--     not a person. '[deleted]' is a
 --     shared tombstone, so each deleted comment is its own person, as in
 --     mention_weights.
 --   * status 'closed': "RIP Florent" is nostalgia for a shut place, and those
@@ -515,8 +528,7 @@ from (
               else w.overall_level end                        as level,
          w.taste_level, w.value_level, w.service_level, w.atmosphere_level, w.wait_level
   from mention_weights w
-  cross join rating_params p
-  where w.created_utc > (select scoring_now()) - make_interval(days => p.window_days)
+  where w.created_utc > (select rating_from(scoring_now()))
     and w.author is distinct from 'AutoModerator'
     and not w.shut
     and not exists (select 1 from excluded_entities x
@@ -632,10 +644,10 @@ create function score_voices(p_city text, p_places text[]) returns bigint langua
 declare
   n bigint := 0;
   -- Where the window starts now, and where it did. Looked up first, so that
-  -- the days between are a few pages of the index on created_utc.
-  now_from timestamptz := scoring_now() - make_interval(days => (select window_days from rating_params));
-  was_from timestamptz := (select k.as_of - make_interval(days => p.window_days)
-                           from scoring_clock k cross join rating_params p where k.subreddit = p_city);
+  -- the days between are a few pages of the index on created_utc. Without a
+  -- window both are the beginning of time, and nothing lies between.
+  now_from timestamptz := rating_from(scoring_now());
+  was_from timestamptz := (select rating_from(k.as_of) from scoring_clock k where k.subreddit = p_city);
 begin
   if p_places is not null then
     p_places := array(

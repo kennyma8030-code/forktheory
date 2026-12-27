@@ -216,8 +216,8 @@ class Boards(HoodCase):
         self.known(alpha="SoHo")
         rows = {r[0]: r for r in self.get("/api/names?min_mentions=1&v=3")}
         self.assertEqual({len(r) for r in rows.values()}, {9})
-        # 15 for and 6 against (test_app_rating.seed); beta has too few voices.
-        self.assertEqual(rows["alpha"][7:], [71, "SoHo"])
+        # 15 for and 7 against (test_app_rating.seed); beta has too few voices.
+        self.assertEqual(rows["alpha"][7:], [68, "SoHo"])
         self.assertEqual(rows["beta"][7:], [None, None])
 
 

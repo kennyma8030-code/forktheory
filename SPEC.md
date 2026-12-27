@@ -341,11 +341,12 @@ scores are ordinary tables rebuilt from them, a city at a time.
   scored again though nothing in it changed, from `mention_weights` alone.
   Decay moves no place past another in the same city by volume: every place
   fades by the same factor. What a day moves is the pull of the city mean on
-  an aspect, and the mentions that leave a window (momentum's 14 to 365 days,
-  the rating's 365). Measured on December 27,
+  an aspect, and the mentions that leave momentum's windows of 14 to 365 days.
+  Measured on December 27,
   2026 over all seven cities, a day alone changed no place's rank by volume
   and no aspect score by more than 0.0013; it changed 42 rising or falling
-  marks (536 were showing), 28 of 7,455 badges and 9 flags. After a week those
+  marks (536 were showing), 28 of 7,455 badges and 9 flags, while the rating
+  still had a window of a year to leave. After a week those
   are 184, 85 and 79, which is why a day is the longest a city waits.
 - **A file that changed is built beside the live tables** (`refresh.apply_sql`,
   every poller boot): in the schema `scoring_next`, then swapped in by one
@@ -386,7 +387,14 @@ volume only. It can never change the rating, not even by being someone's
 latest word.
 
 **Window and exclusions** (`rating_mentions`, one row per mention, shared by
-everything below). The last 365 days (`window_days`),
+everything below). All time: `window_days` is 0, and a number there would
+count only voices that recent (`rating_from`). It was 365 until December 27,
+2026. That left a third of the places with 30 comments without a score, most
+of what was said of them being older, and with no new comments arriving every
+day took more scores away. All time gave 11,977 places a score instead of
+7,445 and took none away; half of the old scores moved by less than 0.32 out
+of ten, and 13% by more than one. A place that has changed lately is slower to
+show it (GitHub issue #29). Left out:
 everything `live_mentions` already leaves out,
 `excluded_entities`, and mentions the model marked `status = 'closed'`
 ("RIP Florent" nostalgia was ranking shut places). AutoModerator is dropped;
