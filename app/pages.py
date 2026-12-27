@@ -11,8 +11,16 @@ How long a browser keeps each:
 
   * assets/ for good. Vite puts a hash of the content in the name, so a file
     that changes is another file.
-  * The page itself is asked after every time, because it names those files
-    and a deploy takes the old ones away.
+  * The page itself for a day, so that a returning reader sees it without
+    waiting for a trip to the server: a fifth of a second, or a whole one on
+    a phone's connection. It is the same for everyone and holds nothing about
+    who reads it; behind the password the gate marks it private. Each opening
+    asks after it once it is up (frontend/index.html), so a deploy is seen on
+    the opening after next at the latest. Until then the old page
+    runs on the old files, which came with it and are kept for good, and one
+    that finds a file gone loads itself afresh. Browsers honour
+    stale-while-revalidate for a page's parts but not for the page (tried in
+    Chrome), or it would say this by itself.
   * The rest (the icon, the terms) for an hour.
 """
 
@@ -28,7 +36,7 @@ from starlette.responses import Response
 from .wire import MIN_SIZE, accepts, matches
 
 FOREVER = "public, max-age=31536000, immutable"
-PAGE = "no-cache"
+PAGE = "max-age=86400"
 BRIEFLY = "public, max-age=3600"
 # The packed copies the build leaves beside a file, best first.
 PACKED = {"br": ".br", "gzip": ".gz"}

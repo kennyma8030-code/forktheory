@@ -185,11 +185,11 @@ class PagesCase(unittest.TestCase):
         with open(os.path.join(self.root, name), "wb") as f:
             f.write(data)
 
-    def test_a_hashed_file_is_kept_for_good_and_the_page_never_unasked(self):
+    def test_a_hashed_file_is_kept_for_good_and_the_page_for_a_day(self):
         self.assertIn("immutable", self.client.get("/assets/index-abc.js", headers=PLAIN).headers["cache-control"])
         for path in ("/", "/index.html"):
             r = self.client.get(path)
-            self.assertEqual((r.text, r.headers["cache-control"]), ("<div id=root></div>", "no-cache"))
+            self.assertEqual((r.text, r.headers["cache-control"]), ("<div id=root></div>", "max-age=86400"))
             self.assertEqual(r.headers["content-type"], "text/html; charset=utf-8")
         self.assertEqual(self.client.get("/terms.html").headers["cache-control"], "public, max-age=3600")
 

@@ -547,6 +547,22 @@ dropping the tables loses only the time to build them, a few minutes.
 
 ---
 
+## Decided — what a returning browser already has
+
+* **The page itself is kept for a day** (`app/pages.py`) and asked after
+  behind the reader's back once it is up (`frontend/index.html`), so a repeat
+  visit waits for no trip to the server. The price: the first opening after a
+  deploy can still show the old page, on the old files, which that browser
+  has. A page that names a file it does not have loads itself again, once.
+  The page holds nothing about its reader; without access its first request
+  is refused and it goes to the password page.
+* **Every answer** it holds is shown at once and asked about behind it
+  (`frontend/src/lib/keep.ts`), unless it is over a week old.
+* **Where the map's names stood** (`frontend/src/lib/mapNames.ts`), so that
+  the faces, which keep clear of them, need not wait for the map to draw them.
+
+---
+
 ## Decided — semantic search embeddings
 
 Vectors for semantic search are a **cache**, like every score: three tables
