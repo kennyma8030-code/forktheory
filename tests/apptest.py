@@ -72,6 +72,12 @@ def build_views(conn):
         refresh.refresh_views(conn, verbose=False)
 
 
+def refresh_board(conn):
+    """Take in what a test just wrote, as the poller's next pass would."""
+    with redirect_stdout(io.StringIO()):
+        refresh.refresh_views(conn, verbose=False, pause=0)
+
+
 def in_use():
     """Connections checked out of the app's pool right now."""
     return len(appdb._pool._used) if appdb._pool else 0

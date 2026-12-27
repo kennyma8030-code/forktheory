@@ -181,18 +181,6 @@ class Workings(Served):
                         self.assertAlmostEqual(g[k], w[k], 9, (algo, key, w["aspect"], k))
         self.conn.rollback()
 
-    def test_the_city_is_read_when_the_board_is_behind_the_mentions(self):
-        add(self.conn, 3000, "small place", days=1)
-        with self.conn.cursor() as cur:
-            cur.execute("refresh materialized view mention_weights")
-        self.conn.commit()
-        want = fetch_all(self.conn, "select aspect, city_mean from aspect_scores where subreddit = %s "
-                                    "and entity_key = 'small place' order by aspect", (HOME,))
-        got = queries.aspect_detail(self.conn, HOME, "small place", fetch_all)
-        self.assertEqual({g["aspect"]: round(g["city_mean"], 9) for g in got},
-                         {w["aspect"]: round(w["city_mean"], 9) for w in want})
-        self.conn.rollback()
-
     def test_the_page_with_its_workings(self):
         got = self.get("big place", workings="true")
         self.assertEqual([(s["entity_key"], s["mentions"]) for s in got["spellings"]],
@@ -208,7 +196,9 @@ class Rebuilds(Served):
         self.assertEqual(self.rebuild(), {f'({HOME},"small place")'})
         self.assertEqual(self.both("small place/mentions")["total"], n + 1)
         # A score settled later is what the order by upvotes is made of.
+        # New votes alone wait for the city's next refresh, a day at most.
         self.q("update comments set score = 900 where id = 't1_p1003'")
+        self.q("update scoring_clock set as_of = as_of - interval '25 hours'")
         self.assertEqual(self.rebuild(), {f'({HOME},"small place")'})
         self.assertEqual(self.both("small place/mentions", sort="score")["items"][0]["score"], 900)
 
@@ -268,6 +258,8 @@ class Rebuilds(Served):
         add(self.conn, 4301, "big place", sub=LA, days=0)
         with mock.patch.object(serving, "rebuild"):
             refresh.refresh_views(self.conn, verbose=False)
+        # As the refresh does it: these tables are of the scores before this one.
+        self.q("update serving_cities set scored_at = (select as_of from scoring_clock k where k.subreddit = serving_cities.subreddit)")
         self.assertEqual(self.changed({LA: ["big place"], HOME: []}), {f'({LA},"big place")'})
         self.assertEqual(self.changed({HOME: ["big place"]}), set())
         self.assertEqual(self.changed(), {f'({HOME},"small place")'})
@@ -329,7 +321,7 @@ class Live(Served):
     def test_without_the_tables(self):
         want = [self.get(p, **k) for p, k in (("big place", {}), ("big place/mentions", {"q": "best"}), ("big place/voices", {}),
                                               ("big place/standout-negatives", {}))]
-        tables = ("place_pages", "place_texts", "place_version", "serving_files", "data_version")
+        tables = ("place_pages", "place_texts", "place_version", "serving_files", "serving_cities", "data_version")
         for t in tables:
             self.q(f"alter table {t} rename to {t}_off")
         try:
@@ -354,7 +346,7 @@ class Live(Served):
         self.both("brand new", workings=False)
 
     def test_without_the_rating(self):
-        self.q("alter materialized view entity_rating rename to entity_rating_off")
+        self.q("alter table entity_rating rename to entity_rating_off")
         try:
             queries.rating_ready(self.conn, fetch_value)
             for _ in range(2):
@@ -363,7 +355,7 @@ class Live(Served):
                 pagecache.forget()
         finally:
             self.conn.rollback()
-            self.q("alter materialized view entity_rating_off rename to entity_rating")
+            self.q("alter table entity_rating_off rename to entity_rating")
             queries.forget_rating_ready()
 
 

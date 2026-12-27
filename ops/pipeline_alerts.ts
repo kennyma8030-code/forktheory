@@ -250,27 +250,27 @@ async function pipeline(url: string) {
     });
 
     // Scores: a mention the board should count and does not, hours after it
-    // was stored. After a refresh every live name is in entity_alias, and its
-    // place is on the board with a last_seen no older than the comment, unless
-    // it is excluded. A name entity_alias does not know is one no refresh has
-    // seen. Nothing here compares two views with each other: one pass
-    // refreshes them all, so when it stops they go on agreeing.
+    // was stored. After a refresh every live mention is in mention_weights,
+    // which every score is made of. The few that are not there are then asked
+    // of live_mentions, in that order, because most of the sample is and an
+    // id is looked up in the index alone. Not asked of score_changes, the
+    // refresh's own list of what waits: a fault there would go unnoticed.
+    // And every city is scored at least once a day, whatever is new.
     await check("Scores", async () => {
       const [w] = await sql`
         with recent as materialized (
-          select comment_id, entity_key, created_at from live_mentions
+          select id, created_at from mentions
           where created_at > now() - interval '7 days' and created_at < now() - interval '12 hours'
-          order by created_at desc limit ${SAMPLE}::int)
-        select count(*)::int as missing, min(r.created_at) as since
-        from recent r
-        join comments c on c.id = r.comment_id
-        left join entity_alias a on a.subreddit = c.subreddit and a.entity_key = r.entity_key
-        left join entity_leaderboard b on b.subreddit = c.subreddit and b.entity_key = a.resolved_key
-        where a.entity_key is null
-           or ((b.entity_key is null or b.last_seen < c.created_utc)
-               and not exists (select 1 from excluded_entities x
-                               where x.subreddit = c.subreddit and x.entity_key = a.resolved_key))`;
+          order by created_at desc limit ${SAMPLE}::int),
+        absent as materialized (
+          select r.id, r.created_at from recent r
+          where (select w.mention_id from mention_weights w where w.mention_id = r.id) is null)
+        select count(*)::int as missing, min(a.created_at) as since,
+               (select min(as_of) from scoring_clock) as scored
+        from absent a
+        where (select l.id from live_mentions l where l.id = a.id) is not null`;
       late("Scores", w.since, 12, (a) => `the rankings leave out ${w.missing} mentions, stored up to ${a} ago. The refresh has stopped or fails.`);
+      late("Scores", w.scored, 36, (a) => `a city was last scored ${a} ago, and each should be once a day. The refresh has stopped or fails.`);
     });
 
     await check("Database", async () => {

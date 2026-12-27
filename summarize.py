@@ -529,27 +529,19 @@ class Place:
     by_hand: bool = False     # its short summary was loaded apart from this file (_BY_HAND)
 
 
-# Which mentions qualify a comment for a place: the board's (live_mentions),
-# r/FoodNYC, in the window, not deleted later, not AutoModerator. One text,
-# so the count, the seen set stored with a summary and "new" never disagree.
-# A typed name is a place only within its subreddit (scoring.sql), so the
-# alias and the exclusions are read for the comment's own: another city's
-# place of the same name is not this one.
+# Which mentions qualify a comment for a place: the board's (mention_weights,
+# which holds the live ones under the place they are about), one city's, in
+# the window, not deleted later, not AutoModerator. One text, so the count,
+# the seen set stored with a summary and "new" never disagree. Read from
+# there and not from the raw tables: the same rows as of the last refresh,
+# which the poller runs before this step, at a hundredth of the reading. A
+# place is one only within its city, so another's of the same name is not it.
 _QUALIFIES = """
-  from live_mentions m
-  join comments c on c.id = m.comment_id
-  left join entity_alias a on a.subreddit = c.subreddit and a.entity_key = m.entity_key
-  where c.subreddit = %(sub)s
-    and c.created_utc > %(since)s
-    and not coalesce(c.was_deleted_later, false)
-    and c.author is distinct from 'AutoModerator'"""
-# For named places: every typed key that resolves to one of them (or is one,
-# before entity_alias has caught up), so the index on entity_key is used
-# instead of a scan of the year.
-_TYPED_KEYS = """
-    and m.entity_key in (select entity_key from entity_alias
-                          where subreddit = %(sub)s and resolved_key = any(%(keys)s)
-                         union all select unnest(%(keys)s::text[]))"""
+  from mention_weights m
+  where m.subreddit = %(sub)s
+    and m.created_utc > %(since)s
+    and not m.was_deleted_later
+    and m.author is distinct from 'AutoModerator'"""
 
 # A summary this file wrote is in both columns, so one that differs was loaded
 # by hand: the Dec 24, 2026 rewrite, by a stronger model than MODEL.
@@ -557,13 +549,13 @@ _BY_HAND = "s.summary_v1 is not null and s.summary_v1 is distinct from s.summary
 
 _QUALIFYING = """
 with base as (
-  select coalesce(a.resolved_key, m.entity_key) as rkey, m.comment_id, c.created_utc,
-         m.opinion in ('endorse', 'stated') and m.timeframe is distinct from 'past' as op,
-         m.opinion in ('endorse', 'stated') and m.timeframe is distinct from 'past'
-           and (coalesce(m.avoid, false) or (m.opinion = 'stated' and m.overall_level < 0)) as neg,
-         m.status in ('closed', 'moved') as moved
+  select m.entity_key as rkey, m.comment_id, m.created_utc,
+         m.opinion in ('endorse', 'stated') and m.past_sign is null as op,
+         m.opinion in ('endorse', 'stated') and m.past_sign is null
+           and (m.avoid or (m.opinion = 'stated' and m.overall_level < 0)) as neg,
+         m.shut or m.moved as moved
   """ + _QUALIFIES + """
-  {base_keys}
+  {places}
 ),
 seen as (
   select s.resolved_key, unnest(s.seen_comment_ids) as comment_id from {summaries} s
@@ -585,6 +577,10 @@ where not exists (select 1 from excluded_entities x
 group by b.rkey, s.resolved_key, s.summary, s.summary_v1, s.model, s.prompt_hash, s.attempts, s.error, s.written_at, s.failed_at
 having count(distinct b.comment_id) >= %(n)s
 """
+# With no places named, the ones spoken of in n comments at all, by the
+# board's own count: most places never are, and their mentions need no look.
+_OFTEN = """and m.entity_key in (select l.entity_key from entity_leaderboard l
+                               where l.subreddit = %(sub)s and l.raw_mentions >= %(n)s)"""
 # Stands in for place_summaries in a dry run before summary_schema.sql is
 # applied: every place reads as never summarized.
 _NO_SUMMARIES = """(select null::text as subreddit, null::text as resolved_key,
@@ -605,7 +601,7 @@ def qualifying(conn, n, keys=None, since=None, have_tables=None, *, sub):
         have_tables = tables_exist(conn)
     named = keys is not None
     sql = _QUALIFYING.format(keys="and b.rkey = any(%(keys)s)" if named else "",
-                             base_keys=_TYPED_KEYS if named else "",
+                             places="and m.entity_key = any(%(keys)s)" if named else _OFTEN,
                              seen_keys="and s.resolved_key = any(%(keys)s)" if named else "",
                              summaries="place_summaries" if have_tables else _NO_SUMMARIES)
     with conn.cursor() as cur:
@@ -625,8 +621,8 @@ def qualifying_ids(conn, keys, since, sub):
     if not keys:
         return {}
     with conn.cursor() as cur:
-        cur.execute("select coalesce(a.resolved_key, m.entity_key), array_agg(distinct m.comment_id)"
-                    + _QUALIFIES + _TYPED_KEYS + " group by 1",
+        cur.execute("select m.entity_key, array_agg(distinct m.comment_id)"
+                    + _QUALIFIES + " and m.entity_key = any(%(keys)s) group by 1",
                     {"sub": sub, "since": since, "keys": keys})
         found = dict(cur.fetchall())
     conn.commit()
@@ -733,24 +729,21 @@ class Input:
 
 
 _INPUT_ROWS = """
-select coalesce(a.resolved_key, m.entity_key), m.comment_id, c.created_utc,
+select w.entity_key, w.comment_id, w.created_utc,
        {text}, length(c.body) + length(t.title), m.restaurant_raw,
-       m.opinion in ('endorse', 'stated') and m.timeframe is distinct from 'past',
-       m.opinion, m.overall_level, coalesce(m.avoid, false),
-       case when m.status in ('closed', 'moved') and c.created_utc > %(since)s then m.status end,
-       nullif(c.author, '[deleted]')
-from live_mentions m
-join comments c on c.id = m.comment_id
-join threads t on t.id = c.thread_id
-left join entity_alias a on a.subreddit = c.subreddit and a.entity_key = m.entity_key
-where m.entity_key in (select entity_key from entity_alias
-                          where subreddit = %(sub)s and resolved_key = any(%(keys)s)
-                       union all select unnest(%(keys)s::text[]))
-  and c.subreddit = %(sub)s
-  and not coalesce(c.was_deleted_later, false)
-  and c.author is distinct from 'AutoModerator'
-  and ((m.opinion in ('endorse', 'stated') and m.timeframe is distinct from 'past')
-       or (m.status in ('closed', 'moved') and c.created_utc > %(since)s))
+       w.opinion in ('endorse', 'stated') and w.past_sign is null,
+       w.opinion, w.overall_level, w.avoid,
+       case when w.created_utc > %(since)s then case when w.shut then 'closed' when w.moved then 'moved' end end,
+       nullif(w.author, '[deleted]')
+from mention_weights w
+join mentions m on m.id = w.mention_id
+join comments c on c.id = w.comment_id
+join threads t on t.id = w.thread_id
+where w.subreddit = %(sub)s and w.entity_key = any(%(keys)s)
+  and not c.was_deleted_later
+  and w.author is distinct from 'AutoModerator'
+  and ((w.opinion in ('endorse', 'stated') and w.past_sign is null)
+       or ((w.shut or w.moved) and w.created_utc > %(since)s))
 """
 
 

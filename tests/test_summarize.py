@@ -441,13 +441,13 @@ class Poller(unittest.TestCase):
         self.assertEqual(self.run_chores(chores_args(embed=True, embed_days=3, embed_limit=1,
                                                      embed_max_usd=0.01, embed_scope="comments",
                                                      embed_workers=1)),
-                         ["settle", "embed", "summarize"])
-        self.assertEqual(self.run_chores(chores_args(), RuntimeError("bug")), ["settle", "summarize"])
+                         ["settle", "refresh", "embed", "summarize"])
+        self.assertEqual(self.run_chores(chores_args(), RuntimeError("bug")), ["settle", "refresh", "summarize"])
 
     def test_off(self):
-        self.assertEqual(self.run_chores(chores_args(summarize=False)), ["settle"])
+        self.assertEqual(self.run_chores(chores_args(summarize=False)), ["settle", "refresh"])
         a = types.SimpleNamespace(extract=False, embed=False)       # an args from before summaries
-        self.assertEqual(self.run_chores(a), ["settle"])
+        self.assertEqual(self.run_chores(a), ["settle", "refresh"])
 
     def boot(self, env, limit="200", workers="4"):
         lines = []
