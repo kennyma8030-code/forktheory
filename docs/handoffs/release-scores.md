@@ -27,25 +27,41 @@ scripts from a checkout of what is being released, with production's
        create index concurrently if not exists comments_orphans_idx
          on comments (subreddit, thread_id) where depth is null;
 
-4. At once, before the memory is used for something else: push. The site and
+4. The website's settings in Railway, which reads neither the Procfile nor
+   railway.web.json: start command
+   `uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --timeout-keep-alive 120`,
+   memory limit 1 GB, `DB_POOL_MAX` unset or 20. One process with everything
+   joined holds about 400 MB of its own under 200 visitors; two need more
+   than the gigabyte.
+5. At once, before the memory is used for something else: push. The site and
    the poller deploy together. The new site answers from the old tables until
    the new ones are there, a kind of page at a time; search goes by words
    alone, and slowly for its first minute, until its arrays are made.
-5. Watch the poller's log: `committed 4 scoring file(s)` (3 minutes),
+6. Watch the poller's log: `committed 4 scoring file(s)` (3 minutes),
    `serving_lists`, `serving_places`, `search: 7 of 7 cities changed`, then
    `polling r/...` (5 to 6 minutes in all). After `build of the scores
    failed` the old tables stay and it tries again in an hour.
-6. `select area, subreddit, failures, error from serving_cities where failures > 0;`
+7. `select area, subreddit, failures, error from serving_cities where failures > 0;`
    must return nothing.
-7. Postgres's memory limit back to what it was.
-8. extract-runner must have redeployed too; paste `ops/pipeline_alerts.ts`
+8. What the other six cities are searched by, once, from the computer that
+   has their vectors (half a minute; until it has run they are searched by
+   words alone). It needs what step 6 built:
+
+       pip install -r requirements.txt        # numpy is new
+       python load_codes.py --folder ../foodnyc-data/similar/vectors
+
+9. Postgres's memory limit back to what it was.
+10. extract-runner must have redeployed too; paste `ops/pipeline_alerts.ts`
    into its function.
-9. Whenever it suits, one at a time: `vacuum (analyze) comments;`, the same
+11. Whenever it suits, one at a time: `vacuum (analyze) comments;`, the same
    for `extraction_state`, `extract_chunks` and `mentions`, and
    `drop index concurrently if exists comments_root_idx;`. No `vacuum full`:
    there is next to nothing to win.
 
-Going back: rollback.md.
+If only the site misbehaves, put the older site back and leave the poller and
+the database alone: the older code reads the new tables as well (it was run on
+them), so nothing goes dark. Going back with the poller too: rollback.md, which
+costs about a quarter of an hour without the board.
 
 A later change to a scoring file needs none of this. The site then reads only
 small tables, which the build leaves alone.
