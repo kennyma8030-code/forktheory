@@ -125,6 +125,25 @@ class Reading(unittest.TestCase):
         self.assertIsNone(read("cozy home cooking").place)
         self.assertEqual(named(read("greek astoria").include), [("cuisine", "Greek"), ("area", "Astoria")])
 
+    def test_what_is_dismissed_after_it_is_named(self):
+        for q in ("ramen but ippudo is out", "ippudo aside, ramen", "never again ippudo, somewhere for ramen", "ramen, neither ippudo nor ichiran"):
+            r = read(q)
+            self.assertIn("ippudo", keys_of(r.exclude, "restaurant"), q)
+            self.assertIsNone(r.place, q)
+        r = read("williamsburg is too expensive, where instead")
+        self.assertEqual((named(r.include), named(r.exclude)), ([], [("area", "Williamsburg")]))
+
+    def test_sums_in_words(self):
+        for q, label in (("dinner thirty a head", "over $30"), ("omakase sub 100", "over $100"), ("wine bar 40ish each", "over $40"),
+                         ("about 150 for the two of us", "over $75"), ("sushi 25pp", "over $25"), ("up to 60 per person", "over $60")):
+            self.assertIn(("price", label), named(read(q).exclude), q)
+        for q in ("two kids under five", "within 10 minutes", "open past 11", "party of 12"):
+            self.assertNotIn("price", dict(named(read(q).exclude)), q)
+
+    def test_areas_written_short_or_with_a_slip(self):
+        for q in ("italian west vlg", "italian w village", "italian west vilage"):
+            self.assertIn(("area", "West Village"), named(read(q).include), q)
+
     def test_misspelled_words(self):
         r = read("omikase in willamsburg")
         self.assertEqual((named(r.include), r.text), ([("area", "Williamsburg")], "omakase"))

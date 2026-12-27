@@ -750,6 +750,7 @@ class SearchParse(BaseModel):
     ignored: list[str]            # things to leave out that named nothing known
     no_data: list[str]            # price, hours, ...: asked about, not held here
     hard: bool                    # a question more than a search
+    similar: Optional[str] = None   # the entity key of the place asked for something like
 
 
 class SearchItem(BaseModel):

@@ -158,6 +158,8 @@ def reading(parse):
     for side, prefix in (("include", ""), ("exclude", "not_")):
         for f in parse.get(side) or []:
             got[prefix + f["type"]].add(same(f["value"]))
+    if parse.get("similar"):
+        got["similar"].add(parse["similar"])
     return got
 
 
@@ -166,7 +168,8 @@ AREAS = {}
 for row in ("river north|rino", "kearny mesa|convoy", "domain|the domain", "theater district|times square|midtown theater district",
             "gaslamp quarter|gaslamp", "federal boulevard|federal|on federal|south federal", "beaches|the beaches",
             "san fernando valley|the valley|in the valley|valley", "east austin|east side", "college street|college|college st|little italy",
-            "highlands|the highlands", "westside|west side", "pacific beach|pb", "ocean beach|ob", "financial district|fidi", "east end|the east end"):
+            "highlands|the highlands|highland", "bedford stuyvesant|bed stuy", "downtown|downtown los angeles|dtla|downtown la", "tennyson|tennyson street",
+            "devon|devon avenue", "queen west|queen w", "king west|king w", "campus|university of texas|ut campus|west campus", "westside|west side", "pacific beach|pb", "ocean beach|ob", "financial district|fidi", "east end|the east end"):
     names = row.split("|")
     AREAS.update({n: names[0] for n in names})
 # A narrower cuisine a system may read where the gold says the wider one and
@@ -184,11 +187,12 @@ def read_right(q, parse):
     out = {"area": area(got["area"]) == area(g.get("area") or []), "not_area": area(got["not_area"]) == area(g.get("not_area") or [])}
     meaning = {same(w) for m in g.get("meaning") or [] for w in [m, *m.split()]}
     want, have = {same(x) for x in g.get("cuisine") or []}, got["cuisine"]
-    have |= {WIDER[c] for c in have if c in WIDER}
+    read = set(have)
+    have = have | {WIDER[c] for c in have if c in WIDER}
     # A dish kept as words ("dim sum") says its cuisine by itself.
     dish = any(f" {fold(m)} " in text for m in g.get("meaning") or [])
     out["cuisine"] = (all(c in have or f" {c}" in text or WIDER.get(c) in have or dish for c in want)
-                      and all(c in want or c in meaning or c in WIDER and WIDER[c] in want for c in have))
+                      and all(c in want or c in meaning or c in WIDER and WIDER[c] in want for c in read))
     out["not_cuisine"] = {same(x) for x in g.get("not_cuisine") or []} <= got["not_cuisine"] | got["not_tag"]
     inside = lambda a, b: set(fold(a).split()) <= set(fold(b).split())
     names = lambda k, shown: any(inside(k, x) or inside(x, k) for x in shown)

@@ -154,6 +154,8 @@ CUISINES = _table(_CUISINES)
 # lacks is here.
 AREA_ALIASES = {
     "FoodNYC": {
+        "upper west": "upper west side", "upper east": "upper east side", "brighton": "brighton beach", "knicks game": "penn station", "rangers game": "penn station",
+        "nets game": "barclays center", "yankees game": "yankee stadium", "yankee game": "yankee stadium", "mets game": "citi field",
         "bk": "brooklyn", "bklyn": "brooklyn", "the city": "manhattan", "the bronx": "bronx", "bx": "bronx",
         "the village": "greenwich village", "village": "greenwich village", "gpoint": "greenpoint",
         "hk": "hells kitchen", "msg": "penn station", "madison square garden": "penn station",
@@ -161,7 +163,8 @@ AREA_ALIASES = {
         "broadway": "times square", "grand central terminal": "grand central", "grand central station": "grand central",
     },
     "FoodLosAngeles": {
-        "dtla": "downtown", "downtown la": "downtown", "downtown los angeles": "downtown", "weho": "west hollywood",
+        "dodgers game": "dodger stadium", "dodger game": "dodger stadium", "lakers game": "crypto arena", "clippers game": "crypto arena", "kings game": "crypto arena",
+        "rams game": "sofi stadium", "chargers game": "sofi stadium", "sofi": "sofi stadium", "dtla": "downtown", "downtown la": "downtown", "downtown los angeles": "downtown", "weho": "west hollywood",
         "noho": "north hollywood", "ktown": "koreatown", "k town": "koreatown", "sgv": "san gabriel valley",
         "sfv": "san fernando valley", "the valley": "san fernando valley", "valley": "san fernando valley",
         "culver": "culver city", "bev hills": "beverly hills", "lbc": "long beach", "eastside": "east side",
@@ -170,13 +173,14 @@ AREA_ALIASES = {
         "nela": "northeast la", "historic filipinotown": "filipinotown", "hifi": "filipinotown", "silverlake": "silver lake",
     },
     "FoodSanDiego": {
-        "ob": "ocean beach", "pb": "pacific beach", "np": "north park", "ib": "imperial beach",
+        "padres game": "petco park", "comic con": "convention center", "ob": "ocean beach", "pb": "pacific beach", "np": "north park", "ib": "imperial beach",
         "gaslamp quarter": "gaslamp", "the gaslamp": "gaslamp", "kearny mesa": "convoy", "kearney mesa": "convoy",
         "tj": "tijuana", "downtown san diego": "downtown", "convoy street": "convoy", "convoy st": "convoy",
         "convoy district": "convoy", "cv": "chula vista", "rb": "rancho bernardo", "university city": "utc", "rolando": "college area", "talmadge": "kensington",
     },
     "austinfood": {
-        "downtown austin": "downtown", "soco": "south congress", "s lamar": "south lamar", "n lamar": "north lamar",
+        "longhorns game": "campus", "ut game": "campus", "austin fc game": "q2 stadium", "6th st": "6th street", "north of 183": "north austin", "up north": "north austin",
+        "down south": "south austin", "downtown austin": "downtown", "soco": "south congress", "s lamar": "south lamar", "n lamar": "north lamar",
         "s congress": "south congress", "ut": "campus", "ut campus": "campus", "east side": "east austin",
         "eastside": "east austin", "the east side": "east austin", "north side": "north austin", "south side": "south austin",
         "the domain": "domain", "clarksville": "west austin", "tarrytown": "west austin", "bouldin": "south austin",
@@ -185,7 +189,8 @@ AREA_ALIASES = {
         "lake travis": "lakeway", "e austin": "east austin", "s austin": "south austin", "n austin": "north austin",
     },
     "chicagofood": {
-        "the loop": "loop", "logan": "logan square", "wicker": "wicker park", "ukie village": "ukrainian village",
+        "cubs game": "wrigleyville", "bulls game": "united center", "blackhawks game": "united center", "hawks game": "united center", "bears game": "soldier field",
+        "sox game": "bridgeport", "the loop": "loop", "logan": "logan square", "wicker": "wicker park", "ukie village": "ukrainian village",
         "fulton": "fulton market", "greek town": "greektown", "boystown": "lakeview", "northalsted": "lakeview",
         "lake view": "lakeview", "northcenter": "north center", "southside": "south side", "northside": "north side",
         "westside": "west side", "devon ave": "devon", "devon avenue": "devon", "wrigley": "wrigleyville",
@@ -193,7 +198,7 @@ AREA_ALIASES = {
         "the burbs": "suburbs", "burbs": "suburbs",
     },
     "denverfood": {
-        "cap hill": "capitol hill", "caphill": "capitol hill", "wash park": "washington park",
+        "broncos game": "mile high", "nuggets game": "ball arena", "avs game": "ball arena", "rockies game": "coors field", "cap hill": "capitol hill", "caphill": "capitol hill", "wash park": "washington park",
         "the highlands": "highlands", "highland": "highlands", "lower highlands": "lohi", "river north": "rino",
         "sobo": "south broadway", "s broadway": "south broadway", "lower downtown": "lodo",
         "denver tech center": "dtc", "tech center": "dtc", "downtown denver": "downtown", "stapleton": "central park",
@@ -202,7 +207,8 @@ AREA_ALIASES = {
         "colfax ave": "colfax", "colfax avenue": "colfax", "old town arvada": "olde town arvada",
     },
     "FoodToronto": {
-        "downtown toronto": "downtown", "little portugal": "dundas west", "riverside": "leslieville", "corso italia": "st clair west",
+        "leafs game": "scotiabank arena", "raptors game": "scotiabank arena", "raps game": "scotiabank arena", "jays game": "rogers centre", "blue jays game": "rogers centre",
+        "union": "union station", "dt": "downtown", "queen w": "queen west", "king w": "king west", "dundas w": "dundas west", "bloor w": "bloor west", "little jamaica": "eglinton west", "downtown toronto": "downtown", "little portugal": "dundas west", "riverside": "leslieville", "corso italia": "st clair west",
         "waterfront": "harbourfront", "bloorcourt": "bloordale", "the village": "church street", "agincourt": "scarborough",
         "long branch": "etobicoke", "mimico": "etobicoke", "uoft": "u of t", "kensington": "kensington market", "roncy": "roncesvalles",
         "the danforth": "danforth", "danforth ave": "danforth", "greektown": "danforth", "scarb": "scarborough",

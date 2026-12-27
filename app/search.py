@@ -574,7 +574,7 @@ class Parsed:
             return [{"type": f.kind, "value": f.label} for f in xs]
         return {"search_text": self.search_text, "include": fs(self.include),
                 "exclude": fs(self.exclude), "ignored": self.ignored,
-                "no_data": self.no_data, "hard": self.hard}
+                "no_data": self.no_data, "hard": self.hard, "similar": self.similar}
 
 
 def _resolve(kind, value, vocab):
