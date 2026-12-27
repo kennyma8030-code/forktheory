@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type PointerEvent as Pointer } from "react";
 import { api, readAhead } from "../api/client";
+import { whenDrawn } from "../lib/drawn";
 import { mayPrefetch } from "../lib/prefetch";
 import { rankingPath, rankingPinsPath } from "../lib/paths";
 import { loadNames } from "../lib/search";
@@ -23,8 +24,8 @@ function whenIdle(what: () => void, after: number): () => void {
   };
 }
 
-/** How long after the list the names are asked for: by then the map has its
- *  tiles, which are wanted sooner. */
+/** How long after the list the names are asked for at the soonest. They wait
+ *  for the map as well, whose tiles are wanted sooner. */
 const NAMES_AFTER = 1500;
 
 /**
@@ -43,11 +44,19 @@ export function useAhead(city: string, ready: boolean, parts: () => void): void 
   }, [ready]);
   useEffect(() => {
     if (!ready || !allowed()) return;
-    return whenIdle(() => {
-      loadNames(city).catch(() => {});
-      api.searchVocabulary(city).catch(() => {});
-      void readAhead([RISING_PATH], city);
+    let here = true;
+    const stop = whenIdle(() => {
+      void whenDrawn().then(() => {
+        if (!here) return;
+        loadNames(city).catch(() => {});
+        api.searchVocabulary(city).catch(() => {});
+        void readAhead([RISING_PATH], city);
+      });
     }, NAMES_AFTER);
+    return () => {
+      here = false;
+      stop();
+    };
   }, [ready, city]);
 }
 

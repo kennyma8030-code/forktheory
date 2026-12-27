@@ -8,15 +8,20 @@ import "./maplibre.css";
 import type { CuisineKind } from "../lib/cuisine";
 import { FOOD_ART } from "../lib/food";
 import { PHONE, type Edges } from "../lib/layout";
+import { mapIsDrawn } from "../lib/drawn";
 import { calm } from "../lib/motion";
 import { priceWord } from "../lib/details";
 import { MOST_FACES, PIN_HALF, corners, nameBox, openBox, pinBudget, pinNames, pinRoom, type Box } from "../lib/pins";
 import { outOfTen, quality } from "../lib/rating";
 import type { Theme } from "../lib/theme";
 import { ZONE_SETTLE_MS, moveWatch, visibleRect, type MapLook } from "../lib/zone";
-import { AREA_NAMES, PLACES, QUIET, dotOpacity, fontRequest, mapStyle, placeDots, type PlaceDots } from "./style";
+import { AREA_NAMES, LABEL_FONT, PLACES, QUIET, dotOpacity, fontRequest, mapStyle, placeDots, type PlaceDots } from "./style";
 
 setWorkerUrl(workerUrl);
+// The map finds out that it needs its lettering only once the first tiles
+// have come, and the first faces wait for the names it is used for. Asked for
+// here it comes beside the tiles instead of after them.
+fetch(LABEL_FONT).catch(() => {});
 
 /** A place on the map. It is a dot in its score's colour, drawn by the map
  *  itself (map/style.ts), or, for the few the view has room for, a face: a
@@ -231,8 +236,9 @@ const MOVE_MS = 120;
 // with every frame of a zoom, and faces chosen for each would only flicker.
 const ZOOM_STEP = 0.8;
 // The longest the first faces wait for the map's names to be drawn, which
-// they keep clear of.
-const NAMES_MS = 1500;
+// they keep clear of. Where the tiles take longer the faces come first, and
+// those that turn out to stand on a name are chosen again when it is drawn.
+const NAMES_MS = 600;
 /** How near a dot, in px, the pointer or a finger has to come to mean it. */
 const REACH = { mouse: 10, touch: 18 };
 /** The room a neighbourhood's name takes, from its middle, with half a pin
@@ -516,6 +522,7 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
     m.on("idle", () => {
       settle();
       laid.current.named = true;
+      mapIsDrawn();
     });
     const waiting = window.setTimeout(settle, NAMES_MS);
     // The dots are part of the style, so they can only be handed over once

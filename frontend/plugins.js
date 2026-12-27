@@ -14,7 +14,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
  * src/early.ts goes into index.html itself, where its comment stands, so that
  * the first requests leave with the page. Beside it, in a build, go the hints
  * for what the bundle would only find out it needs once it had run: the face,
- * and the map with its worker.
+ * and the map with its worker and its lettering.
  */
 export function early(api) {
   return {
@@ -33,12 +33,12 @@ export function early(api) {
         const files = Object.values(ctx.bundle);
         const named = (re) => files.find((f) => re.test(f.fileName))?.fileName;
         const map = files.find((f) => f.type === "chunk" && f.isDynamicEntry && f.facadeModuleId?.endsWith("MapView.tsx"));
-        const face = named(/hanken-grotesk-latin-wght-normal/), worker = named(/maplibre-gl-worker/);
-        if (!map || map.type !== "chunk" || !face || !worker) throw new Error("early: the build has no map, worker or face to name");
+        const face = named(/hanken-grotesk-latin-wght-normal/), worker = named(/maplibre-gl-worker/), font = named(/hanken-grotesk-latin-500-normal.*woff2$/);
+        if (!map || map.type !== "chunk" || !face || !worker || !font) throw new Error("early: the build has no map, worker, face or lettering to name");
         const look = [...(map.viteMetadata?.importedCss ?? [])];
         page = page
           .replace("<!-- face -->", `<link rel="preload" as="font" type="font/woff2" href="/${face}" crossorigin />`)
-          .replace("null /* the map's files */", () => JSON.stringify({ code: [map.fileName, ...map.imports].map((f) => `/${f}`), look: look.map((f) => `/${f}`), worker: `/${worker}` }));
+          .replace("null /* the map's files */", () => JSON.stringify({ code: [map.fileName, ...map.imports].map((f) => `/${f}`), look: look.map((f) => `/${f}`), worker: `/${worker}`, font: `/${font}` }));
         // The app's stylesheet stands after the loading screen instead of in
         // the head, where it kept that screen from being drawn until it had
         // come. The app is mounted by a module, which waits for it either way.
