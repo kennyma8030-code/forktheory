@@ -8,7 +8,8 @@
 -- the file whose function last filled its tables for every city: the web
 -- process reads the tables only when that is the file it ships itself
 -- (serving.ready), so a table that is new, or still empty, is never read.
--- `stale` asks the next pass for a whole rebuild after a failed one.
+-- `stale` asks the next pass to build every city whole (a changed file, or new
+-- scoring tables under it).
 create table if not exists serving_files (
   area       text primary key,
   sha        text not null,
@@ -18,6 +19,25 @@ create table if not exists serving_files (
   built_at   timestamptz,
   seconds    real,
   error      text
+);
+
+-- The same per city. `scored_at` is the time of the scores its rows were made
+-- from (scoring_clock.as_of): where the two differ, whoever moved the scores
+-- did not bring these tables along. After a failure `stale` asks for the city
+-- whole, and `distrusted` keeps the site off its rows until that has worked.
+create table if not exists serving_cities (
+  area         text not null,
+  subreddit    text not null,
+  sha          text not null,
+  scored_at    timestamptz,
+  stale        boolean not null default false,
+  distrusted   boolean not null default false,
+  failures     int not null default 0,
+  failed_since timestamptz,
+  built_at     timestamptz,
+  seconds      real,
+  error        text,
+  primary key (area, subreddit)
 );
 
 -- What the web process polls: a number that moves when anything it reads has.

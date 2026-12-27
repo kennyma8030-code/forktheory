@@ -322,6 +322,40 @@ thread divisor already fights.
 deferred polarization work, though it describes the comment's reception rather
 than the restaurant's.
 
+### Keeping the scores up to date
+
+`refresh.py` owns this. Only `mentions` and the raw tables are truth; the
+scores are ordinary tables rebuilt from them, a city at a time.
+
+- **What changed is written down, not looked for.** Triggers (`changes.sql`)
+  leave a row in `score_changes`, in the same transaction, for every mention
+  added, edited or deleted, every comment read again, voted on, settled or
+  deleted, every merge, exclusion, cuisine label and list loaded, and every
+  summary, detail or picture (which no score reads, but the serving tables do).
+- **A refresh takes in only those** (`refresh.refresh_views`): it weighs the
+  changed mentions again, and the others of the same places, whose thread and
+  author discounts they move (`change_mentions`), then scores that city. The
+  poller asks every half hour; with nothing written down it is over at once.
+  New votes alone wait for the city's next refresh.
+- **Once a day for the decay** (`REFRESH_DECAY_HOURS`, 24), every city is
+  scored again though nothing in it changed, from `mention_weights` alone.
+  Decay moves no place past another in the same city by volume: every place
+  fades by the same factor. What a day moves is the pull of the city mean on
+  an aspect, and the mentions that leave a window (momentum's 14 to 365 days,
+  the rating's 365). @@DECAY@@
+- **A file that changed is built beside the live tables** (`refresh.apply_sql`,
+  every poller boot): in the schema `scoring_next`, then swapped in by one
+  transaction of a few milliseconds. `scoring_mentions.sql` is the only file
+  that reads the raw tables, so a change to a formula in `scoring.sql` or
+  `scoring_v2.sql` rebuilds from `mention_weights`. Changing what the board
+  reads (`live_mentions`, `read_version`) builds everything again.
+- **Same answer either way.** `tests/test_refresh_incremental.py` adds, edits,
+  deletes and merges at random and compares the tables, row by row, with the
+  materialized views they replaced (`tests/oracle_scoring`).
+- One refresh at a time, whoever asks (an advisory lock, `app/locks.py`). It
+  works in small transactions and can be stopped anywhere: the rows asking for
+  the work go only when the work is stored.
+
 ### Rating and recommenders (new, v6)
 
 Built in `scoring.sql` section 8 (`rating_params`, `rating_mentions`,
@@ -338,8 +372,8 @@ different signals: stated opinions make the rating, and a bare endorse is
 volume only. It can never change the rating, not even by being someone's
 latest word.
 
-**Window and exclusions** (`rating_mentions`, one materialized row per
-mention, shared by everything below). The last 365 days (`window_days`),
+**Window and exclusions** (`rating_mentions`, one row per mention, shared by
+everything below). The last 365 days (`window_days`),
 everything `live_mentions` already leaves out,
 `excluded_entities`, and mentions the model marked `status = 'closed'`
 ("RIP Florent" nostalgia was ranking shut places). AutoModerator is dropped;
@@ -432,7 +466,7 @@ shares of, `voice=recommenders` its recommenders), with permalinks suppressed
 where `was_deleted_later` is set.
 
 **Rollout order.** The web app reads these views and never builds them.
-Apply `scoring.sql` first (`refresh.py --apply`, or the poller's boot), then
+Apply the scoring files first (`refresh.py --apply`, or the poller's boot), then
 deploy the web app. A web app that finds them missing (deployed first, or
 after a rollback dropped them) serves `rating: null` on the ledger and the
 detail page and 503 on `/api/boards` and `/voices`, rather than failing. It
@@ -705,7 +739,8 @@ They are a **cache**, brought up to date after the scores by the contract in
 - **`place_texts`**, the comments of places with 100 mentions or more, for the
   search inside a place's comments, which has to look at every one.
 
-Only places whose mentions or upvotes changed are rewritten.
+Only places whose mentions, upvotes or deleted comments changed are rewritten, or
+all of them when the rules in `scoring_v2.sql` do.
 
 - **What is shown of a comment is read live**, from `comments`, whatever the
   lists say. So a permalink goes the moment `was_deleted_later` is set.
@@ -719,10 +754,10 @@ Only places whose mentions or upvotes changed are rewritten.
 
 Each web worker also keeps the pages it answered lately (`app/pagecache.py`),
 under the version of the data they came from: the city's number in
-`data_version`, which moves after a refresh, and `place_version`, which
-`db.settle_items` moves when it finds something deleted. The version is read
-again every 3 seconds, so a kept page can link to a deleted comment for
-that long at most. A summary or a looked-up phone number can be 5 minutes old.
+`data_version`, which moves after a refresh, and `place_version`, which a
+trigger on `comments` and `threads` moves whenever `was_deleted_later` changes,
+whoever changes it. The version is read again every 3 seconds, so a kept page
+can link to a deleted comment for that long at most. A summary or a looked-up phone number can be 5 minutes old.
 
 ---
 

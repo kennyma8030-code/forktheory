@@ -404,79 +404,9 @@ def _detail_sql(algo, rated, summarized, looked_up, counted):
     """
 
 
-# What a place's own mentions add up to for each aspect, by each board's
-# weights: the per_entity step of aspect_scores and of aspect_scores_v2, for
-# one place, with how many mentions it was made from.
-_ASPECT_SUMS = {
-    "v1": """
-        select aspect, count(*) as n_obs, sum(w_decayed * val) as s, sum(w_decayed) as w
-        from aspect_observations
-        where subreddit = %(sub)s and entity_key = %(key)s
-        group by aspect""",
-    "v2": """
-        select aspect, count(*) as n_obs, sum(w * val) as s, sum(w) as w
-        from (
-          select a.key as aspect, x.val, m.w_agree * m.w_recency * (case when x.val < 0 then p.neg_weight else 1.0 end) as w
-          from mention_v2 m
-          cross join scoring_v2_params p
-          cross join lateral jsonb_each(case when jsonb_typeof(m.aspects) = 'object' then m.aspects else '{}'::jsonb end) a
-          cross join lateral (select case when m.is_negated then -abs((a.value #>> '{}')::float8)
-                                          else (a.value #>> '{}')::float8 end as val) x
-          where m.subreddit = %(sub)s and m.entity_key = %(key)s and not m.bare and m.w_recency > 0
-            and a.key in ('food', 'value', 'service', 'atmosphere', 'wait') and jsonb_typeof(a.value) = 'number'
-        ) o
-        group by aspect""",
-}
-
-# How much every weight of the place has faded since the board was built. v1's
-# weights all halve every half_life_days, whatever their age, so one ratio
-# holds for all of them; v2's are fixed when mention_v2 is refreshed. NULL when
-# the place has had a mention counted since that the board has not: then the
-# board's scores are not made of these sums.
-_BOARD_AGE = {
-    "v1": """(select case when count(*) = l.raw_mentions then
-                     l.decayed_volume / nullif(sum(w.w_volume * power(2.0,
-                       -extract(epoch from (now() - w.created_utc)) / 86400.0 / sp.half_life_days)), 0) end
-              from mention_weights w cross join scoring_params sp
-              where w.subreddit = l.subreddit and w.entity_key = l.entity_key)""",
-    "v2": """(select case when count(*) = l.raw_mentions then 1.0 end from mention_v2 w
-              where w.subreddit = l.subreddit and w.entity_key = l.entity_key)""",
-}
-
-
 def aspect_detail(conn, sub, entity_key, fetch_all, algo="v1"):
     """Per-aspect workings: what the mentions said, and what it was shrunk to.
-
-    The city's mean is taken over every mention in the city, which is the
-    slowest read there is, and it is already on the board: a place's score is
-    (s + k * mean) / (w + k), and s and w are the place's own, so the mean is
-    what is left (scoring.sql, section 5). Read that way it is the mean the
-    score was made with, not one of a moment later. Where the board does not
-    go with the place's sums (a refresh is part way), the city is read after
-    all."""
-    rows = fetch_all(conn, f"""
-        with sums as ({_ASPECT_SUMS[algo]}),
-        board as materialized (
-          select l.food, l.value, l.service, l.atmosphere, l.wait, p.aspect_pseudo as k,
-                 {_BOARD_AGE[algo]} as faded
-          from {BOARDS[algo]} l
-          cross join {"scoring_v2_params" if algo == "v2" else "scoring_params"} p
-          where l.subreddit = %(sub)s and l.entity_key = %(key)s
-        ),
-        means as (
-          select s.*, b.k,
-                 ((case s.aspect when 'food' then b.food when 'value' then b.value when 'service' then b.service
-                                 when 'atmosphere' then b.atmosphere else b.wait end)
-                  * (s.w * b.faded + b.k) - s.s * b.faded) / b.k as city_mean
-          from sums s cross join board b
-        )
-        select aspect, n_obs, w as aspect_weight, s / nullif(w, 0) as raw_mean, city_mean,
-               (s + k * city_mean) / (w + k) as aspect_score
-        from means
-        order by array_position(array['food','value','service','atmosphere','wait'], aspect)
-    """, {"sub": sub, "key": entity_key})
-    if all(r["city_mean"] is not None for r in rows):
-        return rows
+    Reads the place's own mentions: the city's means are kept (city_aspects)."""
     table = "aspect_scores_v2" if algo == "v2" else "aspect_scores"
     return fetch_all(conn, f"""
         select aspect, n_obs, aspect_weight, raw_mean, city_mean, aspect_score
@@ -1254,22 +1184,23 @@ def stats(conn, sub, fetch_one):
 
 
 def view_health(conn, fetch_all):
-    """Which materialized views exist and hold data.
+    """Which scoring tables exist and hold data.
 
-    A view that has never been populated is the difference between an empty
+    One that was never filled is the difference between an empty
     leaderboard and a broken one, and the API should be able to say which.
-    The list is refresh.VIEWS, the one refresh.py rebuilds, so a view added
-    there is reported here without anyone remembering to; a missing one
-    reads as False rather than vanishing from the answer.
+    The list is refresh.TABLES, so a table added there is reported here without
+    anyone remembering to; a missing one reads as False rather than vanishing
+    from the answer. A materialized view of the same name counts too: that is
+    what they were, and still are until the poller has booted once.
     """
-    names = [name for name, _ in refresh.VIEWS]
+    names = list(refresh.TABLES)
     rows = fetch_all(conn, """
-        select matviewname as name, ispopulated
-        from pg_matviews
-        where schemaname = current_schema() and matviewname = any(%s)
+        select relname as name, relkind = 'r' or relispopulated as filled
+        from pg_class
+        where relnamespace = current_schema()::regnamespace and relkind in ('r', 'm') and relname = any(%s)
     """, (names,))
-    populated = {r["name"]: bool(r["ispopulated"]) for r in rows}
-    return {name: populated.get(name, False) for name in names}
+    filled = {r["name"]: bool(r["filled"]) for r in rows}
+    return {name: filled.get(name, False) for name in names}
 
 
 def unresolved(conn, sub, limit, offset, fetch_all, fetch_value):

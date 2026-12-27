@@ -90,13 +90,12 @@ daily and hourly aggregate endpoint.
   opt-in embed step (`POLL_EMBED`, r/FoodNYC only) run on their own
   30-minute timer, the "chores" pass. It starts by logging the database size
   (`database 1,340 MB (backfill limit 3,500 MB)`).
-- The board is refreshed after a pass that extracted something, and
-  otherwise at least every `POLL_REFRESH_HOURS` (6). Boots no longer rebuild
-  it every time (see below), so a boot that did not rebuild the scoring
-  views refreshes them in its first chores pass, which picks up a replaced
-  `live_mentions` or anything else `schema.sql` changed. Edits to
-  `alias_overrides` or `excluded_entities` reach the board within six
-  hours; for sooner, run `python refresh.py` from the backend worktree.
+- Every pass refreshes the board, which costs nothing when nothing changed
+  (SPEC.md, "Keeping the scores up to date"). A city is scored again when a
+  mention, a name or its list changed, and once every `REFRESH_DECAY_HOURS`
+  (24) for the decay. Edits to `alias_overrides` or `excluded_entities`
+  reach the board within half an hour; for sooner, run `python refresh.py`
+  from the backend worktree.
 - Every step runs in its own try. A step that fails because the connection
   itself went (Postgres restart, dropped proxy) gets a new connection rather
   than ending the process; a failed reconnect is retried by the next step.
@@ -135,7 +134,8 @@ daily and hourly aggregate endpoint.
 | `BACKFILL_MAX_DB_MB` | `3500` | stop sweeping other cities past this database size |
 | `POLL_LAG_HOURS` | `8` | how far behind the last poll's newest each poll pages back |
 | `POLL_RESWEEP_HOURS` / `POLL_RESWEEP_EVERY_HOURS` | `48` / `6` | the chores re-sweep |
-| `POLL_REFRESH_HOURS` | `6` | refresh the board at least this often, extraction or not |
+| `REFRESH_DECAY_HOURS` | `24` | score a city again this often when nothing in it changed |
+| `REFRESH_PAUSE_SECONDS` | `2` | rest between two cities of one refresh |
 
 Names are matched case-insensitively and stored in `subreddits.py`'s
 spelling; an unknown name fails the boot. Once a city has a cursor, the
@@ -207,7 +207,9 @@ boot; there is no separate migration script.
   waits; the attempt that gets the lock holds it to the end of `db.init`
   (the 2.6 s above). A lock timeout inside the embedding block now reaches
   this retry too instead of quietly skipping the embedding tables.
-- `refresh.apply_sql` skips any scoring file whose views already carry its
+- (Before December 27, 2026. Since then a changed file is built beside the
+  live tables and swapped in; see SPEC.md, "Keeping the scores up to date".)
+  `refresh.apply_sql` skips any scoring file whose views already carry its
   hash (a comment on each view), so a normal boot rebuilds nothing. When a
   file changed, it and every file after it are re-run **in one
   transaction**, so no reader ever sees `relation "entity_leaderboard_v2"

@@ -24,8 +24,9 @@
 create table if not exists place_pages (
   subreddit   text   not null,
   entity_key  text   not null,          -- resolved, as on entity_leaderboard
-  -- What the row was built from: a hash of the place's mention ids with
-  -- their scores. A build rewrites only the rows whose hash moved.
+  -- What the row was built from: a hash of the place's mentions with all that
+  -- can change about them, and of the scoring rules the row depends on
+  -- (serving_places()). A build rewrites only the rows whose hash moved.
   sig         bigint not null,
   -- The place's mentions, newest first and then by id, one value each per
   -- mention: its id, when its comment was posted (epoch seconds), the
@@ -47,6 +48,8 @@ create table if not exists place_pages (
   descriptors jsonb  not null,
   hoods       jsonb  not null,
   -- The mentions behind a v2 flag, harshest first (queries.standout_negatives).
+  -- All of them, so that when the first have grown too old to show, the next
+  -- are here to take their place.
   standouts   int[],
   primary key (subreddit, entity_key)
 ) with (fillfactor = 90);
@@ -64,9 +67,9 @@ create table if not exists place_texts (
   primary key (subreddit, entity_key, part)
 );
 
--- One row: a number db.settle_items raises when it finds comments deleted, so
--- that the web app drops the pages it keeps that may link to them
--- (app/pagecache.py). Apart from data_version, which it reads as well, because
+-- One row: a number that goes up whenever a comment or a post is marked
+-- deleted, or no longer is, so that the web app drops the pages it keeps that
+-- may link to it (app/pagecache.py). Apart from data_version, which it reads as well, because
 -- the lists and the search have no such links and need not be made again.
 create table if not exists place_version (
   one     boolean primary key default true check (one),
@@ -75,16 +78,54 @@ create table if not exists place_version (
 );
 insert into place_version (version) values (1) on conflict do nothing;
 
+-- Raised by the tables themselves and not by whoever writes to them, because a
+-- comment is also marked by hand when somebody asks for it, and a link that
+-- should be gone must not wait on that person knowing about a cache. Once a
+-- transaction is enough, however many rows it marks. The check for the table
+-- is there so that dropping the cache can never stop the poller.
+create or replace function place_links_changed() returns trigger language plpgsql as $$
+begin
+  if to_regclass('place_version') is not null then
+    update place_version set version = version + 1, at = now() where xmin <> pg_current_xact_id()::xid;
+  end if;
+  return null;
+end $$;
+
+-- Looked up in the catalog first: creating either takes a lock on comments that
+-- waits for the poller's writes and makes them wait, and this file runs again
+-- after every change to the scoring files. The index is small (one comment in
+-- a hundred) and lets a build tell which mentions' comments are deleted
+-- without reading them.
+do $$
+begin
+  if not exists (select 1 from pg_trigger where tgname = 'comments_place_links' and tgrelid = 'comments'::regclass) then
+    create trigger comments_place_links after update on comments for each row
+      when (old.was_deleted_later is distinct from new.was_deleted_later) execute function place_links_changed();
+  end if;
+  if not exists (select 1 from pg_trigger where tgname = 'threads_place_links' and tgrelid = 'threads'::regclass) then
+    create trigger threads_place_links after update on threads for each row
+      when (old.was_deleted_later is distinct from new.was_deleted_later) execute function place_links_changed();
+  end if;
+  if to_regclass('comments_deleted_idx') is null then
+    create index comments_deleted_idx on comments (id) where was_deleted_later;
+  end if;
+end $$;
+
 
 -- Bring one city's rows up to date, or those of the places given.
 --
--- Only the places something happened to are rewritten. The hash is enough to
--- tell, because a mention never changes: its row is written once, its
--- comment's text is never updated (db.settle_items), and the score and whether
--- it was deleted are settled together, in the step that also sets
--- score_settled, which the hash covers. A mention that moves to another place,
--- or is no longer counted, changes the ids of both. What it cannot see is a
--- mentions row edited by hand: raise `build` then, or delete the place's row.
+-- Only the places something happened to are rewritten, which the hash tells. A
+-- mention's own row and its comment's text are written once, so what it covers
+-- is the rest of what a row is made from:
+--   * which mentions the place has: one that moves to another place, or is no
+--     longer counted, changes the ids of both;
+--   * its comment's score, whether that is settled, and whether it is deleted;
+--   * how many mentions share its chain of replies, which a parent that arrives
+--     late changes, and which weighs in the order of the standouts;
+--   * the rules a standout is chosen by: the numbers in scoring_v2_params, and
+--     the scoring_v2.sql that is applied, by the marker refresh.py leaves.
+-- What it cannot see is a mentions row edited by hand: raise `build` then, or
+-- delete the place's row.
 -- `build` is also what to raise when a row would come out differently from
 -- the same mentions.
 --
@@ -96,6 +137,7 @@ declare
   build    constant bigint := 1;
   text_min constant int := 100;    -- placepages.TEXT_MIN; below it a search reads the comments themselves
   per_part constant int := 200;    -- mentions in one piece of text, about 20 KB compressed
+  rules bigint;
   wrote bigint := 0; n bigint;
 begin
   if cardinality(p_places) = 0 then return 0; end if;
@@ -110,13 +152,20 @@ begin
                     where l.subreddit = p.subreddit and l.entity_key = p.entity_key);
   get diagnostics wrote = row_count;
 
+  select hashtextextended(concat(
+           (select p::text from scoring_v2_params p),
+           (select string_agg(distinct d.description, ',') from pg_description d
+            where d.description like 'nyceats scoring_v2.sql sha256:%')), build) into rules;
+
   drop table if exists pg_temp.place_todo, pg_temp.place_rows;
   create temp table place_todo on commit drop as
     select x.entity_key, x.n, x.sig
     from (select w.entity_key, count(*)::int as n,
-                 bit_xor(hashint8extended(w.mention_id, coalesce(w.score, 0)::bigint * 2 + w.score_settled::int))
-                   # build as sig
+                 bit_xor(hashint8extended(w.mention_id, hashint8extended(
+                   w.in_chain, coalesce(w.score, 0)::bigint * 4 + w.score_settled::int * 2 + (g.id is not null)::int)))
+                   # rules as sig
           from mention_weights w
+          left join (select id from comments where was_deleted_later) g on g.id = w.comment_id
           where w.subreddit = p_city and (p_places is null or w.entity_key = any(p_places))
           group by 1) x
     join entity_leaderboard l on l.subreddit = p_city and l.entity_key = x.entity_key
@@ -171,8 +220,7 @@ begin
                array_agg(r.id order by r.at desc, r.id) as ids, array_agg(r.at order by r.at desc, r.id) as times,
                array_agg(r.score order by r.at desc, r.id) as scores, array_agg(r.bits order by r.at desc, r.id) as bits,
                coalesce(jsonb_agg(r.dishes order by r.id) filter (where r.dishes is not null), '[]') as dishes,
-               -- 50 is the most /standout-negatives gives.
-               (array_agg(r.id order by r.harsh, r.at desc, r.id) filter (where r.harsh is not null))[1:50] as standouts
+               array_agg(r.id order by r.harsh, r.at desc, r.id) filter (where r.harsh is not null) as standouts
         from place_rows r group by 1) l using (entity_key)
   -- A mention counts once per time it lists a word, as queries._jsonb_top counts.
   left join (select entity_key, jsonb_agg(jsonb_build_array(name, k) order by k desc, name) as top

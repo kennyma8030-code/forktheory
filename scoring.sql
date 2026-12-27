@@ -1,33 +1,34 @@
 -- ===========================================================================
 -- NYCEats scoring.
 --
--- Everything is computed at query time from `mentions` + the raw corpus.
--- Mentions are read through `live_mentions` (extract_v6_schema.sql), which
--- holds the one extraction the board counts: the old prompts' rows or v6's,
--- per extraction_settings. Both live in mentions side by side.
--- There is no stored score, no decay job, no window maintenance: a score is a
--- cache, and this file is how the cache is rebuilt.
+-- Everything is worked out from mention_weights (scoring_mentions.sql), one
+-- row per live mention: those of `live_mentions` (extract_v6_schema.sql),
+-- which holds the one extraction the board counts, the old prompts' rows or
+-- v6's, per extraction_settings. Both live in mentions side by side.
+-- A score is a cache, and these files are how the cache is rebuilt.
 --
 -- Every city collected (subreddits.py) is scored here, each on its own: a
 -- place is (subreddit, entity_key), never a name alone, so r/FoodNYC's "joes
 -- pizza" and r/FoodLosAngeles's are two places, and everything a place is
 -- measured against (the subreddit's activity, the city mean, the badge
 -- lines) is its own subreddit's. A city appears once it has live mentions;
--- until then it costs nothing here. Every view carries `subreddit`, and every
+-- until then it costs nothing here. Every table carries `subreddit`, and every
 -- reader filters on it.
+--
+-- The tables are filled a city at a time by the score_* functions, which
+-- refresh.py calls in the order they stand in here, all of a city's in one
+-- transaction and at one clock (scoring_now). Each writes only the rows that
+-- came out different (serving_merge, serving.sql), so a quiet refresh leaves
+-- the pages it did not change alone.
 --
 -- Layout:
 --   scoring_params        tunable constants, in one place
---   places                every city's restaurant list, as one
---   mention_weights       per-mention volume + sentiment weights
---   entity_volume         decayed, share-normalised attention
+--   scoring_clock         when each city was last scored
 --   momentum_windows      subreddit activity per momentum window
+--   city_aspects          each city's mean per aspect, which small places lean on
 --   entity_momentum_all   momentum in sigma, one row per (entity, window)
---   entity_momentum       the shortest window that actually fires
---   entity_longevity      undecayed presence (no weights at all)
 --   aspect_scores         per (entity, aspect), shrunk toward the city mean
---   entity_confidence     distinct authors
---   entity_leaderboard    one row per entity, every axis above
+--   entity_leaderboard    one row per entity, every axis
 --   rating_params         the rating's window, floors and badge percentiles
 --   rating_mentions       what each in-window mention says, after the exclusions
 --   place_voices          each person's latest stated opinion per place (rating)
@@ -35,7 +36,6 @@
 --   place_category_voices each person's latest stated level per place and category
 --   entity_rating         % positive, Wilson bound, recommenders, badge
 --   entity_category_rating the same rating per category
---   <final select>        the leaderboard, incl. the chain-filter hook
 --
 -- Every constant worth arguing about is marked -- TUNE.
 -- ===========================================================================
@@ -44,11 +44,6 @@
 -- ---------------------------------------------------------------------------
 -- 0. Tunables. One view so a change lands in one place instead of six.
 -- ---------------------------------------------------------------------------
--- Dropped first, with every view that reads it: this file may change its
--- columns, and create or replace view can only add them at the end. All of
--- those views are rebuilt below and by the files after this one, which
--- refresh.apply_sql re-runs in the same transaction, so no reader sees a gap.
-drop view if exists scoring_params cascade;
 create view scoring_params as
 select
   180.0::float8 as half_life_days,       -- TUNE  volume + aspect decay half-life
@@ -56,300 +51,21 @@ select
   1.0::float8   as momentum_pseudo,      -- TUNE  k in expected = share*N + k
   3.0::float8   as momentum_sigma,       -- TUNE  display threshold, in sigma
   3.0::float8   as aspect_pseudo,        -- TUNE  shrinkage toward the city mean
-  3             as min_mentions,          -- TUNE  leaderboard floor
-  -- Off. A hand review of the 2,547 names with 5+ mentions found about 1 in 6
-  -- fuzzy merges wrong ("emp" -> EMPIRE, "angel" -> BLUE ANGEL), and no
-  -- threshold separates them. Every merge worth having is now an
-  -- alias_overrides row; word_similarity tops out at 1.0, so this never fires.
-  1.01::float8  as alias_min_score;       -- TUNE  word_similarity to merge
+  3             as min_mentions,         -- TUNE  leaderboard floor
+  array[14, 30, 90, 180] as momentum_days; -- TUNE  window ladder, shortest first: four
+
+
+-- When each city was last scored. The scores fade with time, so a city nothing
+-- was said about is scored again once a day all the same (refresh.DECAY_HOURS);
+-- and the mentions that left the rating's window since are found from here.
+create table scoring_clock (
+  subreddit text primary key,
+  as_of     timestamptz not null
+);
 
 
 -- ---------------------------------------------------------------------------
--- 0.4 The cities' restaurant lists, as one list keyed by subreddit and name.
---
---    New York's is `restaurants` (restaurants.py), which has no subreddit
---    column because it was the only one; every other city's is in
---    city_restaurants (city_restaurants.py). The literal must match
---    subreddits.HOME, which this file cannot import
---    (tests/test_home_literal.py checks it).
---
---    The other cities' sources say what kind of premises a row is, not what
---    it serves, and list only what is open, so closed is false there and
---    cuisine comes from place_labels (place_labels.py), NULL for a place it
---    has no label for. `areas` is the boroughs in New York and the cities or
---    districts a place has locations in elsewhere.
--- ---------------------------------------------------------------------------
-drop view if exists places cascade;
-create view places as
-select 'FoodNYC'::text as subreddit,
-       name, name_key, cuisine, boroughs as areas, location_count, addresses,
-       is_chain, closed, last_seen
-from restaurants
-union all
-select c.subreddit,
-       c.name, c.name_key, l.cuisine, c.areas, c.location_count, c.addresses,
-       c.is_chain, false, c.last_seen
-from city_restaurants c
-left join place_labels l on l.subreddit = c.subreddit and l.name_key = c.name_key;
-
-
--- ---------------------------------------------------------------------------
--- 0.5 Identity. Which typed names are the same restaurant.
---
---    Without this the board ranks SPELLINGS: "katz", "katzs" and "katzs deli"
---    are three rows sharing one delicatessen, and "los tacos" splits ten ways.
---    481 of 5,637 rows duplicate another row.
---
---    Materialised on purpose. This is the one place identity is DECIDED, so it
---    has to be something you can read, sort and correct -- delete the row that
---    merges "otto" into ZERO OTTO NOVE and it stays split. A lateral
---    word_similarity recomputed inside every query is none of those things.
---
---    resolved_key is a name_key, the same shape as entity_key, so downstream
---    joins against places(name_key) keep working untouched. A name that
---    matches nothing resolves to itself: this only ever merges, never drops.
---
---    Decided per city: a name is matched against its own city's list and its
---    own city's overrides, so one spelling can resolve differently in two
---    subreddits, and the key here is (subreddit, entity_key).
---      refresh materialized view entity_alias;
--- ---------------------------------------------------------------------------
-do $$
-begin
-  if exists (select 1 from pg_matviews where matviewname = 'entity_alias') then
-    drop materialized view entity_alias cascade;
-  elsif exists (select 1 from pg_views where viewname = 'entity_alias') then
-    drop view entity_alias cascade;
-  end if;
-end $$;
-create materialized view entity_alias as
-with keys as (
-  select distinct c.subreddit, m.entity_key
-  from live_mentions m
-  join comments c on c.id = m.comment_id
-),
-matched as (
-  select k.subreddit,
-         k.entity_key,
-         x.name_key  as exact_key,
-         fz.name_key as fuzzy_key,
-         fz.score    as fuzzy_score
-  from keys k
-  left join places x on x.subreddit = k.subreddit and x.name_key = k.entity_key
-  left join lateral (
-    -- word_similarity, not similarity: people shorten names, and plain trigram
-    -- punishes the length difference. "katz" scores 0.20 against "katzs
-    -- delicatessen" and 0.80 under word_similarity.
-    select r.name_key, word_similarity(k.entity_key, r.name_key) as score
-    from places r
-    where r.subreddit = k.subreddit
-      and k.entity_key <% r.name_key
-    -- Shortest wins ties: food halls are licensed under one combined name that
-    -- contains -- and so perfectly matches -- every tenant inside it.
-    order by score desc, length(r.name_key) asc
-    limit 1
-  ) fz on x.name_key is null
-)
-select
-  m.subreddit,
-  m.entity_key,
-  -- The override wins outright. It is the only judgement here a person made.
-  coalesce(o.resolved_key,
-           m.exact_key,
-           case when m.fuzzy_score >= p.alias_min_score then m.fuzzy_key end,
-           m.entity_key)                   as resolved_key,
-  case when o.resolved_key is not null          then 'manual'
-       when m.exact_key is not null             then 'exact'
-       when m.fuzzy_score >= p.alias_min_score  then 'fuzzy'
-       else                                          'self' end as method,
-  round(m.fuzzy_score::numeric, 2)         as score
-from matched m
-cross join scoring_params p
-left join alias_overrides o on o.subreddit = m.subreddit and o.entity_key = m.entity_key;
-
-create unique index if not exists entity_alias_pk on entity_alias(subreddit, entity_key);
-create index if not exists entity_alias_resolved_idx on entity_alias(subreddit, resolved_key);
-
-
--- ---------------------------------------------------------------------------
--- 1. Per-mention weights.
---
---    volume    = correlation_discount * author_cap
---    sentiment = chain_discount * upvote_factor
--- ---------------------------------------------------------------------------
--- Materialised: every downstream view reads it, and entity_momentum reads it
--- once per window. Recomputing the window functions and the prompted-check
--- four times over made the leaderboard take minutes.
---   refresh materialized view concurrently mention_weights;
--- Neither DROP form no-ops against the other kind -- each errors outright,
--- which aborts the whole script under ON_ERROR_STOP. So drop whichever is
--- actually there.
-do $$
-begin
-  if exists (select 1 from pg_matviews where matviewname = 'mention_weights') then
-    drop materialized view mention_weights cascade;
-  elsif exists (select 1 from pg_views where viewname = 'mention_weights') then
-    drop view mention_weights cascade;
-  end if;
-end $$;
-create materialized view mention_weights as
-with base as (
-  select
-    m.id            as mention_id,
-    m.comment_id,
-    -- The city the mention belongs to: its comment's subreddit. Half of every
-    -- place's identity from here down, beside entity_key.
-    c.subreddit,
-    -- The resolved key IS entity_key from here down, so every window
-    -- function, group by and downstream view merges with no further
-    -- edit. in_chain and author_nth especially must see "katz" and
-    -- "katzs" as one restaurant or their discounts miss.
-    coalesce(a.resolved_key, m.entity_key) as entity_key,
-    m.entity_key    as typed_key,
-    m.aspects,
-    m.is_negated,
-    m.is_firsthand,
-    c.thread_id,
-    c.created_utc,
-    c.author,
-    c.score,
-    c.score_settled,
-
-    -- A top-level comment starts its own chain; fill_tree leaves root_comment_id
-    -- null until a late parent lands, and null must not merge every orphan in the
-    -- subreddit into one giant pseudo-chain.
-    coalesce(c.root_comment_id, c.id) as chain_id,
-
-    -- Did the thread itself name the place? Both sides are flattened to
-    -- lowercase alphanumerics because entity_key is normalized and the title is
-    -- not -- and because entity_key is data, so it must never reach a regex.
-    strpos(
-      ' ' || regexp_replace(lower(t.title || ' ' || coalesce(t.selftext, '')),
-                            '[^a-z0-9]+', ' ', 'g') || ' ',
-      ' ' || m.entity_key || ' '
-    ) > 0 as prompted
-
-  from live_mentions m
-  join comments c on c.id = m.comment_id
-  join threads  t on t.id = c.thread_id
-  left join entity_alias a on a.subreddit = c.subreddit and a.entity_key = m.entity_key
-),
-counted as (
-  -- A chain and a thread belong to one subreddit, so partitioning on them
-  -- already keeps cities apart. An author does not: one person praising a
-  -- same-named place in two cities is two first words, so that ladder names
-  -- the subreddit.
-  select
-    b.*,
-    count(*) over (partition by b.entity_key, b.chain_id)  as in_chain,
-    count(*) over (partition by b.entity_key, b.thread_id) as in_thread,
-    -- '[deleted]' is a tombstone shared by ~9,700 comments, not a person.
-    -- Partitioning on it literally would zero the weight of all but two
-    -- deleted mentions across the whole corpus, so each gets its own bucket.
-    row_number() over (partition by b.subreddit, b.entity_key,
-                                    coalesce(nullif(b.author, '[deleted]'), b.comment_id)
-                       order by b.created_utc, b.mention_id) as author_nth
-  from base b
-)
-select
-  mention_id,
-  comment_id,
-  subreddit,
-  entity_key,
-  typed_key,
-  thread_id,
-  chain_id,
-  author,
-  created_utc,
-  score,
-  score_settled,
-  aspects,
-  is_negated,
-  is_firsthand,
-  prompted,
-  in_chain,
-  in_thread,
-  author_nth,
-
-  -- VOLUME -----------------------------------------------------------------
-  -- Prompted mentions collapse across the whole thread: 16 mentions of a place
-  -- in a thread *about* that place is one attention event, however many chains
-  -- it spread over. Volunteered mentions collapse only within their own chain:
-  -- 16 top-level mentions in a thread about something else is 16 events.
-  (case when prompted then 1.0 / sqrt(in_thread)
-        else               1.0 / sqrt(in_chain) end)
-  -- One person repeating themselves is not more evidence.
-  * (case when author_nth = 1 then 1.0        -- TUNE author cap ladder
-          when author_nth = 2 then 0.5
-          else                    0.0 end)
-  as w_volume,
-  -- A negated mention ("do not go to X") still spends the subreddit's attention,
-  -- so it keeps its volume weight; only its sentiment flips. See aspect_scores.
-
-  -- SENTIMENT --------------------------------------------------------------
-  -- Deliberately NOT discounted for being prompted: a thread asking about one
-  -- place still collects real, independent opinions about it.
-  (1.0 / sqrt(in_chain))
-  -- greatest(score, 1), not greatest(score, 0): score 1 means nobody voted,
-  -- which is most of the corpus, and must weigh exactly 1.0 -- ln(1) = 0.
-  -- Unsettled comments have not been re-fetched at 36h yet, so their score is
-  -- still the posting default and carries no information.
-  * (case when score_settled then 1.0 + ln(greatest(score, 1)::float8)
-          else                    1.0 end)
-  as w_sentiment
-
-from counted;
-
-create unique index if not exists mention_weights_pk  on mention_weights(mention_id);
-create index if not exists mention_weights_entity_idx on mention_weights(subreddit, entity_key);
-create index if not exists mention_weights_time_idx   on mention_weights(created_utc);
-
-
--- ---------------------------------------------------------------------------
--- 2. Volume: decayed, then divided by the subreddit's own decayed activity.
---
---    r/FoodNYC went from 4,828 comments in 2019 to 222,590 in 2025. Undivided,
---    every restaurant on earth "is rising". The denominator carries the same
---    decay as the numerator so the ratio is a share of attention, not a mix of
---    two different time windows.
---
---    Each city against its own subreddit: Chicago's chatter must not thin
---    New York's shares. Only subreddits with a weighted mention are summed,
---    so a city that is collected but not extracted costs no scan here.
--- ---------------------------------------------------------------------------
-create or replace view entity_volume as
-with decayed_corpus as (
-  select c.subreddit,
-         sum(power(2.0,
-               -extract(epoch from (now() - c.created_utc)) / 86400.0 / p.half_life_days))
-         as total
-  from comments c cross join scoring_params p
-  where c.subreddit in (select subreddit from mention_weights)
-  group by c.subreddit
-),
-per_entity as (
-  select w.subreddit,
-         w.entity_key,
-         sum(w.w_volume
-             * power(2.0,
-                 -extract(epoch from (now() - w.created_utc)) / 86400.0 / p.half_life_days))
-         as decayed_volume,
-         count(*) as raw_mentions
-  from mention_weights w cross join scoring_params p
-  group by w.subreddit, w.entity_key
-)
-select e.subreddit,
-       e.entity_key,
-       e.decayed_volume,
-       e.raw_mentions,
-       -- share of all decayed subreddit attention; tiny by construction
-       e.decayed_volume / nullif(d.total, 0) as volume_share
-from per_entity e
-left join decayed_corpus d on d.subreddit = e.subreddit;
-
-
--- ---------------------------------------------------------------------------
--- 3. Momentum, in standard deviations.
+-- 1. Momentum, in standard deviations.
 --
 --    expected = baseline_share * recent_total_comments + k
 --    momentum = (recent - expected) / sqrt(expected)
@@ -363,43 +79,27 @@ left join decayed_corpus d on d.subreddit = e.subreddit;
 --    3 sigma on 14 days; a quiet one needs 180 and gets a slower, honest answer.
 --    The baseline window contains the recent window, which drags the estimate
 --    toward "no change" -- conservative in the direction we want.
+--
+--    momentum_windows is a table because each row is a count over a city's
+--    comments, up to a million of them, and every place is measured by it.
 -- ---------------------------------------------------------------------------
--- Materialised: four rows a subreddit, but each is a count over 750k comments, and
--- entity_momentum_all cross-joins this -- so as a plain view the corpus counts
--- were being re-evaluated per entity. That alone took the leaderboard from
--- seconds to minutes.
---   refresh materialized view momentum_windows;
-do $$
-begin
-  if exists (select 1 from pg_matviews where matviewname = 'momentum_windows') then
-    drop materialized view momentum_windows cascade;
-  elsif exists (select 1 from pg_views where viewname = 'momentum_windows') then
-    drop view momentum_windows cascade;
-  end if;
-end $$;
-create materialized view momentum_windows as
-select s.subreddit,
-       w.window_days,
-       (select count(*) from comments c
-         where c.subreddit = s.subreddit
-           and c.created_utc > now() - make_interval(days => w.window_days))
-         as recent_comments,
-       (select count(*) from comments c cross join scoring_params p
-         where c.subreddit = s.subreddit
-           and c.created_utc > now() - make_interval(days => p.baseline_days))
-         as baseline_comments
--- The subreddits being scored: those with a weighted mention.
-from (select distinct subreddit from mention_weights) s
-cross join (values (14), (30), (90), (180)) as w(window_days);   -- TUNE window ladder
+create table momentum_windows (
+  subreddit         text not null,
+  window_days       int not null,
+  recent_comments   bigint not null,
+  baseline_comments bigint not null,
+  primary key (subreddit, window_days)
+);
 
-
-create or replace view entity_momentum_all as
+-- One place's whole ladder, for its page. The board works out the same from
+-- one pass over the city (score_board).
+create view entity_momentum_all as
 with baseline as (
   select w.subreddit,
          w.entity_key,
          sum(w.w_volume) as baseline_volume
   from mention_weights w cross join scoring_params p
-  where w.created_utc > now() - make_interval(days => p.baseline_days)
+  where w.created_utc > (select scoring_now()) - make_interval(days => p.baseline_days)
   group by w.subreddit, w.entity_key
 ),
 recent as (
@@ -407,7 +107,7 @@ recent as (
          w.entity_key,
          mw.window_days,
          sum(w.w_volume) filter (
-           where w.created_utc > now() - make_interval(days => mw.window_days)
+           where w.created_utc > (select scoring_now()) - make_interval(days => mw.window_days)
          ) as recent_volume
   from mention_weights w
   join momentum_windows mw on mw.subreddit = w.subreddit
@@ -436,267 +136,260 @@ cross join scoring_params p
 where mw.recent_comments > 0;
 
 
--- The reported number: shortest window that clears the threshold. If nothing
--- clears, fall back to the widest window -- the most data, the least noise --
--- and let momentum_fired say it did not fire.
-create or replace view entity_momentum as
-select distinct on (subreddit, entity_key)
-       subreddit,
-       entity_key,
-       window_days as momentum_window_days,
-       sigma       as momentum_sigma,
-       recent_volume,
-       expected,
-       sigma >= (select momentum_sigma from scoring_params) as momentum_fired
-from entity_momentum_all
-order by subreddit, entity_key,
-         (sigma >= (select momentum_sigma from scoring_params)) desc,
-         case when sigma >= (select momentum_sigma from scoring_params)
-              then window_days else -window_days end;
-
-
 -- ---------------------------------------------------------------------------
--- 4. Longevity. Undecayed and weight-free on purpose: this axis asks whether a
---    place has been *present* for years, not how loudly it was discussed.
+-- 2. Aspect scores, per (subreddit, entity_key, aspect).
 --
---    Months and gaps are grouped once and joined, not looked up per entity.
---    The correlated subqueries this used to run rescanned every entity's
---    months for each of ~28k entities, which made building entity_leaderboard
---    take two minutes on production; grouped, it is seconds, same rows.
--- ---------------------------------------------------------------------------
-create or replace view entity_longevity as
-with active_months as (
-  select c.subreddit,
-         coalesce(a.resolved_key, m.entity_key) as entity_key,
-         extract(year from c.created_utc)::int * 12
-           + extract(month from c.created_utc)::int as month_idx
-  from live_mentions m
-  join comments c on c.id = m.comment_id
-  left join entity_alias a on a.subreddit = c.subreddit and a.entity_key = m.entity_key
-  group by 1, 2, 3
-),
-gaps as (
-  select subreddit,
-         entity_key,
-         month_idx - lag(month_idx) over (partition by subreddit, entity_key
-                                          order by month_idx) as step
-  from active_months
-),
-months as (
-  -- One row per active month, so count(*) is months active. step counts
-  -- consecutive months as 1, so silence = step - 1; max() skips the first
-  -- month's null step, and an entity seen in one month has no gap at all.
-  select subreddit,
-         entity_key,
-         count(*)          as months_active,
-         max(step) - 1     as longest_gap
-  from gaps
-  group by subreddit, entity_key
-),
-totals as (
-  -- Resolved here too. active_months is keyed on the resolved name, so a
-  -- totals row keyed on the typed one joins to nothing and every merged
-  -- entity reports NULL months_active.
-  select c.subreddit,
-         coalesce(a.resolved_key, m.entity_key) as entity_key,
-         min(c.created_utc) as first_seen,
-         max(c.created_utc) as last_seen,
-         count(*)           as total_mentions
-  from live_mentions m
-  join comments c on c.id = m.comment_id
-  left join entity_alias a on a.subreddit = c.subreddit and a.entity_key = m.entity_key
-  group by 1, 2
-)
-select t.subreddit,
-       t.entity_key,
-       t.first_seen,
-       t.last_seen,
-       t.total_mentions,
-       coalesce(mo.months_active, 0) as months_active,
-       coalesce(mo.longest_gap, 0)   as longest_gap_months
-from totals t
-left join months mo on mo.subreddit = t.subreddit and mo.entity_key = t.entity_key;
-
-
--- ---------------------------------------------------------------------------
--- 5. Aspect scores, per (subreddit, entity_key, aspect).
+--    A negated mention is negative regardless of the sign the model wrote;
+--    -abs() is idempotent, so a model that already encoded the negation is not
+--    flipped back to positive.
 --
---    jsonb_each + a numeric type check, not aspects->>'food': a missing aspect
---    and a JSON null must both stay ABSENT. Coercing them to 0 would make
---    "nobody mentioned the service" indistinguishable from "the service was
---    mixed", which is the one thing the spec says must never happen.
+--    Each is shrunk toward the city mean with pseudo-count 3: two glowing
+--    comments should not outrank a place with thirty. One prior per city and
+--    aspect: NYC rates food higher than it rates wait times, and another
+--    city's commenters may be harder to please than NYC's. The means are kept
+--    from the last refresh of the city, so one place's page need not read
+--    every mention of its city, and agrees with the board.
 -- ---------------------------------------------------------------------------
-create or replace view aspect_observations as
-select w.subreddit,
-       w.entity_key,
-       a.key as aspect,
-       -- A negated mention is negative regardless of the sign the model wrote;
-       -- -abs() is idempotent, so a model that already encoded the negation is
-       -- not flipped back to positive.
-       case when w.is_negated then -abs((a.value #>> '{}')::float8)
-            else                    (a.value #>> '{}')::float8 end as val,
-       w.w_sentiment
-       * power(2.0,
-           -extract(epoch from (now() - w.created_utc)) / 86400.0 / p.half_life_days)
-       as w_decayed
-from mention_weights w
-cross join scoring_params p
-cross join lateral jsonb_each(coalesce(w.aspects, '{}'::jsonb)) as a(key, value)
-where a.key in ('food', 'value', 'service', 'atmosphere', 'wait')  -- TUNE aspect set
-  and jsonb_typeof(a.value) = 'number';
+create table city_aspects (
+  subreddit text not null,
+  algo      text not null,       -- v1 | v2 (scoring_v2.sql weighs opinions its own way)
+  aspect    text not null,
+  city_mean float8,
+  primary key (subreddit, algo, aspect)
+);
 
-
-create or replace view aspect_scores as
+create view aspect_scores as
 with per_entity as (
-  select subreddit,
-         entity_key,
-         aspect,
-         sum(w_decayed * val) as s,
-         sum(w_decayed)       as w,
-         count(*)             as n_obs
-  from aspect_observations
+  select w.subreddit, w.entity_key, a.aspect,
+         sum(d.w * case when w.is_negated then -abs(a.v) else a.v end) as s,
+         sum(d.w)                                                      as w,
+         count(*)                                                      as n_obs
+  from mention_weights w
+  cross join scoring_params p
+  cross join lateral (values ('food', w.food), ('value', w.value), ('service', w.service),
+                             ('atmosphere', w.atmosphere), ('wait', w.wait)) as a(aspect, v)   -- TUNE aspect set
+  cross join lateral (select w.w_sentiment
+       * power(2.0, -extract(epoch from ((select scoring_now()) - w.created_utc))::float8 / 86400.0 / p.half_life_days) as w) d
+  where a.v is not null
   group by 1, 2, 3
-),
-city as (
-  -- One prior per city and aspect: NYC rates food higher than it rates wait
-  -- times, and another city's commenters may be harder to please than NYC's.
-  select subreddit,
-         aspect,
-         sum(s) / nullif(sum(w), 0) as city_mean
-  from per_entity
-  group by 1, 2
 )
-select e.subreddit,
-       e.entity_key,
-       e.aspect,
-       e.n_obs,
+select e.subreddit, e.entity_key, e.aspect, e.n_obs,
        e.w as aspect_weight,
        e.s / nullif(e.w, 0) as raw_mean,
        c.city_mean,
-       -- Shrink toward the city mean with pseudo-count 3: two glowing comments
-       -- should not outrank a place with thirty.
-       (e.s + p.aspect_pseudo * c.city_mean) / (e.w + p.aspect_pseudo)
-         as aspect_score
+       (e.s + p.aspect_pseudo * c.city_mean) / (e.w + p.aspect_pseudo) as aspect_score
 from per_entity e
-join city c on c.subreddit = e.subreddit and c.aspect = e.aspect
+join city_aspects c on c.subreddit = e.subreddit and c.algo = 'v1' and c.aspect = e.aspect
 cross join scoring_params p;
 
 
 -- ---------------------------------------------------------------------------
--- 6. Confidence. Volume cannot tell one enthusiast from a consensus; this can,
---    so it is surfaced on the leaderboard rather than folded into a score.
--- ---------------------------------------------------------------------------
-create or replace view entity_confidence as
-select c.subreddit,
-       coalesce(a.resolved_key, m.entity_key) as entity_key,
-       count(distinct c.author) filter (where c.author is not null
-                                          and c.author <> '[deleted]')
-         as distinct_authors,
-       count(*) filter (where m.is_firsthand) as firsthand_mentions,
-       count(*) filter (where m.is_negated)   as negated_mentions
-from live_mentions m
-join comments c on c.id = m.comment_id
-left join entity_alias a on a.subreddit = c.subreddit and a.entity_key = m.entity_key
-group by 1, 2;
-
-
--- ---------------------------------------------------------------------------
--- 7. Leaderboard.
+-- 3. Leaderboard.
 --
 --    Rank by whichever column the caller wants; there is deliberately no single
 --    composite score. Aspect columns are NULL when the aspect was never
 --    observed -- absent and neutral (0.0) are different answers.
--- ---------------------------------------------------------------------------
---    Materialised, and this is the one that mattered most. As a plain view,
---    every request re-ran entity_volume -- whose decayed_corpus CTE is a
---    sum(power(2.0, ...)) across all 750k comments -- plus entity_longevity's
---    per-entity work, before a single filter was applied.
+--
+--    decayed_volume is attention, fading by half every half_life_days.
+--    volume_share divides it by the subreddit's own decayed activity:
+--    r/FoodNYC went from 4,828 comments in 2019 to 222,590 in 2025, and
+--    undivided every restaurant on earth "is rising". The denominator carries
+--    the same decay as the numerator, so the ratio is a share of attention,
+--    not a mix of two different time windows, and it is the city's own:
+--    Chicago's chatter must not thin New York's shares.
+--
+--    months_active and longest_gap_months are undecayed and weight-free on
+--    purpose: that axis asks whether a place has been *present* for years, not
+--    how loudly it was discussed. distinct_authors is the confidence: volume
+--    cannot tell one enthusiast from a consensus; this can.
 --
 --    It cannot be response-cached instead: a leaderboard is (sort x filters),
 --    and search x cuisine x borough x status x five aspect thresholds x
 --    thirteen sorts has no meaningful hit rate. So the SUBSTRATE is cached --
 --    one row per place, a few thousand rows a city -- and any filter and sort
 --    over it is then a scan of something tiny.
---      refresh materialized view concurrently entity_leaderboard;
-do $$
-begin
-  if exists (select 1 from pg_matviews where matviewname = 'entity_leaderboard') then
-    drop materialized view entity_leaderboard cascade;
-  elsif exists (select 1 from pg_views where viewname = 'entity_leaderboard') then
-    drop view entity_leaderboard cascade;
-  end if;
-end $$;
-create materialized view entity_leaderboard as
-with aspects as (
-  -- Pivoted here rather than joined per request. max() over a filter is a
-  -- pivot, not an aggregate over duplicates: aspect_scores holds at most one
-  -- row per (entity, aspect).
-  select subreddit,
-         entity_key,
-         max(aspect_score) filter (where aspect = 'food')       as food,
-         max(aspect_score) filter (where aspect = 'value')      as value,
-         max(aspect_score) filter (where aspect = 'service')    as service,
-         max(aspect_score) filter (where aspect = 'atmosphere') as atmosphere,
-         max(aspect_score) filter (where aspect = 'wait')       as wait
-  from aspect_scores
-  group by subreddit, entity_key
-)
-select v.subreddit,
-       v.entity_key,
-       v.raw_mentions,
-       v.decayed_volume,
-       v.volume_share,
-       cf.distinct_authors,
-       cf.firsthand_mentions,
-       cf.negated_mentions,
-       mo.momentum_sigma,
-       mo.momentum_window_days,
-       mo.momentum_fired,
-       lg.first_seen,
-       lg.last_seen,
-       lg.months_active,
-       lg.longest_gap_months,
-       a.food,
-       a.value,
-       a.service,
-       a.atmosphere,
-       a.wait,
-       -- The official record, folded in so filtering by cuisine or borough is
-       -- a column test rather than a join per request. NULL when the typed
-       -- name never matched the city's list, which is not evidence the place
-       -- is fake -- see resolve.sql. `boroughs` is the parts of its city a
-       -- place has locations in (places.areas): boroughs in New York, cities
-       -- or districts elsewhere. It keeps the name the API reads it by.
-       r.name           as official_name,
-       r.cuisine,
-       r.areas          as boroughs,
-       r.is_chain,
-       r.closed,
-       r.location_count
-from entity_volume v
-left join entity_confidence cf on cf.subreddit = v.subreddit and cf.entity_key = v.entity_key
-left join entity_momentum  mo on mo.subreddit = v.subreddit and mo.entity_key = v.entity_key
-left join entity_longevity lg on lg.subreddit = v.subreddit and lg.entity_key = v.entity_key
-left join aspects           a on  a.subreddit = v.subreddit and  a.entity_key = v.entity_key
-left join places            r on  r.subreddit = v.subreddit and  r.name_key   = v.entity_key
--- Grocery stores, markets and pronouns the model extracted as places.
-where not exists (select 1 from excluded_entities x
-                  where x.subreddit = v.subreddit and x.entity_key = v.entity_key);
-
--- Unique index is not optional: REFRESH ... CONCURRENTLY requires one, and
--- without it the refresh takes an AccessExclusiveLock and the API blocks.
-create unique index if not exists entity_leaderboard_pk
-  on entity_leaderboard(subreddit, entity_key);
-create index if not exists entity_leaderboard_volume_idx
-  on entity_leaderboard(subreddit, decayed_volume desc nulls last);
-create index if not exists entity_leaderboard_momentum_idx
-  on entity_leaderboard(subreddit, momentum_sigma desc nulls last);
-create index if not exists entity_leaderboard_mentions_idx
+-- ---------------------------------------------------------------------------
+create table entity_leaderboard (
+  subreddit            text not null,
+  entity_key           text not null,
+  raw_mentions         bigint,
+  decayed_volume       float8,
+  volume_share         float8,
+  distinct_authors     bigint,
+  firsthand_mentions   bigint,
+  negated_mentions     bigint,
+  momentum_sigma       float8,
+  momentum_window_days int,
+  momentum_fired       boolean,
+  first_seen           timestamptz,
+  last_seen            timestamptz,
+  months_active        bigint,
+  longest_gap_months   int,
+  food                 float8,
+  value                float8,
+  service              float8,
+  atmosphere           float8,
+  wait                 float8,
+  -- The official record, folded in so filtering by cuisine or borough is
+  -- a column test rather than a join per request. NULL when the typed
+  -- name never matched the city's list, which is not evidence the place
+  -- is fake -- see resolve.sql. `boroughs` is the parts of its city a
+  -- place has locations in (places.areas): boroughs in New York, cities
+  -- or districts elsewhere. It keeps the name the API reads it by.
+  official_name        text,
+  cuisine              text,
+  boroughs             text[],
+  is_chain             boolean,
+  closed               boolean,
+  location_count       int,
+  constraint entity_leaderboard_pk primary key (subreddit, entity_key)
+);
+create index entity_leaderboard_mentions_idx
   on entity_leaderboard(subreddit, raw_mentions desc nulls last);
 
 
+-- Score one city: its activity, its means and its board, in one pass over its
+-- comments' dates and one over its mentions. Every number is worked out for
+-- every place, because every one moves with the clock.
+create function score_board(p_city text) returns bigint language plpgsql as $$
+declare
+  p scoring_params;
+  t timestamptz := scoring_now();
+  v_total float8; v_baseline bigint; v_recent bigint[];
+begin
+  select * into p from scoring_params;
+  drop table if exists pg_temp.facts, pg_temp.fresh;
+
+  -- The rows of a place come together and in order of its people from the
+  -- index and one small sort, so nothing here outgrows its memory.
+  create temp table facts on commit drop as
+  select w.entity_key,
+         count(*)                                                             as raw_mentions,
+         sum(w.w_volume * w.fade)                                             as decayed_volume,
+         count(distinct w.author) filter (where w.author <> '[deleted]')      as distinct_authors,
+         count(*) filter (where w.is_firsthand)                               as firsthand_mentions,
+         count(*) filter (where w.is_negated)                                 as negated_mentions,
+         min(w.created_utc)                                                   as first_seen,
+         max(w.created_utc)                                                   as last_seen,
+         array_agg(distinct w.month_idx)                                      as months,
+         coalesce(sum(w.w_volume) filter (where w.created_utc > t - make_interval(days => p.baseline_days)), 0) as baseline,
+         coalesce(sum(w.w_volume) filter (where w.created_utc > t - make_interval(days => p.momentum_days[1])), 0) as recent_1,
+         coalesce(sum(w.w_volume) filter (where w.created_utc > t - make_interval(days => p.momentum_days[2])), 0) as recent_2,
+         coalesce(sum(w.w_volume) filter (where w.created_utc > t - make_interval(days => p.momentum_days[3])), 0) as recent_3,
+         coalesce(sum(w.w_volume) filter (where w.created_utc > t - make_interval(days => p.momentum_days[4])), 0) as recent_4,
+         sum(w.ws * w.sign * w.food)                          as food_s,
+         sum(w.ws) filter (where w.food is not null)          as food_w,
+         sum(w.ws * w.sign * w.value)                         as value_s,
+         sum(w.ws) filter (where w.value is not null)         as value_w,
+         sum(w.ws * w.sign * w.service)                       as service_s,
+         sum(w.ws) filter (where w.service is not null)       as service_w,
+         sum(w.ws * w.sign * w.atmosphere)                    as atmosphere_s,
+         sum(w.ws) filter (where w.atmosphere is not null)    as atmosphere_w,
+         sum(w.ws * w.sign * w.wait)                          as wait_s,
+         sum(w.ws) filter (where w.wait is not null)          as wait_w
+  from (
+    select m.entity_key, m.author, m.is_firsthand, m.is_negated, m.created_utc, m.w_volume, f.fade,
+           m.w_sentiment * f.fade as ws,
+           case when m.is_negated then -1.0 else 1.0 end as sign,
+           case when m.is_negated then abs(m.food)       else m.food end       as food,
+           case when m.is_negated then abs(m.value)      else m.value end      as value,
+           case when m.is_negated then abs(m.service)    else m.service end    as service,
+           case when m.is_negated then abs(m.atmosphere) else m.atmosphere end as atmosphere,
+           case when m.is_negated then abs(m.wait)       else m.wait end       as wait,
+           extract(year from m.created_utc)::int * 12 + extract(month from m.created_utc)::int as month_idx
+    from mention_weights m
+    cross join lateral (select power(2.0, -extract(epoch from (t - m.created_utc))::float8 / 86400.0 / p.half_life_days) as fade) f
+    where m.subreddit = p_city
+    offset 0      -- each number worked out once, not once per sum that uses it
+  ) w
+  group by w.entity_key;
+
+  if not exists (select 1 from facts) then
+    delete from momentum_windows   where subreddit = p_city;
+    delete from city_aspects       where subreddit = p_city and algo = 'v1';
+    delete from scoring_clock      where subreddit = p_city;
+    delete from entity_leaderboard where subreddit = p_city;
+    return 0;
+  end if;
+
+  select coalesce(sum(power(2.0, -extract(epoch from (t - c.created_utc))::float8 / 86400.0 / p.half_life_days)), 0),
+         count(*) filter (where c.created_utc > t - make_interval(days => p.baseline_days)),
+         array[count(*) filter (where c.created_utc > t - make_interval(days => p.momentum_days[1])),
+               count(*) filter (where c.created_utc > t - make_interval(days => p.momentum_days[2])),
+               count(*) filter (where c.created_utc > t - make_interval(days => p.momentum_days[3])),
+               count(*) filter (where c.created_utc > t - make_interval(days => p.momentum_days[4]))]
+    into v_total, v_baseline, v_recent
+  from comments c where c.subreddit = p_city;
+  delete from momentum_windows m where m.subreddit = p_city and m.window_days <> all(p.momentum_days);
+  insert into momentum_windows
+  select p_city, d, n, v_baseline from unnest(p.momentum_days, v_recent) as x(d, n)
+  on conflict (subreddit, window_days) do update
+    set recent_comments = excluded.recent_comments, baseline_comments = excluded.baseline_comments;
+
+  delete from city_aspects where subreddit = p_city and algo = 'v1';
+  insert into city_aspects
+  select p_city, 'v1', a.aspect, sum(a.s) / nullif(sum(a.w), 0)
+  from facts f cross join lateral (values ('food', f.food_s, f.food_w), ('value', f.value_s, f.value_w),
+         ('service', f.service_s, f.service_w), ('atmosphere', f.atmosphere_s, f.atmosphere_w),
+         ('wait', f.wait_s, f.wait_w)) as a(aspect, s, w)
+  where a.w is not null
+  group by a.aspect;
+
+  create temp table fresh on commit drop as
+  with means as materialized (
+    select max(city_mean) filter (where aspect = 'food')       as food,
+           max(city_mean) filter (where aspect = 'value')      as value,
+           max(city_mean) filter (where aspect = 'service')    as service,
+           max(city_mean) filter (where aspect = 'atmosphere') as atmosphere,
+           max(city_mean) filter (where aspect = 'wait')       as wait
+    from city_aspects where subreddit = p_city and algo = 'v1'
+  )
+  select p_city as subreddit, f.entity_key, f.raw_mentions, f.decayed_volume,
+         f.decayed_volume / nullif(v_total, 0) as volume_share,
+         f.distinct_authors, f.firsthand_mentions, f.negated_mentions,
+         mo.sigma as momentum_sigma, mo.window_days as momentum_window_days, mo.fired as momentum_fired,
+         f.first_seen, f.last_seen,
+         cardinality(f.months)::bigint as months_active,
+         -- Consecutive months are one apart, so silence is the step less one. A
+         -- place seen in one month has no gap at all.
+         coalesce((select max(x.m - x.before) - 1
+                   from (select m, lag(m) over (order by m) as before from unnest(f.months) m) x), 0) as longest_gap_months,
+         (f.food_s       + p.aspect_pseudo * c.food)       / (f.food_w       + p.aspect_pseudo) as food,
+         (f.value_s      + p.aspect_pseudo * c.value)      / (f.value_w      + p.aspect_pseudo) as value,
+         (f.service_s    + p.aspect_pseudo * c.service)    / (f.service_w    + p.aspect_pseudo) as service,
+         (f.atmosphere_s + p.aspect_pseudo * c.atmosphere) / (f.atmosphere_w + p.aspect_pseudo) as atmosphere,
+         (f.wait_s       + p.aspect_pseudo * c.wait)       / (f.wait_w       + p.aspect_pseudo) as wait,
+         r.name as official_name, r.cuisine, r.areas as boroughs, r.is_chain, r.closed, r.location_count
+  from facts f
+  cross join means c
+  left join places r on r.subreddit = p_city and r.name_key = f.entity_key
+  -- The reported momentum: the shortest window that clears the threshold. If
+  -- nothing clears, fall back to the widest window -- the most data, the least
+  -- noise -- and let momentum_fired say it did not fire. A window with no
+  -- subreddit activity at all has nothing to say; saying nothing beats
+  -- fabricating a sigma out of an empty denominator.
+  left join lateral (
+    select y.window_days, y.sigma, y.sigma >= p.momentum_sigma as fired
+    from (select w.window_days, (w.recent - e.expected) / sqrt(e.expected) as sigma
+          from unnest(p.momentum_days, array[f.recent_1, f.recent_2, f.recent_3, f.recent_4], v_recent)
+                 as w(window_days, recent, comments)
+          cross join lateral (select (f.baseline / nullif(v_baseline, 0)) * w.comments + p.momentum_pseudo as expected) e
+          where w.comments > 0) y
+    order by (y.sigma >= p.momentum_sigma) desc,
+             case when y.sigma >= p.momentum_sigma then y.window_days else -y.window_days end
+    limit 1
+  ) mo on true
+  -- Grocery stores, markets and pronouns the model extracted as places.
+  where not exists (select 1 from excluded_entities x where x.subreddit = p_city and x.entity_key = f.entity_key)
+  order by f.entity_key;
+
+  insert into scoring_clock values (p_city, t) on conflict (subreddit) do update set as_of = excluded.as_of;
+  return serving_merge('entity_leaderboard', 'pg_temp.fresh', p_city, null);
+end $$;
+
+
 -- ---------------------------------------------------------------------------
--- 8. The rating: how much of the sub likes a place, kept apart from how many
+-- 4. The rating: how much of the sub likes a place, kept apart from how many
 --    people bring it up.
 --
 --    Read off v6's columns (opinion, overall_level, avoid, timeframe, trend,
@@ -722,14 +415,15 @@ create index if not exists entity_leaderboard_mentions_idx
 --    Badges are cut at percentiles of the rankable places rather than fixed
 --    numbers, so they keep meaning "the busiest tenth" and "the better half"
 --    as the corpus grows. Of the place's own city: the busiest tenth of
---    r/FoodSanDiego is far quieter than New York's, and is still its tenth. There is no composite score: each board ranks by
---    one of these and filters on the rest (queries.RATING_BOARDS).
+--    r/FoodSanDiego is far quieter than New York's, and is still its tenth.
+--    There is no composite score: each board ranks by one of these and
+--    filters on the rest (queries.RATING_BOARDS).
 --
 --    The web app reads these views but does not build them. Apply this file
 --    (refresh.py --apply, or the poller's boot) before deploying a web app
 --    that serves /api/boards; until then the app reports rating: null.
 -- ---------------------------------------------------------------------------
-create or replace view rating_params as
+create view rating_params as
 select
   365            as window_days,         -- TUNE  voices this recent count
   1.28::float8   as z,                   -- TUNE  Wilson z (one-sided ~90%)
@@ -742,7 +436,7 @@ select
 
 -- The lower bound of the Wilson score interval for pos successes in n. NULL
 -- for n = 0: no opinion is not a 0% rating.
-create or replace function wilson_lower(pos float8, n float8, z float8)
+create function wilson_lower(pos float8, n float8, z float8)
 returns float8 language sql immutable as $$
   select case when n > 0 then
     (pos / n + z * z / (2 * n)
@@ -753,8 +447,7 @@ $$;
 
 
 -- Every mention the rating may count, with what it says, one row each.
--- Materialised and refreshed once, before the three views that read it, so
--- the year-long join behind it runs once per refresh rather than three times.
+-- A view: everything it needs is in mention_weights already.
 -- One place for the exclusions, so the rating, the volume and the categories
 -- cannot drift apart:
 --
@@ -792,16 +485,7 @@ $$;
 -- is a neg whatever its timeframe: "used to be my spot, skip it now" warns
 -- readers off today. The 8 in 60 present-day views tagged past without a
 -- trend are lost: a known limit, with the prompt (GitHub issue #3).
---   refresh materialized view concurrently rating_mentions;
-do $$
-begin
-  if exists (select 1 from pg_matviews where matviewname = 'rating_mentions') then
-    drop materialized view rating_mentions cascade;
-  elsif exists (select 1 from pg_views where viewname = 'rating_mentions') then
-    drop view rating_mentions cascade;
-  end if;
-end $$;
-create materialized view rating_mentions as
+create view rating_mentions as
 select v.*,
        -- A voice, after the past test (see above). An endorse reads as +1.
        case when v.avoid then v.said
@@ -816,34 +500,26 @@ from (
          w.mention_id,
          w.comment_id,
          w.created_utc,
-         m.opinion,
-         coalesce(m.avoid, false)                             as avoid,
-         case when m.timeframe is distinct from 'past' then null
-              when m.trend = 'declined'                then -1
-              when m.trend = 'improved'                then  1
-              else                                            0 end as past_sign,
-         case when m.avoid                                      then 'neg'
-              when m.opinion = 'endorse'                        then 'endorse'
-              when m.opinion = 'stated' and m.overall_level > 0 then 'pos'
-              when m.opinion = 'stated' and m.overall_level < 0 then 'neg'
-              when m.opinion = 'stated' and m.overall_level = 0 then 'neutral'
+         w.opinion,
+         w.avoid,
+         w.past_sign::int                                     as past_sign,
+         case when w.avoid                                      then 'neg'
+              when w.opinion = 'endorse'                        then 'endorse'
+              when w.opinion = 'stated' and w.overall_level > 0 then 'pos'
+              when w.opinion = 'stated' and w.overall_level < 0 then 'neg'
+              when w.opinion = 'stated' and w.overall_level = 0 then 'neutral'
          end                                                  as said,
-         case when m.avoid then least(coalesce(m.overall_level, -1), -1)
-              else m.overall_level end                        as level,
-         m.taste_level, m.value_level, m.service_level, m.atmosphere_level, m.wait_level
+         case when w.avoid then least(coalesce(w.overall_level, -1), -1)
+              else w.overall_level end                        as level,
+         w.taste_level, w.value_level, w.service_level, w.atmosphere_level, w.wait_level
   from mention_weights w
-  join mentions m on m.id = w.mention_id      -- a live id: see queries.py
   cross join rating_params p
-  where w.created_utc > now() - make_interval(days => p.window_days)
+  where w.created_utc > (select scoring_now()) - make_interval(days => p.window_days)
     and w.author is distinct from 'AutoModerator'
-    and m.status is distinct from 'closed'
+    and not w.shut
     and not exists (select 1 from excluded_entities x
                     where x.subreddit = w.subreddit and x.entity_key = w.entity_key)
 ) v;
-
-create unique index if not exists rating_mentions_pk on rating_mentions(mention_id);
-create index if not exists rating_mentions_person_idx
-  on rating_mentions(subreddit, entity_key, person, created_utc desc);
 
 
 -- The rating's voices: one row per (place, person), their latest STATED
@@ -851,21 +527,23 @@ create index if not exists rating_mentions_person_idx
 -- person who praised a place and later only named it still counts as
 -- praise. mention_id is kept so every count clicks through to exactly the
 -- comments it counted (/api/restaurants/{key}/voices).
---   refresh materialized view concurrently place_voices;
-do $$
-begin
-  if exists (select 1 from pg_matviews where matviewname = 'place_voices') then
-    drop materialized view place_voices cascade;
-  end if;
-end $$;
-create materialized view place_voices as
+create table place_voices (
+  subreddit   text not null,
+  entity_key  text not null,
+  person      text not null,
+  mention_id  bigint not null,
+  comment_id  text not null,
+  created_utc timestamptz not null,
+  voice       text,
+  level       int,
+  constraint place_voices_pk primary key (subreddit, entity_key, person)
+);
+create view place_voices_now as
 select distinct on (subreddit, entity_key, person)
        subreddit, entity_key, person, mention_id, comment_id, created_utc, voice, level
 from rating_mentions
 where voice in ('pos', 'neg', 'neutral')
 order by subreddit, entity_key, person, created_utc desc, mention_id desc;
-
-create unique index if not exists place_voices_pk on place_voices(subreddit, entity_key, person);
 
 
 -- The volume's voices: one row per (place, person), their latest word that
@@ -877,15 +555,20 @@ create unique index if not exists place_voices_pk on place_voices(subreddit, ent
 -- someone whose latest stated opinion is not a knock. A detractor who later
 -- only names the place has not changed their mind, so is not a recommender;
 -- a latest word that is an avoid is a neg, so never is. The latest stated
--- opinion is read from place_voices, which refresh.VIEWS refreshes first.
---   refresh materialized view concurrently place_recommenders;
-do $$
-begin
-  if exists (select 1 from pg_matviews where matviewname = 'place_recommenders') then
-    drop materialized view place_recommenders cascade;
-  end if;
-end $$;
-create materialized view place_recommenders as
+-- opinion is read from place_voices, which score_voices brings up to date first.
+create table place_recommenders (
+  subreddit   text not null,
+  entity_key  text not null,
+  person      text not null,
+  mention_id  bigint not null,
+  comment_id  text not null,
+  created_utc timestamptz not null,
+  voice       text,
+  level       int,
+  recommends  boolean,
+  constraint place_recommenders_pk primary key (subreddit, entity_key, person)
+);
+create view place_recommenders_now as
 with latest as (
   select distinct on (subreddit, entity_key, person)
          subreddit, entity_key, person, mention_id, comment_id, created_utc, voice, level
@@ -901,9 +584,6 @@ from latest l
 left join place_voices s on s.subreddit = l.subreddit and s.entity_key = l.entity_key
                         and s.person = l.person;
 
-create unique index if not exists place_recommenders_pk
-  on place_recommenders(subreddit, entity_key, person);
-
 
 -- One row per (place, category, person): their latest STATED level for that
 -- category, by sign. A level on a bare endorse ("go for the dumplings") is
@@ -912,14 +592,19 @@ create unique index if not exists place_recommenders_pk
 -- the place moved (see rating_mentions). The categories are v6's: taste (the
 -- food), value, service, atmosphere, wait. A high wait rating means people
 -- found the wait fine or worth it.
---   refresh materialized view concurrently place_category_voices;
-do $$
-begin
-  if exists (select 1 from pg_matviews where matviewname = 'place_category_voices') then
-    drop materialized view place_category_voices cascade;
-  end if;
-end $$;
-create materialized view place_category_voices as
+create table place_category_voices (
+  subreddit   text not null,
+  entity_key  text not null,
+  category    text not null,
+  person      text not null,
+  mention_id  bigint not null,
+  comment_id  text not null,
+  created_utc timestamptz not null,
+  level       smallint,
+  voice       text,
+  constraint place_category_voices_pk primary key (subreddit, entity_key, category, person)
+);
+create view place_category_voices_now as
 -- Qualified throughout: rating_mentions has a `level` of its own (overall).
 select distinct on (r.subreddit, r.entity_key, x.category, r.person)
        r.subreddit, r.entity_key, x.category, r.person, r.mention_id, r.comment_id, r.created_utc,
@@ -936,8 +621,40 @@ where r.opinion = 'stated'
   and coalesce(r.past_sign * sign(x.level), 1) = 1   -- the past test (rating_mentions)
 order by r.subreddit, r.entity_key, x.category, r.person, r.created_utc desc, r.mention_id desc;
 
-create unique index if not exists place_category_voices_pk
-  on place_category_voices(subreddit, entity_key, category, person);
+
+-- Pick the voices of these places again (NULL: every place of the city), and
+-- of the places a mention has left the window of since the city was last
+-- scored. Reads only their own mentions: every key above starts with the
+-- place, so the test on it reaches the index under the view.
+create function score_voices(p_city text, p_places text[]) returns bigint language plpgsql as $$
+declare n bigint := 0; t timestamptz := scoring_now();
+begin
+  if p_places is not null then
+    p_places := array(
+      select unnest(p_places)
+      union
+      select w.entity_key
+      from mention_weights w cross join rating_params p
+      join scoring_clock k on k.subreddit = p_city
+      where w.subreddit = p_city
+        and w.created_utc >  k.as_of - make_interval(days => p.window_days)
+        and w.created_utc <= t       - make_interval(days => p.window_days));
+  end if;
+  drop table if exists pg_temp.fresh;
+  create temp table fresh on commit drop as select * from place_voices_now
+    where subreddit = p_city and (p_places is null or entity_key = any(p_places));
+  n := n + serving_merge('place_voices', 'pg_temp.fresh', p_city, p_places);
+  drop table fresh;
+  create temp table fresh on commit drop as select * from place_recommenders_now
+    where subreddit = p_city and (p_places is null or entity_key = any(p_places));
+  n := n + serving_merge('place_recommenders', 'pg_temp.fresh', p_city, p_places);
+  drop table fresh;
+  create temp table fresh on commit drop as select * from place_category_voices_now
+    where subreddit = p_city and (p_places is null or entity_key = any(p_places));
+  n := n + serving_merge('place_category_voices', 'pg_temp.fresh', p_city, p_places);
+  drop table fresh;
+  return n;
+end $$;
 
 
 -- One row per place with any voice in the window.
@@ -969,14 +686,32 @@ create unique index if not exists place_category_voices_pk
 --                 hidden_gem       not busy, lb >= gem_line
 --                 NULL             otherwise, and for every unrankable place
 -- The lines repeat on every row so a card can say what its badge was cut at.
---   refresh materialized view concurrently entity_rating;
-do $$
-begin
-  if exists (select 1 from pg_matviews where matviewname = 'entity_rating') then
-    drop materialized view entity_rating cascade;
-  end if;
-end $$;
-create materialized view entity_rating as
+create table entity_rating (
+  subreddit    text not null,
+  entity_key   text not null,
+  pos          bigint,
+  neg          bigint,
+  neutral      bigint,
+  endorse      bigint,
+  superlative  bigint,
+  recommenders bigint,
+  pct_pos      float8,
+  lb           float8,
+  rankable     boolean,
+  busy         boolean,
+  badge        text,
+  last_voice   timestamptz,
+  busy_line    bigint,
+  share_line   float8,
+  gem_line     float8,
+  constraint entity_rating_pk primary key (subreddit, entity_key)
+);
+create index entity_rating_lb_idx
+  on entity_rating(subreddit, lb desc nulls last);
+create index entity_rating_recommenders_idx
+  on entity_rating(subreddit, recommenders desc);
+
+create function rating_rows(p_city text) returns setof entity_rating language sql stable as $$
 with rated as (
   select subreddit,
          entity_key,
@@ -985,6 +720,7 @@ with rated as (
          count(*) filter (where voice = 'neutral')            as neutral,
          count(*) filter (where voice = 'pos' and level = 2)  as superlative
   from place_voices
+  where subreddit = p_city
   group by subreddit, entity_key
 ),
 volume as (
@@ -994,6 +730,7 @@ volume as (
          count(*) filter (where recommends)                   as recommenders,
          max(created_utc)                                     as last_word
   from place_recommenders
+  where subreddit = p_city
   group by subreddit, entity_key
 ),
 counts as (
@@ -1017,7 +754,7 @@ scored as (
          coalesce(r.is_chain, false) or coalesce(r.closed, false) as off_board
   from counts c
   cross join rating_params p
-  left join places r on r.subreddit = c.subreddit and r.name_key = c.entity_key
+  left join places r on r.subreddit = p_city and r.name_key = c.entity_key
 ),
 lines as (
   -- percentile_disc, so busy_line is a count some place really has.
@@ -1056,26 +793,29 @@ select s.subreddit,
        l.busy_line, l.share_line, g.gem_line
 from scored s
 left join lines l on l.subreddit = s.subreddit
-left join gem   g on g.subreddit = s.subreddit;
-
-create unique index if not exists entity_rating_pk on entity_rating(subreddit, entity_key);
-create index if not exists entity_rating_lb_idx
-  on entity_rating(subreddit, lb desc nulls last);
-create index if not exists entity_rating_recommenders_idx
-  on entity_rating(subreddit, recommenders desc);
+left join gem   g on g.subreddit = s.subreddit
+$$;
 
 
 -- The same rating per (place, category), from place_category_voices. Ranked
 -- only once min_category_rated people said something non-neutral about that
 -- category: the categories are sparser than the overall verdict.
---   refresh materialized view concurrently entity_category_rating;
-do $$
-begin
-  if exists (select 1 from pg_matviews where matviewname = 'entity_category_rating') then
-    drop materialized view entity_category_rating cascade;
-  end if;
-end $$;
-create materialized view entity_category_rating as
+create table entity_category_rating (
+  subreddit    text not null,
+  entity_key   text not null,
+  category     text not null,
+  pos          bigint,
+  neg          bigint,
+  neutral      bigint,
+  pct_pos      float8,
+  lb           float8,
+  rankable     boolean,
+  constraint entity_category_rating_pk primary key (subreddit, entity_key, category)
+);
+create index entity_category_rating_lb_idx
+  on entity_category_rating(subreddit, category, lb desc nulls last) where rankable;
+
+create view entity_category_rating_now as
 with counts as (
   select subreddit, entity_key, category,
          count(*) filter (where voice = 'pos')     as pos,
@@ -1091,34 +831,19 @@ select c.subreddit, c.entity_key, c.category, c.pos, c.neg, c.neutral,
 from counts c
 cross join rating_params p;
 
-create unique index if not exists entity_category_rating_pk
-  on entity_category_rating(subreddit, entity_key, category);
-create index if not exists entity_category_rating_lb_idx
-  on entity_category_rating(subreddit, category, lb desc nulls last) where rankable;
 
-
--- ===========================================================================
--- The query the application actually runs.
---
--- >>> CHAIN FILTER <<<
--- chains.txt holds 79 normalized names (dunkin, starbucks, ...). SQL cannot read
--- a file, so the APPLICATION passes the list as a single array parameter:
---
---     cur.execute(open('scoring.sql').read().split('-- @@LEADERBOARD@@')[1],
---                 (chains,))          # chains = ['dunkin', 'starbucks', ...]
---
--- and the predicate below becomes:
---
---     where entity_key <> all(%s)
---
--- The array literal here is the standalone default so this file runs as-is.
--- @@LEADERBOARD@@
--- ===========================================================================
-select *
-from entity_leaderboard
-where entity_key <> all(array[]::text[])        -- <-- application substitutes %s
-  and raw_mentions >= (select min_mentions from scoring_params)
--- Every city's rows: volume_share is a share of a place's own subreddit, so
--- add `and subreddit = ...` to read one board.
-order by volume_share desc nulls last
-limit 50;
+-- The ratings of one city, from its voices. The lines a badge is cut at are
+-- the city's, so one new voice can move any place's badge and every row is
+-- worked out.
+create function score_ratings(p_city text) returns bigint language plpgsql as $$
+declare n bigint;
+begin
+  drop table if exists pg_temp.fresh;
+  create temp table fresh on commit drop as select * from rating_rows(p_city);
+  n := serving_merge('entity_rating', 'pg_temp.fresh', p_city, null);
+  drop table fresh;
+  create temp table fresh on commit drop as select * from entity_category_rating_now where subreddit = p_city;
+  n := n + serving_merge('entity_category_rating', 'pg_temp.fresh', p_city, null);
+  drop table fresh;
+  return n;
+end $$;

@@ -25,6 +25,28 @@ a commit on `main` (a revert plus the patch), not a redeploy.
 | `ee72a46` with v6 rows | no other city's comments | a patched commit, the fix, an index |
 | `ee72a46` with other cities' comments | never | use `fa26141` |
 
+## Back to anything from before December 27, 2026
+
+Every target below, and every commit since, up to the one that keeps the
+scores up to date from a list of changes. That code expects materialized
+views where there are ordinary tables now, so its boot would fail, and the
+triggers that note changes would go on filling a table nobody empties. Run
+this first, then deploy the older code at once:
+
+    psql "$DATABASE_URL" -1 -v ON_ERROR_STOP=1 -f migrations/undo_incremental_scores.sql
+
+It drops nothing but what is rebuilt from the raw tables. The board answers
+503 from then until the older poller has built its views (13 minutes on a copy
+of production with 1.5 GB of memory). `extraction_spend` and its triggers
+may stay: older code does not read them and they keep the total right. Rolling
+forward again needs nothing by hand.
+
+The `extract-runner` service is deployed by itself, so it can be older than
+the tables it finds. Its extraction is stored all the same, but the refresh at
+its end fails with `"entity_alias" is not a materialized view` and Railway
+tries the run again twice. The poller takes the new mentions in within half an
+hour either way. Deploy it together with the poller.
+
 ## Back to fa26141
 
 - **Start command.** fa26141 has no `BACKFILL_SUBREDDITS` or
