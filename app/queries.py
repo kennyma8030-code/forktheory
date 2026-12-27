@@ -548,6 +548,7 @@ def city_clock(conn, zone, fetch_one):
 
 # What people say they go to a place for, read from the tags of their
 # comments: words of their own, so each is a pattern of the ways it is put.
+# serving_lists.sql has the same two, to say it of every place ahead of time.
 GOODS = {
     "drinks": r"cocktail|wine bar|natural wine|\mbeers?\M|happy hour|speakeasy|day drinking"
               r"|^((cheap|good|great|quick|after|pre|post)[ -]?(\w+ )?)?drinks?$",
@@ -1197,9 +1198,12 @@ LEDGER_CATEGORIES = {
     # Talked about more than the window before, by how unusual the rise is:
     # a count is about as uncertain as its own square root, so 200 -> 260
     # (4.2) comes above 1 -> 6 (3.5). The floor keeps two comments against
-    # none from reading as a spike.
+    # none from reading as a spike. The rank is (current - previous) /
+    # sqrt(previous + 1), squared: the same order, a rise being above zero,
+    # and two equal rises are then equal numbers, where a rounded root made
+    # one of them the larger and the tie never reached `current`.
     "rising":   ("current >= 5 and current > previous",       # TUNE rising floor
-                 "(current - previous) / sqrt(previous + 1.0)"),
+                 "(current - previous)::float8 * (current - previous) / (previous + 1)"),
 }
 
 
