@@ -2,20 +2,28 @@
 kept from them (app/pagecache.py): the same answers as the live tables give,
 only the changed places rewritten, and no link to a comment that is gone."""
 
+import contextlib
 import itertools
+import re
 import threading
+import time
+import unittest
 from datetime import timedelta
 from unittest import mock
+from urllib.parse import quote
 
 import psycopg2
+from fastapi import Response
+from fastapi.testclient import TestClient
 from psycopg2.extras import Json
 
 import db as pipeline_db
 import refresh
 import serving
 import subreddits
-from app import dishes, pagecache, placepages, queries
-from app.db import fetch_all, fetch_one, fetch_value
+from app import dishes, main, pagecache, placepages, queries
+from app.db import PoolTimeout, fetch_all, fetch_one, fetch_value
+from app.routers import restaurants
 from apptest import NOW, AppCase, build_views
 
 HOME, LA = subreddits.HOME, "FoodLosAngeles"
@@ -51,6 +59,22 @@ def add(conn, n, key, sub=HOME, days=None, body=None, score=None, deleted=False,
     return mid
 
 
+def piece_by_piece(conn, sub, key, fetch_all, fetch_one, fetch_value, algo="v1"):
+    """queries.place_detail as the page was put together before it was one
+    statement: each part by the query of its own, from the live tables."""
+    row = queries.board_row(conn, sub, key, fetch_one, algo)
+    if row is None:
+        return None
+    return {"summary": row,
+            "addresses": (queries.official_record(conn, sub, key, fetch_one) or {}).get("addresses"),
+            "rating": queries.ratings_for(conn, sub, [key], fetch_all, fetch_value).get(key),
+            "place_summary": queries.place_summary(conn, sub, key, fetch_one, fetch_value),
+            "researched": queries.researched_details(conn, sub, key, fetch_all, fetch_value),
+            "dishes": queries.top_dishes(conn, sub, key, fetch_all),
+            "descriptors": queries.top_descriptors(conn, sub, key, fetch_all),
+            "hoods": queries.neighborhoods(conn, sub, key, fetch_all)}
+
+
 class Served(AppCase):
     """A big place under two spellings, a small one, its namesake in another
     city, and the tables built from them."""
@@ -64,6 +88,17 @@ class Served(AppCase):
             cur.execute("update extraction_settings set read_version = 'v6'")
             cur.execute("""insert into alias_overrides (subreddit, entity_key, resolved_key)
                            values (%s, 'bigs', 'big place')""", (HOME,))
+            # What is known of the big place from elsewhere, and of its
+            # namesake something else, so that no part of the page is empty.
+            cur.execute("""insert into restaurants (name, name_key, cuisine, boroughs, location_count, addresses)
+                           values ('BIG PLACE', 'big place', 'Pizza', array['Queens'], 1, '[{"building": "1", "street": "Main St"}]')""")
+            for sub, said in ((HOME, "Go for the tacos."), (LA, "Another one.")):
+                cur.execute("""insert into place_summaries (subreddit, resolved_key, summary, input_comments, written_at)
+                               values (%s, 'big place', %s, 5, '2026-10-03')""", (sub, said))
+                cur.execute("""insert into restaurant_details (subreddit, entity_key, field, value, source_url,
+                                                               confidence, checked_at)
+                               values (%s, 'big place', 'phone', %s, 'https://big.example', 'high', '2026-12-23')""",
+                            (sub, said))
         cls.conn.commit()
         for n in range(BIG):
             add(cls.conn, n, "bigs" if n % 10 == 0 else "big place", deleted=n % 13 == 0)
@@ -100,9 +135,11 @@ class Served(AppCase):
         return r.json()
 
     def both(self, path, status=200, **params):
-        """The answer from the lists, checked against the live tables'."""
+        """The answer from the lists, checked against the live tables', the
+        page itself put together from the queries it used to be."""
         served = self.get(path, status, **params)
         with mock.patch.object(placepages, "ready", return_value=False), \
+                mock.patch.object(queries, "place_detail", piece_by_piece), \
                 mock.patch.object(pagecache, "version", return_value=None):
             live = self.get(path, status, **params)
         self.assertEqual(served, live, (path, params))
@@ -147,7 +184,10 @@ class SameAnswers(Served):
     def test_the_page_itself(self):
         for (key, sub), algo in itertools.product(self.PLACES, ("v1", "v2")):
             got = self.both(key, subreddit=sub, algo=algo, workings=False)
-            self.assertTrue(got["top_dishes"] and got["top_descriptors"] and got["neighborhoods"])
+            self.assertTrue(got["top_dishes"] and got["top_descriptors"] and got["neighborhoods"] and got["rating"])
+            for part in ("place_summary", "researched"):
+                self.assertEqual(got[part] is not None, key == "big place", part)
+            self.assertEqual(bool(got["addresses"]), (key, sub) == ("big place", HOME))
             for limit in (1, 5, 50):
                 self.both(f"{key}/standout-negatives", subreddit=sub, limit=limit)
         self.assertTrue(self.get("big place/standout-negatives"))
@@ -253,6 +293,69 @@ class Rebuilds(Served):
             self.assertEqual([d["name"] for d in self.both("big place", workings=False)["top_dishes"]], ["Fish taco"])
         pagecache.forget()
 
+    def standouts(self):
+        return [m["comment_id"] for m in self.both("big place/standout-negatives", limit=50)]
+
+    def test_another_rule_for_a_standout_chooses_them_again(self):
+        was = self.q("select pg_get_viewdef('scoring_v2_params'::regclass)")[0][0]
+        few = self.standouts()
+        self.q("create or replace view scoring_v2_params as " + was.replace("0.6", "0.3"))
+        try:
+            self.assertEqual(self.q("select strong_neg from scoring_v2_params"), [(-0.3,)])
+            self.changed()   # as refresh.apply_sql does it: nothing was noted, but every place is built
+            self.assertGreater(len(self.standouts()), len(few))
+        finally:
+            self.q("create or replace view scoring_v2_params as " + was)
+            self.changed()
+        self.assertEqual(self.standouts(), few)
+
+    def test_another_scoring_file_rewrites_every_place(self):
+        """The rule can change in the file's code and leave its numbers as
+        they are. refresh.py leaves the file's hash on the views it makes."""
+        views = [r[0] for r in self.q("""select objoid::regclass::text from pg_description
+                                         where description like 'nyceats scoring_v2.sql sha256:%%'""")]
+        kinds = dict(self.q("select oid::regclass::text, relkind from pg_class where relkind in ('v', 'm', 'r')"))
+        self.assertIn("mention_v2", views)
+
+        def mark(text):
+            for v in views:
+                self.q(f"comment on {refresh.KINDS[kinds[v]]} {v} is %s", text)
+        real = self.q("select obj_description('mention_v2'::regclass)")[0][0]
+        self.assertEqual(self.changed(), set())
+        mark("nyceats scoring_v2.sql sha256:another")
+        try:
+            self.assertEqual(self.changed(), set(self.rows()))
+        finally:
+            mark(real)
+            self.changed()
+
+    def test_all_that_can_change_about_a_comment_rewrites_its_place(self):
+        """The hash one input at a time, each changed alone."""
+        add(self.conn, 4400, "small place", days=1, score=4, settled=False)
+        self.rebuild()
+        place = {f'({HOME},"small place")'}
+        for what, change in (
+                ("settled at the score it had", "score_settled = true"),
+                ("another score", "score = 5"),
+                ("deleted, long settled", "was_deleted_later = true"),
+                ("not deleted after all", "was_deleted_later = false"),
+                ("a parent that came late", "root_comment_id = 't1_p1001'")):
+            self.q(f"update comments set {change} where id = 't1_p4400'")
+            # Votes and a late parent wait for the city's next refresh, a day at most.
+            self.q("update scoring_clock set as_of = as_of - interval '25 hours'")
+            self.assertEqual(self.rebuild(), place, what)
+            self.assertEqual(self.rebuild(), set(), what)
+
+    def test_a_comment_deleted_after_it_was_settled_leaves_the_count(self):
+        n = self.both("small place/mentions", include_deleted="false")["total"]
+        self.q("update comments set was_deleted_later = true where id = 't1_p1004'")
+        try:
+            self.rebuild()
+            self.assertEqual(self.both("small place/mentions", include_deleted="false")["total"], n - 1)
+        finally:
+            self.q("update comments set was_deleted_later = false where id = 't1_p1004'")
+            self.rebuild()
+
     def test_only_the_places_named_are_looked_at(self):
         add(self.conn, 4300, "small place", days=0)
         add(self.conn, 4301, "big place", sub=LA, days=0)
@@ -313,10 +416,59 @@ class Live(Served):
         kept = self.get("big place/mentions", sort="recent", include_deleted="false")["items"]
         self.assertNotIn(victim["mention_id"], [m["mention_id"] for m in kept])
 
+    def moved(self, change):
+        """How far the version of the links goes up over change()."""
+        version = "select version from place_version"
+        before = self.q(version)[0][0]
+        change()
+        self.conn.commit()
+        return self.q(version)[0][0] - before
+
     def test_settling_nothing_deleted_leaves_the_pages_kept(self):
-        before = self.q("select version from place_version")
-        pipeline_db.settle_items(self.conn, "comment", {"t1_p5": {"body": "still here", "score": 5}})
-        self.assertEqual(self.q("select version from place_version"), before)
+        self.assertEqual(self.moved(lambda: pipeline_db.settle_items(
+            self.conn, "comment", {"t1_p5": {"body": "still here", "score": 5}})), 0)
+
+    def test_whoever_marks_a_comment_the_pages_with_its_link_go(self):
+        gone = {"body": "[deleted]", "author": "[deleted]", "score": 1}
+        ways = {
+            "found deleted": lambda: pipeline_db.settle_items(self.conn, "comment", {"t1_p7": gone, "t1_p8": gone}),
+            # Asked for and not returned, for longer than one waits (its age is far past that).
+            "given up as missing": lambda: pipeline_db.settle_items(self.conn, "comment", {}, ["t1_p9"]),
+            "by hand": lambda: self.q("update comments set was_deleted_later = true where id = 't1_p10'"),
+            "taken back by hand": lambda: self.q("update comments set was_deleted_later = false where id = 't1_p10'"),
+            "a post": lambda: self.q("update threads set was_deleted_later = true where id = 't3_a'"),
+        }
+        for what, change in ways.items():
+            self.assertEqual(self.moved(change), 1, what)
+        self.assertEqual(self.moved(lambda: self.q("update comments set was_deleted_later = was_deleted_later, score = 3")), 0)
+        self.q("update threads set was_deleted_later = false where id = 't3_a'")
+
+    def test_a_comment_marked_by_hand_loses_its_link_on_a_kept_page(self):
+        def top():
+            return self.get("small place/mentions", sort="oldest", limit=1)["items"][0]
+        with mock.patch.object(pagecache, "VERSION_TTL", 0.0):
+            first = top()
+            self.assertTrue(first["permalink"])
+            self.q("update comments set was_deleted_later = true where id = %s", first["comment_id"])
+            try:
+                self.assertIsNone(top()["permalink"])
+            finally:
+                self.q("update comments set was_deleted_later = false where id = %s", first["comment_id"])
+
+    def test_a_standout_too_old_since_the_build_makes_room_for_the_next(self):
+        was = self.get("big place/standout-negatives", limit=50)
+        self.assertGreater(len(was), 1)
+        days = self.q("select recent_days from scoring_v2_params")[0][0]
+        old = int(time.time()) - days * 86400 - 3600
+        self.q("""update place_pages set times[array_position(ids, %s)] = %s
+                  where subreddit = %s and entity_key = 'big place'""", was[0]["mention_id"], old, HOME)
+        try:
+            pagecache.forget()
+            self.assertEqual(self.get("big place/standout-negatives", limit=50), was[1:])
+            self.assertEqual(self.get("big place/standout-negatives", limit=1), was[1:2])
+        finally:
+            self.q("update place_pages set sig = 0")
+            serving.rebuild(self.conn, only=["places"], verbose=False)
 
     def test_without_the_tables(self):
         want = [self.get(p, **k) for p, k in (("big place", {}), ("big place/mentions", {"q": "best"}), ("big place/voices", {}),
@@ -405,6 +557,19 @@ class Kept(Served):
         self.assertEqual(self.fetch("nowhere").status_code, 404)
         self.assertEqual(self.fetch("nowhere").status_code, 404)
 
+    def test_a_version_table_without_a_row(self):
+        for table in ("place_version", "data_version"):
+            self.q(f"create table kept_{table} as select * from {table}")
+            self.q(f"delete from {table}")
+            try:
+                pagecache.forget()
+                self.assertIsNone(pagecache.version(HOME))
+                self.assertEqual(self.fetch("big place").status_code, 200, table)
+                self.assertEqual(len(pagecache.PAGES), 0)
+            finally:
+                self.q(f"insert into {table} select * from kept_{table}")
+                self.q(f"drop table kept_{table}")
+
     def test_the_database_away_for_a_moment(self):
         first = self.fetch("big place")
         with mock.patch.object(pagecache, "VERSION_TTL", 0.0), \
@@ -412,3 +577,99 @@ class Kept(Served):
             self.assertEqual(self.fetch("big place").json(), first.json())
             with mock.patch.object(pagecache, "VERSION_GRACE", 0.0):
                 self.assertEqual(self.fetch("big place").status_code, 500)
+
+    def test_the_first_requests_of_a_worker_share_one_failure(self):
+        """Ten at once, with no connection to be had: all are told so after
+        one wait, not each after the one before."""
+        asked, told, wait = [], [], 0.4
+
+        @contextlib.contextmanager
+        def crowded():
+            asked.append(1)
+            time.sleep(wait)
+            raise PoolTimeout("none free")
+            yield
+
+        def ask():
+            try:
+                pagecache.version(HOME)
+            except PoolTimeout:
+                told.append(time.monotonic() - began)
+        pagecache.forget()
+        with mock.patch.object(pagecache, "connection", crowded):
+            began = time.monotonic()
+            threads = [threading.Thread(target=ask) for _ in range(10)]
+            [t.start() for t in threads]
+            [t.join() for t in threads]
+        self.assertEqual(len(told), 10)
+        self.assertLess(max(told), wait * 2.5)
+        self.assertLessEqual(len(asked), 2)
+        self.assertIsNotNone(pagecache.version(HOME))
+
+
+class Keys(unittest.TestCase):
+    """A kept page is found by its key, so a parameter left out of the key
+    gives one reader the answer to another's question. Every parameter a
+    route declares is changed here on its own, and a new one is not let past
+    until it has a value below."""
+
+    # What each parameter is first, and then instead.
+    VALUES = {
+        "entity_key": ("big place", "small place"), "match_key": ("one", "other"),
+        "subreddit": (HOME, LA), "algo": ("v1", "v2"), "workings": ("true", "false"),
+        "aspect": ("food", "wait"), "negated": ("true", "false"), "firsthand": ("true", "false"),
+        "include_deleted": ("true", "false"), "voice": ("pos", "neg"), "category": ("taste", "value"),
+        "sort": ("recent", "score"), "order": ("desc", "asc"), "limit": ("20", "21"), "offset": ("0", "20"),
+        # These two are answered and never kept (_worth_keeping).
+        "q": ("", "tacos"), "extraction": ("false", "true"),
+    }
+    KEEP = {"", "/mentions", "/voices", "/standout-negatives", "/similar", "/similar/{match_key}"}
+
+    PREFIX = "/api/restaurants/{entity_key}"
+
+    def ask(self, part, values):
+        """(key, keep) as the route hands them to pagecache.serve."""
+        seen = []
+
+        def serve(request, key, make, keep=True):
+            seen.append((key, keep))
+            return Response("{}", media_type="application/json")
+        path = whole = self.PREFIX + part
+        for name in re.findall(r"{(\w+)}", whole):
+            path = path.replace(f"{{{name}}}", quote(values[name]))
+        query = {k: v for k, v in values.items() if f"{{{k}}}" not in whole}
+        with mock.patch.object(pagecache, "serve", serve):
+            r = TestClient(main.app).get(path, params=query)
+        self.assertEqual((r.status_code, len(seen)), (200, 1), (path, query, r.text))
+        return seen[0]
+
+    def declared(self, part):
+        """The names of the route's parameters, as the API's own description
+        has them; one from a header or a cookie has no place in a key yet."""
+        params = main.app.openapi()["paths"][self.PREFIX + part]["get"]["parameters"]
+        self.assertEqual([p["name"] for p in params if p["in"] not in ("path", "query")], [], part)
+        names = [p["name"] for p in params]
+        self.assertEqual([n for n in names if n not in self.VALUES], [], "give the new parameter two values above")
+        return names
+
+    def test_every_parameter_is_in_the_key(self):
+        for part in sorted(self.KEEP):
+            names = self.declared(part)
+            self.assertLessEqual({"entity_key", "subreddit"}, set(names))
+            base = {n: self.VALUES[n][0] for n in names}
+            key, keep = self.ask(part, base)
+            self.assertTrue(keep, part)
+            self.assertEqual(self.ask(part, base), (key, True))
+            for name in names:
+                with self.subTest(route=part, parameter=name):
+                    other, keep = self.ask(part, {**base, name: self.VALUES[name][1]})
+                    self.assertTrue(other != key or not keep, "another question, the same key")
+
+    def test_no_two_routes_share_a_key(self):
+        keys = [self.ask(part, {n: self.VALUES[n][0] for n in self.declared(part)})[0] for part in self.KEEP]
+        self.assertEqual(len({k[0] for k in keys}), len(self.KEEP))
+
+    def test_only_these_routes_keep_their_answers(self):
+        """A route that starts to must join KEEP, and so the tests above."""
+        with open(restaurants.__file__, encoding="utf-8") as f:
+            self.assertEqual(f.read().count("pagecache.serve("), len(self.KEEP))
