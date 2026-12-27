@@ -17,3 +17,13 @@ def cases(cuisines, areas):
     out += [("not area", way.format(a), a) for a in areas for way in AREA]
     out += [("both", way.format(c, a), (c, a)) for i, c in enumerate(cuisines) for a in areas[i % 7::7] for way in KEEP]
     return out
+
+
+# Praise, or a price, and something to eat: always a wish, whatever place has
+# named itself "Best Pizza".
+WISH = ("best {}", "the best {}", "best {} in town", "good {} near me", "{} under $20", "{} under $15...", "{} for $12.50.", "great {} under 30 bucks")
+
+
+def wishes(foods):
+    """[(query, the cuisine or dish in it, whether it names a price)]."""
+    return [(way.format(f), f, "$" in way or "bucks" in way) for f in foods for way in WISH]

@@ -625,6 +625,9 @@ class Parsed:
     # The wishes in the query, each as the tags and dishes that say it.
     terms: list = field(default_factory=list)
     similar: str = None           # an entity key: places like this one
+    # For each thing asked for, the places somebody says it of: they come first.
+    tell: list = field(default_factory=list)
+    also: str = None              # a place named with the very words of a wish, listed first
     # Places left out without being shown among the filters: closed for good,
     # and the one a query asks for something like.
     drop: frozenset = frozenset()
@@ -786,7 +789,8 @@ def read_query(query, vocab):
     for typed, meant in r.fixed:
         text = re.sub(rf"\b{re.escape(typed)}\b", meant, text, flags=re.I)
     return Parsed(search_text=r.text, include=include, exclude=fs(r.exclude), ignored=r.ignored,
-                  embed_text=text, terms=r.terms, similar=r.similar, drop=drop, notes=notes), r.unknown + r.ignored
+                  embed_text=text, terms=r.terms, similar=r.similar, also=r.also, tell=r.tell,
+                  drop=(drop | r.unlike) - {r.also}, notes=notes), r.unknown + r.ignored
 
 
 def understand(sub, query, mode, vocab, caller=None):
@@ -832,7 +836,7 @@ def _with_reading(found, parsed):
     found.exclude += [f for f in parsed.exclude if f.kind in ours]
     found.no_data = [x for x in found.no_data if x not in ours]
     found.embed_text, found.terms, found.similar = parsed.embed_text, parsed.terms, parsed.similar
-    found.drop, found.notes = parsed.drop, parsed.notes
+    found.drop, found.notes, found.also, found.tell = parsed.drop, parsed.notes, parsed.also, parsed.tell
     return found
 
 
@@ -959,12 +963,14 @@ class _Wanted:
     exclude: tuple
     named: bool
     similar: str                  # a place, for those most like it
+    tell: tuple                   # for each thing asked for, the places somebody says it of
+    also: str                     # a place to list first, before what the words find
     limit: int
 
 
 def _wanted(parsed, limit):
     return _Wanted(parsed.search_text, parsed.embed_text or parsed.search_text, _wishes(parsed),
-                   *_filters(parsed), parsed.similar, limit)
+                   *_filters(parsed), parsed.similar, tuple(parsed.tell), parsed.also, limit)
 
 
 # How many searches of a process go over the arrays at once. It is all
@@ -983,7 +989,12 @@ def _find(city, want):
         except OSError as e:
             log.error("search has no encoder, so it matches words only: %s", e)
     with _TURN:
-        return _look(city, want, vector)
+        found, total, *how = _look(city, want, vector)
+        if want.also in city.index:
+            rest = [f for f in found if f.place != city.index[want.also]]
+            total += len(rest) == len(found)
+            found = city.board(city.allowed([{want.also}], (), True), 1)[0] + rest[:want.limit - 1]
+        return found, total, *how
 
 
 def _look(city, want, vector):
@@ -998,12 +1009,33 @@ def _look(city, want, vector):
             return (*city.board(ok, want.limit), "ok", "people", None)
     if vector is not None:
         ask = searchcodec.codec().ask(vector)
-        return (*city.near(ask, ok, want.limit, want.wishes), "ok", "matching_people", None)
+        found, total = city.near(ask, ok, want.limit if not want.tell else city.places, want.wishes)
+        if want.tell:
+            found = _told_first(city, found, want.tell)
+            total, found = len(found), found[:want.limit]
+        return found, total, "ok", "matching_people", None
     words = text_words(want.text)
     if words:
         found, total, need = city.by_words(words, ok, not NEGATIONS.intersection(words), want.limit, TEXT_IDS)
         return found, total, "text", "matching_people", {"words": words, "need": need}
     return (*city.board(ok, want.limit), "unavailable" if want.text else "none", "people", None)
+
+
+# Where this many of the places have all that was asked for, the others are
+# left off the list; and where as many have some of it, those without any.  TUNE
+TOLD_ENOUGH = 8
+
+
+def _told_first(city, found, tell):
+    """The places where somebody names what was asked for before those whose
+    comments only come near it: by meaning alone the plain dish, which many
+    people write of, comes before the few places that have the exact one."""
+    has = {f.place: sum(city.keys[f.place] in keys for keys in tell) for f in found}
+    whole = [f for f in found if has[f.place] == len(tell)]
+    if len(whole) >= TOLD_ENOUGH:
+        return whole
+    some = sorted((f for f in found if has[f.place]), key=lambda f: -has[f.place])
+    return some if len(some) >= TOLD_ENOUGH else some + [f for f in found if not has[f.place]]
 
 
 # How many places are listed as like another. With 15 the list is as good as

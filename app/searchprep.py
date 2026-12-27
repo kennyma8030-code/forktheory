@@ -21,6 +21,7 @@ def main(subs):
     memory.keep_small()
     conn = db.connect()
     try:
+        searchpack.patient(conn)
         queryvec.encoder()
         for sub in sorted(subs or searchpack._versions(conn), key=lambda s: (s != subreddits.HOME, s)):
             searchpack.sync(conn, only=sub)

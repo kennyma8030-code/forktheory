@@ -6,6 +6,7 @@ area by its nickname, misspell, name a place or ask for one like it.
 
 import datetime
 import unittest
+from unittest import mock
 
 import subreddits
 from app import reading
@@ -28,14 +29,19 @@ def city():
     places += [place(f"taverna {i}", cuisine="Greek") for i in range(5)]
     places += [place("via carota", 900), place("via carotta", 3), place("minetta tavern", 700), place("ippudo", 500),
                place("ippudo 5th ave", 4), place("ichiran", 400), place("home", 60), place("shut cafe", 40),
-               place("greek astoria", 12), place("starbucks", 80, chain=True)]
+               place("greek astoria", 12), place("starbucks", 80, chain=True), place("tatiana", 600), place("tadhana", 25),
+               place("best sushi", 60), place("astoria", 45), place("ramen", 6), place("burst", 90), place("tranquil", 16)]
+    places += [place(f"sweet {i}", cuisine="Bakery Products/Desserts") for i in range(6)] + [place(f"pie {i}", cuisine="Pizza") for i in range(12)]
     areas = [(f"italian {i}", "west village") for i in range(10)] + [(f"sushi {i}", "williamsburg") for i in range(10)]
     areas += [(f"taverna {i}", "astoria") for i in range(5)]
-    extra = {"price": {"italian 0": 4, "italian 1": 1, "sushi 0": 3},
+    extra = {"price": {"italian 0": 4, "italian 12": 4, "italian 1": 1, "sushi 0": 3},
              "hours": {**{f"italian {i}": WEEK for i in range(12)}, **{f"sushi {i}": LATE for i in range(10)}},
-             "pinned": {}, "closed": {"shut cafe": [9, 12], "ichiran": [3, 300]}}
+             "pinned": {}, "closed": {"shut cafe": [9, 12], "ichiran": [3, 300], "burst": [8, 12, 1, 4]},
+             "heard": {"loud": {"italian 3": 5, "italian 5": 1, "italian 6": 4}, "quiet": {"italian 6": 9}, "packed": {"via carota": 60},
+                       "tasting menu only": {"sushi 7": 9}, "open until 2": {"taverna 1": 1}}}
     posts = {"omakase": [(f"sushi {i}", 40) for i in range(5)], "romantic": [("italian 3", 30)],
-             "vegan": [(f"italian {i}", 25) for i in range(9)], "fine dining": [("sushi 7", 45)]}
+             "vegan": [(f"italian {i}", 25) for i in range(9)], "fine dining": [("sushi 7", 45)],
+             "food truck": [("taverna 2", 30)], "sit down": [("taverna 3", 9)], "soup dumplings": [("sushi 4", 3), ("sushi 12", 1)]}
     rows = {"places": places, "areas": [{"entity_key": k, "term": t, "n": 9} for k, t in areas], "extra": extra}
     m = Meaning(subreddits.HOME, rows, lambda term: posts.get(term, []))
     names, labels = {}, {}
@@ -109,8 +115,28 @@ class Reading(unittest.TestCase):
     def test_names(self):
         self.assertEqual(read("via carota").place, "via carota")
         self.assertEqual(read("minneta tavern").place, "minetta tavern")
-        # The few who misspelled it made a place of their own.
-        self.assertEqual(read("via carotta").place, "via carota")
+        # The few who misspelled it made a place of their own: both are shown.
+        r = read("via carotta")
+        self.assertEqual(named(r.include), [("restaurant", "Via Carota"), ("restaurant", "Via Carotta")])
+        self.assertIn("only 3 people wrote “Via Carotta”", r.notes[0])
+        # A name ten people use, or one with a licence, is nobody's slip.
+        self.assertEqual(read("tadhana").place, "tadhana")
+
+    def test_praise_and_a_dish_is_a_wish_and_no_name(self):
+        for q in ("best sushi", "the best sushi", "best sushi in williamsburg", "best sushi, not ippudo"):
+            r = read(q)
+            self.assertIsNone(r.place, q)
+            self.assertEqual(r.text or named(r.include)[0][1], "Sushi" if not r.text else "sushi", q)
+        self.assertIn("There is also a place called Best Sushi.", read("best sushi").notes)
+        self.assertEqual(read("is best sushi any good").place, "best sushi")
+
+    def test_a_name_that_is_also_a_wish_comes_first(self):
+        r = read("astoria")
+        self.assertEqual((r.place, r.also, named(r.include)), (None, "astoria", [("area", "Astoria")]))
+        self.assertIn("comes first", r.notes[0])
+        # A handful of people's name for a place does not stand before a dish everybody means.
+        self.assertIsNone(read("ramen").also)
+        self.assertIsNone(read("astoria sushi").also)
 
     def test_names_in_a_question_shortened_and_misspelled(self):
         for q, key in (("is home any good", "home"), ("thoughts on ippudo?", "ippudo"), ("has anyone been to minetta tavern", "minetta tavern"),
@@ -220,6 +246,103 @@ class Reading(unittest.TestCase):
 
     def test_closed_for_good(self):
         self.assertEqual(LX.m.gone, {"shut cafe"})
+
+    def test_one_thread_does_not_close_a_place(self):
+        self.assertNotIn("burst", LX.m.gone)
+        self.assertEqual(read("shut cafe").place, "shut cafe")
+        self.assertEqual(read("shut cafe").notes, ["Commenters say Shut Cafe has closed."])
+
+    def left_out(self, q, label):
+        return next((keys for _, name, keys in read(q).exclude if name == label), None)
+
+    def test_what_speaks_against_a_wish_leaves_a_place_out(self):
+        # Four call the other loud too, and nine quiet; one voice in fifty is none.
+        self.assertEqual(self.left_out("quiet italian", "loud"), {"italian 3"})
+        self.assertEqual(self.left_out("italian that isn't loud", "loud"), {"italian 3"})
+        self.assertIsNone(self.left_out("italian", "loud"))
+        self.assertIn("sushi 7", self.left_out("sushi a la carte", "tasting menu only"))
+        self.assertIn("via carota", self.left_out("like minetta tavern but easier to get into", "packed"))
+
+    def test_nobody_is_sent_to_a_truck_for_an_anniversary(self):
+        self.assertIn("taverna 2", self.left_out("greek for our anniversary", "counter service"))
+        self.assertNotIn("taverna 3", self.left_out("sit down greek", "counter service"))
+        self.assertIsNone(self.left_out("birthday cake", "counter service"))
+        self.assertIn("taverna 2", self.left_out("greek, not a cart", "cart"))
+
+    def test_where_somebody_ate_at_that_hour(self):
+        m = LX.m
+        self.assertEqual((m.until("01:00"), m.until("02:00"), m.until("03:00")), ({"taverna 1"}, {"taverna 1"}, frozenset()))
+
+    def test_who_names_the_dish(self):
+        self.assertEqual(read("soup dumplings").tell[0], {"sushi 4", "sushi 12"})
+        self.assertEqual(read("cozy").tell, [])
+        self.assertEqual(read("sushi in williamsburg").tell, [])
+
+    def test_a_place_like_another_is_of_its_kind(self):
+        with mock.patch.object(reading, "KIND", 10):
+            r = read("like italian 12")
+        self.assertEqual(r.similar, "italian 12")
+        self.assertTrue({"sushi 1", "taverna 1", "italian 1"} <= r.unlike)       # italian 1 costs a quarter
+        self.assertNotIn("italian 2", r.unlike)
+
+    def test_a_vegetarian_place_is_that_before_its_cuisine(self):
+        with mock.patch.object(reading, "KIND", 5):
+            r = read("like italian 0")
+        self.assertIn("italian 15", r.unlike)
+        self.assertNotIn("italian 2", r.unlike)
+
+    def test_not_a_bakery_leaves_out_those_with_the_licence(self):
+        r = read("dinner, not a bakery")
+        self.assertIn(("cuisine", "Bakery"), named(r.exclude))
+        self.assertIn("sweet 0", keys_of(r.exclude, "cuisine"))
+
+    def test_without_the_crowds_leaves_out_the_packed(self):
+        self.assertEqual(self.left_out("dinner without the crowds", "packed"), {"via carota"})
+
+    def test_an_ordinary_word_is_no_name_inside_a_sentence(self):
+        self.assertIsNone(read("a tranquil spot to read").place)
+        self.assertEqual(read("tranquil").place, "tranquil")
+
+    def test_pizza_but_not_a_slice_joint_is_after_pizza(self):
+        r = read("pizza, but not a slice joint")
+        self.assertIn(("cuisine", "Pizza"), named(r.include))
+        self.assertNotIn(("cuisine", "Pizza"), named(r.exclude))
+
+    def test_a_portion_and_a_pie(self):
+        self.assertEqual(read("a slice of cheesecake").include, [])
+        self.assertIn("by the slice", read("slice of pizza").text)
+
+    def test_search_data_without_the_notes_still_reads(self):
+        rows = {"places": [place("a", 90)], "areas": [], "extra": {"price": {}, "hours": {}, "pinned": {}, "closed": {}}}
+        m = Meaning(subreddits.HOME, rows, lambda term: ())
+        self.assertEqual((m.spoiled("loud"), m.spoiled("counter"), m.until("02:00")), (frozenset(),) * 3)
+
+    def test_a_time_that_is_ruled_out(self):
+        r = read("sushi not open late")
+        self.assertEqual(named(r.exclude), [("hours", "open late")])
+        self.assertIn("sushi 0", keys_of(r.exclude, "hours"))
+        self.assertNotIn("italian 0", keys_of(r.exclude, "hours"))
+        for q in ("sushi not open now", "sushi not sunday"):
+            r = read(q)
+            self.assertEqual((named(r.include), named(r.exclude)), ([], []), q)
+            self.assertTrue(r.ignored, q)
+
+    def test_a_not_that_belongs_to_the_sentence(self):
+        for q in ("i have not had good sushi", "i havent found any decent sushi", "cant find good sushi"):
+            r = read(q)
+            self.assertEqual((r.text, named(r.exclude), r.ignored), ("sushi", [], []), q)
+        r = read("sushi not far from astoria")
+        self.assertEqual((named(r.include), named(r.exclude)), ([("area", "Astoria")], []))
+
+    def test_any_sum_is_a_sum(self):
+        for q in ("dinner under $20...", "sushi for $1.50.", "sushi $1.2.3", "sushi under $", "sushi $,", "$٣ sushi", "$²"):
+            read(q)
+        self.assertIn(("price", "over $1.50"), named(read("sushi for $1.50.").exclude))
+
+    def test_a_reader_that_fails_still_answers(self):
+        from unittest import mock
+        with mock.patch.object(reading, "_read", side_effect=ValueError), self.assertLogs("uvicorn.error"):
+            self.assertEqual(read("the best sushi in astoria").text, "sushi astoria")
 
     def test_nothing_breaks_it(self):
         for q in ("", "   ", "???", "not", "no", "like", "$", "under", "near", "$$$$$", "not not not", "🍣", "a" * 200,

@@ -79,6 +79,7 @@ SAYING = 1500
 # whatever came next; a band alone let a common one count thousands of
 # comments that only touch on it.
 BAND = 0.14
+SHOWN = 4                      # TUNE: places to look for past the band, where it holds fewer; 8 let in more that break the wish
 COUNTED = 300
 # How far what everybody says about a place moves its mentions nearer or
 # further: one comment about soup at a burger bar is not what the place is.
@@ -301,6 +302,14 @@ class City:
             fit += TOLD * told[places]
         score = near + fit[which]
         floor = score.max() - BAND
+        # A narrow filter can leave one place inside the band. A few more
+        # follow it then, from no further than as much again.
+        best = np.full(len(places), -np.inf)
+        np.maximum.at(best, which, score)
+        if np.count_nonzero(best >= floor) < SHOWN and len(best) > 1:
+            # Never higher than it was: where every place is inside the band
+            # already, all of their comments in it still count.
+            floor = min(floor, max(floor - BAND, np.sort(best)[-min(SHOWN, len(best))]))
         if len(says):
             score = score + SAID * np.isin(m, says)
         keep = np.flatnonzero(score >= floor)
@@ -555,6 +564,16 @@ def sound(path):
     return good
 
 
+def read(path):
+    """What write() was given for this file, or None where it is not there or
+    damaged. The one way to have a file's content: opened as it is, it ends in
+    a checksum the reader must know of."""
+    if not sound(path):
+        return None
+    with open(path, "rb") as f:
+        return f.read()[:-SUM]
+
+
 @contextmanager
 def one_at_a_time(name, wait=None):
     """Held while files are made, so that two processes starting together
@@ -680,6 +699,10 @@ def _versions(conn):
         runs = {}
         for sub, run, v in cur.fetchall():
             runs.setdefault(sub, []).append((run, v))
+    # Nothing here stays in a transaction while files are made, for seconds or
+    # minutes: what it has read it keeps locked against a build that alters the
+    # tables, and the process that makes the files then waits behind that build.
+    conn.commit()
     return {sub: (v, packs[(sub, "vocab")], tuple(runs.get(sub, ())))
             for (sub, part), v in packs.items() if part == "serve" and (sub, "vocab") in packs}
 
@@ -710,6 +733,7 @@ def _load(conn, sub, version, pause):
         with conn.cursor() as cur:
             cur.execute(sql, params)
             row = cur.fetchone()
+        conn.commit()
         if row is None:
             raise LookupError(f"the search data of {sub} changed while it was read")
         return row
@@ -741,10 +765,10 @@ def vocab_rows(city, conn=None):
     connection they come from the database, for when the file is gone: None
     where a refresh has replaced them there."""
     if conn is None:
-        if not sound(city.vocab):
+        text = read(city.vocab)
+        if text is None:
             raise FileNotFoundError(city.vocab)
-        with open(city.vocab, "rb") as f:
-            return json.loads(f.read()[:-SUM])
+        return json.loads(text)
     with conn.cursor() as cur:
         cur.execute("""select data from search_packs
                        where subreddit = %s and part = 'vocab' and format = %s and version = %s""",
@@ -785,12 +809,8 @@ def _prepare(version):
     mark = os.path.join(DIR, "ready")
     want = f"{zlib.crc32(repr(sorted(version.items())).encode()):08x}"
     with one_at_a_time("preparing"):
-        try:
-            with open(mark, "rb") as f:
-                if f.read()[:-SUM] == want.encode():        # write() ends it with its checksum
-                    return
-        except FileNotFoundError:
-            pass
+        if read(mark) == want.encode():
+            return
         try:
             done = subprocess.run([sys.executable, "-m", "app.searchprep", *sorted(version)], timeout=600, capture_output=True,
                                   cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -824,7 +844,10 @@ def sync(conn, pause=0.0, helper=False, only=None):
     changed = []
     try:
         if stale and helper:
-            _prepare({sub: versions[sub] for sub in stale})
+            try:
+                _prepare({sub: versions[sub] for sub in stale})
+            except Exception as e:          # it only saves this process work, and must never keep a pack from it
+                log.warning("search data is made in the web process: %s: %s", type(e).__name__, str(e)[:200])
         for sub in stale:
             city = None
             try:
@@ -979,6 +1002,14 @@ def _rest_those_unused():
         memory.give_back()
 
 
+def patient(conn):
+    """Settings for a connection that looks after the packs: no transaction
+    outlasts its statement, and no statement waits for ever."""
+    conn.autocommit = True
+    with conn.cursor() as cur:
+        cur.execute("set statement_timeout = '60s'")
+
+
 def _watch(connect):
     global _unseen
     down = 0
@@ -987,9 +1018,7 @@ def _watch(connect):
             conn = connect()
             try:
                 # In no hurry once the process answers requests.
-                with conn.cursor() as cur:
-                    cur.execute("set statement_timeout = '60s'")
-                conn.commit()
+                patient(conn)
                 sync(conn, pause=0.05 if _first.is_set() else 0.0, helper=True)
                 _see(conn)
                 down, _unseen = 0, None

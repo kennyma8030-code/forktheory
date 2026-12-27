@@ -52,7 +52,7 @@ DEPTH = 10
 
 def queries(split=None):
     out = []
-    for s in ("dev", "heldout"):
+    for s in ("dev", "dev2", "heldout"):
         if split in (None, "all", s):
             for q in json.load(open(os.path.join(HERE, f"queries_{s}.json"), encoding="utf-8")):
                 q["split"] = s
@@ -231,6 +231,10 @@ def score(q, answer, judged):
         out["unjudged"] = sum(g is None for g in got) / len(keys) if keys else 0.0
         if q.get("must"):
             out["clean"] = float(bool(keys) and not any(k in mine and mine[k][1] for k in keys))
+            # Of the places shown and judged, how many break a hard wish: one
+            # bad row in ten is not the same as ten.
+            seen = [mine[k][1] for k in keys if k in mine]
+            out["breach"] = sum(seen) / len(seen) if seen else None
     if answer.get("parse"):
         r = read_right(q, answer["parse"])
         out["read"] = float(all(r.values()))
@@ -238,7 +242,7 @@ def score(q, answer, judged):
     return out
 
 
-METRICS = ("ndcg", "cond", "p5", "clean", "read", "first", "rr", "unjudged")
+METRICS = ("ndcg", "cond", "p5", "clean", "breach", "read", "first", "rr", "unjudged")
 
 
 def mean(xs):
