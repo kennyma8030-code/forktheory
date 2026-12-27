@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { api } from "../../api/client";
+import { api, readAhead } from "../../api/client";
 import type { LedgerItem, RatedKey, RestaurantDetail } from "../../api/types";
+import { allowed } from "../../hooks/useAhead";
 import { useFetch } from "../../hooks/useFetch";
 import { plural } from "../../lib/format";
 import { EASE, calm } from "../../lib/motion";
@@ -13,7 +14,7 @@ import { Score } from "../ui/Score";
 import { Scroller } from "../ui/Scroller";
 import { Tabs } from "../ui/Tabs";
 import { About } from "./About";
-import { Comments, type Look, type MatchView, type OrderId } from "./Comments";
+import { Comments, commentsPath, type Look, type MatchView, type OrderId } from "./Comments";
 import { Similar } from "./Similar";
 import { Yours } from "./Yours";
 import "./Place.css";
@@ -112,6 +113,9 @@ interface BodyProps extends Pick<Props, "detail" | "match" | "onOpen" | "dev"> {
   onPast: (past: boolean) => void;
 }
 
+/** Longer than a reader stepping through the list spends on a restaurant. */
+const STAYED_MS = 600;
+
 /** What scrolls under the bar. It belongs to one restaurant: the next one
  *  starts from its top, with nothing looked for. */
 function Body({ item, place, detail, match, onOpen, dev, heading, tab, onTab, order, onOrder, onPast }: BodyProps) {
@@ -128,6 +132,14 @@ function Body({ item, place, detail, match, onOpen, dev, heading, tab, onTab, or
   const [tries, setTries] = useState(0);
   const read = useFetch<RestaurantDetail>(detail ? null : `${currentCity()}|${item.entity_key}|${tries}`, (_, show) => api.restaurant(item.entity_key, show));
   const known = detail ?? (read.current ? read.data : null);
+
+  // Its comments are the next thing asked for, once the reader has stayed a moment.
+  const ahead = known !== null && tab === "about" && !match && !dev && allowed();
+  useEffect(() => {
+    if (!ahead) return;
+    const t = window.setTimeout(() => void readAhead([commentsPath(item.entity_key, order)]), STAYED_MS);
+    return () => window.clearTimeout(t);
+  }, [ahead, item.entity_key, order]);
 
   const box = useRef<HTMLDivElement | null>(null);
   const main = useRef<HTMLDivElement>(null);

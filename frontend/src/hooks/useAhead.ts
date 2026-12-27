@@ -6,7 +6,8 @@ import { loadNames } from "../lib/search";
 import { applyPatch, type Route } from "../state/route";
 import { RISING_PATH } from "./useTrending";
 
-const allowed = () => mayPrefetch((navigator as Navigator & { connection?: { saveData?: boolean } }).connection);
+/** Whether to read what may never be looked at. */
+export const allowed = () => mayPrefetch((navigator as Navigator & { connection?: { saveData?: boolean } }).connection);
 
 /** Runs `what` when the page has nothing better to do, `after` ms from now at
  *  the soonest. Safari has no such callback, so there it is only later. */

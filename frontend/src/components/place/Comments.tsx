@@ -1,5 +1,5 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
-import { api } from "../../api/client";
+import { api, mentionsPath } from "../../api/client";
 import type { CommentQuery, LevelSort, Mention, Page, RatedKey, SearchItem, SearchMatched } from "../../api/types";
 import { usePaged } from "../../hooks/usePaged";
 import { LEVEL_SORTS } from "../../lib/extraction";
@@ -71,6 +71,9 @@ async function matchedPage({ answer, item, matched }: MatchView, offset: number,
   loaded.set(answer, id, now);
   return page(now.extra.slice(was.extra.length), now);
 }
+
+/** The first of a restaurant's comments, as its Comments tab opens on them. */
+export const commentsPath = (entityKey: string, by: OrderId): string => mentionsPath(entityKey, orderQuery(by, "overall"), 0, PAGE);
 
 // How long the box is left alone before what is in it is searched for: long
 // enough that a word being typed is one request, not one a letter.

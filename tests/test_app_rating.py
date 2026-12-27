@@ -368,7 +368,7 @@ class Rating(AppCase):
                                       round(alpha["rating"]["pct_pos"] * 100), None]])
         self.assertEqual([p[:2] for p in city_pins], [[1, "beta"], [2, "alpha"]])
         self.assertEqual(none_pins, [])
-        self.assertIsNone(self.client.get("/api/boards/pins?board=top").headers.get("cache-control"))
+        self.assertEqual(self.client.get("/api/boards/pins?board=top").headers.get("cache-control"), "no-cache")
         self.assertEqual(self.client.get("/api/boards/pins?board=top&bbox=1,2,3").status_code, 422)
         self.assertEqual(([i["entity_key"] for i in area["items"]], area["total"]), (["alpha"], 1))
         self.assertEqual(area["bbox"], [-74.1, 40.6, -73.9, 40.8])

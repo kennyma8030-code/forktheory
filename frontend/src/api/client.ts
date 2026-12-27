@@ -319,6 +319,9 @@ const commentQuery = (q: CommentQuery) =>
   `sort=${q.sort}` + (q.order ? `&order=${q.order}` : "") + (q.extraction ? "&extraction=true" : "") +
   (q.q ? `&q=${encodeURIComponent(q.q)}` : "");
 
+export const mentionsPath = (entityKey: string, q: CommentQuery, offset: number, limit: number) =>
+  `/api/restaurants/${key(entityKey)}/mentions?${commentQuery(q)}&limit=${limit}&offset=${offset}`;
+
 /**
  * Reads `paths` into the browser's cache, for a reader who looks about to ask
  * for them. Whoever does ask within the minute is answered from there
@@ -494,7 +497,7 @@ export const api = {
     cached(`x|${itemId}`, () => get<Extraction>(`/api/extractions/${key(itemId)}`)),
   mentions: (entityKey: string, q: CommentQuery, offset: number, limit = 50, signal?: AbortSignal, show?: Show<Page<Mention>>) =>
     reread<Page<Mention>>(
-      `/api/restaurants/${key(entityKey)}/mentions?${commentQuery(q)}&limit=${limit}&offset=${offset}`,
+      mentionsPath(entityKey, q, offset, limit),
       signal, undefined, offset ? undefined : show,
     ),
   /** Who is signed in, and whether the site has sign-in at all. */

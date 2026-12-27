@@ -91,12 +91,19 @@ class AppCase(unittest.TestCase):
         build_views(cls.conn)
         cls._url = mock.patch.object(pipeline_db, "DATABASE_URL", pgtest.URL)
         cls._url.start()
+        # These cases change rows and ask again, to see what a route makes of
+        # them: nothing is kept in front of it (app/shared.py, which has
+        # tests of its own).
+        main.KEEP.clear()
+        cls._keep = mock.patch.object(main.KEEP, "limit", 0)
+        cls._keep.start()
         appdb.close_pool()
         cls.client = TestClient(main.app)
 
     @classmethod
     def tearDownClass(cls):
         appdb.close_pool()
+        cls._keep.stop()
         cls._url.stop()
         cls.conn.close()
 
@@ -104,7 +111,6 @@ class AppCase(unittest.TestCase):
         # Every case seeds or changes rows of its own, and a ranking cached
         # by an earlier case would answer with the earlier rows. Here rather
         # than in setUp, which subclasses override without calling super().
-        main.KEEP.clear()
         queries.LEDGER_CACHE.clear()
         queries.BOARD_ORDER.clear()
         hoods.forget()
