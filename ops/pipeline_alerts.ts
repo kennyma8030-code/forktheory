@@ -95,6 +95,12 @@ const HOME = "FoodNYC"; // subreddits.HOME
 const MODEL_KEY = "qwen/qwen3-embedding-8b@1024:deepinfra/us:unknown";
 // The newest mentions a check looks at, however many a backfill just stored.
 const SAMPLE = 10_000;
+// Embeddings and summaries are asked about by city, and a mention does not say
+// which it is of. So they start from the comments posted these last days, which
+// an index has by city. Going back through the mentions instead means looking
+// up each one's comment until enough are of the city: after half a million of
+// other cities' were loaded in a day, that ran into the time limit.
+const POSTED_DAYS = 14;
 // A chunk that fails twice in a run leaves its comments for the next, so a
 // few unread comments are normal and only this many are a stall.
 const FEW = 10;
@@ -185,8 +191,9 @@ async function pipeline(url: string) {
       const [w] = await sql`
         with recent as materialized (
           select m.comment_id, m.created_at
-          from mentions m join comments c on c.id = m.comment_id
-          where m.created_at > now() - interval '7 days' and m.created_at < now() - interval '24 hours'
+          from comments c join mentions m on m.comment_id = c.id
+          where c.created_utc > now() - make_interval(days => ${POSTED_DAYS}::int)
+            and m.created_at > now() - interval '7 days' and m.created_at < now() - interval '24 hours'
             and c.subreddit = any(string_to_array(${cities("EMBED_SUBREDDITS", known, [HOME])}::text, ','))
           order by m.created_at desc limit ${SAMPLE}::int)
         select count(distinct c.id)::int as missing, min(r.created_at) as since
@@ -217,8 +224,9 @@ async function pipeline(url: string) {
       const [w] = await sql`
         with recent as materialized (
           select m.comment_id, m.entity_key, m.created_at
-          from live_mentions m join comments c on c.id = m.comment_id
-          where m.created_at > now() - interval '7 days' and m.created_at < now() - interval '24 hours'
+          from comments c join live_mentions m on m.comment_id = c.id
+          where c.created_utc > now() - make_interval(days => ${POSTED_DAYS}::int)
+            and m.created_at > now() - interval '7 days' and m.created_at < now() - interval '24 hours'
             and c.subreddit = any(string_to_array(${cities("SUMMARY_SUBREDDITS", known, [HOME])}::text, ','))
           order by m.created_at desc limit ${SAMPLE}::int),
         said as (

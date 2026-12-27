@@ -25,7 +25,7 @@ import time
 import zlib
 from collections import namedtuple
 
-from app import arrays, heard, hoods, queries, search, searchcodec      # before numpy: see app/__init__.py
+from app import arrays, heard, hoods, memory, queries, search, searchcodec      # before numpy: see app/__init__.py
 
 import numpy as np
 
@@ -592,6 +592,7 @@ def build(conn, verbose=True, full=False):
             cur.execute("reset max_parallel_workers_per_gather")
             cur.execute("select pg_advisory_unlock(%s)", (LOCK_KEY,))
         conn.commit()
+        memory.give_back()              # the poller lives on, and needs none of it
 
 
 def _comments(conn, sub):

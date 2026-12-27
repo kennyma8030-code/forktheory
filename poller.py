@@ -47,6 +47,7 @@ import ingest
 import restaurants
 import rss
 import subreddits
+from app import memory
 
 # Seconds between polls of one subreddit. Sized so the busiest hour of the
 # last week fills half a page per poll: headroom for a burst before paging
@@ -777,6 +778,11 @@ def _env_flag(name):
 
 
 def main():
+    # The search packs are built in this process (serving.py) and take half a
+    # gigabyte for a minute. Without this the poller, which is up all month,
+    # went on holding it: 465 MB against the 40 it needs to poll.
+    memory.keep_small()
+
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", action="store_true",
                     help="poll each subreddit once, run the chores, and exit")
