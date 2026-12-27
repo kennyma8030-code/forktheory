@@ -319,6 +319,16 @@ const commentQuery = (q: CommentQuery) =>
   `sort=${q.sort}` + (q.order ? `&order=${q.order}` : "") + (q.extraction ? "&extraction=true" : "") +
   (q.q ? `&q=${encodeURIComponent(q.q)}` : "");
 
+/**
+ * Reads `paths` into the browser's cache, for a reader who looks about to ask
+ * for them. Whoever does ask within the minute is answered from there
+ * (lib/keep.ts), and one who asks sooner waits for this same request.
+ */
+export async function readAhead(paths: string[], city: string = currentCity()): Promise<void> {
+  const init: RequestInit = { headers: { Accept: "application/json" }, priority: "low" };
+  await Promise.all(paths.map((p) => look(BASE + withCity(p, city), init).now.then((r) => r.text()).catch(() => {})));
+}
+
 export const api = {
   /** `share` is for an unfiltered first page only; see "A city's first page of ranking, shared".
    *  `bbox` keeps the list to an area of the map (ledgerPath). */
@@ -498,11 +508,11 @@ export const api = {
   /** Deletes the account and everything kept for it, and signs out. */
   forgetMe: () => send<null>("DELETE", "/api/me", undefined, HOME),
   /** One city's posts and comments, newest first. Not memoized: it is live. */
-  feed: (o: { q?: string; placesOnly?: boolean; limit?: number; before?: string }, signal?: AbortSignal, city?: string) => {
+  feed: (o: { q?: string; placesOnly?: boolean; limit?: number; before?: string }, signal?: AbortSignal, city?: string, show?: Show<Feed>) => {
     const p = new URLSearchParams({ limit: String(o.limit ?? 30) });
     if (o.q) p.set("q", o.q);
     if (o.placesOnly) p.set("places_only", "true");
     if (o.before) p.set("before", o.before);
-    return get<Feed>(`/api/feed?${p}`, signal, city);
+    return o.before ? get<Feed>(`/api/feed?${p}`, signal, city) : reread<Feed>(`/api/feed?${p}`, signal, city, show);
   },
 };

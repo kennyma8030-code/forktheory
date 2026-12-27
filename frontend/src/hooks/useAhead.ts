@@ -1,7 +1,10 @@
-import { useEffect, useRef } from "react";
-import { api } from "../api/client";
+import { useCallback, useEffect, useRef, type PointerEvent as Pointer } from "react";
+import { api, readAhead } from "../api/client";
 import { mayPrefetch } from "../lib/prefetch";
+import { rankingPath, rankingPinsPath } from "../lib/paths";
 import { loadNames } from "../lib/search";
+import { applyPatch, type Route } from "../state/route";
+import { RISING_PATH } from "./useTrending";
 
 const allowed = () => mayPrefetch((navigator as Navigator & { connection?: { saveData?: boolean } }).connection);
 
@@ -26,7 +29,8 @@ const NAMES_AFTER = 1500;
 /**
  * Once the first screen is up (`ready`), what the reader is likely to want
  * next: the code of the panels they may open, and then the city's names and
- * words, which the search is answered from as it is typed (lib/search.ts).
+ * words, which the search is answered from as it is typed (lib/search.ts),
+ * and what Trending opens on.
  * The browser keeps both, so this is a download once and a question after.
  */
 export function useAhead(city: string, ready: boolean, parts: () => void): void {
@@ -41,6 +45,7 @@ export function useAhead(city: string, ready: boolean, parts: () => void): void 
     return whenIdle(() => {
       loadNames(city).catch(() => {});
       api.searchVocabulary(city).catch(() => {});
+      void readAhead([RISING_PATH], city);
     }, NAMES_AFTER);
   }, [ready, city]);
 }
@@ -74,4 +79,34 @@ export function usePlaceAhead(city: string, hot: string | null): void {
     document.addEventListener("pointerdown", onDown, { passive: true, capture: true });
     return () => document.removeEventListener("pointerdown", onDown, { capture: true });
   }, []);
+}
+
+export interface Near {
+  onPointerEnter: (e: Pointer) => void;
+  onPointerLeave: () => void;
+}
+
+/**
+ * For the buttons that change the list: `near(patch)` are the handlers that
+ * read the list the button would give while the pointer rests on it. A finger
+ * has no rest, so for one it is the press. Like usePlaceAhead, one at a time.
+ */
+export function useNear(route: Route): (patch: Partial<Route>) => Near {
+  const timer = useRef(0);
+  const busy = useRef(false);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return useCallback((patch) => ({
+    onPointerEnter: (e) => {
+      window.clearTimeout(timer.current);
+      if (!allowed()) return;
+      timer.current = window.setTimeout(() => {
+        const next = applyPatch(route, patch);
+        const path = rankingPath(next, 0);
+        if (busy.current || path === rankingPath(route, 0)) return;
+        busy.current = true;
+        void readAhead([path, rankingPinsPath(next)], next.city).finally(() => void (busy.current = false));
+      }, e.pointerType === "mouse" ? DWELL_MS : 0);
+    },
+    onPointerLeave: () => window.clearTimeout(timer.current),
+  }), [route]);
 }

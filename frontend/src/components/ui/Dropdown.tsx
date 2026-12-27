@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import type { Near } from "../../hooks/useAhead";
 import type { IconName } from "../../lib/icons";
 import { Icon } from "../Icon";
 import { Scroller } from "./Scroller";
@@ -109,14 +110,16 @@ interface OptionProps {
   className?: string;
   disabled?: boolean;
   onPick: () => void;
+  /** What the pointer coming near it sets off (hooks/useAhead.ts useNear). */
+  near?: Near;
   children: ReactNode;
 }
 
-export function Option({ chosen = false, icon, className, disabled, onPick, children }: OptionProps) {
+export function Option({ chosen = false, icon, className, disabled, onPick, near, children }: OptionProps) {
   return (
     <button
       type="button" className={className ? `dd-opt ${className}` : "dd-opt"} role="menuitemradio" aria-checked={chosen}
-      disabled={disabled} onClick={onPick}
+      disabled={disabled} onClick={onPick} {...near}
     >
       {icon && <Icon name={icon} size={17} />}
       <span>{children}</span>

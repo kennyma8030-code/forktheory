@@ -46,6 +46,7 @@ ROUTES = {
     "/api/ledger/pins": 60.0,
     "/api/boards": 60.0,
     "/api/boards/pins": 60.0,
+    "/api/feed": 60.0,
     "/api/names": 300.0,
     "/api/search/vocabulary": 300.0,
 }
