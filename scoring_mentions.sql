@@ -228,10 +228,14 @@ create index mention_weights_time_idx   on mention_weights(created_utc);
 -- written as the two cases apart, of which one runs: that lets Postgres look
 -- all the hashes up at once, where the CASE has it ask for them one by one. A
 -- reader of a few mentions is worse off with this one: it reads the whole
--- table for a place found by its name. A change to live_mentions belongs here
--- as well (tests/test_refresh_incremental.py compares the two).
+-- table for a place found by its name. Its columns are named, those mention_base
+-- needs: live_mentions keeps the columns mentions had on the day it was made,
+-- and in production that was before the last two were added. A change to
+-- live_mentions belongs here as well (tests/test_refresh_incremental.py
+-- compares the two).
 create view live_mentions_whole as
-  select m.*
+  select m.id, m.comment_id, m.entity_key, m.aspects, m.is_negated, m.is_firsthand, m.overall_level, m.taste_level,
+         m.value_level, m.service_level, m.atmosphere_level, m.wait_level, m.timeframe, m.trend, m.avoid, m.status, m.opinion
   from mentions m
   where (select read_version from extraction_settings) = 'v6'
     and m.schema_version = 6
@@ -241,7 +245,8 @@ create view live_mentions_whole as
     and exists (select 1 from extraction_state s
                 where s.item_id = m.comment_id and s.version = 'v6' and s.prompt_hash = m.prompt_hash)
   union all
-  select m.*
+  select m.id, m.comment_id, m.entity_key, m.aspects, m.is_negated, m.is_firsthand, m.overall_level, m.taste_level,
+         m.value_level, m.service_level, m.atmosphere_level, m.wait_level, m.timeframe, m.trend, m.avoid, m.status, m.opinion
   from mentions m
   where (select read_version from extraction_settings) is distinct from 'v6'
     and m.schema_version is null;
@@ -290,9 +295,13 @@ language sql stable as $$
          coalesce(c.root_comment_id, c.id),
          c.author
   -- One of the two is struck out when the statement is planned.
-  from (select * from live_mentions where p_ids is not null
+  from (select m.id, m.comment_id, m.entity_key, m.aspects, m.is_negated, m.is_firsthand, m.overall_level, m.taste_level,
+               m.value_level, m.service_level, m.atmosphere_level, m.wait_level, m.timeframe, m.trend, m.avoid, m.status, m.opinion
+        from live_mentions m where p_ids is not null
         union all
-        select * from live_mentions_whole where p_ids is null) m
+        select m.id, m.comment_id, m.entity_key, m.aspects, m.is_negated, m.is_firsthand, m.overall_level, m.taste_level,
+               m.value_level, m.service_level, m.atmosphere_level, m.wait_level, m.timeframe, m.trend, m.avoid, m.status, m.opinion
+        from live_mentions_whole m where p_ids is null) m
   join comments c on c.id = m.comment_id
   join threads  t on t.id = c.thread_id
   where (p_city is null or c.subreddit = p_city)
