@@ -97,6 +97,14 @@ class Area:
         # Of the statements alone: a reworded comment must not send the site
         # back to its slow queries until the next rebuild.
         bare = re.sub(r"\s+", " ", re.sub(r"--[^\n]*", "", self.sql)).strip()
+        # What a module makes changes with its code, and that of what it calls:
+        # the files named after `-- code:`. Without them a release that only
+        # builds differently would wait for the next change of a score.
+        code = re.search(r"^--\s*code:(.*)$", self.sql, re.M | re.I)
+        self.code = code.group(1).split() if code else []
+        for name in self.code:
+            with open(os.path.join(os.path.dirname(os.path.abspath(path)), name), encoding="utf-8") as f:
+                bare += f.read()        # as text: the same with either line ending
         self.sha = hashlib.sha256(bare.encode("utf-8")).hexdigest()[:16]
 
 

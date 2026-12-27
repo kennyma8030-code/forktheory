@@ -241,6 +241,27 @@ class Database(PgCase):
         self.rebuild({"A": ["x"]}, since=was)
         self.assertEqual(self.q("select entity_key, n from t_place order by 1"), [("x", 7), ("y", 7)])
 
+    def test_other_code_builds_again(self):
+        """A release may build differently from the same scores and the same SQL."""
+        def write(name, text):
+            with open(os.path.join(self.dir.name, name), "w", encoding="utf-8") as f:
+                f.write(text)
+        write("serving_coded.sql", "-- code: serving_coded.py helper.py\ncreate table if not exists t_coded (n int)")
+        write("serving_coded.py", "def build(conn, verbose):\n"
+                                  "    with conn.cursor() as cur:\n        cur.execute('insert into t_coded values (1)')\n")
+        write("helper.py", "WIDTH = 1\n")
+        try:
+            self.apply()
+            self.rebuild({})
+            self.rebuild({})
+            self.assertEqual(self.q("select count(*) from t_coded"), [(1,)], "nothing changed")
+            write("helper.py", "WIDTH = 2\n")
+            self.apply()
+            self.rebuild({})
+            self.assertEqual(self.q("select count(*) from t_coded"), [(2,)])
+        finally:
+            self.run_sql("drop table if exists t_coded")
+
     def test_an_area_filled_by_python(self):
         self.write(packed="-- after: base\ncreate table if not exists packed (n int)")
         with open(os.path.join(self.dir.name, "serving_packed.py"), "w", encoding="utf-8") as f:

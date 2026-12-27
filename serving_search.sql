@@ -1,3 +1,4 @@
+-- code: serving_search.py app/hoods.py app/search.py app/meaning.py app/heard.py app/searchcodec.py app/arrays.py
 -- ===========================================================================
 -- What search reads, made ahead: two tables of packed arrays.
 --

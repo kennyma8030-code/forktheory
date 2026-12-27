@@ -545,13 +545,9 @@ def load_pack(conn, sub, part):
 def _source(conn):
     """A fingerprint of all that is packed, from the small tables: the board
     moves with every mention that comes or goes and every person who writes.
-    This code is part of it, so a release that builds differently builds."""
-    code = b""
-    for name in ("serving_search.py", "app/hoods.py", "app/search.py", "app/meaning.py", "app/heard.py"):
-        if os.path.exists(os.path.join(HERE, name)):
-            with open(os.path.join(HERE, name), "rb") as f:
-                code += f.read()
-    parts = [_sha(code)]
+    The code is part of it (`-- code:` in the .sql), so a release that builds
+    differently builds."""
+    parts = [serving.Area(os.path.join(HERE, SQL_FILE)).sha]
     for table, what in (("entity_leaderboard", "row(t.subreddit, t.entity_key, t.raw_mentions, t.distinct_authors,"
                                                " t.official_name, t.cuisine, t.boroughs, t.is_chain, t.closed)"),
                         ("entity_alias", "t"), ("excluded_entities", "t"), ("place_labels", "t"),
