@@ -54,6 +54,10 @@ FORMAT = 1                        # serving_search.FORMAT, which writes them
 DIR = os.environ.get("SEARCH_PACK_DIR") or os.path.join(tempfile.gettempdir(), "nyceats-search")
 CHECK = 20.0
 IDLE = 300.0
+# How much of the files of the other cities stays in memory, those searched
+# last first. Memory is paid for by the hour, all seven come to 550 MB, and a
+# city that gave its own back answers its next search a tenth of a second later.
+WARM = int(os.environ.get("SEARCH_WARM_MB", "150")) << 20
 COMING = 8.0                      # how long a search waits for a city that is being loaded
 
 # How a search decides which comments count. All measured on the judged
@@ -105,7 +109,7 @@ class City:
 
     def __init__(self, sub, version, serve, runs=(), joined=None, vocab=None):
         self.sub, self.version, self.vocab = sub, version, vocab
-        self.used, self.resting = time.monotonic(), False
+        self.used, self.rested = time.monotonic(), 0.0
         self.files = set()
         self.a = a = serve
         self.places = len(a["place_people"])
@@ -802,9 +806,25 @@ def _rest(city):
         elif os.path.exists(path):
             _uncache(path)
     city._keys = city._index = None
+    city.rested = time.monotonic()
     for fn in _resters:
         fn(city.sub)
-    city.resting = True
+
+
+def _rest_those_unused():
+    """Cities nobody searched for IDLE seconds, and those past WARM however
+    lately they were."""
+    now, room, tired = time.monotonic(), WARM, []
+    for city in sorted(_cities.values(), key=lambda c: -c.used):
+        if city.sub == subreddits.HOME or city.used <= city.rested:
+            continue
+        room -= sum(os.path.getsize(p) for p in city.files if p in _files)
+        if now - city.used >= IDLE or room < 0:
+            tired.append(city)
+    for city in tired:
+        _rest(city)
+    if tired:
+        _settle()
 
 
 def _watch(connect):
@@ -819,14 +839,7 @@ def _watch(connect):
                 down = 0
             finally:
                 conn.close()
-            idle = [c for c in _cities.values() if c.sub != subreddits.HOME and time.monotonic() - c.used >= IDLE]
-            for city in _cities.values():
-                city.resting = city.resting and city in idle
-            tired = [c for c in idle if not c.resting]
-            for city in tired:
-                _rest(city)
-            if tired:
-                _settle()
+            _rest_those_unused()
         except Exception as e:
             # No tables yet, or a database that is starting: search goes on
             # with what it has. Said once, not every CHECK seconds.

@@ -24,10 +24,12 @@ def vocabulary(sub: Sub):
 
     `n` is places for a cuisine or an area (they filter) and mentions for a
     dish or a descriptor (they are searched for by meaning). Changes only
-    when the scoring views refresh, so a short cache is safe.
+    when the scoring views refresh, so a short cache is safe. One made
+    without the scans of the mentions (search._load) is nobody's to keep: the
+    whole one is seconds behind it.
     """
-    return JSONResponse(search.vocabulary(sub).compact(),
-                        headers={"Cache-Control": "public, max-age=300"})
+    v = search.vocabulary(sub)
+    return JSONResponse(v.compact(), headers={"Cache-Control": "no-store" if v.partial else "public, max-age=300"})
 
 
 @router.get("/api/search/query", response_model=SearchResponse, summary="Search by meaning")

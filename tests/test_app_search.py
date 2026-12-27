@@ -28,6 +28,7 @@ from app import geo, meaning, parse, queries, queryvec, reading, search, searchc
 import numpy as np
 
 import embedding
+import load_codes
 import serving_search
 import subreddits
 from app.search import Filter, Term, Vocabulary
@@ -681,6 +682,7 @@ class Endpoint(SearchCase):
             self.assertTrue(first.names)
             self.assertEqual({t.label: t.n for t in first.terms["cuisine"].values()}, {"Pizza": 1, "Italian": 1})
             self.assertEqual((first.terms["dish"], first.terms["tag"]), ({}, {}))
+            self.assertEqual(self.client.get("/api/search/vocabulary").headers["cache-control"], "no-store")
             held.set()
             deadline = time.monotonic() + 5
             while search._VOCAB.peek("FoodNYC") is first and time.monotonic() < deadline:
@@ -1134,6 +1136,50 @@ def _axes(n):
     c = searchcodec.codec()
     z = (rng.random((n, searchcodec.KEPT)) - 0.5) * c.step * 6
     return np.linalg.qr((z @ np.linalg.pinv(c.doc)).T)[0].T.astype(np.float32)
+
+
+class Loading(FromPacks, SearchCase):
+    """load_codes.py: codes from vectors on this computer."""
+
+    def test_vectors_in_a_folder_become_codes_once(self):
+        axes = _axes(3)
+        ids = [r[0] for r in self.q("select id from comments order by id")] + ["t1_of_another_time"]
+        vectors = axes[np.arange(len(ids)) % 3].astype(np.float16)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            at = os.path.join(folder, subreddits.HOME, "comments")
+            os.makedirs(at)
+            with open(os.path.join(at, "manifest.json"), "w", encoding="utf-8") as f:
+                json.dump({"model": embedding.MODEL_KEY, "dims": embedding.DIMS}, f)
+            np.save(os.path.join(at, "comments.npy"), vectors)
+            np.save(os.path.join(at, "comments_ids.npy"), np.array([i.encode() for i in ids]))
+            quiet = lambda s: None
+            want = len(serving_search._comments(self.conn, subreddits.HOME)[0])
+            self.assertFalse(searchpack.current(subreddits.HOME).meaning)
+            self.assertEqual(load_codes.load(self.conn, folder, subreddits.HOME, quiet), want)
+            self.assertEqual(load_codes.load(self.conn, folder, subreddits.HOME, quiet), 0)
+            self.assertEqual(searchpack.sync(self.conn), [subreddits.HOME])
+            self.assertTrue(searchpack.current(subreddits.HOME).meaning)
+            np.save(os.path.join(at, "comments.npy"), vectors * 2)
+            self.q("delete from search_codes")
+            self.assertRaises(SystemExit, load_codes.load, self.conn, folder, subreddits.HOME, quiet)
+            with open(os.path.join(at, "manifest.json"), "w", encoding="utf-8") as f:
+                json.dump({"model": "another", "dims": embedding.DIMS}, f)
+            self.assertRaises(SystemExit, load_codes.load, self.conn, folder, subreddits.HOME, quiet)
+
+    def test_a_city_nobody_searches_gives_its_memory_back_and_answers_again(self):
+        city, before = searchpack.current(subreddits.HOME), self.keys(self.get("cash only"))
+
+        def look(**limits):
+            with mock.patch.object(subreddits, "HOME", "another"), mock.patch.multiple(searchpack, **limits):
+                searchpack._rest_those_unused()
+        look(IDLE=300)
+        self.assertIsNotNone(city._keys)                # searched a moment ago
+        for limits in ({"WARM": 0}, {"IDLE": 0}):
+            look(**limits)
+            self.assertIsNone(city._keys)
+            self.assertIsNone(search._VOCAB.peek(subreddits.HOME))
+            search._RETRIEVED.clear()
+            self.assertEqual(self.keys(self.get("cash only")), before)
 
 
 class Semantic(FromPacks, SearchCase):

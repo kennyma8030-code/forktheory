@@ -3,7 +3,7 @@
 Comments were embedded by a large model (embedding.py), and a query is only
 comparable with them as that model would have put it. Asking it takes a call
 to another company: half a second usually, four at worst, and sometimes no
-answer. So a small network was taught, on some seven hundred thousand things
+answer. So a small network was taught, on some three hundred thousand things
 people could type, to give the large one's answer (eval/searchpack/student.py).
 It reads the words and their letters, and runs here in two or three milliseconds.
 
