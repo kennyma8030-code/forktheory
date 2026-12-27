@@ -23,7 +23,7 @@ import fake_anthropic as fake
 import pgtest
 from apptest import AppCase
 
-from app import geo, meaning, parse, queries, queryvec, reading, search, searchcodec, searchpack  # before numpy
+from app import geo, main, meaning, parse, queries, queryvec, reading, search, searchcodec, searchpack  # before numpy
 
 import numpy as np
 
@@ -31,6 +31,7 @@ import embedding
 import load_codes
 import serving_search
 import subreddits
+from app.routers import search as search_routes
 from app.search import Filter, Term, Vocabulary
 
 
@@ -961,6 +962,24 @@ class Endpoint(SearchCase):
         self.assertEqual((codes, forged, other), ([200, 200, 429], 429, 200))
         self.assertEqual(self.client.get("/api/search/query", params={"q": "   "}).status_code, 422)
         self.assertEqual(self.client.get("/api/search/query", params={"q": "x" * 201}).status_code, 422)
+
+    def test_one_search_too_many_is_told_so_at_once_and_lets_the_next_in(self):
+        def look():
+            return self.client.get("/api/search/query", params={"q": "pizza"})
+        with mock.patch.object(search_routes, "_IN", threading.BoundedSemaphore(1)):
+            with search_routes._IN:
+                full = look()
+            self.assertEqual(full.status_code, 429)
+            # Short enough for the page to sit it out unseen (lib/patience.ts).
+            self.assertLessEqual(int(full.headers["retry-after"]), 5)
+            self.assertIn("Many people are searching", full.json()["detail"])
+            # A search gives its place back, one that failed too.
+            with mock.patch.object(search, "run", side_effect=RuntimeError):
+                self.assertRaises(RuntimeError, look)
+            self.assertEqual([look().status_code for _ in range(2)], [200, 200])
+
+    def test_searches_that_wait_leave_threads_for_the_pages(self):
+        self.assertLess(search_routes.AT_ONCE, main.THREADS)
 
     def test_a_search_survives_a_database_that_cannot_be_written(self):
         with mock.patch.object(queries, "search_log_put",

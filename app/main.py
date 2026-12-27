@@ -23,6 +23,7 @@ from contextlib import asynccontextmanager
 
 import psycopg2
 import psycopg2.errors
+from anyio import to_thread
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
@@ -47,6 +48,11 @@ log = logging.getLogger("uvicorn.error")
 # ten seconds from a database that had to read them from the disk.
 SEARCH_WAIT = float(os.environ.get("SEARCH_WAIT", "20"))
 
+# How many requests are worked on at once. Starlette's own number is 40, which
+# searches waiting their turn could fill (app/routers/search.py AT_ONCE); a
+# thread that waits costs next to nothing.
+THREADS = 120
+
 DESCRIPTION = """
 A read API over city food subreddits: r/FoodNYC, and every other city
 that has a board (`/api/cities`). Every route takes `?subreddit=` and
@@ -64,6 +70,7 @@ Every score clicks through to the comments that produced it, at
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    to_thread.current_default_thread_limiter().total_tokens = THREADS
     # Fail at boot rather than on the first request, so a bad DATABASE_URL is
     # a crashed deploy instead of a site that 500s under load.
     open_pool()
