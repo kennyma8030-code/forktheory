@@ -43,6 +43,10 @@ STALE = 6 * 3600.0
 # and how long after that it may still be sent. A minute for a ranking, as the
 # rankings themselves are kept (queries.LEDGER_CACHE). The names and the
 # search's words are for matching as someone types.
+#
+# Nothing here holds a comment, and nothing that does may be added: one found
+# deleted must lose its link at once, not when this has been made again. The
+# pages about one restaurant are kept by app/pagecache.py, which knows.
 ROUTES = {
     "/api/cities": (60.0, STALE),
     "/api/facets": (60.0, STALE),
@@ -52,17 +56,9 @@ ROUTES = {
     "/api/ledger/pins": (60.0, STALE),
     "/api/boards": (60.0, STALE),
     "/api/boards/pins": (60.0, STALE),
-    "/api/feed": (60.0, 1800.0),
     "/api/names": (300.0, STALE),
     "/api/search/vocabulary": (300.0, STALE),
 }
-# The same for a restaurant's page and the parts of it named here, its
-# comments included. A comment can be deleted, so none is sent for long after.
-# The rest of what is under that address is left out: its picture is asked of
-# other sites, and again for whoever has the admin's token.
-PLACE = "/api/restaurants/"
-PLACE_PARTS = frozenset({"", "mentions", "voices", "similar"})
-PLACE_TIMES = (60.0, 1800.0)
 # An answer that could not be made again is not asked for by every request
 # that would have liked it, only every so often.
 RETRY = 5.0
@@ -102,9 +98,6 @@ class Keep:
     def times(self, path):
         """The path's (seconds until it is asked for again, seconds it may
         still be sent after that), or None for one that takes no part."""
-        if path.startswith(PLACE):
-            place, _, part = path[len(PLACE):].partition("/")
-            return PLACE_TIMES if place and part in PLACE_PARTS else None
         return self.routes.get(path)
 
     def find(self, key):

@@ -165,21 +165,17 @@ class SharedCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.routes.asked), 2)
 
     async def test_other_paths_and_writes_go_straight_through(self):
-        for path, method in (("/api/me", "GET"), ("/api/names", "POST"), ("/", "GET"), ("/api/restaurants/katzs/image", "GET")):
+        for path, method in (("/api/me", "GET"), ("/api/names", "POST"), ("/", "GET")):
             await ask(self.app, path, method=method, cookie="c")
             await ask(self.app, path, method=method, cookie="c")
-        self.assertEqual(len(self.routes.asked), 8)
+        self.assertEqual(len(self.routes.asked), 6)
         self.assertIn((b"cookie", b"c"), self.routes.asked[0]["headers"])
 
-    async def test_a_restaurants_answers_are_sent_late_for_less_long(self):
-        page = "/api/restaurants/katzs/mentions"
-        await ask(self.app, page)
-        self.now += 1859
-        self.assertEqual((await ask(self.app, page))["body"], BIG)
-        await settle()
-        self.routes.body = b'"new"'
-        self.now += 1861
-        self.assertEqual((await ask(self.app, page))["body"], b'"new"')
+    def test_nothing_that_holds_a_comment_is_kept(self):
+        # A comment found deleted has to lose its link at once.
+        for path in ("/api/restaurants/katzs", "/api/restaurants/katzs/mentions", "/api/restaurants/katzs/voices",
+                     "/api/feed", "/api/search/query", "/api/search/comments"):
+            self.assertIsNone(Keep().times(path), path)
 
     async def test_it_keeps_no_more_than_it_may(self):
         self.keep.limit = 4000
