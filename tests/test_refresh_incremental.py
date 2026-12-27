@@ -321,6 +321,21 @@ class When(Corpus):
         self.assertIsNotNone(self.refresh())
         self.assertEqual(self.q("select count(*) from pg_locks where locktype = 'advisory'"), [(0,)])
 
+    def test_the_view_for_reading_every_mention_has_the_same_ones(self):
+        self.sql("update mentions set schema_version = null where id % 7 = 0")
+        for version in ("v6", "legacy"):
+            self.sql("update extraction_settings set read_version = %s", version)
+            self.assertGreater(self.q("select count(*) from live_mentions")[0][0], 5, version)
+            for one, other in (("live_mentions", "live_mentions_whole"), ("live_mentions_whole", "live_mentions")):
+                self.assertEqual(self.q(f"select id from {one} except select id from {other}"), [], version)
+
+    def test_a_backfill_builds_everything_again(self):
+        self.talk("chicagofood", 8)
+        with mock.patch.object(refresh, "MANY", 3), mock.patch.object(refresh, "refresh_city") as city:
+            self.assertEqual(sorted(self.refresh()), sorted(CITIES))
+        city.assert_not_called()
+        self.assert_same()
+
     def test_reading_other_mentions_builds_everything_again(self):
         self.sql("update extraction_settings set read_version = 'legacy'")
         self.sql("""insert into mentions (comment_id, restaurant_raw, entity_key, model_version, prompt_hash, aspects)

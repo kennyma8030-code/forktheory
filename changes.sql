@@ -197,3 +197,19 @@ begin
       for each statement execute function note_all();
   end if;
 end $$;
+
+-- The raw tables only grow, so "a fifth of it is dead" comes months apart, and
+-- until then the pages new rows went to are not known to be all visible: a
+-- scan that could answer from an index alone fetches every row as well, which
+-- the count of a city's comments (score_board) does each day. A fiftieth
+-- instead, and at some 40 MB a second, so the visitors keep the disk.
+do $$
+declare t text;
+begin
+  foreach t in array array['comments', 'mentions', 'extraction_state', 'extract_chunks'] loop
+    continue when to_regclass(t) is null
+      or (select coalesce(reloptions::text, '') like '%autovacuum_vacuum_scale_factor%' from pg_class where oid = to_regclass(t));
+    execute format('alter table %I set (autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_insert_scale_factor = 0.02, '
+                   'autovacuum_analyze_scale_factor = 0.02, autovacuum_vacuum_cost_delay = 20)', t);
+  end loop;
+end $$;

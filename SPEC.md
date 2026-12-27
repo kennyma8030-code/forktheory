@@ -322,6 +322,40 @@ thread divisor already fights.
 deferred polarization work, though it describes the comment's reception rather
 than the restaurant's.
 
+### Keeping the scores up to date
+
+`refresh.py` owns this. Only `mentions` and the raw tables are truth; the
+scores are ordinary tables rebuilt from them, a city at a time.
+
+- **What changed is written down, not looked for.** Triggers (`changes.sql`)
+  leave a row in `score_changes`, in the same transaction, for every mention
+  added, edited or deleted, every comment read again, voted on, settled or
+  deleted, every merge, exclusion, cuisine label and list loaded, and every
+  summary, detail or picture (which no score reads, but the serving tables do).
+- **A refresh takes in only those** (`refresh.refresh_views`): it weighs the
+  changed mentions again, and the others of the same places, whose thread and
+  author discounts they move (`change_mentions`), then scores that city. The
+  poller asks every half hour; with nothing written down it is over at once.
+  New votes alone wait for the city's next refresh.
+- **Once a day for the decay** (`REFRESH_DECAY_HOURS`, 24), every city is
+  scored again though nothing in it changed, from `mention_weights` alone.
+  Decay moves no place past another in the same city by volume: every place
+  fades by the same factor. What a day moves is the pull of the city mean on
+  an aspect, and the mentions that leave a window (momentum's 14 to 365 days,
+  the rating's 365). @@DECAY@@
+- **A file that changed is built beside the live tables** (`refresh.apply_sql`,
+  every poller boot): in the schema `scoring_next`, then swapped in by one
+  transaction of a few milliseconds. `scoring_mentions.sql` is the only file
+  that reads the raw tables, so a change to a formula in `scoring.sql` or
+  `scoring_v2.sql` rebuilds from `mention_weights`. Changing what the board
+  reads (`live_mentions`, `read_version`) builds everything again.
+- **Same answer either way.** `tests/test_refresh_incremental.py` adds, edits,
+  deletes and merges at random and compares the tables, row by row, with the
+  materialized views they replaced (`tests/oracle_scoring`).
+- One refresh at a time, whoever asks (an advisory lock, `app/locks.py`). It
+  works in small transactions and can be stopped anywhere: the rows asking for
+  the work go only when the work is stored.
+
 ### Rating and recommenders (new, v6)
 
 Built in `scoring.sql` section 8 (`rating_params`, `rating_mentions`,

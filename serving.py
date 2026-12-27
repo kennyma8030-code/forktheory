@@ -46,7 +46,7 @@ SHARED_FILE = "serving.sql"
 # Plans are made for the values at hand, so `p_places is null or ...` costs
 # nothing when it is null and is an index scan when it is not.
 SETTINGS = {"max_parallel_workers_per_gather": "0", "work_mem": "64MB",
-            "maintenance_work_mem": "128MB", "plan_cache_mode": "force_custom_plan"}
+            "maintenance_work_mem": "128MB", "plan_cache_mode": "force_custom_plan", "jit": "off"}
 
 
 class Area:

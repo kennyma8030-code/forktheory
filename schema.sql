@@ -56,9 +56,6 @@ begin
   if to_regclass('comments_parent_idx') is null then
     create index comments_parent_idx on comments(parent_comment_id);
   end if;
-  if to_regclass('comments_root_idx') is null then
-    create index comments_root_idx on comments(root_comment_id);
-  end if;
   if to_regclass('comments_created_idx') is null then
     create index comments_created_idx on comments(created_utc);
   end if;

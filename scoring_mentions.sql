@@ -219,9 +219,32 @@ create table mention_weights (
   chain_id      text not null,
   author        text,
   constraint mention_weights_pk primary key (mention_id)
-);
+) with (autovacuum_vacuum_scale_factor = 0.05, autovacuum_analyze_scale_factor = 0.05);
 create index mention_weights_entity_idx on mention_weights(subreddit, entity_key);
 create index mention_weights_time_idx   on mention_weights(created_utc);
+
+
+-- live_mentions (schema.sql), for a reader of every one of them. The same rows,
+-- written as the two cases apart, of which one runs: that lets Postgres look
+-- all the hashes up at once, where the CASE has it ask for them one by one. A
+-- reader of a few mentions is worse off with this one: it reads the whole
+-- table for a place found by its name. A change to live_mentions belongs here
+-- as well (tests/test_refresh_incremental.py compares the two).
+create view live_mentions_whole as
+  select m.*
+  from mentions m
+  where (select read_version from extraction_settings) = 'v6'
+    and m.schema_version = 6
+    and m.comment_id is not null
+    and coalesce(m.kind, '') not in ('grocery', 'brand', 'venue', 'company', 'other')
+    and not coalesce(m.is_chain, false)
+    and exists (select 1 from extraction_state s
+                where s.item_id = m.comment_id and s.version = 'v6' and s.prompt_hash = m.prompt_hash)
+  union all
+  select m.*
+  from mentions m
+  where (select read_version from extraction_settings) is distinct from 'v6'
+    and m.schema_version is null;
 
 
 -- What the raw tables say of some mentions (p_ids) of one city, or with NULLs
@@ -266,7 +289,10 @@ language sql stable as $$
          -- every orphan in the subreddit into one giant pseudo-chain.
          coalesce(c.root_comment_id, c.id),
          c.author
-  from live_mentions m
+  -- One of the two is struck out when the statement is planned.
+  from (select * from live_mentions where p_ids is not null
+        union all
+        select * from live_mentions_whole where p_ids is null) m
   join comments c on c.id = m.comment_id
   join threads  t on t.id = c.thread_id
   where (p_city is null or c.subreddit = p_city)

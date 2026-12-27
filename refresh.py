@@ -70,10 +70,19 @@ TABLES = ("entity_alias", "mention_weights", "mention_resolution", "momentum_win
 DECAY_HOURS = float(os.environ.get("REFRESH_DECAY_HOURS", "24"))
 # Seconds between two cities, so the visitors' reads get the disk in between.
 PAUSE = float(os.environ.get("REFRESH_PAUSE_SECONDS", "2"))
-# Past this many changed mentions, building from the raw tables is cheaper
-# than looking each one up.
-MANY = 200_000
+# Past this many changes, building from the raw tables is cheaper than looking
+# each one up: a mention, its comment, thread and state are a page each, from
+# all over the disk.
+MANY = 60_000
 
+
+# How the swap waits for its moment: it gives up after half a second in the
+# queue for a table, before the readers queued behind it notice (and before
+# Postgres looks for a deadlock, whose victim could be one of them), and tries
+# again for twenty minutes. A build is too much work to throw away over one
+# slow page, so this is far more patient than db.LOCK_RETRY_WAITS.
+SWAP_LOCK_TIMEOUT = "500ms"
+SWAP_WAITS = (4,) * 300
 
 KINDS = {"r": "table", "v": "view", "m": "materialized view"}      # pg_class.relkind
 
@@ -208,7 +217,7 @@ def apply_sql(conn, verbose=True, force=False, waits=db.LOCK_RETRY_WAITS):
             print(f"  scoring SQL unchanged ({', '.join(SQL_FILES)}); nothing rebuilt", flush=True)
         apply_ask_views(conn, verbose)
         if serving.apply(conn, verbose):
-            serving.rebuild(conn, {}, verbose=verbose)
+            serving.rebuild(conn, {}, verbose=verbose, pause=PAUSE)
         return []
     began = time.time()
     with _only_one(conn):
@@ -218,7 +227,7 @@ def apply_sql(conn, verbose=True, force=False, waits=db.LOCK_RETRY_WAITS):
     apply_ask_views(conn, verbose)
     # The swap took along what the serving files had built on the old tables.
     serving.apply(conn, verbose, force=True, waits=waits)
-    serving.rebuild(conn, {}, verbose=verbose)
+    serving.rebuild(conn, {}, verbose=verbose, pause=PAUSE)
     serving.bump(conn, _cities(conn))
     return [name for name, _ in todo]
 
@@ -227,7 +236,8 @@ def _build(conn, todo, verbose, waits):
     """The build beside the live tables, and the swap (apply_sql)."""
     names = [name for name, _ in todo]
     # Noted before we start reading: these the build sees, later ones stay.
-    seen = [r[0] for r in db._read(conn, "select id from score_changes", ())]
+    _do(conn, "drop table if exists pg_temp.seen_changes",
+        "create temp table seen_changes as select id from score_changes")
 
     def say(what, began):
         if verbose:
@@ -245,8 +255,12 @@ def _build(conn, todo, verbose, waits):
                 _write_markers(cur, name, sql)
             db.with_lock_retry(conn, f"build {name}", run, waits)
             if name == "scoring_mentions.sql":
+                # Whole tables in order, joined in memory a part at a time: the
+                # planner would rather look a million comments up one by one,
+                # which is every page of them many times over from a cold disk.
                 _do(conn, "drop table if exists pg_temp.all_said",
-                    "create temp table all_said as select * from mention_base(null, null)", "analyze all_said")
+                    "create temp table all_said as select * from mention_base(null, null)", "analyze all_said",
+                    settings={**serving.SETTINGS, "enable_nestloop": "off", "work_mem": "32MB"})
                 say("read the mentions", began)
                 for (city,) in db._read(conn, "select distinct subreddit from all_said order by 1", ()):
                     _do(conn, ("select build_mentions(%s)", (city,)))
@@ -266,8 +280,11 @@ def _build(conn, todo, verbose, waits):
         _vacuum(conn, [r[0] for r in db._read(conn, """
             select format('%%I.%%I', nspname, relname) from pg_class c join pg_namespace n on n.oid = relnamespace
             where nspname = %s and relkind = 'r'""", (NEXT,))])
-        db.with_lock_retry(conn, "swap in the new scoring tables", lambda cur: _swap(cur, names, home), waits)
-        _do(conn, f"drop schema {NEXT} cascade", ("delete from score_changes where id = any(%s)", (seen,)))
+        # `waits` shorter than the usual is a caller in a hurry (a test).
+        db.with_lock_retry(conn, "swap in the new scoring tables", lambda cur: _swap(cur, names, home),
+                           SWAP_WAITS if waits == db.LOCK_RETRY_WAITS else waits, log=_now_and_then())
+        _do(conn, f"drop schema {NEXT} cascade",
+            "delete from score_changes c using seen_changes s where s.id = c.id", "drop table seen_changes")
     except BaseException:
         with contextlib.suppress(Exception):
             conn.rollback()
@@ -276,9 +293,21 @@ def _build(conn, todo, verbose, waits):
         raise
 
 
+def _now_and_then(every=15):
+    """A log for something tried again and again: the first line and every 15th."""
+    seen = []
+
+    def log(line):
+        seen.append(line)
+        if len(seen) % every == 1:
+            print(f"  {line.replace(db.LOCK_TIMEOUT, SWAP_LOCK_TIMEOUT)}", flush=True)
+    return log
+
+
 def _swap(cur, names, home):
     """Everything in NEXT takes the place of what has its name, or was made by
     the same files before, in `home`."""
+    cur.execute("select set_config('lock_timeout', %s, true)", (SWAP_LOCK_TIMEOUT,))
     cur.execute("""select c.relkind, c.relname from pg_class c
                    where c.relnamespace = to_regnamespace(%s) and c.relkind in ('r', 'v', 'm')
                      and (exists (select 1 from pg_class n where n.relnamespace = to_regnamespace(%s) and n.relname = c.relname)
@@ -435,9 +464,13 @@ class Noted:
     """The rows of score_changes as of now, by what they ask for and of which city."""
 
     def __init__(self, conn):
-        rows = db._read(conn, "select id, kind, subreddit, key from score_changes order by id", ())
+        # Counted first: a backfill leaves a million of them.
+        self.everything = db._read(conn, """
+            select coalesce(bool_or(kind = 'all'), false)
+                or count(distinct key) filter (where kind in ('mention', 'item')) > %s from score_changes""", (MANY,))[0][0]
+        rows = [] if self.everything else db._read(
+            conn, "select id, kind, subreddit, key from score_changes order by id", ())
         mentions = {int(r[3]) for r in rows if r[1] == "mention"}
-        self.everything = any(r[1] == "all" for r in rows) or len(mentions) > MANY
         self.urgent = set()     # cities to score again now
         self.ids = {}           # {city: mention ids to weigh again}
         self.names = {}         # {city: typed names to decide again; None for all}
@@ -447,7 +480,7 @@ class Noted:
         self.news_rows = {}     # {city: the rows the news is}
         self.deleted = set()    # mentions whose comment was deleted from Reddit
         self.moot = []          # rows about nothing that is left
-        if self.everything or not rows:
+        if not rows:
             return
         comments = sorted({r[3] for r in rows if r[1] in ("item", "score", "gone")})
         # Where each mention is, or was when it was last weighed.

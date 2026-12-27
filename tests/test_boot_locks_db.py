@@ -181,6 +181,25 @@ class ApplySql(pgtest.PgCase):
         self.assertEqual(self.q("select count(*) from pg_class where relnamespace = 'ask'::regnamespace"), [(9,)])
         self.assertEqual(quiet(refresh.apply_sql, self.conn), [])
 
+    def test_going_back_to_the_old_files_and_forward_again(self):
+        import scoring_compare
+        quiet(refresh.apply_sql, self.conn)
+        with open(os.path.join(ROOT, "migrations", "undo_incremental_scores.sql"), encoding="utf-8") as f:
+            undo = f.read()
+        with self.conn.cursor() as cur:
+            cur.execute(undo)
+        self.conn.commit()
+        self.assertEqual(self.q("select tgname from pg_trigger where tgname like 'note\\_%%' "
+                                "and tgname not like 'note\\_spend%%'"), [])
+        for name in ("scoring.sql", "scoring_v2.sql", "resolve.sql"):
+            with open(os.path.join(scoring_compare.HERE, "oracle_scoring", name), encoding="utf-8") as f, \
+                    self.conn.cursor() as cur:
+                cur.execute(f.read())
+            self.conn.commit()
+        self.assertEqual(self.q("select relkind::text from pg_class where relname = 'entity_leaderboard'"), [("m",)])
+        self.assertEqual(quiet(refresh.apply_sql, self.conn), list(refresh.SQL_FILES))
+        self.assertEqual(self.q("select relkind::text from pg_class where relname = 'entity_leaderboard'"), [("r",)])
+
     def test_the_board_never_disappears_mid_apply(self):
         quiet(refresh.apply_sql, self.conn)
         errors, reads, stop = [], [0], threading.Event()
