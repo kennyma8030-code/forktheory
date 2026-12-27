@@ -352,6 +352,13 @@ scores are ordinary tables rebuilt from them, a city at a time.
 - **Same answer either way.** `tests/test_refresh_incremental.py` adds, edits,
   deletes and merges at random and compares the tables, row by row, with the
   materialized views they replaced (`tests/oracle_scoring`).
+- **The tables the site reads follow each city** (`serving.py`). What each was
+  made from is kept per city (`serving_cities`): a city that fails stops no
+  other, and the site answers it from the plain queries until it is right
+  again. Scores somebody else moved are noticed by their time
+  (`scoring_clock`), and that city's tables are built whole by the next pass.
+- The extract-runner does not refresh (`--no-refresh`): it is deployed by
+  itself and may hold older scoring files. The poller takes its mentions in.
 - One refresh at a time, whoever asks (an advisory lock, `app/locks.py`). It
   works in small transactions and can be stopped anywhere: the rows asking for
   the work go only when the work is stored.

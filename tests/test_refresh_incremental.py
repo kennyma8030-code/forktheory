@@ -5,6 +5,7 @@ names, lists, whole cities, and time going by."""
 
 import datetime as dt
 import random
+import re
 import threading
 import os
 import tempfile
@@ -354,14 +355,24 @@ class When(Corpus):
 
     def test_a_serving_area_is_told_of_every_place_that_changed(self):
         asked = self.serve()
-        c, place = self.q("select comment_id, entity_key from mention_weights where subreddit = 'FoodNYC' limit 1")[0]
+        c, place = self.q("select comment_id, entity_key from mention_weights where subreddit = 'FoodNYC' "
+                          "order by mention_id desc limit 1")[0]
         votes, voted = self.q("select comment_id, entity_key from mention_weights where subreddit = 'FoodNYC' "
-                              "and entity_key <> %s limit 1", place)[0]
+                              "and entity_key <> %s and not was_deleted_later order by mention_id limit 1", place)[0]
         self.mention(c, "one more")
         self.sql("update comments set score = 77, score_settled = true where id = %s", votes)
         self.refresh()
         self.assertLessEqual({"one more", voted}, set(asked()["FoodNYC"]))
         self.assert_served()
+        # Marked deleted by hand, and a reply whose parent arrived late, which
+        # puts it into another chain.
+        self.sql("update comments set was_deleted_later = true where id = %s", votes)
+        self.assertEqual(self.refresh(), [])
+        self.assertIn(voted, asked()["FoodNYC"])
+        self.sql("update comments set root_comment_id = %s where id = %s", c, votes)
+        self.mention(c, "and another")
+        self.refresh()
+        self.assertIn(voted, asked()["FoodNYC"])
         self.sql("insert into alias_overrides (subreddit, entity_key, resolved_key) values ('FoodNYC', 'one more', %s)", place)
         self.refresh()
         self.assertLessEqual({"one more", place}, set(asked()["FoodNYC"]), "both sides of a merge")
@@ -407,8 +418,9 @@ class When(Corpus):
         self.assertIsNone(self.refresh(wait=False))
         threading.Timer(0.3, other.close).start()
         self.assertIsNotNone(self.refresh())
-        self.assertEqual(self.q("select count(*) from pg_locks where locktype = 'advisory' "
-                                "and database = (select oid from pg_database where datname = current_database())"), [(0,)])
+        # This database's: the cluster may run another suite beside this one.
+        self.assertEqual(self.q("select count(*) from pg_locks where locktype = 'advisory' and database = "
+                                "(select oid from pg_database where datname = current_database())"), [(0,)])
 
     def test_the_view_for_reading_every_mention_has_the_same_ones(self):
         self.sql("update mentions set schema_version = null where id % 7 = 0")
@@ -417,6 +429,23 @@ class When(Corpus):
             self.assertGreater(self.q("select count(*) from live_mentions")[0][0], 5, version)
             for one, other in (("live_mentions", "live_mentions_whole"), ("live_mentions_whole", "live_mentions")):
                 self.assertEqual(self.q(f"select id from {one} except select id from {other}"), [], version)
+
+    def test_a_live_mentions_from_before_the_last_columns(self):
+        """As in production: `select m.*` is written out on the day a view is
+        made, and mentions has had two columns added since."""
+        view = self.q("select pg_get_viewdef('live_mentions'::regclass)")[0][0]
+        self.sql("drop view live_mentions cascade; "
+                 "alter table mentions drop column better_than, drop column worse_than")
+        self.sql("create view live_mentions as " + re.sub(r",\s+(better|worse)_than\b", "", view))
+        self.sql("alter table mentions add column better_than jsonb, add column worse_than jsonb")
+        columns = "select count(*) from pg_attribute where attrelid = %s::regclass and attnum > 0 and not attisdropped"
+        self.assertEqual(self.q(columns, "live_mentions")[0][0], self.q(columns, "mentions")[0][0] - 2)
+        self.talk("FoodNYC", 5)
+        refresh.apply_sql(self.conn, verbose=False, force=True)
+        self.assert_same()
+        self.talk("chicagofood", 5)
+        self.refresh()
+        self.assert_same()
 
     def test_a_backfill_builds_everything_again(self):
         self.talk("chicagofood", 8)

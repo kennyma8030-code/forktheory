@@ -81,14 +81,16 @@ select
 
   -- The mention's opinion: the mean of the aspects it scored. An avoid
   -- instruction with no aspect attached is still a clear negative.
+  -- Added up in the order the aspects had as JSON: 0.1 + 0.2 - 0.3 is nothing
+  -- in one order and a hair below it in another, and below counts double.
   case when num_nonnulls(w.food, w.value, w.service, w.atmosphere, w.wait) = 0
        then case when w.is_negated then p.strong_neg end
        when w.is_negated
-       then -(coalesce(abs(w.food), 0) + coalesce(abs(w.value), 0) + coalesce(abs(w.service), 0)
-              + coalesce(abs(w.atmosphere), 0) + coalesce(abs(w.wait), 0))
+       then -(coalesce(abs(w.food), 0) + coalesce(abs(w.wait), 0) + coalesce(abs(w.value), 0)
+              + coalesce(abs(w.service), 0) + coalesce(abs(w.atmosphere), 0))
             / num_nonnulls(w.food, w.value, w.service, w.atmosphere, w.wait)
-       else (coalesce(w.food, 0) + coalesce(w.value, 0) + coalesce(w.service, 0)
-             + coalesce(w.atmosphere, 0) + coalesce(w.wait, 0))
+       else (coalesce(w.food, 0) + coalesce(w.wait, 0) + coalesce(w.value, 0)
+             + coalesce(w.service, 0) + coalesce(w.atmosphere, 0))
             / num_nonnulls(w.food, w.value, w.service, w.atmosphere, w.wait) end as opinion,
   case when num_nonnulls(w.food, w.value, w.service, w.atmosphere, w.wait) = 0
        then case when w.is_negated then p.strong_neg end
@@ -148,7 +150,7 @@ create table entity_leaderboard_v2 (
   trend_pct         int,
   rank_score        float8,
   constraint entity_leaderboard_v2_pk primary key (subreddit, entity_key)
-);
+) with (autovacuum_vacuum_scale_factor = 2, autovacuum_analyze_scale_factor = 2);
 
 -- Score one city, after score_board has. One pass over the city's mentions:
 -- first one row per (place, person), then one per place.
