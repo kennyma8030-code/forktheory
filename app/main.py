@@ -43,8 +43,9 @@ memory.keep_small()
 log = logging.getLogger("uvicorn.error")
 
 # How long a starting process waits for the cities' search data. All seven took
-# ten seconds from a database that had to read them from the disk.
-SEARCH_WAIT = float(os.environ.get("SEARCH_WAIT", "20"))
+# sixteen seconds, one after another (app/searchprep.py); until they are here
+# the process before this one serves.
+SEARCH_WAIT = float(os.environ.get("SEARCH_WAIT", "45"))
 
 DESCRIPTION = """
 A read API over city food subreddits: r/FoodNYC, and every other city
