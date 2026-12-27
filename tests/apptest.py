@@ -5,7 +5,6 @@ points the app's pool at it. Nothing here touches the network.
 """
 
 import io
-import os
 import unittest
 from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
@@ -81,10 +80,6 @@ def in_use():
 class AppCase(unittest.TestCase):
     """One seeded database per class; the app's pool pointed at it."""
 
-    # Whether the lists are answered from their packs, looked at afresh for
-    # every request (app/lists.py).
-    from_memory = os.environ.get("TEST_LISTS") == "memory"
-
     @classmethod
     def setUpClass(cls):
         if not pgtest.URL:
@@ -113,16 +108,11 @@ class AppCase(unittest.TestCase):
         queries.BOARD_ORDER.clear()
         hoods.forget()
         narrow.forget()
+        # Nothing starts the lists' keeper here, so they are asked for from
+        # the scoring views, as on a database without packs; from memory they
+        # are tested in test_app_lists.py, which loads them itself.
         lists.STORE.forget()
-        # The lists are asked for from the scoring views here, as on a
-        # database without packs, unless a class says otherwise
-        # (test_app_lists.py): nothing has started their keeper.
-        lists.STORE.eager = self.from_memory
-        try:
-            return super().run(result)
-        finally:
-            lists.STORE.eager = False
-            lists.STORE.forget()
+        return super().run(result)
 
     def tearDown(self):
         appdb.close_pool()

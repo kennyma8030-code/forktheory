@@ -69,8 +69,8 @@ class MemoryCase(AppCase):
         where = mock.patch.dict(geo._LOCATIONS, WHERE)
         where.start()
         self.addCleanup(where.stop)
-        lists.STORE.eager = False
         lists.STORE.forget()
+        self.addCleanup(lists.STORE.forget)
 
     def load(self):
         lists.STORE.check()

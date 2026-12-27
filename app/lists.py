@@ -130,9 +130,6 @@ class Store:
         self.views = {}             # view -> populated, for /healthz
         self.seen_at = None         # when the database last answered (monotonic)
         self.error = None
-        # For tests: look at the database before every answer, instead of
-        # from a thread, so that what a test has written is there.
-        self.eager = False
         self._cuts = {}             # hash of a summary -> its brief
         self._beside_mark = None
         self._beside_at = None
@@ -286,7 +283,7 @@ class Store:
         """Read the small tables again if they have changed."""
         mark = _written(conn, BESIDE)
         at = self._beside_at
-        due = at is None or self.eager or now - at >= BESIDE_AT_LEAST or (
+        due = at is None or now - at >= BESIDE_AT_LEAST or (
             mark != self._beside_mark and now - at >= BESIDE_EVERY)
         if not due:
             return False
@@ -344,12 +341,10 @@ class Store:
     # -------------------------------------------------------------- asking it
     def feed(self, sub):
         """The first page of a city's feed, or None where it is not held."""
-        return None if not ON or self.eager else self.feeds.get(sub)
+        return self.feeds.get(sub) if ON else None
 
     def city(self, sub):
         """The city's pack, or None where the views must answer."""
-        if self.eager:
-            self.check()
         return None if not ON or self._ahead else self.cities.get(sub)
 
     def about(self, sub):
@@ -653,7 +648,7 @@ def cities():
 
 def health():
     """/healthz from memory, or None where the lists are not held."""
-    if not ON or not STORE.whole or not STORE.views or STORE.eager:
+    if not ON or not STORE.whole or not STORE.views:
         return None
     ready = STORE.views.get("entity_leaderboard", False)
     return Health(status="ok" if ready and not STORE.error else "degraded", database=STORE.error is None,
@@ -669,5 +664,5 @@ def serve(request, sub, make, keep=True):
     is only right this minute, or that one reader in thousands asks for."""
     if not ON:
         return None
-    answer = ANSWERS.make(key_of(request.scope), make, sub) if keep and not STORE.eager else make()
+    answer = ANSWERS.make(key_of(request.scope), make, sub) if keep else make()
     return answer.response(request.headers) if answer else answer

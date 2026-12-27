@@ -455,7 +455,7 @@ are answered by the web process itself, not by a query. After each refresh
 worker loads them at boot and whenever a newer one is there (it looks every
 five seconds, from a thread of its own), and ranks in Python
 (`app/lists.py`, `app/pack.py`). It is a **cache**, like every score:
-dropping the tables loses only the time to build them, about ten seconds.
+dropping the tables loses only the time to build them, half a minute.
 
 * **The definitions stay in SQL.** What a pack holds comes from the scoring
   views. Only the counting, ordering and filtering that a request asks for is
