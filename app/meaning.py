@@ -44,6 +44,7 @@ TAG_PEOPLE = 2
 # A place is taken for closed when three say so and they are a third of all
 # who wrote since. Of 63 judged pairs with such a place one was a good answer. TUNE
 GONE_PEOPLE, GONE_SHARE, GONE_SURE = 3, .3, .5
+TELLING = .67            # the middle place over all seven cities
 SEEMS_SHARE = .15        # TUNE: of the people who tag a place, for its price
 LATE_SHARE = .04         # TUNE: few say "late night" even of a place open until four
 TAG_SHARE = 0.10
@@ -65,34 +66,15 @@ def fold(text):
 
 # --- reading the facts (the refresh job) --------------------------------------
 
-def extra_rows(conn, sub, fetch_all, fetch_value):
-    """What Meaning needs beyond queries.vocab_* and the tags and dishes of
-    each place (`term_places`), as plain JSON:
+def extra_rows(conn, sub, said, fetch_all, fetch_value):
+    """What Meaning needs beyond the vocabulary's rows and the tags and dishes
+    of each place, as plain JSON:
 
-    hoods    {entity_key: {hint: people}}, lower case
-    tagged   {entity_key: people who gave it any tag}
     price    {entity_key: 1 to 4}, the researched tier
     hours    {entity_key: its week}, as load_details.py checked it
     pinned   {entity_key: neighborhood}, from place_labels
     closed   {entity_key: [people who call it closed, people who wrote since]}
     """
-    person = "coalesce(nullif(w.author, '[deleted]'), w.comment_id)"
-    tagged = {r["entity_key"]: r["n"] for r in fetch_all(conn, f"""
-        select w.entity_key, count(distinct {person})::int as n
-        from mention_weights w
-        join mentions m on m.id = w.mention_id
-        where w.subreddit = %s and jsonb_typeof(m.tags) = 'array' and m.tags <> '[]'::jsonb
-        group by 1
-    """, (sub,))}
-    placed = {}
-    for r in fetch_all(conn, f"""
-        select w.entity_key, lower(m.neighborhood_hint) as hint, count(distinct {person})::int as n
-        from mention_weights w
-        join mentions m on m.id = w.mention_id
-        where w.subreddit = %s and m.neighborhood_hint is not null
-        group by 1, 2
-    """, (sub,)):
-        placed.setdefault(r["entity_key"], {})[r["hint"]] = r["n"]
     price, hours, pinned = {}, {}, {}
     if fetch_value(conn, "select to_regclass('restaurant_details') is not null", default=False):
         for r in fetch_all(conn, """
@@ -109,26 +91,30 @@ def extra_rows(conn, sub, fetch_all, fetch_value):
             where subreddit = %s and neighborhood is not null
         """, (sub,)):
             pinned[r["name_key"]] = r["neighborhood"]
-    # Who calls a place closed for good, and how many wrote about it since
-    # the first quarter of them did: a place that moved or came back is
-    # written about as ever.
-    closed = {r["entity_key"]: [r["closed"], r["since"]] for r in fetch_all(conn, f"""
-        with said as (
-            select w.entity_key, w.created_utc, {person} as person, m.status = 'closed' as shut
-            from mention_weights w
-            join mentions m on m.id = w.mention_id
-            where w.subreddit = %s
-        ), first as (
-            select entity_key, percentile_disc(.25) within group (order by created_utc) as at
-            from said where shut group by 1 having count(distinct person) >= 2
-        )
-        select s.entity_key, count(distinct s.person) filter (where s.shut)::int as closed,
-               count(distinct s.person) filter (where s.created_utc >= f.at)::int as since
-        from said s
-        join first f using (entity_key)
-        group by 1
-    """, (sub,))}
-    return {"hoods": placed, "tagged": tagged, "price": price, "hours": hours, "pinned": pinned, "closed": closed}
+    return {"price": price, "hours": hours, "pinned": pinned, "closed": _closed(said) if said is not None else {}}
+
+
+def _closed(said):
+    """Who calls a place closed for good, and how many wrote about it since
+    the first quarter of them did: a place that moved or came back is written
+    about as ever. `said` is serving_search.Said; without it (a vocabulary
+    built inside a request) nothing is taken for closed."""
+    import numpy as np
+    on = said.place >= 0
+    place, person, at, shut = said.place[on], said.person[on], said.at[on], said.status[on] == 1
+    out = {}
+    order = np.argsort(place, kind="stable")
+    place, person, at, shut = place[order], person[order], at[order], shut[order]
+    for p in np.unique(place[shut]):
+        a, b = np.searchsorted(place, p), np.searchsorted(place, p, side="right")
+        who, when, says = person[a:b], at[a:b], shut[a:b]
+        closers = len(np.unique(who[says]))
+        if closers >= 2:
+            # The first quarter, as percentile_disc has it.
+            times = np.sort(when[says])
+            since = times[max(0, -(-len(times) // 4) - 1)]
+            out[said.keys[p]] = [closers, int(len(np.unique(who[when >= since])))]
+    return out
 
 
 # --- areas --------------------------------------------------------------------
@@ -169,14 +155,21 @@ class Meaning:
     as commenters wrote it. Without it only the official labels say what a
     place serves."""
 
-    def __init__(self, sub, places, extra, term_places=None):
+    def __init__(self, sub, rows, term_places=None):
+        places, extra = rows["places"], rows.get("extra") or {}
         self.sub = sub
         self.people = {p["entity_key"]: p["people"] or 0 for p in places}
         self.chains = frozenset(p["entity_key"] for p in places if p.get("is_chain"))
-        self._term_places = term_places or (lambda kind, term: [])
-        self.tagged = extra.get("tagged") or {}
+        if term_places is None:
+            # Without the city's search data (its first build has not run) the
+            # cuisine tags the vocabulary counts itself are still known.
+            tags = collections.defaultdict(list)
+            for r in rows.get("tags") or []:
+                tags[fold(r["term"])].append((r["entity_key"], r["n"]))
+            term_places = lambda term: tags.get(term, ())
+        self._term_places = term_places
         self._cuisines(places)
-        self._areas(places, extra)
+        self._areas(places, rows["areas"], extra)
         self.price = {k: v for k, v in (extra.get("price") or {}).items() if k in self.people}
         self.hours = {k: v for k, v in (extra.get("hours") or {}).items() if k in self.people}
         self.diets = {name: self._tagged(tags) | self._labelled(places, labels)
@@ -205,7 +198,7 @@ class Meaning:
                 out.append("-".join(parts))
         return out + {"xian": ["xi'an"], "crepes": ["crêpes"], "doner": ["döner"]}.get(word, [])
 
-    def counted(self, words, kinds=("tag", "dish")):
+    def counted(self, words):
         """{place: people} for the best-used of `words` at each place: one
         person saying both "thai" and "thai food" is one person, and which
         words are one person's is not known here, so the largest count is the
@@ -213,17 +206,18 @@ class Meaning:
         out = {}
         for w in words:
             for s in self._spellings(w):
-                for kind in kinds:
-                    for key, n in self._term_places(kind, s):
-                        if n > out.get(key, 0) and key in self.people:
-                            out[key] = n
+                for key, n in self._term_places(s):
+                    if n > out.get(key, 0) and key in self.people:
+                        out[key] = n
         return out
 
     def _tagged(self, words, share=TAG_SHARE):
-        """The places enough people described with one of `words`."""
+        """The places enough people described with one of `words`, as a share
+        of the people who say what a place is: two in three of those who bring
+        one up do."""
         out = set()
         for key, n in self.counted(words).items():
-            of = max(self.tagged.get(key, 0), n)
+            of = max(TELLING * self.people[key], n)
             if (n >= TAG_PEOPLE and n >= share * of) or n >= ALONE_SHARE * of:
                 out.add(key)
         return frozenset(out)
@@ -255,7 +249,7 @@ class Meaning:
 
     # --- areas
 
-    def _areas(self, places, extra):
+    def _areas(self, places, hints, extra):
         sub, aliases, labels = self.sub, dict(lexicon.AREA_ALIASES.get(self.sub, {})), {}
         if sub == subreddits.HOME:
             for name, others in neighborhoods.NEIGHBORHOODS.items():
@@ -265,12 +259,11 @@ class Meaning:
                     if fold(o) not in lexicon.LANDMARKS[sub] and fold(o) != fold(name):
                         aliases.setdefault(fold(o), fold(name))
         votes, said = collections.defaultdict(collections.Counter), collections.Counter()
-        for key, hints in (extra.get("hoods") or {}).items():
-            if key not in self.people:
-                continue
-            for hint, n in hints.items():
-                for f in {aliases.get(f, f) for f in _hint_parts(hint)}:
-                    votes[key][f] += n
+        for r in hints:
+            key = r["entity_key"]
+            if key in self.people:
+                for f in {aliases.get(f, f) for f in _hint_parts(r["term"])}:
+                    votes[key][f] += r["n"]
         for v in votes.values():
             said.update(v)
         pinned = hoods.lookup(None, sub, None) if sub == subreddits.HOME else extra.get("pinned") or {}

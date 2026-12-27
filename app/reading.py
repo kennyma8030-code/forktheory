@@ -133,6 +133,7 @@ class Reading:
     fixed: list = field(default_factory=list)        # (typed, read as)
     unknown: list = field(default_factory=list)      # words nothing knew
     no_data: list = field(default_factory=list)
+    notes: list = field(default_factory=list)        # what the page says about a filter on a thin fact
 
 
 # --- spelling -----------------------------------------------------------------
@@ -217,6 +218,10 @@ class Speller:
 CITY_WORDS = frozenset(("los angeles", "san diego", "new york", "austin", "denver", "chicago", "toronto"))
 
 
+AREA_KNOWN = 3               # TUNE: places an area on a list of areas has to have
+AREA_SAID = 8                # TUNE: and one only commenters name
+
+
 class Lexicon:
     """One city's words in the shape read() looks them up in. Made once from
     the vocabulary (search.Vocabulary) and its Meaning."""
@@ -258,7 +263,7 @@ class Lexicon:
         for f, area in meaning.area_words.items():
             keys, words = meaning.areas[area], f.split()
             t = self.term(f)
-            if len(keys) < (3 if meaning.area_label[area] != area else 8) or words[0] in _EDGE or re.fullmatch(r"\d+(st|nd|rd|th)?", f) \
+            if len(keys) < (AREA_KNOWN if meaning.area_label[area] != area else AREA_SAID) or words[0] in _EDGE or re.fullmatch(r"\d+(st|nd|rd|th)?", f) \
                     or all(w in CHATTER for w in words) and f not in CITY_WORDS:
                 continue
             if t is not None and t.kind == "tag" and t.n > len(keys):
@@ -887,6 +892,26 @@ def _settle(r, m, out):
         keys = f[2].difference(*ruled_out) if now is None else (now & f[2]).difference(*ruled_out)
         if len(keys) >= ENOUGH:
             r.include.append(f)
+    _say(r, m)
+
+
+def _say(r, m):
+    """A sentence for each fact the site has for only some places, so that a
+    list kept by one does not pass for all there is."""
+    def share(known):
+        n = sum(1 for k in known if k in m.people and m.people[k] >= 5)
+        of = max(1, sum(1 for v in m.people.values() if v >= 5))
+        return f"known for {max(1, round(100 * n / of))}% of places here" if n else ""
+    hours, price = share(m.hours), share(m.price)
+    kinds = {k for k, _, _ in r.include}
+    if "hours" in kinds:
+        r.notes.append(f"Opening hours are {hours or 'not known here'}, and only places known or said to be open then are listed.")
+    elif any(k == "hours" for k, _, _ in r.exclude):
+        r.notes.append(f"Opening hours are {hours}. Those known to be closed then are left out, the rest may be." if hours
+                       else "Opening hours are not known here, so any of these may be closed then.")
+    if any(k == "price" for k, _, _ in r.exclude):
+        r.notes.append(f"Prices are {price}. For the rest this goes by what commenters say." if price
+                       else "Prices are not known here, so this goes by what commenters say.")
 
 
 def _text(out, units, lx):

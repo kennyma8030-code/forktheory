@@ -23,7 +23,7 @@ from apptest import AppCase
 
 import embedding
 import subreddits
-from app import geo, parse, queries, search
+from app import geo, meaning, parse, queries, reading, search
 from app.search import Filter, Term, Vocabulary
 
 
@@ -40,9 +40,26 @@ def vocab():
              "peter luger": "peter luger", "peter lugers": "peter luger", "katzs": "katzs"}
     labels = {"lilia": "Lilia", "via carota": "Via Carota", "lucali": "Lucali",
               "peter luger": "Peter Luger Steak House", "katzs": "Katz's Delicatessen"}
-    return Vocabulary(sub=subreddits.HOME, version=1,
-                      terms={"cuisine": cuisines, "area": areas, "tag": tags, "dish": dishes},
-                      names=names, labels=labels, boroughs=["Brooklyn", "Manhattan"])
+    v = Vocabulary(sub=subreddits.HOME, version=1,
+                   terms={"cuisine": cuisines, "area": areas, "tag": tags, "dish": dishes},
+                   names=names, labels=labels, boroughs=["Brooklyn", "Manhattan"])
+    places = [{"entity_key": k, "people": 50, "aliases": [], "official_name": None, "is_chain": False,
+               "cuisine": next((t.label for t in cuisines.values() if k in t.keys), None),
+               "boroughs": ["Brooklyn"] if k in areas["brooklyn"].keys else ["Manhattan"]} for k in labels]
+    v.reader = reading.Lexicon(v, meaning.Meaning(v.sub, {"places": places, "areas": [
+        {"entity_key": "via carota", "term": "west village", "n": 9}]}))
+    return v
+
+
+def few(case):
+    """A cuisine with fewer places than reading.FEW becomes words, and every
+    cuisine of these small cities has fewer. The real Katz's is pinned to a
+    neighborhood by the files in app/data; the one of these tests is not."""
+    for p in (mock.patch.multiple(reading, FEW=1, AREA_KNOWN=1, AREA_SAID=1),
+              mock.patch.object(meaning.hoods, "lookup", return_value={}),
+              mock.patch.object(meaning.geo, "pins", return_value={})):
+        p.start()
+        case.addCleanup(p.stop)
 
 
 def answer(search_text="", include=(), exclude=(), no_data=(), hard=False):
@@ -71,57 +88,36 @@ class Words(unittest.TestCase):
         self.assertEqual(search.normalize("  Not   Italian?? "), "not italian??")
 
 
-class Segment(unittest.TestCase):
-    def seg(self, q):
-        return search.segment(q, vocab())
+class ReadQuery(unittest.TestCase):
+    """What the reader's findings become (the reading itself is
+    tests/test_app_reading.py)."""
 
-    def test_filters_and_filler_need_no_model(self):
-        p, left = self.seg("best pizza in Brooklyn")
-        self.assertEqual(left, [])
-        self.assertEqual(kinds(p.include), [("cuisine", "Pizza"), ("area", "Brooklyn")])
-        self.assertEqual(p.search_text, "")
+    def setUp(self):
+        few(self)
 
-    def test_known_words_that_are_not_filters_become_the_text(self):
-        p, left = self.seg("romantic italian for date night")
-        self.assertEqual(left, [])
-        self.assertEqual(kinds(p.include), [("cuisine", "Italian")])
-        self.assertEqual(p.search_text, "romantic for date night")
+    def read(self, q):
+        return search.read_query(q, vocab())[0]
 
-    def test_longest_phrase_wins(self):
-        # "west" alone is a known word too; the area must still be found.
-        p, left = self.seg("west village")
-        self.assertEqual(kinds(p.include), [("area", "west village")])
-        self.assertEqual((p.search_text, left), ("", []))
-
-    def test_filler_inside_a_known_phrase_is_part_of_it(self):
-        p, left = self.seg("salt and pepper shrimp")
-        self.assertEqual((p.search_text, left), ("salt and pepper shrimp", []))
-
-    def test_plurals(self):
-        self.assertEqual(self.seg("bagel")[0].search_text, "bagel")
-        self.assertEqual(kinds(self.seg("steakhouses")[0].include), [("cuisine", "Steakhouse")])
-
-    def test_a_word_that_changes_meaning_is_left_over(self):
-        # No cue-word list: "not" is simply not vocabulary, so the model is asked.
-        for q in ("not italian", "anything but pizza", "pizza without the wait"):
-            self.assertTrue(self.seg(q)[1], q)
+    def test_filters_and_what_to_embed(self):
+        p = self.read("romantic itallian in Brooklyn")
+        self.assertEqual(kinds(p.include), [("cuisine", "Italian"), ("area", "Brooklyn")])
+        # The whole query, the slip put right.
+        self.assertEqual((p.search_text, p.embed_text), ("romantic", "romantic italian in Brooklyn"))
 
     def test_a_name_is_a_restaurant_filter(self):
-        p, left = self.seg("Peter Luger's")
-        self.assertEqual(left, [])
+        p = self.read("Peter Luger's")
         self.assertEqual(kinds(p.include), [("restaurant", "Peter Luger Steak House")])
-        self.assertEqual(p.include[0].keys, frozenset({"peter luger"}))
+        self.assertEqual((p.include[0].keys, p.drop), (frozenset({"peter luger"}), frozenset()))
 
-    def test_a_name_with_a_known_word_stays_a_description(self):
-        v = vocab()
-        v.names["pizza loves emily"] = "pizza loves emily"
-        p, left = search.segment("pizza loves emily", v)
-        self.assertEqual(left, ["loves", "emily"])
-        self.assertEqual(kinds(p.include), [("cuisine", "Pizza")])
+    def test_the_place_a_query_is_like_is_left_out_and_said(self):
+        p = self.read("like via carota but in brooklyn")
+        self.assertEqual((p.similar, p.include[0].kind), ("via carota", "area"))
+        self.assertIn("via carota", search._filters(p)[1])
+        self.assertIn("Places like Via Carota", p.notes[0])
 
     def test_only_filler_is_the_whole_board(self):
-        p, left = self.seg("best restaurants in nyc")
-        self.assertEqual((p.search_text, p.include, left), ("", [], []))
+        p = self.read("best restaurants in nyc")
+        self.assertEqual((p.search_text, p.include, p.exclude), ("", [], []))
 
 
 class Resolve(unittest.TestCase):
@@ -174,6 +170,7 @@ class Understand(unittest.TestCase):
     cache's table reads as absent."""
 
     def setUp(self):
+        few(self)
         search.forget()
         down = mock.patch.object(search, "connection", side_effect=psycopg2.OperationalError("no db"))
         down.start()
@@ -185,25 +182,25 @@ class Understand(unittest.TestCase):
                 mock.patch.object(parse, "BASE_URL", api.base_url):
             return search.understand(subreddits.HOME, q, mode, vocab(), caller)
 
-    def test_fast_never_calls_and_never_half_filters(self):
+    def test_fast_never_calls_and_answers_with_what_code_read(self):
         with says(answer()) as api:
-            p = self.ask(api, "not italian", mode="fast")
+            p = self.ask(api, "blorptown not italian", mode="fast")
             self.assertEqual(api.requests, [])
-        self.assertEqual((p.source, p.needs_model, p.search_text, p.include, p.exclude),
-                         ("unparsed", True, "not italian", [], []))
+        self.assertEqual((p.source, p.needs_model, p.include, kinds(p.exclude)),
+                         ("unparsed", True, [], [("cuisine", "Italian")]))
 
     def test_fast_without_a_model_to_ask_asks_for_no_second_pass(self):
         # No key: mode=full could read no more than this, so the browser is
         # not sent back for it.
         with mock.patch.dict(os.environ, {parse.KEY_VAR: ""}):
-            p = search.understand(subreddits.HOME, "not italian", "fast", vocab(), "x")
-        self.assertEqual((p.source, p.needs_model, p.search_text, p.include),
-                         ("fallback", False, "not italian", []))
+            p = search.understand(subreddits.HOME, "blorptown not italian", "fast", vocab(), "x")
+        self.assertEqual((p.source, p.needs_model, kinds(p.exclude)),
+                         ("vocabulary", False, [("cuisine", "Italian")]))
 
     def test_fast_answers_from_a_reading_already_kept(self):
         with says(answer("romantic", exclude=[("cuisine", "Italian")])) as api:
-            self.ask(api, "romantic but not italian")
-            p = self.ask(api, "Romantic but not Italian", mode="fast")
+            self.ask(api, "blorptown romantic but not italian")
+            p = self.ask(api, "Blorptown romantic but not Italian", mode="fast")
             self.assertEqual(len(api.requests), 1)
         self.assertEqual((p.source, p.needs_model, kinds(p.exclude)),
                          ("cache", False, [("cuisine", "Italian")]))
@@ -216,8 +213,8 @@ class Understand(unittest.TestCase):
 
     def test_the_model_reads_what_is_left_and_the_answer_is_kept(self):
         with says(answer("romantic", exclude=[("cuisine", "Italian")])) as api:
-            p = self.ask(api, "Romantic but NOT italian")
-            again = self.ask(api, "romantic  but not Italian")
+            p = self.ask(api, "Blorptown romantic but NOT italian")
+            again = self.ask(api, "blorptown romantic  but not Italian")
             self.assertEqual(len(api.requests), 1)
             sent = api.requests[0]
         self.assertEqual((p.source, again.source), ("model", "cache"))
@@ -226,7 +223,7 @@ class Understand(unittest.TestCase):
         # The request: the query as data in its tag, the labels in the
         # instructions, a strict schema, and nothing that slows it down.
         self.assertEqual(sent["messages"], [{"role": "user",
-                                             "content": "<query>romantic but not italian</query>"}])
+                                             "content": "<query>blorptown romantic but not italian</query>"}])
         self.assertIn("Cuisine labels: Italian, Pizza, Steakhouse", sent["system"][0]["text"])
         self.assertIn("Boroughs: Brooklyn, Manhattan", sent["system"][0]["text"])
         self.assertNotIn("romantic", sent["system"][0]["text"].split("Cuisine labels:")[1])
@@ -234,16 +231,11 @@ class Understand(unittest.TestCase):
         self.assertEqual(sent["model"], parse.MODEL)
         self.assertNotIn("thinking", sent)
 
-    def test_without_a_key_the_whole_query_is_the_text(self):
-        with mock.patch.dict(os.environ, {parse.KEY_VAR: ""}):
-            p = search.understand(subreddits.HOME, "not italian", "full", vocab(), "x")
-        self.assertEqual((p.source, p.needs_model, p.search_text), ("fallback", False, "not italian"))
-
     def test_a_failed_call_falls_back_and_is_not_kept(self):
         with fake.FakeAnthropic(answer=lambda p: fake.error(529, "overloaded_error")) as api:
-            p = self.ask(api, "not italian")
+            p = self.ask(api, "blorptown not italian")
             self.assertEqual(len(api.requests), 1)       # one attempt, no retry
-            self.ask(api, "not italian")
+            self.ask(api, "blorptown not italian")
             self.assertEqual(len(api.requests), 2)
         self.assertEqual(p.source, "fallback")
 
@@ -251,12 +243,12 @@ class Understand(unittest.TestCase):
         for stop in ("refusal", "max_tokens"):
             search.forget()
             with fake.FakeAnthropic(answer=lambda p: (200, fake.message("{", stop=stop))) as api:
-                self.assertEqual(self.ask(api, "not italian").source, "fallback", stop)
+                self.assertEqual(self.ask(api, "blorptown not italian").source, "fallback", stop)
 
     def test_model_calls_are_capped_per_caller(self):
         with says(answer("x")) as api, mock.patch.object(search, "MODEL_CALLS", search.Window([(2, 60)])):
-            sources = [self.ask(api, f"zzz{i} italian").source for i in range(3)]
-            other = self.ask(api, "zzz9 italian", caller="5.6.7.8").source
+            sources = [self.ask(api, f"{w} italian").source for w in ("blorptown", "grivvelish", "snorptag")]
+            other = self.ask(api, "quaxomund italian", caller="5.6.7.8").source
         self.assertEqual((sources, other), (["model", "model", "fallback"], "model"))
 
     def test_the_prompt_hash_moves_with_the_labels(self):
@@ -630,38 +622,38 @@ class KeptParses(unittest.TestCase):
         v = vocab()
         with mock.patch.object(parse, "system_prompt", wraps=parse.system_prompt) as built:
             for _ in range(3):
-                p = self.fast("not italian", v)
-            self.fast("not pizza", v)
+                p = self.fast("blorptown not italian", v)
+            self.fast("blorptown not pizza", v)
             self.assertEqual(built.call_count, 1)
         self.assertEqual((p.source, p.needs_model), ("unparsed", True))
         self.assertEqual(self.get.call_count, 2)        # once a query, not once a request
         # Not for good: the other worker may keep one.
         later = time.monotonic() + search.MISS_TTL + 1
         with mock.patch.object(search.time, "monotonic", return_value=later):
-            self.fast("not italian", v)
+            self.fast("blorptown not italian", v)
         self.assertEqual(self.get.call_count, 3)
 
     def test_the_full_pass_always_looks(self):
         v = vocab()
-        self.fast("not italian", v)
-        key = (subreddits.HOME, "not italian", parse.MODEL, v.prompt()[1])
+        self.fast("blorptown not italian", v)
+        key = (subreddits.HOME, "blorptown not italian", parse.MODEL, v.prompt()[1])
         self.assertIsNone(search._kept(key))
         self.assertEqual(self.get.call_count, 2)
 
     def test_a_parse_kept_meanwhile_ends_the_miss(self):
         v = vocab()
-        self.fast("not italian", v)
-        key = (subreddits.HOME, "not italian", parse.MODEL, v.prompt()[1])
+        self.fast("blorptown not italian", v)
+        key = (subreddits.HOME, "blorptown not italian", parse.MODEL, v.prompt()[1])
         search._remember(key, answer(exclude=[("cuisine", "Italian")]))
-        p = self.fast("not italian", v)
+        p = self.fast("blorptown not italian", v)
         self.assertEqual((p.source, p.needs_model), ("cache", False))
 
     def test_a_busy_pool_is_a_miss_and_not_a_failure(self):
         from app.db import PoolTimeout
         v = vocab()
         with mock.patch.object(search, "connection", side_effect=PoolTimeout("busy")) as taken:
-            p = self.fast("not italian", v)
-            self.fast("not italian", v)
+            p = self.fast("blorptown not italian", v)
+            self.fast("blorptown not italian", v)
             self.assertEqual(taken.call_count, 1)
         self.assertEqual((p.source, p.needs_model), ("unparsed", True))
 
@@ -703,6 +695,7 @@ class SearchCase(AppCase):
             super().setUpClass()
 
     def setUp(self):
+        few(self)
         search.forget()
         for name, value in (("TERM_MIN", 1), ("AREA_MIN", 1)):
             p = mock.patch.object(search, name, value)
@@ -806,7 +799,10 @@ class Endpoint(SearchCase):
         body = self.get("italian in manhattan")
         self.assertEqual(self.keys(body), ["abc"])
         self.assertEqual([c["comment_id"] for c in body["items"][0]["comments"]], ["t1_c4"])
-        self.assertEqual(self.get("pizza in manhattan")["items"], [])
+        # Katz's has no official borough, but commenters put it on the Lower
+        # East Side, which is in Manhattan.
+        self.assertEqual(self.keys(self.get("pizza in manhattan")), ["katzs"])
+        self.assertEqual(self.get("italian in brooklyn")["items"], [])
 
     def test_a_name_is_that_place(self):
         body = self.get("Katz's")
@@ -818,30 +814,26 @@ class Endpoint(SearchCase):
                 mock.patch.dict(os.environ, {parse.KEY_VAR: "sk-test"}), \
                 mock.patch.object(parse, "BASE_URL", api.base_url), \
                 mock.patch.object(search, "_embed", side_effect=embedding.EmbedError("no key")):
-            fast = self.get("not pizza", mode="fast")
-            full = self.get("not pizza")
-            again = self.get("NOT  pizza")
+            fast = self.get("blorptown not pizza", mode="fast")
+            full = self.get("blorptown not pizza")
+            again = self.get("Blorptown NOT  pizza")
             self.assertEqual(len(api.requests), 1)
         self.assertEqual((fast["source"], fast["needs_model"], fast["parse"]["exclude"]),
-                         ("unparsed", True, []))
-        # Nobody wrote both words, and the answer says they were not read.
-        self.assertEqual((fast["semantic"], fast["items"]), ("text", []))
-        self.assertIn(search.AS_TYPED, fast["notes"])
-        self.assertNotIn(search.AS_TYPED, full["notes"])
+                         ("unparsed", True, [{"type": "cuisine", "value": "Pizza"}]))
         self.assertEqual((full["source"], again["source"]), ("model", "cache"))
         self.assertEqual(full["parse"]["exclude"], [{"type": "cuisine", "value": "Pizza"}])
         self.assertEqual(self.keys(full), ["abc"])
         # Kept for good, as the model said it; and every search is logged
         # once: the provisional fast answer is not a search of its own.
         self.assertEqual(self.q("select query, model, parse->'exclude' from search_parses"),
-                         [("not pizza", parse.MODEL, [{"type": "cuisine", "value": "Pizza"}])])
+                         [("blorptown not pizza", parse.MODEL, [{"type": "cuisine", "value": "Pizza"}])])
         self.assertEqual(self.q("select query, mode, source, results from search_log "
-                                "where query = 'not pizza' order by id"),
-                         [("not pizza", "full", "model", 1), ("not pizza", "full", "cache", 1)])
+                                "where query = 'blorptown not pizza' order by id"),
+                         [("blorptown not pizza", "full", "model", 1), ("blorptown not pizza", "full", "cache", 1)])
         # A new process finds it in the table.
         search.forget()
-        with mock.patch.dict(os.environ, {parse.KEY_VAR: ""}):
-            self.assertEqual(self.get("not pizza")["source"], "cache")
+        with mock.patch.dict(os.environ, {parse.KEY_VAR: "sk-test"}):
+            self.assertEqual(self.get("blorptown not pizza")["source"], "cache")
 
     def test_notes_say_what_the_site_cannot_know(self):
         with says(answer("open late", no_data=["hours"], hard=True,
@@ -849,13 +841,18 @@ class Endpoint(SearchCase):
                 mock.patch.dict(os.environ, {parse.KEY_VAR: "sk-test"}), \
                 mock.patch.object(parse, "BASE_URL", api.base_url), \
                 mock.patch.object(search, "_embed", side_effect=embedding.EmbedError("no key")):
-            body = self.get("open late tonight but not nowhere grill")
+            body = self.get("open late tonight but not blorptown grill")
         notes = " ".join(body["notes"])
-        self.assertIn("no data on opening hours", notes)
+        self.assertIn("Opening hours are not known", notes)
         self.assertIn("Nowhere Grill", notes)
         self.assertIn("more of a question", notes)
         self.assertIn("not available right now", notes)
         self.assertEqual(body["parse"]["ignored"], ["Nowhere Grill"])
+
+    def as_text(self, text):
+        """The reading of a query that is all words: "slice" is a pizza place
+        to the reader, and here a word every comment's thread has."""
+        return mock.patch.object(search, "read_query", return_value=(search.Parsed(search_text=text), []))
 
     def no_vectors(self, error=None):
         """Search as on a server whose vector query fails with `error`."""
@@ -877,8 +874,6 @@ class Endpoint(SearchCase):
         self.assertEqual(body["total"], 3)
         self.assertEqual([c["comment_id"] for c in body["items"][2]["comments"]], ["t1_c5"])
         self.assertIn("not available right now", " ".join(body["notes"]))
-        # Read from the vocabulary, so nothing says the words went unread.
-        self.assertNotIn(search.AS_TYPED, body["notes"])
 
     def test_a_slow_or_failed_vector_query_degrades_instead_of_failing(self):
         with self.no_vectors(psycopg2.OperationalError("server closed the connection")):
@@ -906,7 +901,7 @@ class Endpoint(SearchCase):
         self.assertEqual([i["people"] for i in body["items"]], [1, 1, 1])
         self.assertIn("at least 2 of them", " ".join(body["notes"]))
         # A word that turns the phrase round keeps the match strict.
-        with self.no_vectors(), mock.patch.dict(os.environ, {parse.KEY_VAR: ""}):
+        with self.no_vectors(), self.as_text("not zzz slice"):
             body = self.get("not zzz slice")
         self.assertEqual((body["semantic"], body["items"]), ("text", []))
 
@@ -915,13 +910,13 @@ class Endpoint(SearchCase):
             self.assertEqual(self.keys(self.get("cash & only")), ["abc", "cellos", "katzs"])
 
     def test_a_long_text_match_is_named_in_part_and_read_in_pages(self):
-        with self.no_vectors(), mock.patch.object(search, "TEXT_IDS", 2):
+        with self.no_vectors(), self.as_text("slice"), mock.patch.object(search, "TEXT_IDS", 2):
             body = self.get("slice")
         katzs = body["items"][0]
         self.assertEqual((katzs["entity_key"], katzs["people"], katzs["comment_count"],
                           len(katzs["mention_ids"])), ("katzs", 4, 4, 2))
         self.assertEqual(body["matched"], {"words": ["slice"], "need": 1})
-        with self.no_vectors():
+        with self.no_vectors(), self.as_text("slice"):
             whole = self.get("slice", limit=19)["items"][0]["mention_ids"]
         self.assertEqual(whole[:2], katzs["mention_ids"])
         page = {"key": "katzs", "words": ["slice"], "need": 1}
@@ -944,7 +939,7 @@ class Endpoint(SearchCase):
         with self.no_vectors():
             self.assertEqual(self.keys(self.get("cash only pizza")), ["cellos", "katzs"])
             # abc's only comment in the thread that is not a knock is c4.
-            self.assertEqual(self.keys(self.get("cash only in manhattan")), ["abc"])
+            self.assertEqual(self.keys(self.get("cash only in manhattan")), ["abc", "katzs"])
 
     def test_text_with_no_word_to_match_is_the_board_and_says_so(self):
         with self.no_vectors():
@@ -982,16 +977,14 @@ class Endpoint(SearchCase):
         self.assertEqual((body["semantic"], self.keys(body)), ("text", ["veracruz"]))
         self.assertEqual([c["comment_id"] for c in body["items"][0]["comments"]], ["t1_x1"])
 
-    def test_unread_words_are_said_to_be_matched_as_typed(self):
-        # No key: "not pizza" cannot be read, and the list is not passed off
-        # as an answer to it.
+    def test_without_a_key_what_is_ruled_out_is_left_out(self):
         with self.no_vectors(), mock.patch.dict(os.environ, {parse.KEY_VAR: ""}):
-            body = self.get("not slice", mode="fast")
-        self.assertEqual((body["source"], body["needs_model"]), ("fallback", False))
-        self.assertEqual(body["notes"][0], search.AS_TYPED)
+            body = self.get("not pizza", mode="fast")
+        self.assertEqual((body["source"], body["needs_model"]), ("vocabulary", False))
+        self.assertEqual(self.keys(body), ["abc"])
         # One request was the whole search, so it is the one logged.
-        self.assertEqual(self.q("select mode, source from search_log where query = 'not slice'"),
-                         [("fast", "fallback")])
+        self.assertEqual(self.q("select mode, source from search_log where query = 'not pizza'"),
+                         [("fast", "vocabulary")])
 
     def test_the_second_pass_reuses_the_first_ones_retrieval(self):
         with fake.FakeAnthropic(answer=lambda p: fake.error(529, "overloaded_error")) as api, \
@@ -999,12 +992,12 @@ class Endpoint(SearchCase):
                 mock.patch.object(parse, "BASE_URL", api.base_url), \
                 self.no_vectors(), \
                 mock.patch.object(search, "_retrieve", wraps=search._retrieve) as retrieved:
-            fast = self.get("zzz slice", mode="fast")
-            full = self.get("zzz slice")
+            fast = self.get("blorptown romantic", mode="fast")
+            full = self.get("blorptown romantic")
             self.assertEqual(retrieved.call_count, 1)
         self.assertEqual((fast["source"], full["source"]), ("unparsed", "fallback"))
         self.assertEqual(fast["items"], full["items"])
-        self.assertEqual(self.q("select mode, source from search_log where query = 'zzz slice'"),
+        self.assertEqual(self.q("select mode, source from search_log where query = 'blorptown romantic'"),
                          [("full", "fallback")])
 
     def test_a_provider_hiccup_is_not_kept_for_the_next_search(self):
@@ -1017,7 +1010,7 @@ class Endpoint(SearchCase):
     def test_the_whole_count_can_be_opened(self):
         # Every mention is in the thread "Best slice?", so each place's
         # count for "slice" is all of its people who did not knock it.
-        with self.no_vectors():
+        with self.no_vectors(), self.as_text("slice"):
             body = self.get("slice")
         self.assertEqual([(i["entity_key"], i["people"]) for i in body["items"]],
                          [("katzs", 4), ("cellos", 3), ("abc", 1)])
@@ -1156,7 +1149,7 @@ class Semantic(SearchCase):
 
     def test_filters_apply_to_the_nearest(self):
         self.assertEqual(self.keys(self.find("cash only pizza")), ["cellos", "katzs"])
-        self.assertEqual(self.keys(self.find("cash only in manhattan")), ["abc"])
+        self.assertEqual(self.keys(self.find("cash only in manhattan")), ["abc", "katzs"])
 
     def test_nothing_near_enough_is_an_empty_answer(self):
         with mock.patch.object(search, "_embed", return_value=embedding.to_pgvector(unit(5))), \

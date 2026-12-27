@@ -733,7 +733,7 @@ class ExtractionView(BaseModel):
 
 
 # Search (app/search.py).
-SearchFilterType = Literal["cuisine", "area", "restaurant"]
+SearchFilterType = Literal["cuisine", "area", "restaurant", "price", "hours", "diet", "chain", "tag"]
 
 
 class SearchFilter(BaseModel):

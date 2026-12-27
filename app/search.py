@@ -210,6 +210,7 @@ class Vocabulary:
     built: float = field(default_factory=time.monotonic)
     checked: float = field(default_factory=time.monotonic)
     partial: bool = False         # built without the scans of the mentions (_load)
+    reader: object = None         # reading.Lexicon: what a query is read with
     _prompt: tuple = None         # (system prompt, its hash), made on first use
 
     def prompt(self):
@@ -248,7 +249,8 @@ def extra_rows(conn, sub, said=None):
     `said` is every mention of the city the board counts, as arrays, where a
     refresh calls this (serving_search.Said); a scan of `mentions` for the
     same would take minutes there. None inside a request."""
-    return {}
+    from . import meaning
+    return meaning.extra_rows(conn, sub, said, fetch_all, fetch_value)
 
 
 def vocabulary_rows(conn, sub, scans=True):
@@ -342,9 +344,12 @@ def build_vocabulary(sub, version, rows, term_places=None, partial=False):
         if f in text["tag"]:
             text["tag"][f].n += text["dish"].pop(f).n
 
-    return Vocabulary(sub=sub, version=version,
-                      terms={"cuisine": cuisines, "area": areas, **text},
-                      names=names, labels=labels, boroughs=sorted(boroughs), partial=partial)
+    vocab = Vocabulary(sub=sub, version=version,
+                       terms={"cuisine": cuisines, "area": areas, **text},
+                       names=names, labels=labels, boroughs=sorted(boroughs), partial=partial)
+    from . import meaning, reading
+    vocab.reader = reading.Lexicon(vocab, meaning.Meaning(sub, rows, term_places))
+    return vocab
 
 
 # How long a request waits for another request's build of the same city's
@@ -479,12 +484,24 @@ class Parsed:
     ignored: list = field(default_factory=list)   # exclusions that named nothing known
     no_data: list = field(default_factory=list)
     hard: bool = False
-    # vocabulary: explained without a model. model / cache: the model's
-    # reading, new or kept. unparsed: mode=fast with words left over and a
-    # model to ask, so the whole query is the text until mode=full reads it.
-    # fallback: the model was needed and not had.
+    # vocabulary: read by code. model / cache: the model's reading, new or
+    # kept. unparsed: mode=fast, read by code but with words it did not know
+    # and a model to ask. fallback: the model was asked and did not answer, so
+    # the code's reading stands.
     source: str = "vocabulary"
     needs_model: bool = False
+    # What to embed: the query as typed, slips put right. It says more than
+    # the words left over, and is set even where the filters say everything:
+    # the best Georgian place is the one the comments praise as one, not the
+    # most talked-about of those that have the label.
+    embed_text: str = ""
+    # The wishes in the query, each as the tags and dishes that say it.
+    terms: list = field(default_factory=list)
+    similar: str = None           # an entity key: places like this one
+    # Places left out without being shown among the filters: closed for good,
+    # and the one a query asks for something like.
+    drop: frozenset = frozenset()
+    notes: list = field(default_factory=list)      # sentences on how far a filter can be trusted
 
     def as_json(self):
         def fs(xs):
@@ -492,57 +509,6 @@ class Parsed:
         return {"search_text": self.search_text, "include": fs(self.include),
                 "exclude": fs(self.exclude), "ignored": self.ignored,
                 "no_data": self.no_data, "hard": self.hard}
-
-
-def segment(query, vocab):
-    """Explain `query` from the vocabulary alone: (Parsed, leftover words).
-
-    Longest phrase first, so "west village" is an area and not a leftover
-    "west". A filler word alone is skipped; inside a known phrase ("salt and
-    pepper shrimp") it is part of the phrase. Words nothing explains are
-    returned for the caller to decide on.
-    """
-    words = fold(query).split()
-    parts, leftover, i = [], [], 0          # parts: (words, Term | None | "filler")
-    while i < len(words):
-        for size in range(min(MAX_WORDS, len(words) - i), 0, -1):
-            phrase = " ".join(words[i:i + size])
-            if size == 1 and phrase in FILLER:
-                parts.append((phrase, "filler"))
-                break
-            term = vocab.lookup(phrase, ("cuisine", "area") + TEXT_KINDS)
-            if term is not None:
-                parts.append((phrase, term))
-                break
-        else:
-            size = 1
-            parts.append((words[i], None))
-            leftover.append(words[i])
-        i += size
-
-    generic = any(isinstance(t, Term) for _, t in parts)
-    if leftover and not generic:
-        # Nothing but unknown words: a restaurant's name, if it is one. With
-        # a known word in it ("thai diner") the query stays a description;
-        # the box's own name matches already offer the place.
-        key = vocab.names.get(name_key(query))
-        if key is not None:
-            return Parsed(include=[Filter("restaurant", vocab.labels.get(key, key),
-                                          frozenset([key]))]), []
-
-    include, text = [], []
-    for phrase, term in parts:
-        if isinstance(term, Term) and term.kind in FILTER_KINDS:
-            include.append(Filter(term.kind, term.label, term.keys))
-        else:
-            text.append((phrase, term == "filler"))
-    # Filler inside the phrase reads naturally to the embedding ("good for
-    # groups"); at either end it is only noise.
-    while text and text[0][1]:
-        text.pop(0)
-    while text and text[-1][1]:
-        text.pop()
-    return Parsed(search_text=" ".join(p for p, _ in text), include=include), leftover
 
 
 def _resolve(kind, value, vocab):
@@ -674,43 +640,73 @@ def _keep(key, answer):
         log.debug("search parse not stored: %s", type(e).__name__)
 
 
-def understand(sub, query, mode, vocab, caller=None):
-    """What `query` means. mode=fast never waits on a model; mode=full asks
-    one when the vocabulary leaves words unexplained.
+def read_query(query, vocab):
+    """`query` as code reads it (reading.py): (Parsed, what it could not make
+    sense of)."""
+    from . import narrow, reading
+    r = reading.read(query, vocab.reader, reading.clock(narrow.ZONES.get(vocab.sub)))
 
-    Both modes use a reading that was already kept, and mode=fast only says
-    `needs_model` when there is a model to ask, so a second pass is made
-    only when it can change the answer: a repeated query, and any query on a
-    deployment without the key, is one request.
+    def fs(found):
+        return [Filter(*f) for f in found]
+    if r.place is not None:
+        return Parsed(include=[Filter("restaurant", vocab.labels.get(r.place, r.place), frozenset([r.place]))]), []
+    include = fs(r.include)
+    drop, notes = vocab.reader.m.gone, list(r.notes)
+    if r.similar is not None:
+        drop |= vocab.reader.family(r.similar)
+        notes.insert(0, f"Places like {vocab.labels.get(r.similar, r.similar)}, which is left out itself.")
+    text = " ".join(query.split())
+    for typed, meant in r.fixed:
+        text = re.sub(rf"\b{re.escape(typed)}\b", meant, text, flags=re.I)
+    return Parsed(search_text=r.text, include=include, exclude=fs(r.exclude), ignored=r.ignored,
+                  embed_text=text, terms=r.terms, similar=r.similar, drop=drop, notes=notes), r.unknown + r.ignored
+
+
+def understand(sub, query, mode, vocab, caller=None):
+    """What `query` means. Code reads it at once (read_query), and that is the
+    answer. A model is only asked where there is one, for a query with words
+    the code could make nothing of, and only in mode=full: mode=fast says
+    `needs_model` with the code's own reading, so the first answer never
+    waits. A model's reading that was kept is used by both.
     """
-    parsed, leftover = segment(query, vocab)
-    if not leftover:
+    parsed, unknown = read_query(query, vocab)
+    # A misspelled dish or a word no comment uses is matched by meaning well
+    # enough; what a model is for is a sentence.
+    if not unknown or not model_parse.api_key():
         return parsed
-    # No filters from a half-understood query: "not italian" must not show
-    # only Italian places while the model is still reading it. The whole
-    # query is the text, and run() tells the reader it was matched as typed.
-    whole = Parsed(search_text=" ".join(query.split()), source="fallback")
     system, prompt_hash = vocab.prompt()
     key = (sub, normalize(query), model_parse.MODEL, prompt_hash)
     answer = _kept(key, trust_miss=mode == "fast")
     if answer is not None:
-        return resolve(answer, vocab, query, "cache")
-    if not model_parse.api_key():
-        return whole
+        return _with_reading(resolve(answer, vocab, query, "cache"), parsed)
     if mode == "fast":
-        whole.source, whole.needs_model = "unparsed", True
-        return whole
+        parsed.source, parsed.needs_model = "unparsed", True
+        return parsed
+    parsed.source = "fallback"
     if MODEL_CALLS.take(caller) or MODEL_CALLS_ALL.take("all"):
-        return whole
+        return parsed
     try:
         answer = model_parse.ask(system, normalize(query))
     except model_parse.ParseUnavailable:
-        return whole
+        return parsed
     except model_parse.ParseFailed as e:
         log.warning("search parse failed: %s", e)
-        return whole
+        return parsed
     _keep(key, answer)
-    return resolve(answer, vocab, query, "model")
+    return _with_reading(resolve(answer, vocab, query, "model"), parsed)
+
+
+def _with_reading(found, parsed):
+    """The model's reading with what only the code knows: the filters on
+    price, hours and diet, the wishes' tags, the text to embed and the closed
+    places."""
+    ours = {f.kind for f in parsed.include + parsed.exclude} - {"cuisine", "area", "restaurant"}
+    found.include += [f for f in parsed.include if f.kind in ours]
+    found.exclude += [f for f in parsed.exclude if f.kind in ours]
+    found.no_data = [x for x in found.no_data if x not in ours]
+    found.embed_text, found.terms, found.similar = parsed.embed_text, parsed.terms, parsed.similar
+    found.drop, found.notes = parsed.drop, parsed.notes
+    return found
 
 
 # --- retrieve ----------------------------------------------------------------
@@ -766,12 +762,6 @@ NO_DATA_WORDS = {"price": "prices", "hours": "opening hours",
                  "reservations": "reservations or availability",
                  "party_size": "what size of group a place takes",
                  "diet": "allergies or dietary needs"}
-
-# Said whenever the words were matched without having been read (source
-# unparsed or fallback): a list for "not italian" that leads with Italian
-# places must not pass for an answer to it.
-AS_TYPED = ("These words were matched as typed, without being read for what they "
-            "mean, so a word like “not” or “without” leaves nothing out.")
 
 # How long one retrieval is kept and shared. The fast and full passes of one
 # search often ask for the same thing (the model was not had, or read the
@@ -836,6 +826,8 @@ def _filters(parsed):
     for f in parsed.exclude:
         exclude |= f.keys
     named = "restaurant" in by_kind
+    if not named:                       # a place that was named is shown, closed or not
+        exclude |= parsed.drop
     return (tuple(tuple(sorted(by_kind[k])) for k in sorted(by_kind)),
             tuple(sorted(exclude)), named)
 
@@ -1052,8 +1044,6 @@ def retrieve(sub, parsed, limit):
     semantic, items = out["semantic"], out["items"]
 
     notes = []
-    if parsed.source in ("unparsed", "fallback") and semantic in ("ok", "text"):
-        notes.append(AS_TYPED)
     if why is not None:
         missing = ("Matching by meaning is not available for this city yet" if why == "city"
                    else "Matching by meaning is not available right now")
@@ -1064,6 +1054,7 @@ def retrieve(sub, parsed, limit):
                 missing += ", and looking for the words as typed took too long just now"
             notes.append(missing + ", so this is the most talked-about places"
                          + (" for the filters shown." if parsed.include or parsed.exclude else "."))
+    notes.extend(parsed.notes)
     for x in parsed.ignored:
         notes.append(f"Could not find “{x}” to leave out.")
     if parsed.no_data:
