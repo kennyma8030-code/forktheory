@@ -1287,6 +1287,48 @@ class QueryVectors(unittest.TestCase):
         for text in ("", "?!", "\U0001f35c", "ß" * 200, "word " * 60, "ラーメン"):
             self.assertTrue(np.isfinite(queryvec.encoder()(text)).all(), text)
 
+    def asked(self, text, answer):
+        """vector(text) with the large model answering `answer()`, and what it was asked."""
+        queryvec.forget()
+        self.addCleanup(queryvec.forget)
+        texts = []
+
+        def embed(batch, budget, **kw):
+            texts.extend(batch)
+            return [(answer(), None)]
+        with mock.patch.object(embedding, "embed_batch", embed), mock.patch.object(queryvec, "ASK_WAIT", .2), \
+                mock.patch.dict(os.environ, {embedding.KEY_VARS[0]: "x"}):
+            return queryvec.vector(text), queryvec.vector(text), texts
+
+    def test_what_the_network_was_not_taught_is_asked_for_once(self):
+        far = np.eye(embedding.DIMS, dtype=np.float32)[3] * 2
+        v, again, texts = self.asked("美味しい寿司", lambda: list(far))
+        self.assertEqual((float(v[3]), len(texts)), (1.0, 1))
+        self.assertIs(again, v)
+        v, _, texts = self.asked("a place " * 8, lambda: list(far))
+        self.assertEqual((float(v[3]), len(texts)), (1.0, 1))
+        v, _, texts = self.asked("spicy ramen for a date", lambda: list(far))
+        self.assertEqual(texts, [])
+
+    def test_a_late_or_failed_answer_leaves_the_networks_own(self):
+        own = queryvec.encoder()("laphet thoke")
+
+        def fails():
+            raise embedding.ServiceError("down")
+        with self.assertLogs(queryvec.log, "WARNING"):
+            v, again, texts = self.asked("laphet thoke", fails)
+        np.testing.assert_allclose(v, own, atol=1e-6)
+        self.assertEqual(len(texts), 1)     # and no second call for a minute
+        far, gate = np.eye(embedding.DIMS, dtype=np.float32)[3], threading.Event()
+        v, _, _ = self.asked("laphet thoke", lambda: gate.wait(5) and list(far))
+        np.testing.assert_allclose(v, own, atol=1e-6)
+        gate.set()
+        for _ in range(100):                # the late one is there the next time
+            if "laphet thoke" in queryvec._vectors:
+                break
+            time.sleep(.02)
+        self.assertEqual(float(queryvec.vector("laphet thoke")[3]), 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()

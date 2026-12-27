@@ -954,11 +954,17 @@ _TURN = threading.BoundedSemaphore(2)
 
 def _find(city, want):
     """(matches, total, semantic, ranked_by, matched) from a city's arrays."""
+    vector = None
+    if want.meaning and city.meaning:       # before the turn: it may have to be asked for
+        try:
+            vector = queryvec.vector(want.meaning)
+        except OSError as e:
+            log.error("search has no encoder, so it matches words only: %s", e)
     with _TURN:
-        return _look(city, want)
+        return _look(city, want, vector)
 
 
-def _look(city, want):
+def _look(city, want, vector):
     ok = city.allowed(want.include, want.exclude, want.named)
     if want.similar in city.index:
         # Being alike decides which places are listed. The order stays the
@@ -968,13 +974,9 @@ def _look(city, want):
             ok[:] = False
             ok[like] = True
             return (*city.board(ok, want.limit), "ok", "people", None)
-    if want.meaning and city.meaning:
-        try:
-            ask = searchcodec.codec().ask(queryvec.vector(want.meaning))
-        except OSError as e:
-            log.error("search has no encoder, so it matches words only: %s", e)
-        else:
-            return (*city.near(ask, ok, want.limit, want.wishes), "ok", "matching_people", None)
+    if vector is not None:
+        ask = searchcodec.codec().ask(vector)
+        return (*city.near(ask, ok, want.limit, want.wishes), "ok", "matching_people", None)
     words = text_words(want.text)
     if words:
         found, total, need = city.by_words(words, ok, not NEGATIONS.intersection(words), want.limit, TEXT_IDS)
