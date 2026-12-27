@@ -833,6 +833,7 @@
 {"id": "atx-024", "key": "enchiladas y mas", "g": 0, "v": 0}
 {"id": "atx-024", "key": "fukumoto", "g": 3, "v": 0}
 {"id": "atx-024", "key": "ichi umi sushi", "g": 3, "v": 0}
+{"id": "atx-024", "key": "ichiban", "g": 2, "v": 0}
 {"id": "atx-024", "key": "intero", "g": 0, "v": 0}
 {"id": "atx-024", "key": "jeffreys restaurant bar", "g": 0, "v": 1}
 {"id": "atx-024", "key": "kane", "g": 2, "v": 0}
@@ -845,6 +846,7 @@
 {"id": "atx-024", "key": "nothing but bunt cakes", "g": 0, "v": 0}
 {"id": "atx-024", "key": "odd duck", "g": 0, "v": 0}
 {"id": "atx-024", "key": "og uchi", "g": 0, "v": 1}
+{"id": "atx-024", "key": "oumi", "g": 1, "v": 0}
 {"id": "atx-024", "key": "p terrys burger stand", "g": 0, "v": 0}
 {"id": "atx-024", "key": "perrys", "g": 0, "v": 0}
 {"id": "atx-024", "key": "red ash", "g": 0, "v": 0}
@@ -852,6 +854,7 @@
 {"id": "atx-024", "key": "soto uchi", "g": 0, "v": 0}
 {"id": "atx-024", "key": "sour duck market", "g": 0, "v": 0}
 {"id": "atx-024", "key": "sushi junai", "g": 2, "v": 0}
+{"id": "atx-024", "key": "sushi junai 2", "g": 1, "v": 0}
 {"id": "atx-024", "key": "sushi yume", "g": 2, "v": 0}
 {"id": "atx-024", "key": "tancho", "g": 2, "v": 0}
 {"id": "atx-024", "key": "tatsumi", "g": 3, "v": 0}
@@ -896,6 +899,7 @@
 {"id": "atx-025", "key": "hopdoddy burger bar", "g": 1, "v": 0}
 {"id": "atx-025", "key": "hotel vegas", "g": 0, "v": 1}
 {"id": "atx-025", "key": "jewboy burgers", "g": 0, "v": 1}
+{"id": "atx-025", "key": "keepers", "g": 1, "v": 0}
 {"id": "atx-025", "key": "la posada mexican", "g": 0, "v": 0}
 {"id": "atx-025", "key": "leroy lewis", "g": 1, "v": 0}
 {"id": "atx-025", "key": "little darlin", "g": 2, "v": 0}
@@ -966,6 +970,7 @@
 {"id": "atx-027", "key": "asahi imports", "g": 0, "v": 0}
 {"id": "atx-027", "key": "barchi japanese", "g": 0, "v": 1}
 {"id": "atx-027", "key": "barley swine", "g": 0, "v": 1}
+{"id": "atx-027", "key": "bird bird biscuit", "g": 0, "v": 1}
 {"id": "atx-027", "key": "blue apsara", "g": 0, "v": 1}
 {"id": "atx-027", "key": "blue sushi sake grill", "g": 2, "v": 0}
 {"id": "atx-027", "key": "browns bbq", "g": 0, "v": 1}
@@ -1027,6 +1032,7 @@
 {"id": "atx-028", "key": "docs", "g": 2, "v": 0}
 {"id": "atx-028", "key": "docs backyard", "g": 3, "v": 0}
 {"id": "atx-028", "key": "drifters", "g": 1, "v": 0}
+{"id": "atx-028", "key": "elizabeth street cafe", "g": 2, "v": 0}
 {"id": "atx-028", "key": "evangeline cafe", "g": 1, "v": 0}
 {"id": "atx-028", "key": "far out lounge", "g": 1, "v": 0}
 {"id": "atx-028", "key": "fonda san miguel", "g": 0, "v": 1}
@@ -1034,6 +1040,7 @@
 {"id": "atx-028", "key": "hanhs", "g": 2, "v": 0}
 {"id": "atx-028", "key": "home slice pizza", "g": 2, "v": 0}
 {"id": "atx-028", "key": "i need f king friends", "g": 0, "v": 0}
+{"id": "atx-028", "key": "junes", "g": 2, "v": 0}
 {"id": "atx-028", "key": "kura revolving sushi bar", "g": 1, "v": 0}
 {"id": "atx-028", "key": "la posada mexican", "g": 1, "v": 0}
 {"id": "atx-028", "key": "lard have mercy", "g": 0, "v": 0}
@@ -1056,6 +1063,7 @@
 {"id": "atx-028", "key": "stiles switch bbq brew", "g": 0, "v": 1}
 {"id": "atx-028", "key": "tacos las amazonas", "g": 1, "v": 0}
 {"id": "atx-028", "key": "uchi", "g": 0, "v": 0}
+{"id": "atx-028", "key": "vinaigrette", "g": 2, "v": 0}
 {"id": "atx-029", "key": "barbs", "g": 1, "v": 0}
 {"id": "atx-029", "key": "bill miller bbq", "g": 1, "v": 0}
 {"id": "atx-029", "key": "browns bbq", "g": 3, "v": 0}
@@ -1791,6 +1799,7 @@
 {"id": "chi-019", "key": "denuccis", "g": 3, "v": 0}
 {"id": "chi-019", "key": "dinners", "g": 0, "v": 0}
 {"id": "chi-019", "key": "euroasia", "g": 0, "v": 1}
+{"id": "chi-019", "key": "galit", "g": 2, "v": 0}
 {"id": "chi-019", "key": "gemini bistro", "g": 3, "v": 0}
 {"id": "chi-019", "key": "good old basement", "g": 0, "v": 1}
 {"id": "chi-019", "key": "green city farmers market", "g": 0, "v": 0}
@@ -1893,6 +1902,7 @@
 {"id": "chi-021", "key": "il carciofo", "g": 2, "v": 0}
 {"id": "chi-021", "key": "il milanese ristorante", "g": 3, "v": 0}
 {"id": "chi-021", "key": "il porcellino", "g": 0, "v": 1}
+{"id": "chi-021", "key": "italian village", "g": 2, "v": 0}
 {"id": "chi-021", "key": "la scarola", "g": 2, "v": 0}
 {"id": "chi-021", "key": "lizzano", "g": 1, "v": 0}
 {"id": "chi-021", "key": "macello ristorante", "g": 2, "v": 0}
@@ -2024,8 +2034,10 @@
 {"id": "chi-024", "key": "staropolska", "g": 3, "v": 0}
 {"id": "chi-024", "key": "tatas", "g": 3, "v": 0}
 {"id": "chi-024", "key": "tryzub", "g": 3, "v": 0}
+{"id": "chi-028", "key": "4 charles", "g": 0, "v": 0}
 {"id": "chi-028", "key": "armitage ale house", "g": 1, "v": 0}
 {"id": "chi-028", "key": "asador bastian", "g": 1, "v": 0}
+{"id": "chi-028", "key": "au", "g": 0, "v": 1}
 {"id": "chi-028", "key": "au chaval", "g": 0, "v": 1}
 {"id": "chi-028", "key": "au cheval", "g": 0, "v": 1}
 {"id": "chi-028", "key": "au cheval spinoff", "g": 0, "v": 0}
@@ -2037,6 +2049,7 @@
 {"id": "chi-028", "key": "beaumonts chicago", "g": 2, "v": 0}
 {"id": "chi-028", "key": "big cheval", "g": 1, "v": 0}
 {"id": "chi-028", "key": "billy goat", "g": 1, "v": 0}
+{"id": "chi-028", "key": "bionic burger", "g": 1, "v": 0}
 {"id": "chi-028", "key": "bistro manadnock", "g": 2, "v": 0}
 {"id": "chi-028", "key": "boeufhaus", "g": 2, "v": 0}
 {"id": "chi-028", "key": "bull moose", "g": 0, "v": 0}
@@ -2044,6 +2057,7 @@
 {"id": "chi-028", "key": "butcher the burger", "g": 1, "v": 0}
 {"id": "chi-028", "key": "cheval cheval", "g": 0, "v": 0}
 {"id": "chi-028", "key": "chevals", "g": 0, "v": 0}
+{"id": "chi-028", "key": "chicago secret burger", "g": 1, "v": 0}
 {"id": "chi-028", "key": "choppers", "g": 2, "v": 0}
 {"id": "chi-028", "key": "culvers", "g": 1, "v": 0}
 {"id": "chi-028", "key": "dmk burger bar", "g": 1, "v": 0}
@@ -2075,6 +2089,7 @@
 {"id": "chi-028", "key": "rhr", "g": 3, "v": 0}
 {"id": "chi-028", "key": "rootstock wine beer bar", "g": 3, "v": 0}
 {"id": "chi-028", "key": "schoops", "g": 1, "v": 0}
+{"id": "chi-028", "key": "small", "g": 3, "v": 0}
 {"id": "chi-028", "key": "small bar", "g": 2, "v": 0}
 {"id": "chi-028", "key": "small cheval", "g": 2, "v": 0}
 {"id": "chi-028", "key": "stopalong", "g": 2, "v": 0}
@@ -2106,6 +2121,8 @@
 {"id": "chi-029", "key": "capital one cafes", "g": 0, "v": 0}
 {"id": "chi-029", "key": "cara cara lounge", "g": 0, "v": 1}
 {"id": "chi-029", "key": "carbon", "g": 0, "v": 0}
+{"id": "chi-029", "key": "carnitas uruapan", "g": 0, "v": 0}
+{"id": "chi-029", "key": "casa madai", "g": 1, "v": 0}
 {"id": "chi-029", "key": "cellar door provisions", "g": 0, "v": 1}
 {"id": "chi-029", "key": "chiu quon bakery", "g": 0, "v": 0}
 {"id": "chi-029", "key": "daisies", "g": 0, "v": 1}
@@ -2120,6 +2137,7 @@
 {"id": "chi-029", "key": "farm bar ravenswood", "g": 0, "v": 1}
 {"id": "chi-029", "key": "foxs beverly pub", "g": 0, "v": 0}
 {"id": "chi-029", "key": "giant", "g": 0, "v": 1}
+{"id": "chi-029", "key": "haisous", "g": 1, "v": 0}
 {"id": "chi-029", "key": "jb albertos", "g": 0, "v": 1}
 {"id": "chi-029", "key": "kasama", "g": 0, "v": 1}
 {"id": "chi-029", "key": "kid gol lanee", "g": 0, "v": 1}
@@ -2162,6 +2180,7 @@
 {"id": "chi-029", "key": "salonica", "g": 1, "v": 0}
 {"id": "chi-029", "key": "same day cafes", "g": 0, "v": 0}
 {"id": "chi-029", "key": "savannah", "g": 0, "v": 1}
+{"id": "chi-029", "key": "soul food lounge", "g": 1, "v": 0}
 {"id": "chi-029", "key": "soul veg city", "g": 1, "v": 0}
 {"id": "chi-029", "key": "stay cafe", "g": 0, "v": 1}
 {"id": "chi-029", "key": "stockyard", "g": 0, "v": 0}
@@ -2170,6 +2189,7 @@
 {"id": "chi-029", "key": "teztal", "g": 0, "v": 1}
 {"id": "chi-029", "key": "tweet lula cafe", "g": 0, "v": 0}
 {"id": "chi-029", "key": "uncle mikes place", "g": 0, "v": 1}
+{"id": "chi-029", "key": "unico restaurante", "g": 2, "v": 0}
 {"id": "chi-029", "key": "valois", "g": 1, "v": 0}
 {"id": "chi-029", "key": "virtue", "g": 2, "v": 0}
 {"id": "chi-029", "key": "vito nicks", "g": 0, "v": 0}
@@ -2254,6 +2274,7 @@
 {"id": "chi-032", "key": "andros taverna", "g": 3, "v": 0}
 {"id": "chi-032", "key": "best intentions", "g": 1, "v": 0}
 {"id": "chi-032", "key": "bird bird bakery", "g": 0, "v": 1}
+{"id": "chi-032", "key": "bixi brewery", "g": 3, "v": 0}
 {"id": "chi-032", "key": "common decency", "g": 1, "v": 0}
 {"id": "chi-032", "key": "daisies", "g": 2, "v": 0}
 {"id": "chi-032", "key": "denuccis", "g": 0, "v": 1}
@@ -2682,6 +2703,7 @@
 {"id": "den-008", "key": "avanti", "g": 0, "v": 1}
 {"id": "den-008", "key": "avanti food hall", "g": 0.0, "v": 0}
 {"id": "den-008", "key": "basta", "g": 0, "v": 1}
+{"id": "den-008", "key": "black belly", "g": 0, "v": 1}
 {"id": "den-008", "key": "blackbelly", "g": 0, "v": 1}
 {"id": "den-008", "key": "buchi", "g": 0, "v": 1}
 {"id": "den-008", "key": "buddha thai", "g": 0, "v": 1}
@@ -2784,6 +2806,7 @@
 {"id": "den-010", "key": "tea garden", "g": 0, "v": 0}
 {"id": "den-010", "key": "teocalli", "g": 0, "v": 0}
 {"id": "den-010", "key": "texas roadhouse", "g": 0, "v": 0}
+{"id": "den-010", "key": "vinnie maries", "g": 0, "v": 0}
 {"id": "den-010", "key": "vinny maries", "g": 0, "v": 0}
 {"id": "den-010", "key": "vinny maries italian", "g": 0, "v": 0}
 {"id": "den-010", "key": "west hill grill", "g": 0, "v": 1}
@@ -3178,6 +3201,7 @@
 {"id": "den-018", "key": "801 chophouse", "g": 0, "v": 1}
 {"id": "den-018", "key": "barcelona", "g": 3, "v": 0}
 {"id": "den-018", "key": "bearleek", "g": 3, "v": 0}
+{"id": "den-018", "key": "beckon", "g": 3, "v": 0}
 {"id": "den-018", "key": "brewdog", "g": 0, "v": 1}
 {"id": "den-018", "key": "butcher block cafe", "g": 0, "v": 1}
 {"id": "den-018", "key": "carne", "g": 3, "v": 0}
@@ -3287,6 +3311,7 @@
 {"id": "den-020", "key": "next level veggie grill", "g": 1, "v": 0}
 {"id": "den-020", "key": "no nos", "g": 0, "v": 1}
 {"id": "den-020", "key": "odie bs", "g": 0, "v": 1}
+{"id": "den-020", "key": "potager", "g": 0, "v": 1}
 {"id": "den-020", "key": "rodizio", "g": 0, "v": 1}
 {"id": "den-020", "key": "root down", "g": 0, "v": 1}
 {"id": "den-020", "key": "soda club", "g": 2, "v": 0}
@@ -3347,6 +3372,7 @@
 {"id": "den-022", "key": "art hotel", "g": 1, "v": 0}
 {"id": "den-022", "key": "bang up the elephant", "g": 1, "v": 0}
 {"id": "den-022", "key": "bang up to the elephant", "g": 1, "v": 0}
+{"id": "den-022", "key": "bar nun", "g": 2, "v": 0}
 {"id": "den-022", "key": "brasserie brixton", "g": 0, "v": 1}
 {"id": "den-022", "key": "bump grind", "g": 1, "v": 0}
 {"id": "den-022", "key": "butcher block cafe", "g": 0, "v": 1}
@@ -3393,6 +3419,7 @@
 {"id": "den-022", "key": "wokano", "g": 0, "v": 0}
 {"id": "den-025", "key": "ali baba", "g": 0, "v": 0}
 {"id": "den-025", "key": "alibaba", "g": 0, "v": 0}
+{"id": "den-025", "key": "alma", "g": 1, "v": 0}
 {"id": "den-025", "key": "alma fonda fina", "g": 0, "v": 0}
 {"id": "den-025", "key": "aloy thai", "g": 1, "v": 0}
 {"id": "den-025", "key": "alteno", "g": 1, "v": 0}
@@ -3407,6 +3434,7 @@
 {"id": "den-025", "key": "chinese place on colorado blvd", "g": 0, "v": 0}
 {"id": "den-025", "key": "cholon", "g": 2, "v": 0}
 {"id": "den-025", "key": "chopstix", "g": 1, "v": 0}
+{"id": "den-025", "key": "chopstix fusion", "g": 2, "v": 0}
 {"id": "den-025", "key": "cimera", "g": 0, "v": 0}
 {"id": "den-025", "key": "empress", "g": 1, "v": 0}
 {"id": "den-025", "key": "fortune wok to table", "g": 2, "v": 0}
@@ -4117,6 +4145,7 @@
 {"id": "la-014", "key": "aunt yvettes kitchen", "g": 2, "v": 0}
 {"id": "la-014", "key": "bacari", "g": 2, "v": 0}
 {"id": "la-014", "key": "bavel", "g": 0, "v": 1}
+{"id": "la-014", "key": "bestia", "g": 0, "v": 1}
 {"id": "la-014", "key": "birdie gs", "g": 1, "v": 0}
 {"id": "la-014", "key": "bottega louie", "g": 2, "v": 0}
 {"id": "la-014", "key": "br31", "g": 0, "v": 0}
@@ -4255,6 +4284,7 @@
 {"id": "la-016", "key": "la pergoletta", "g": 2, "v": 0}
 {"id": "la-016", "key": "langers delicatessen", "g": 1, "v": 0}
 {"id": "la-016", "key": "little door", "g": 0, "v": 0}
+{"id": "la-016", "key": "lu yu dumplings", "g": 3, "v": 0}
 {"id": "la-016", "key": "lucky boy", "g": 1, "v": 0}
 {"id": "la-016", "key": "manuela", "g": 0, "v": 0}
 {"id": "la-016", "key": "marios peruvian seafood", "g": 2, "v": 0}
@@ -4476,6 +4506,7 @@
 {"id": "la-021", "key": "kazunori", "g": 0, "v": 1}
 {"id": "la-021", "key": "killer noodle tsujita", "g": 3, "v": 0}
 {"id": "la-021", "key": "kinjiro", "g": 3, "v": 0}
+{"id": "la-021", "key": "kojima", "g": 2, "v": 0}
 {"id": "la-021", "key": "koraku", "g": 2, "v": 0}
 {"id": "la-021", "key": "marugame monzo", "g": 3, "v": 0}
 {"id": "la-021", "key": "marugame udon", "g": 2, "v": 0}
@@ -4503,6 +4534,7 @@
 {"id": "la-021", "key": "sushi samba", "g": 0, "v": 1}
 {"id": "la-021", "key": "sushi takeda", "g": 0, "v": 1}
 {"id": "la-021", "key": "sushidokoro miyama", "g": 0, "v": 1}
+{"id": "la-021", "key": "tennomeshi", "g": 2, "v": 0}
 {"id": "la-021", "key": "torisoba sumiya", "g": 3, "v": 0}
 {"id": "la-021", "key": "tsubaki", "g": 3, "v": 0}
 {"id": "la-021", "key": "tsujita annex", "g": 3, "v": 0}
@@ -4572,6 +4604,7 @@
 {"id": "la-022", "key": "uovo", "g": 2, "v": 0}
 {"id": "la-022", "key": "upper west", "g": 0, "v": 1}
 {"id": "la-022", "key": "vespertine", "g": 2, "v": 0}
+{"id": "la-022", "key": "violet", "g": 3, "v": 0}
 {"id": "la-022", "key": "zaytina", "g": 2, "v": 0}
 {"id": "la-023", "key": "angels taco", "g": 0.0, "v": 0}
 {"id": "la-023", "key": "angels tijuana tacos", "g": 0.0, "v": 0}
@@ -4604,6 +4637,7 @@
 {"id": "la-023", "key": "la esquina", "g": 0.0, "v": 0}
 {"id": "la-023", "key": "la katrina", "g": 2, "v": 0}
 {"id": "la-023", "key": "la tacos taco madness", "g": 0.0, "v": 0}
+{"id": "la-023", "key": "la unica birria tacos", "g": 3, "v": 0}
 {"id": "la-023", "key": "lennys casita", "g": 1.0, "v": 0}
 {"id": "la-023", "key": "leos tacos", "g": 0.0, "v": 0}
 {"id": "la-023", "key": "mariscos jalisco", "g": 0.0, "v": 0}
@@ -4690,6 +4724,7 @@
 {"id": "la-028", "key": "beethoven market", "g": 1, "v": 0}
 {"id": "la-028", "key": "bestia", "g": 0, "v": 1}
 {"id": "la-028", "key": "bestias", "g": 0, "v": 1}
+{"id": "la-028", "key": "boa", "g": 0, "v": 0}
 {"id": "la-028", "key": "chi spacca", "g": 2, "v": 0}
 {"id": "la-028", "key": "colombos italian steakhouse", "g": 1, "v": 0}
 {"id": "la-028", "key": "cosetta", "g": 1, "v": 0}
@@ -4759,6 +4794,7 @@
 {"id": "la-029", "key": "de la nonna", "g": 1, "v": 0}
 {"id": "la-029", "key": "desano pizza bakery", "g": 3, "v": 0}
 {"id": "la-029", "key": "din tai fung", "g": 0, "v": 0}
+{"id": "la-029", "key": "dominos", "g": 0, "v": 0}
 {"id": "la-029", "key": "dtown pizzeria", "g": 1, "v": 0}
 {"id": "la-029", "key": "dunsmoor", "g": 0, "v": 0}
 {"id": "la-029", "key": "escos", "g": 1, "v": 0}
@@ -4779,7 +4815,9 @@
 {"id": "la-029", "key": "ozzys apizza", "g": 1, "v": 0}
 {"id": "la-029", "key": "petramale pizza", "g": 1, "v": 0}
 {"id": "la-029", "key": "philippe", "g": 0, "v": 0}
+{"id": "la-029", "key": "pitfire pizza", "g": 1, "v": 0}
 {"id": "la-029", "key": "pizarria sei", "g": 0, "v": 1}
+{"id": "la-029", "key": "pizza cafe la", "g": 1, "v": 0}
 {"id": "la-029", "key": "pizza pi la", "g": 1, "v": 0}
 {"id": "la-029", "key": "pizza wagon", "g": 1, "v": 0}
 {"id": "la-029", "key": "pizzana", "g": 3, "v": 0}
@@ -4802,6 +4840,7 @@
 {"id": "la-029", "key": "slice pint", "g": 1, "v": 0}
 {"id": "la-029", "key": "sonnys", "g": 1, "v": 0}
 {"id": "la-029", "key": "sonoratown", "g": 0, "v": 0}
+{"id": "la-029", "key": "triple beam pizza", "g": 1, "v": 0}
 {"id": "la-029", "key": "upper crust pizzeria", "g": 1, "v": 0}
 {"id": "la-029", "key": "wildcrust", "g": 3, "v": 0}
 {"id": "la-030", "key": "akasha", "g": 1, "v": 0}
@@ -4931,6 +4970,7 @@
 {"id": "la-032", "key": "uovo", "g": 0, "v": 1}
 {"id": "la-032", "key": "uzumaki", "g": 3.0, "v": 0}
 {"id": "la-032", "key": "yama sushi marketplace", "g": 0, "v": 1}
+{"id": "la-033", "key": "arroyo chop house", "g": 2, "v": 0}
 {"id": "la-033", "key": "arthur j", "g": 2, "v": 0}
 {"id": "la-033", "key": "bar grill", "g": 0, "v": 0}
 {"id": "la-033", "key": "barton g", "g": 0, "v": 1}
@@ -5003,6 +5043,7 @@
 {"id": "la-034", "key": "palms thai", "g": 1, "v": 0}
 {"id": "la-034", "key": "pink pepper thai", "g": 1, "v": 0}
 {"id": "la-034", "key": "ruen pair thai cuisine", "g": 2, "v": 0}
+{"id": "la-034", "key": "saap", "g": 1, "v": 0}
 {"id": "la-034", "key": "sanamluang cafe", "g": 1, "v": 0}
 {"id": "la-034", "key": "sapp coffee shop", "g": 1, "v": 0}
 {"id": "la-034", "key": "shin", "g": 0, "v": 1}
@@ -5032,6 +5073,7 @@
 {"id": "la-035", "key": "donut care", "g": 1, "v": 0}
 {"id": "la-035", "key": "donut friend", "g": 1, "v": 0}
 {"id": "la-035", "key": "donut hut", "g": 3, "v": 0}
+{"id": "la-035", "key": "donut king", "g": 1, "v": 0}
 {"id": "la-035", "key": "donut man", "g": 3, "v": 0}
 {"id": "la-035", "key": "donut prince", "g": 1, "v": 0}
 {"id": "la-035", "key": "donut queen", "g": 1, "v": 0}
@@ -5334,6 +5376,7 @@
 {"id": "nyc-009", "key": "keens steakhouse", "g": 3, "v": 0}
 {"id": "nyc-009", "key": "lions bar", "g": 2, "v": 0}
 {"id": "nyc-009", "key": "lobby bar", "g": 3, "v": 0}
+{"id": "nyc-009", "key": "lobby bar at hotel chelsea", "g": 3, "v": 0}
 {"id": "nyc-009", "key": "long island bar", "g": 2, "v": 0}
 {"id": "nyc-009", "key": "madelines martini", "g": 2, "v": 0}
 {"id": "nyc-009", "key": "madelines martinis", "g": 2, "v": 0}
@@ -6619,6 +6662,7 @@
 {"id": "nyc-042", "key": "aretskys patroon", "g": 2.0, "v": 0}
 {"id": "nyc-042", "key": "avra estiatorio", "g": 2.0, "v": 0}
 {"id": "nyc-042", "key": "breads bakery", "g": 1.0, "v": 0}
+{"id": "nyc-042", "key": "cafe china", "g": 2, "v": 0}
 {"id": "nyc-042", "key": "campbell", "g": 3.0, "v": 0}
 {"id": "nyc-042", "key": "campbell apartment", "g": 2.0, "v": 0}
 {"id": "nyc-042", "key": "campbell bar", "g": 2.0, "v": 0}
@@ -6872,6 +6916,7 @@
 {"id": "nyc-047", "key": "nubiani", "g": 0, "v": 1}
 {"id": "nyc-047", "key": "ny kimchi", "g": 0, "v": 1}
 {"id": "nyc-047", "key": "oijimi", "g": 3, "v": 0}
+{"id": "nyc-047", "key": "okdongsik", "g": 3, "v": 0}
 {"id": "nyc-047", "key": "olle", "g": 3, "v": 0}
 {"id": "nyc-047", "key": "prime no 7", "g": 0, "v": 1}
 {"id": "nyc-047", "key": "rib no 7", "g": 0, "v": 1}
@@ -6901,6 +6946,7 @@
 {"id": "nyc-048", "key": "johns pizzeria", "g": 0, "v": 1}
 {"id": "nyc-048", "key": "julianas pizza", "g": 3, "v": 0}
 {"id": "nyc-048", "key": "keste pizzeria", "g": 0, "v": 1}
+{"id": "nyc-048", "key": "krispy pizza", "g": 3, "v": 0}
 {"id": "nyc-048", "key": "l b spumoni gardens", "g": 3, "v": 0}
 {"id": "nyc-048", "key": "la casa bella", "g": 1, "v": 0}
 {"id": "nyc-048", "key": "lindustrie pizzeria", "g": 3, "v": 0}
@@ -7068,6 +7114,7 @@
 {"id": "nyc-051", "key": "sarabeths", "g": 2.0, "v": 0}
 {"id": "nyc-051", "key": "schillers", "g": 0.5, "v": 0}
 {"id": "nyc-051", "key": "shawarma cart near the high line", "g": 0, "v": 1}
+{"id": "nyc-051", "key": "smith", "g": 2, "v": 0}
 {"id": "nyc-051", "key": "sunday in brooklyn", "g": 1.5, "v": 0}
 {"id": "nyc-051", "key": "thai diner", "g": 1.0, "v": 0}
 {"id": "nyc-051", "key": "union street cafe", "g": 2.0, "v": 0}
@@ -7289,6 +7336,7 @@
 {"id": "nyc-063", "key": "rubirosa", "g": 1, "v": 0}
 {"id": "nyc-063", "key": "rucola", "g": 2, "v": 0}
 {"id": "nyc-063", "key": "san carlo osteria", "g": 2, "v": 0}
+{"id": "nyc-063", "key": "scarpetta", "g": 2, "v": 0}
 {"id": "nyc-063", "key": "semma", "g": 0, "v": 0}
 {"id": "nyc-063", "key": "tea cup speak easy", "g": 0, "v": 0}
 {"id": "nyc-063", "key": "theodora beach club", "g": 0, "v": 0}
@@ -7306,6 +7354,7 @@
 {"id": "nyc-063", "key": "wilfie nell", "g": 0, "v": 0}
 {"id": "nyc-063", "key": "zzs clam bar", "g": 0, "v": 0}
 {"id": "nyc-064", "key": "apollo bagels", "g": 0.0, "v": 0}
+{"id": "nyc-064", "key": "bang bang bangkok", "g": 1, "v": 0}
 {"id": "nyc-064", "key": "bangkok degree", "g": 1.0, "v": 0}
 {"id": "nyc-064", "key": "boran thai", "g": 1.0, "v": 0}
 {"id": "nyc-064", "key": "boran thai cuisine", "g": 1.0, "v": 0}
@@ -7321,10 +7370,12 @@
 {"id": "nyc-064", "key": "four horsemen", "g": 0.0, "v": 0}
 {"id": "nyc-064", "key": "golden diner", "g": 0, "v": 1}
 {"id": "nyc-064", "key": "golden diners", "g": 0, "v": 1}
+{"id": "nyc-064", "key": "goog", "g": 2, "v": 0}
 {"id": "nyc-064", "key": "goog thai cook shop", "g": 1.0, "v": 0}
 {"id": "nyc-064", "key": "hungry thirsty", "g": 2.0, "v": 0}
 {"id": "nyc-064", "key": "kaew jao jorm", "g": 1.0, "v": 0}
 {"id": "nyc-064", "key": "katzs delicatessen", "g": 0.0, "v": 0}
+{"id": "nyc-064", "key": "ler lers", "g": 2, "v": 0}
 {"id": "nyc-064", "key": "like cafe", "g": 0.0, "v": 0}
 {"id": "nyc-064", "key": "lindustrie pizzeria", "g": 0.0, "v": 0}
 {"id": "nyc-064", "key": "little grenjai", "g": 3.0, "v": 0}
@@ -7380,6 +7431,7 @@
 {"id": "nyc-065", "key": "cervos", "g": 1, "v": 0}
 {"id": "nyc-065", "key": "cesar", "g": 1, "v": 0}
 {"id": "nyc-065", "key": "chambers", "g": 1, "v": 0}
+{"id": "nyc-065", "key": "chefs table", "g": 0, "v": 1}
 {"id": "nyc-065", "key": "cote korean steakhouse", "g": 0, "v": 0}
 {"id": "nyc-065", "key": "dame", "g": 2, "v": 0}
 {"id": "nyc-065", "key": "daniel", "g": 0, "v": 1}
@@ -7451,7 +7503,9 @@
 {"id": "nyc-066", "key": "anixi", "g": 1, "v": 0}
 {"id": "nyc-066", "key": "au cheval diner", "g": 0, "v": 0}
 {"id": "nyc-066", "key": "bareburger", "g": 1, "v": 0}
+{"id": "nyc-066", "key": "bk jani", "g": 0, "v": 0}
 {"id": "nyc-066", "key": "black tap burgers", "g": 0, "v": 0}
+{"id": "nyc-066", "key": "brindle room", "g": 0, "v": 0}
 {"id": "nyc-066", "key": "burger by day", "g": 1, "v": 0}
 {"id": "nyc-066", "key": "burger club", "g": 0, "v": 0}
 {"id": "nyc-066", "key": "burger heaven", "g": 0, "v": 0}
@@ -7490,6 +7544,7 @@
 {"id": "nyc-066", "key": "old superiority burger", "g": 0, "v": 1}
 {"id": "nyc-066", "key": "orchard grocer", "g": 3, "v": 0}
 {"id": "nyc-066", "key": "pauls", "g": 0, "v": 0}
+{"id": "nyc-066", "key": "pauls da burger joint", "g": 0, "v": 0}
 {"id": "nyc-066", "key": "peter luger steakhouse", "g": 0, "v": 0}
 {"id": "nyc-066", "key": "pheonix palace superiority burger", "g": 0, "v": 1}
 {"id": "nyc-066", "key": "quantum leap", "g": 1, "v": 0}
@@ -7624,8 +7679,11 @@
 {"id": "nyc-069", "key": "venhue", "g": 0, "v": 0}
 {"id": "nyc-069", "key": "wildair", "g": 3, "v": 0}
 {"id": "nyc-070", "key": "asian jewels seafood", "g": 0, "v": 1}
+{"id": "nyc-070", "key": "banh by lauren", "g": 0, "v": 1}
+{"id": "nyc-070", "key": "bibble sip", "g": 0, "v": 1}
 {"id": "nyc-070", "key": "buddha bodai", "g": 2, "v": 0}
 {"id": "nyc-070", "key": "chinatown ice cream factory", "g": 0, "v": 1}
+{"id": "nyc-070", "key": "chinatown tai pan bakery", "g": 0, "v": 1}
 {"id": "nyc-070", "key": "congee village", "g": 2.0, "v": 0}
 {"id": "nyc-070", "key": "dim sum go go", "g": 2.0, "v": 0}
 {"id": "nyc-070", "key": "dim sum gogo", "g": 2.0, "v": 0}
@@ -7633,13 +7691,17 @@
 {"id": "nyc-070", "key": "dim sum parlor in manhattan chinatown", "g": 1.5, "v": 0}
 {"id": "nyc-070", "key": "dim sum sam", "g": 2.0, "v": 0}
 {"id": "nyc-070", "key": "din tai fung", "g": 0, "v": 1}
+{"id": "nyc-070", "key": "double crispy bakery i", "g": 0, "v": 1}
 {"id": "nyc-070", "key": "downtown yummy", "g": 2.0, "v": 0}
 {"id": "nyc-070", "key": "east harbor seafood palace", "g": 0, "v": 1}
+{"id": "nyc-070", "key": "golden diner", "g": 0, "v": 1}
 {"id": "nyc-070", "key": "golden unicorn gourmet", "g": 3.0, "v": 0}
 {"id": "nyc-070", "key": "house of joy", "g": 3.0, "v": 0}
 {"id": "nyc-070", "key": "jing fong", "g": 3.0, "v": 0}
 {"id": "nyc-070", "key": "joes shanghai", "g": 1.0, "v": 0}
+{"id": "nyc-070", "key": "kam hing cafe", "g": 0, "v": 1}
 {"id": "nyc-070", "key": "kings kitchen", "g": 2, "v": 0}
+{"id": "nyc-070", "key": "lets bounce keki modern cakes", "g": 0, "v": 1}
 {"id": "nyc-070", "key": "mee sum cafe", "g": 2.0, "v": 0}
 {"id": "nyc-070", "key": "mei lai wah", "g": 1.0, "v": 0}
 {"id": "nyc-070", "key": "moon kee", "g": 0, "v": 1}
@@ -7649,8 +7711,10 @@
 {"id": "nyc-070", "key": "royal seafood cafe", "g": 3.0, "v": 0}
 {"id": "nyc-070", "key": "s wan cafe", "g": 0, "v": 1}
 {"id": "nyc-070", "key": "serendipity 3", "g": 0, "v": 1}
+{"id": "nyc-070", "key": "spongies cafe", "g": 0, "v": 1}
 {"id": "nyc-070", "key": "sunday mornings", "g": 0, "v": 1}
 {"id": "nyc-070", "key": "supperbowl x dim sum bloom", "g": 1.0, "v": 0}
+{"id": "nyc-070", "key": "tao hong bakery", "g": 0, "v": 1}
 {"id": "nyc-070", "key": "tim ho wan", "g": 0, "v": 1}
 {"id": "nyc-070", "key": "uncle lou", "g": 1.0, "v": 0}
 {"id": "nyc-070", "key": "vegetarian dim sum house", "g": 1.0, "v": 0}
@@ -7774,6 +7838,7 @@
 {"id": "nyc-074", "key": "gramercy tavern", "g": 0, "v": 1}
 {"id": "nyc-074", "key": "hard rock cafe", "g": 1, "v": 0}
 {"id": "nyc-074", "key": "indian accent", "g": 0, "v": 0}
+{"id": "nyc-074", "key": "joe allen", "g": 3, "v": 0}
 {"id": "nyc-074", "key": "joes los tacos", "g": 1, "v": 0}
 {"id": "nyc-074", "key": "joes shanghai", "g": 1, "v": 0}
 {"id": "nyc-074", "key": "joes time square", "g": 1, "v": 0}
@@ -7878,6 +7943,8 @@
 {"id": "nyc-076", "key": "acme smoked fish", "g": 0, "v": 0}
 {"id": "nyc-076", "key": "anixi", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "atm vegan deli", "g": 0, "v": 1}
+{"id": "nyc-076", "key": "ayat", "g": 3, "v": 0}
+{"id": "nyc-076", "key": "bar bete", "g": 1, "v": 0}
 {"id": "nyc-076", "key": "bersi", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "blue collar burger", "g": 2, "v": 0}
 {"id": "nyc-076", "key": "bodega nights", "g": 1, "v": 0}
@@ -7893,18 +7960,23 @@
 {"id": "nyc-076", "key": "dirt candy", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "eleven madison park", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "for all things good", "g": 0, "v": 1}
+{"id": "nyc-076", "key": "francie", "g": 1, "v": 0}
 {"id": "nyc-076", "key": "gage tollner sunken harbor club", "g": 2, "v": 0}
 {"id": "nyc-076", "key": "ghenet", "g": 1, "v": 0}
 {"id": "nyc-076", "key": "govinda", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "govindas kitchen", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "haam", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "hangawi", "g": 0, "v": 1}
+{"id": "nyc-076", "key": "harts", "g": 2, "v": 0}
 {"id": "nyc-076", "key": "im tinello", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "im wok", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "ippudo v", "g": 1, "v": 0}
 {"id": "nyc-076", "key": "ital kitchen", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "jajaja mexicana", "g": 0, "v": 1}
+{"id": "nyc-076", "key": "katzs delicatessen", "g": 0, "v": 0}
+{"id": "nyc-076", "key": "la vara", "g": 1, "v": 0}
 {"id": "nyc-076", "key": "ladybird", "g": 0, "v": 1}
+{"id": "nyc-076", "key": "laser wolf", "g": 3, "v": 0}
 {"id": "nyc-076", "key": "lotus vegetarian", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "luannes wild ginger", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "lucky vegetarian", "g": 0, "v": 1}
@@ -7914,6 +7986,7 @@
 {"id": "nyc-076", "key": "natural blend", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "next level burger", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "olea", "g": 3, "v": 0}
+{"id": "nyc-076", "key": "peter luger steakhouse", "g": 0, "v": 0}
 {"id": "nyc-076", "key": "planta queen", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "public records", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "pusu", "g": 1, "v": 0}
@@ -7923,9 +7996,11 @@
 {"id": "nyc-076", "key": "roast 28", "g": 1, "v": 0}
 {"id": "nyc-076", "key": "sarmakand nights", "g": 1, "v": 0}
 {"id": "nyc-076", "key": "slutty vegan", "g": 0, "v": 1}
+{"id": "nyc-076", "key": "sofreh", "g": 3, "v": 0}
 {"id": "nyc-076", "key": "spicy moon", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "superiority burger", "g": 0, "v": 1}
 {"id": "nyc-076", "key": "t rst", "g": 1, "v": 0}
+{"id": "nyc-076", "key": "ubani", "g": 2, "v": 0}
 {"id": "nyc-076", "key": "veggie castle", "g": 0, "v": 1}
 {"id": "nyc-077", "key": "375 chicken", "g": 1, "v": 0}
 {"id": "nyc-077", "key": "4 milli cafe", "g": 2, "v": 0}
@@ -8144,6 +8219,7 @@
 {"id": "nyc-081", "key": "carbone", "g": 0, "v": 1}
 {"id": "nyc-081", "key": "carmines", "g": 0, "v": 1}
 {"id": "nyc-081", "key": "casa 13urger", "g": 2, "v": 0}
+{"id": "nyc-081", "key": "casa adela", "g": 2, "v": 0}
 {"id": "nyc-081", "key": "cervos", "g": 1, "v": 0}
 {"id": "nyc-081", "key": "comfortland", "g": 3, "v": 0}
 {"id": "nyc-081", "key": "deluxe mart", "g": 1, "v": 0}
@@ -8322,6 +8398,7 @@
 {"id": "sd-004", "key": "mothership", "g": 2, "v": 0}
 {"id": "sd-004", "key": "mr as", "g": 0, "v": 0}
 {"id": "sd-004", "key": "neighborhood", "g": 0, "v": 0}
+{"id": "sd-004", "key": "noble experiment", "g": 1, "v": 0}
 {"id": "sd-004", "key": "pho dyun mai", "g": 0, "v": 0}
 {"id": "sd-004", "key": "polite provisions", "g": 1, "v": 0}
 {"id": "sd-004", "key": "ponces", "g": 0, "v": 0}
@@ -8825,9 +8902,11 @@
 {"id": "sd-017", "key": "consuelos", "g": 0.0, "v": 0}
 {"id": "sd-017", "key": "crest cafe", "g": 1.0, "v": 0}
 {"id": "sd-017", "key": "deckmans north 3131", "g": 0.0, "v": 0}
+{"id": "sd-017", "key": "dennys", "g": 2, "v": 0}
 {"id": "sd-017", "key": "e l e", "g": 0.0, "v": 0}
 {"id": "sd-017", "key": "einsteins", "g": 2, "v": 0}
 {"id": "sd-017", "key": "el pueblo", "g": 2, "v": 0}
+{"id": "sd-017", "key": "fig tree cafe", "g": 1, "v": 0}
 {"id": "sd-017", "key": "fonda del barrio", "g": 0, "v": 1}
 {"id": "sd-017", "key": "gabriel tortillaria", "g": 1.0, "v": 0}
 {"id": "sd-017", "key": "gaslamp breakfast company", "g": 1.0, "v": 0}
@@ -8842,6 +8921,8 @@
 {"id": "sd-017", "key": "konos", "g": 1.0, "v": 0}
 {"id": "sd-017", "key": "konos cafe", "g": 1.0, "v": 0}
 {"id": "sd-017", "key": "la jolla open aire", "g": 0.0, "v": 0}
+{"id": "sd-017", "key": "little lion", "g": 1, "v": 0}
+{"id": "sd-017", "key": "little lion cafe", "g": 1, "v": 0}
 {"id": "sd-017", "key": "luckys breakfast", "g": 1.0, "v": 0}
 {"id": "sd-017", "key": "lucys bakery", "g": 2, "v": 0}
 {"id": "sd-017", "key": "mission", "g": 1.0, "v": 0}
@@ -8859,6 +8940,7 @@
 {"id": "sd-017", "key": "song huong food to go", "g": 2, "v": 0}
 {"id": "sd-017", "key": "su pan bakery", "g": 2, "v": 0}
 {"id": "sd-017", "key": "sunrise deli", "g": 1.0, "v": 0}
+{"id": "sd-017", "key": "talavera azul", "g": 1, "v": 0}
 {"id": "sd-017", "key": "thien hong", "g": 1.0, "v": 0}
 {"id": "sd-017", "key": "www andbreakfastburritos com", "g": 0, "v": 1}
 {"id": "sd-018", "key": "alexanders", "g": 1, "v": 0}
@@ -8969,6 +9051,7 @@
 {"id": "sd-020", "key": "crab hut", "g": 2, "v": 0}
 {"id": "sd-020", "key": "eddie vs", "g": 2, "v": 0}
 {"id": "sd-020", "key": "el pescador", "g": 3, "v": 0}
+{"id": "sd-020", "key": "field", "g": 0, "v": 1}
 {"id": "sd-020", "key": "fish guts", "g": 3, "v": 0}
 {"id": "sd-020", "key": "fish market", "g": 2, "v": 0}
 {"id": "sd-020", "key": "fishery", "g": 3, "v": 0}
@@ -9132,6 +9215,7 @@
 {"id": "sd-025", "key": "herb wood", "g": 3.0, "v": 0}
 {"id": "sd-025", "key": "il fornaio", "g": 1, "v": 0}
 {"id": "sd-025", "key": "il fornio", "g": 1.0, "v": 0}
+{"id": "sd-025", "key": "jeune et jolie", "g": 1, "v": 0}
 {"id": "sd-025", "key": "juniper ivy", "g": 2, "v": 0}
 {"id": "sd-025", "key": "kettner", "g": 2.0, "v": 0}
 {"id": "sd-025", "key": "kettner exchange", "g": 2.0, "v": 0}
@@ -9183,6 +9267,7 @@
 {"id": "sd-026", "key": "el gordo gaslamp", "g": 0, "v": 1}
 {"id": "sd-026", "key": "el gordos", "g": 0, "v": 1}
 {"id": "sd-026", "key": "el nopalito", "g": 1, "v": 0}
+{"id": "sd-026", "key": "el ranchito", "g": 2, "v": 0}
 {"id": "sd-026", "key": "fidels", "g": 1, "v": 0}
 {"id": "sd-026", "key": "four tunas", "g": 1, "v": 0}
 {"id": "sd-026", "key": "franc", "g": 0, "v": 1}
@@ -9207,9 +9292,11 @@
 {"id": "sd-026", "key": "mr taco", "g": 1, "v": 0}
 {"id": "sd-026", "key": "northgate", "g": 1, "v": 0}
 {"id": "sd-026", "key": "papagayo", "g": 1, "v": 0}
+{"id": "sd-026", "key": "primos", "g": 1, "v": 0}
 {"id": "sd-026", "key": "pure taco", "g": 1, "v": 0}
 {"id": "sd-026", "key": "ranchos", "g": 0, "v": 1}
 {"id": "sd-026", "key": "ranchos cocina", "g": 0, "v": 1}
+{"id": "sd-026", "key": "robertos taco shop", "g": 1, "v": 0}
 {"id": "sd-026", "key": "rock n jennys", "g": 0, "v": 1}
 {"id": "sd-026", "key": "south of nicks", "g": 0, "v": 0}
 {"id": "sd-026", "key": "stars stripes", "g": 1, "v": 0}
@@ -9306,6 +9393,7 @@
 {"id": "sd-028", "key": "urbn pizza", "g": 3, "v": 0}
 {"id": "sd-029", "key": "asian bistro", "g": 0, "v": 1}
 {"id": "sd-029", "key": "baked bear", "g": 0, "v": 1}
+{"id": "sd-029", "key": "birrieria taqueria la huasteca", "g": 2, "v": 0}
 {"id": "sd-029", "key": "city tacos", "g": 1.5, "v": 0}
 {"id": "sd-029", "key": "colimas", "g": 0, "v": 1}
 {"id": "sd-029", "key": "colimas taco shop", "g": 0, "v": 1}
@@ -9338,6 +9426,7 @@
 {"id": "sd-029", "key": "nicos fish market", "g": 0, "v": 1}
 {"id": "sd-029", "key": "oscars", "g": 1.0, "v": 0}
 {"id": "sd-029", "key": "oscars seafood", "g": 1.0, "v": 0}
+{"id": "sd-029", "key": "pb fish shop", "g": 1, "v": 0}
 {"id": "sd-029", "key": "prince st pizza", "g": 0, "v": 1}
 {"id": "sd-029", "key": "rockys", "g": 0, "v": 1}
 {"id": "sd-029", "key": "rockys crown pub", "g": 0, "v": 1}
@@ -9554,6 +9643,7 @@
 {"id": "tor-006", "key": "la vegan", "g": 3, "v": 0}
 {"id": "tor-006", "key": "lalibela", "g": 3, "v": 0}
 {"id": "tor-006", "key": "lalibella", "g": 3, "v": 0}
+{"id": "tor-006", "key": "lucy", "g": 3, "v": 0}
 {"id": "tor-006", "key": "lucy ethiopian", "g": 3, "v": 0}
 {"id": "tor-006", "key": "lucyethiopianrestaurant", "g": 3, "v": 0}
 {"id": "tor-006", "key": "lucys", "g": 3, "v": 0}
@@ -10195,6 +10285,7 @@
 {"id": "tor-020", "key": "mattys pattys", "g": 2, "v": 0}
 {"id": "tor-020", "key": "mista boiga", "g": 3, "v": 0}
 {"id": "tor-020", "key": "oklahoma", "g": 2, "v": 0}
+{"id": "tor-020", "key": "old york tavern", "g": 2, "v": 0}
 {"id": "tor-020", "key": "ozzy burger", "g": 3, "v": 0}
 {"id": "tor-020", "key": "queen beaver", "g": 2, "v": 0}
 {"id": "tor-020", "key": "richmond station", "g": 2, "v": 0}
@@ -10369,11 +10460,14 @@
 {"id": "tor-026", "key": "1910 la mexicana", "g": 0, "v": 0}
 {"id": "tor-026", "key": "416 snack bar", "g": 2, "v": 0}
 {"id": "tor-026", "key": "banh mi boys", "g": 0, "v": 0}
+{"id": "tor-026", "key": "bar banane", "g": 1, "v": 0}
+{"id": "tor-026", "key": "bar eugenie", "g": 2, "v": 0}
 {"id": "tor-026", "key": "bar isabel", "g": 0, "v": 1}
 {"id": "tor-026", "key": "bar isabel co", "g": 0, "v": 1}
 {"id": "tor-026", "key": "bar isabelle", "g": 0, "v": 1}
 {"id": "tor-026", "key": "bar isabels", "g": 0, "v": 1}
 {"id": "tor-026", "key": "bar isobel", "g": 0, "v": 1}
+{"id": "tor-026", "key": "bar prima", "g": 1, "v": 0}
 {"id": "tor-026", "key": "bar raval", "g": 3, "v": 0}
 {"id": "tor-026", "key": "bar reyna", "g": 1, "v": 0}
 {"id": "tor-026", "key": "bar vendetta", "g": 3, "v": 0}
@@ -10391,6 +10485,7 @@
 {"id": "tor-026", "key": "edulis", "g": 0, "v": 1}
 {"id": "tor-026", "key": "el sazon de la tia flor", "g": 0, "v": 0}
 {"id": "tor-026", "key": "enoteca sociale", "g": 0, "v": 0}
+{"id": "tor-026", "key": "fat rabbit", "g": 1, "v": 0}
 {"id": "tor-026", "key": "gales snack bar", "g": 0, "v": 0}
 {"id": "tor-026", "key": "giulietta", "g": 0, "v": 1}
 {"id": "tor-026", "key": "grey gardens", "g": 1, "v": 0}
@@ -10443,6 +10538,7 @@
 {"id": "tor-027", "key": "chiang mai", "g": 3, "v": 0}
 {"id": "tor-027", "key": "dailo", "g": 0, "v": 0}
 {"id": "tor-027", "key": "dreyfus", "g": 0, "v": 0}
+{"id": "tor-027", "key": "eat bkk", "g": 2, "v": 0}
 {"id": "tor-027", "key": "fk", "g": 0, "v": 0}
 {"id": "tor-027", "key": "grey gardens", "g": 0, "v": 0}
 {"id": "tor-027", "key": "hanmoto", "g": 0, "v": 0}
@@ -10467,12 +10563,15 @@
 {"id": "tor-027", "key": "les sandwiches", "g": 0, "v": 0}
 {"id": "tor-027", "key": "linnys", "g": 0, "v": 0}
 {"id": "tor-027", "key": "lorenzos pizza", "g": 0, "v": 0}
+{"id": "tor-027", "key": "mengrai thai", "g": 2, "v": 0}
 {"id": "tor-027", "key": "north of brooklyn", "g": 0, "v": 0}
+{"id": "tor-027", "key": "paddler", "g": 3, "v": 0}
 {"id": "tor-027", "key": "pai", "g": 0, "v": 1}
 {"id": "tor-027", "key": "pai uptoen", "g": 0, "v": 1}
 {"id": "tor-027", "key": "pais uptown location", "g": 0, "v": 1}
 {"id": "tor-027", "key": "pho anh vu", "g": 0, "v": 0}
 {"id": "tor-027", "key": "pho ngoc yen", "g": 0, "v": 0}
+{"id": "tor-027", "key": "pii nong", "g": 2, "v": 0}
 {"id": "tor-027", "key": "pii nong thai", "g": 2, "v": 0}
 {"id": "tor-027", "key": "quetzal", "g": 0, "v": 0}
 {"id": "tor-027", "key": "ramen isshin", "g": 0, "v": 0}
@@ -10488,6 +10587,7 @@
 {"id": "tor-027", "key": "sukho thai", "g": 2, "v": 0}
 {"id": "tor-027", "key": "sukhothai", "g": 2, "v": 0}
 {"id": "tor-027", "key": "terroni", "g": 0, "v": 0}
+{"id": "tor-027", "key": "thai barn na", "g": 3, "v": 0}
 {"id": "tor-027", "key": "thai nyom", "g": 3, "v": 0}
 {"id": "tor-027", "key": "thai nyomm", "g": 3, "v": 0}
 {"id": "tor-027", "key": "thai nyyom", "g": 3, "v": 0}
@@ -10571,6 +10671,7 @@
 {"id": "tor-029", "key": "hugs sarcasm", "g": 2, "v": 0}
 {"id": "tor-029", "key": "jamils", "g": 0, "v": 0}
 {"id": "tor-029", "key": "java house", "g": 2, "v": 0}
+{"id": "tor-029", "key": "karahi boys", "g": 0, "v": 0}
 {"id": "tor-029", "key": "la nayarita", "g": 0, "v": 1}
 {"id": "tor-029", "key": "la palette", "g": 0, "v": 0}
 {"id": "tor-029", "key": "la vegan", "g": 0, "v": 1}
@@ -10607,6 +10708,7 @@
 {"id": "tor-030", "key": "j san", "g": 2, "v": 0}
 {"id": "tor-030", "key": "j san sushi bar", "g": 2, "v": 0}
 {"id": "tor-030", "key": "ja bistro", "g": 0, "v": 1}
+{"id": "tor-030", "key": "jabistro", "g": 1, "v": 0}
 {"id": "tor-030", "key": "jacobs co", "g": 0, "v": 1}
 {"id": "tor-030", "key": "japango", "g": 3, "v": 0}
 {"id": "tor-030", "key": "kaka", "g": 1, "v": 0}

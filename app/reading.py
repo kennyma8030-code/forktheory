@@ -883,10 +883,10 @@ def _one_name(units, r, lx):
     near = any(u.kind == "near" and units[i + 1:i + 2] and units[i + 1].kind == "name" for i, u in enumerate(units))
     if near:
         return
-    # A place that is not in the area asked about: one like it there.
+    # "does pasadena have a langers", of a place that is not there: one like it.
     there = frozenset().union(*(lx.m.areas[u.value] for u in areas))
-    road = any(u in names and units[i + 1:i + 2] and units[i + 1].raw in _ROADS for i, u in enumerate(units))
-    elsewhere = (areas and not road and len(names[0].raw) >= 6 and not any(u.kind == "cuisine" for u in rest)
+    asks = re.search(r"\b(?:have|has|find|got|there|need|want) (?:an?|another)\b", said)
+    elsewhere = (areas and asks and len(names[0].raw) >= 6 and not any(u.kind == "cuisine" for u in rest)
                  and lx.people(keys[0]) >= REAL and not (lx.family(keys[0]) & there))
     if _ANOTHER.search(said) or len(keys) == 1 and elsewhere:
         r.similar = keys[0]
@@ -1247,14 +1247,15 @@ def _settle(r, m, out):
 def _thin(r, lx):
     """A filter on a thin fact comes in only where enough places are known to
     pass it, and where they have the dish that was asked for: eight places
-    open late are no help to somebody after tacos when none has any."""
+    open late are no help to somebody after tacos when none has any. A diet is
+    kept to all the same: whoever is vegan cannot take the brunch without."""
     if not r.maybe:
         return
     have = [lx.m.counted(t).keys() for t in r.terms if len(t) == 1]      # a wish with one name is a dish, or as plain as one
     for f in r.maybe:
         now = _left(r)
         keys = f[2].difference(*(gone for _, _, gone in r.exclude)) if now is None else now & f[2]
-        for h in have:
+        for h in have if f[0] == "hours" else ():
             keys = keys & h
         if len(keys) >= ENOUGH:
             r.include.append(f)
