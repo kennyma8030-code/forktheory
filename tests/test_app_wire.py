@@ -1,0 +1,228 @@
+"""The trip an answer makes to the browser (app/wire.py): named, packed once,
+not sent twice, and sent only once the route has let go of everything. And the
+built page's files (app/pages.py). No database."""
+
+import gzip
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+from fastapi import Depends, FastAPI
+from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.testclient import TestClient
+from starlette.responses import Response
+
+from fakes import ROOT  # noqa: F401  (puts the repo root on sys.path)
+from app import pages, wire
+
+LONG = [{"entity_key": f"place {n}", "mentions": n} for n in range(200)]
+GZIP = {"Accept-Encoding": "gzip"}
+PLAIN = {"Accept-Encoding": "identity"}
+
+
+class WireCase(unittest.TestCase):
+    def setUp(self):
+        self.events = events = []
+        app = FastAPI()
+
+        def lent():
+            events.append("lent")
+            yield
+            events.append("back")
+
+        @app.get("/api/long")
+        def long(_=Depends(lent)):
+            return JSONResponse(LONG)
+
+        @app.get("/api/short")
+        def short():
+            return {"ok": True}
+
+        @app.get("/api/kept")
+        def kept():
+            return JSONResponse(LONG, headers={"Cache-Control": "public, max-age=300"})
+
+        @app.get("/api/named")
+        def named():
+            return JSONResponse(LONG, headers={"ETag": '"mine"'})
+
+        @app.get("/api/mine")
+        def mine():
+            return JSONResponse(LONG, headers={"Cache-Control": "no-store"})
+
+        @app.get("/api/broken")
+        def broken():
+            return JSONResponse(LONG, status_code=503)
+
+        @app.post("/api/long")
+        def post():
+            return JSONResponse(LONG)
+
+        @app.get("/api/words")
+        def words():
+            return StreamingResponse(iter(["data: a\n\n", "data: b\n\n"]), media_type="text/event-stream")
+
+        @app.get("/api/nothing")
+        def nothing():
+            return Response(status_code=204)
+
+        @app.get("/page")
+        def page():
+            return JSONResponse(LONG)
+
+        inner = app
+        self.packed = wire.Packed()
+
+        async def outer(scope, receive, send):
+            async def told(message):
+                if message["type"] == "http.response.body":
+                    events.append("sent")
+                await send(message)
+            await wire.Wire(inner, self.packed)(scope, receive, told)
+        self.client = TestClient(outer)
+
+    def test_a_long_answer_is_packed_and_still_the_answer(self):
+        r = self.client.get("/api/long", headers=GZIP)
+        self.assertEqual(r.headers["content-encoding"], "gzip")
+        self.assertEqual(r.json(), LONG)
+        self.assertLess(int(r.headers["content-length"]), len(r.content) / 4)
+        self.assertIn("Accept-Encoding", r.headers["vary"])
+
+    def test_a_client_that_takes_no_gzip_gets_none(self):
+        for header in (PLAIN, {"Accept-Encoding": "gzip;q=0, br"}):
+            r = self.client.get("/api/long", headers=header)
+            self.assertNotIn("content-encoding", r.headers)
+            self.assertEqual(r.json(), LONG)
+            self.assertIn("Accept-Encoding", r.headers["vary"])
+
+    def test_a_short_answer_is_left_plain(self):
+        r = self.client.get("/api/short", headers=GZIP)
+        self.assertNotIn("content-encoding", r.headers)
+        self.assertEqual(r.json(), {"ok": True})
+
+    def test_the_same_answer_is_packed_once(self):
+        with mock.patch.object(wire, "_pack", wraps=wire._pack) as pack:
+            for _ in range(3):
+                self.assertEqual(self.client.get("/api/long", headers=GZIP).json(), LONG)
+        self.assertEqual(pack.call_count, 1)
+
+    def test_a_browser_that_has_it_is_told_so(self):
+        for headers in (GZIP, PLAIN):
+            first = self.client.get("/api/long", headers=headers)
+            again = self.client.get("/api/long", headers={**headers, "If-None-Match": first.headers["etag"]})
+            self.assertEqual(again.status_code, 304)
+            self.assertEqual(again.content, b"")
+            self.assertNotIn("content-length", again.headers)
+            self.assertEqual(again.headers["etag"], first.headers["etag"])
+            self.assertEqual(again.headers["cache-control"], "no-cache")
+        other = self.client.get("/api/long", headers={"If-None-Match": '"something else"'})
+        self.assertEqual(other.status_code, 200)
+
+    def test_the_routes_own_words_on_keeping_stand(self):
+        self.assertEqual(self.client.get("/api/kept").headers["cache-control"], "public, max-age=300")
+        r = self.client.get("/api/named")
+        self.assertEqual(r.headers["etag"], '"mine"')
+        self.assertEqual(self.client.get("/api/named", headers={"If-None-Match": 'W/"mine"'}).status_code, 304)
+
+    def test_only_a_read_that_worked_is_named(self):
+        for r in (self.client.get("/api/mine"), self.client.get("/api/broken"), self.client.post("/api/long"),
+                  self.client.get("/page"), self.client.get("/api/nothing")):
+            self.assertNotIn("etag", r.headers, r.request.url)
+            self.assertNotIn("no-cache", r.headers.get("cache-control", ""))
+        # All the same packed, where they are long.
+        self.assertEqual(self.client.get("/api/mine", headers=GZIP).headers["content-encoding"], "gzip")
+        self.assertEqual(self.client.get("/api/mine", headers={"If-None-Match": "*"}).status_code, 200)
+
+    def test_the_route_is_done_before_anything_is_sent(self):
+        self.client.get("/api/long")
+        self.assertEqual(self.events, ["lent", "back", "sent"])
+
+    def test_a_stream_is_passed_on_as_it_comes(self):
+        r = self.client.get("/api/words", headers=GZIP)
+        self.assertEqual(r.text, "data: a\n\ndata: b\n\n")
+        self.assertNotIn("content-encoding", r.headers)
+        self.assertNotIn("etag", r.headers)
+        self.assertGreater(self.events.count("sent"), 2)
+
+    def test_what_is_kept_packed_has_a_limit(self):
+        kept = wire.Packed(limit=10)
+        kept.put("a", b"12345")
+        kept.put("b", b"12345")
+        kept.get("a")
+        kept.put("c", b"12345")
+        self.assertEqual([kept.get(k) is not None for k in "abc"], [True, False, True])
+        kept.put("d", b"12345678901")
+        self.assertIsNone(kept.get("d"))
+
+
+class PagesCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = os.path.join(tmp.name, "dist")
+        os.makedirs(os.path.join(self.root, "assets"))
+        with open(os.path.join(tmp.name, "secret.txt"), "w") as f:
+            f.write("not for anyone")
+        self.write("index.html", b"<div id=root></div>")
+        self.write("assets/index-abc.js", b"let a = 1;\n" * 500)
+        self.write("assets/index-abc.js.br", b"packed by the build")
+        self.write("assets/index-abc.js.gz", gzip.compress(b"let a = 1;\n" * 500))
+        self.write("assets/old-abc.css", b"a { color: red }\n" * 500)
+        self.write("assets/face-abc.woff2", os.urandom(3000))
+        self.write("terms.html", b"terms")
+        app = FastAPI()
+        self.pages = pages.Pages(self.root)
+        app.mount("/", self.pages)
+        self.client = TestClient(app)
+
+    def write(self, name, data):
+        with open(os.path.join(self.root, name), "wb") as f:
+            f.write(data)
+
+    def test_a_hashed_file_is_kept_for_good_and_the_page_never_unasked(self):
+        self.assertIn("immutable", self.client.get("/assets/index-abc.js", headers=PLAIN).headers["cache-control"])
+        for path in ("/", "/index.html"):
+            r = self.client.get(path)
+            self.assertEqual((r.text, r.headers["cache-control"]), ("<div id=root></div>", "no-cache"))
+            self.assertEqual(r.headers["content-type"], "text/html; charset=utf-8")
+        self.assertEqual(self.client.get("/terms.html").headers["cache-control"], "public, max-age=3600")
+
+    def test_the_builds_own_copies_are_sent(self):
+        # Raw, because the client would try to unpack the pretend brotli.
+        with self.client.stream("GET", "/assets/index-abc.js", headers={"Accept-Encoding": "gzip, br"}) as r:
+            self.assertEqual(b"".join(r.iter_raw()), b"packed by the build")
+            self.assertEqual(r.headers["content-encoding"], "br")
+        r = self.client.get("/assets/index-abc.js", headers=GZIP)
+        self.assertEqual((r.headers["content-encoding"], r.content), ("gzip", b"let a = 1;\n" * 500))
+        self.assertEqual(self.client.get("/assets/index-abc.js", headers=PLAIN).content, b"let a = 1;\n" * 500)
+        self.assertEqual(self.client.get("/assets/index-abc.js.br").status_code, 404)
+
+    def test_a_file_the_build_left_plain_is_packed_unless_it_is_dense(self):
+        self.assertEqual(self.client.get("/assets/old-abc.css", headers=GZIP).headers["content-encoding"], "gzip")
+        r = self.client.get("/assets/face-abc.woff2", headers=GZIP)
+        self.assertNotIn("content-encoding", r.headers)
+        self.assertEqual(r.headers["content-type"], "font/woff2")
+
+    def test_asked_again_it_says_nothing_changed(self):
+        tag = self.client.get("/").headers["etag"]
+        r = self.client.get("/", headers={"If-None-Match": tag})
+        self.assertEqual((r.status_code, r.content), (304, b""))
+
+    def test_head_and_the_methods_there_are_not(self):
+        r = self.client.head("/assets/index-abc.js", headers=GZIP)
+        self.assertEqual((r.status_code, r.content), (200, b""))
+        self.assertGreater(int(r.headers["content-length"]), 0)
+
+    def test_nothing_outside_is_reachable(self):
+        # Asked of the lookup itself, because a client tidies such a path
+        # before it sends it, and a server hands it over percent-decoded.
+        for path in ("/../secret.txt", "/assets/../../secret.txt", "/assets/../index.html", "/assets", "/assets/",
+                     "//index.html", "/index.html/", "/C:/Windows/win.ini", "", "/\\..\\secret.txt"):
+            self.assertIsNone(self.pages.find(path), path)
+        self.assertEqual(self.client.get("/%2e%2e/secret.txt").status_code, 404)
+        self.assertEqual(self.client.post("/").status_code, 405)
+
+
+if __name__ == "__main__":
+    unittest.main()

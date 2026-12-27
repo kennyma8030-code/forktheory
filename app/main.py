@@ -24,15 +24,15 @@ import psycopg2
 import psycopg2.errors
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
-from fastapi.staticfiles import StaticFiles
 
 from . import auth, ratelimit
 from .db import PoolTimeout, close_pool, open_pool
+from .pages import Pages
 from .routers import auth as auth_routes
 from .routers import admin, extraction, feed, ledger, me, password, public, restaurants, search
 from .routers import ask as ask_routes
+from .wire import Wire
 
 # uvicorn configures this logger, so a line here lands in the Railway log.
 log = logging.getLogger("uvicorn.error")
@@ -78,23 +78,23 @@ app = FastAPI(
 )
 
 # The middleware added last is the outermost, so a request meets CORS, then
-# gzip, then the sign-in gate, then the read limit, then the routes. The gate
+# Wire, then the sign-in gate, then the read limit, then the routes. The gate
 # is inside CORS on purpose: CORS answers a preflight itself, which carries no
 # cookie and so could never pass the gate, and it puts its headers on the
 # gate's 401, which a page on another origin could not otherwise read. With
 # its variables unset the gate passes everything through (app/auth.py). The
 # read limit is inside the gate so that only requests let in are counted
-# (app/ratelimit.py).
+# (app/ratelimit.py). Wire, which packs an answer and tells a browser it has
+# it already (app/wire.py), is outside both: nothing it says is said before
+# the gate has let the request in, and a caller's place is free again before
+# the download starts.
 app.add_middleware(ratelimit.ReadLimit)
 app.add_middleware(auth.SignInGate)
+app.add_middleware(Wire)
 
 # Wide open by default because the API is read-only and public; the admin
 # router has its own token. Narrow it with CORS_ORIGINS when a real frontend
 # gets a domain.
-# /api/names ships every restaurant to the browser; its repeated keys gzip
-# to a fraction of their size. Small responses are left alone.
-app.add_middleware(GZipMiddleware, minimum_size=1024)
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o for o in os.environ.get("CORS_ORIGINS", "*").split(",") if o],
@@ -155,7 +155,7 @@ app.include_router(me.router)
 app.include_router(admin.router)
 
 # Registered LAST and at the root, so it only catches paths no API route
-# claimed. html=True serves index.html at /. The React build (cd frontend &&
+# claimed; Pages serves index.html at /. The React build (cd frontend &&
 # npm run build) is the only UI, and it is not committed, so a deploy has to
 # build it (frontend/README.md, "Deploy").
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -181,7 +181,7 @@ def serve_frontend(app: FastAPI, directory: str) -> bool:
     of local work behind the Vite dev server, which never builds one.
     """
     if os.path.isdir(directory):
-        app.mount("/", StaticFiles(directory=directory, html=True), name="frontend")
+        app.mount("/", Pages(directory), name="frontend")
         return True
     log.warning(FRONTEND_MISSING)
 

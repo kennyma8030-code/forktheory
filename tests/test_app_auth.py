@@ -19,7 +19,6 @@ from urllib.parse import parse_qs, urlsplit
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
@@ -29,6 +28,7 @@ from app import auth, guesses, main, ratelimit
 from app.routers import admin
 from app.routers import auth as auth_routes
 from app.routers import password as password_routes
+from app.wire import Wire
 
 PASSWORD = "open sesame, please"
 
@@ -969,9 +969,9 @@ class Configuration(unittest.TestCase):
 class TheRealApp(unittest.TestCase):
     """app.main wires the same gate in front of everything it serves."""
 
-    def test_the_gate_is_inside_cors_and_gzip(self):
+    def test_the_gate_is_inside_cors_and_wire(self):
         order = [m.cls for m in main.app.user_middleware]
-        self.assertEqual(order, [CORSMiddleware, GZipMiddleware, auth.SignInGate, ratelimit.ReadLimit])
+        self.assertEqual(order, [CORSMiddleware, Wire, auth.SignInGate, ratelimit.ReadLimit])
 
     def test_the_docs_the_schema_and_the_admin_routes_are_gated(self):
         fresh_guesses(self)
