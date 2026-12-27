@@ -48,6 +48,9 @@ class Codec:
             self.query = z["query"].astype(np.float32)      # DIMS x KEPT, for queries
             self.low = z["low"].astype(np.float32)          # KEPT: the lowest level
             self.step = z["step"].astype(np.float32)        # KEPT: between two levels
+        # KEPT x KEPT: z @ length @ z is the squared length of the vector that
+        # lies at z along the kept directions.
+        self.length = np.linalg.inv(self.doc.T.astype(np.float64) @ self.doc).astype(np.float32)
 
     def encode(self, vectors):
         """uint8 (n, CODE_BYTES) for float (n, DIMS): signs, then fine."""

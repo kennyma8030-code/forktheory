@@ -65,7 +65,7 @@ SAYING = 1000
 # most COUNTED do. A fixed number alone let a rare wish be answered with
 # whatever came next; a band alone let a common one count thousands of
 # comments that only touch on it.
-BAND = 0.13
+BAND = 0.14
 COUNTED = 300
 # How far what everybody says about a place moves its mentions nearer or
 # further: one comment about soup at a burger bar is not what the place is.
@@ -73,6 +73,10 @@ FIT = 0.2
 # How much nearer a mention is that says the query's words itself, of this
 # very place. A comment that names five places is as near for each of them.
 SAID = 0.10
+# How much nearer the mentions of a place are when MANY people or more have
+# said the query's words of it, in whichever comment; with fewer, less so.
+TOLD = 0.06
+MANY = 5
 
 
 # --- one city ----------------------------------------------------------------
@@ -137,10 +141,10 @@ class City:
                 for p in rows[:limit]], len(rows)
 
     def place_of(self, mention_ids):
-        """{mention id: entity key} for those of `mention_ids` this city counts."""
+        """{mention id: place} for those of `mention_ids` this city counts."""
         ids = np.asarray(mention_ids, np.int64)
         rows = np.flatnonzero(np.isin(self.a["m_id"], ids))
-        return {int(self.a["m_id"][m]): self.keys[self.a["m_place"][m]] for m in rows}
+        return {int(self.a["m_id"][m]): int(self.a["m_place"][m]) for m in rows}
 
     # -- words
 
@@ -158,11 +162,11 @@ class City:
         return self.a[f"{index}_t"][at[i]:at[i + 1]]
 
     def says(self, wishes):
-        """bool per mention: the comment says every one of `wishes` of this
-        place, as a dish or a descriptor. A wish is a tuple of phrases any of
-        which will do, or a single word, which a longer term may hold. None
-        when there is nothing to say."""
-        mark = None
+        """What is said of the places in the query's own words. A wish is a
+        tuple of phrases any of which will do, or a single word, which a
+        longer term may hold. (bool per mention: says every wish itself, as a
+        dish or a descriptor; per place, 0 to 1: how many people said each)."""
+        a, mark, told = self.a, None, np.zeros(self.places, np.float32)
         for wish in wishes:
             if isinstance(wish, str):
                 terms = self._terms("word", wish)
@@ -170,7 +174,11 @@ class City:
                 terms = np.unique(np.concatenate([self._terms("phrase", p) for p in wish] or [np.empty(0, np.int32)]))
             one = self._mentions_of(terms)
             mark = one if mark is None else mark & one
-        return mark
+            m = np.flatnonzero(one)
+            both = np.unique(a["m_place"][m].astype(np.int64) << 32 | a["m_person"][m])
+            people = np.bincount(both >> 32, minlength=self.places)
+            told += np.minimum(1, np.log1p(people) / np.log1p(MANY)) / len(wishes)
+        return mark, told
 
     def term_places(self, phrase):
         """[(entity key, people)] who said this folded phrase of a place, as a
@@ -228,7 +236,7 @@ class City:
         wanted[-1] = False
         can = wanted[j["row_comment"]]
         rows = np.flatnonzero(can)
-        says = self.says(wishes) if wishes else None
+        says, told = self.says(wishes) if wishes else (None, None)
         if says is not None:
             says &= ok_m
         if len(rows) > CANDIDATES:
@@ -246,7 +254,10 @@ class City:
         keep = ok_m[m]
         m, near = m[keep], near[keep]
         places, which = np.unique(a["m_place"][m], return_inverse=True)
-        score = near + FIT * self._fit(ask, places)[which]
+        fit = FIT * self._fit(ask, places)
+        if told is not None:
+            fit += TOLD * told[places]
+        score = near + fit[which]
         floor = score.max() - BAND
         if says is not None:
             score = score + SAID * says[m]
@@ -267,6 +278,20 @@ class City:
             g[3].setdefault(int(self.j["m_comment"][row]), int(self.a["m_id"][row]))
         ranked = sorted(found.items(), key=lambda x: (-len(x[1][0]), -x[1][1], self.keys[x[0]]))
         return [Match(p, len(g[0]), g[2], list(g[3].values())) for p, g in ranked[:limit]], len(ranked)
+
+    def like(self, place, ok, limit):
+        """The places whose comments together are most like this one's,
+        nearest first. None where too few people wrote about it."""
+        if not self.meaning or self.j["place_profile"][place] < 0:
+            return None
+        self.used = time.monotonic()
+        row = self.j["place_profile"]
+        others = np.flatnonzero(ok & (row >= 0))
+        z = self.j["profile"].astype(np.float32) * self.j["profile_step"]
+        far = searchcodec.codec().length
+        size = np.sqrt(((z @ far) * z).sum(1)) + 1e-9
+        score = (z @ (far @ z[row[place]]) / size)[row[others]]
+        return others[np.argsort(-score, kind="stable")[:limit]]
 
     # -- words as typed, for a city whose comments have no codes
 
@@ -394,10 +419,9 @@ def join(serve, runs, codec, pause=0.0):
     # Each at unit length, as the vectors were before they were laid along the
     # kept directions: the length of z in there is that of z @ pinv(doc).
     mean /= np.maximum(weight, 1e-9)[:, None]
-    length = np.linalg.inv(codec.doc.T.astype(np.float64) @ codec.doc).astype(np.float32)
     for a in range(0, len(mean), BLOCK):
         z = mean[a:a + BLOCK]
-        z /= np.sqrt(np.maximum(((z @ length) * z).sum(1, keepdims=True), 1e-9))
+        z /= np.sqrt(np.maximum(((z @ codec.length) * z).sum(1, keepdims=True), 1e-9))
     # What is left is how each differs from the middle of them all. A place
     # none of whose comments has a vector is the middle.
     if (weight > 0).any():
@@ -484,7 +508,7 @@ _cities = {}                      # sub -> City; replaced whole, never changed
 _files = {}                       # path -> _File in use
 _thread = None
 _stop = threading.Event()
-_first = threading.Event()        # set once the home city was tried
+_first = threading.Event()        # set once every city was tried
 _listeners = []
 
 
@@ -494,7 +518,7 @@ def current(sub):
 
 
 def on_change(fn):
-    """fn(sub) runs on the watching thread after a city was loaded or replaced."""
+    """fn(city) runs on the watching thread before a city's new data is used."""
     _listeners.append(fn)
 
 
@@ -600,7 +624,7 @@ def sync(conn, pause=0.0):
             old = _cities.get(sub)
             if old is None or old.version != versions[sub]:
                 try:
-                    city = _load(conn, sub, versions[sub], 0.0 if old is None and sub == subreddits.HOME else pause)
+                    city = _load(conn, sub, versions[sub], pause)
                 except Exception as e:
                     log.warning("search data of %s not loaded: %s: %s", sub, type(e).__name__, str(e)[:200])
                     if conn.closed:
@@ -609,13 +633,12 @@ def sync(conn, pause=0.0):
                     continue
                 if old is None and sub != subreddits.HOME:
                     _rest(city)
+                for fn in _listeners:
+                    fn(city)
                 put(city)
                 changed.append(sub)
-                for fn in _listeners:
-                    fn(sub)
                 _tidy(sub, city)
                 _give_back()
-            _first.set()
     finally:
         _first.set()
     for sub in [s for s in _cities if s not in versions]:
@@ -639,7 +662,8 @@ def _watch(connect):
         try:
             conn = connect()
             try:
-                sync(conn, pause=0.05)
+                # In no hurry once the process answers requests.
+                sync(conn, pause=0.05 if _first.is_set() else 0.0)
                 down = 0
             finally:
                 conn.close()
@@ -661,8 +685,8 @@ def _watch(connect):
 def start(connect, wait=0.0):
     """Begin watching, with connections from connect() that are this thread's
     alone: a city takes longer to fetch than a request may hold one. Waits up
-    to `wait` seconds for the home city, so that a process that says it is
-    ready answers its first search from here."""
+    to `wait` seconds for every city, so that a process that says it is ready
+    answers its first search from here."""
     global _thread
     if _thread is None or not _thread.is_alive():
         _stop.clear()

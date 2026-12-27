@@ -55,7 +55,7 @@ from dataclasses import dataclass, field
 import psycopg2
 import psycopg2.errors
 
-from . import brief, geo
+from . import brief, geo, lexicon
 from . import parse as model_parse
 from . import queries, queryvec, searchcodec, searchpack
 from .db import POOL_TIMEOUT, STATEMENT_TIMEOUT_MS, PoolTimeout, connection, fetch_all, fetch_value
@@ -394,12 +394,10 @@ def _packed(city):
     return build_vocabulary(city.sub, city.version, searchpack.vocab_rows(city), city.term_places)
 
 
-def _city_changed(sub):
+def _city_changed(city):
     """On the thread that watches the search data: its words are ready before
     anybody asks, at boot as after a refresh."""
-    city = searchpack.current(sub)
-    if city is not None:
-        _VOCAB.put(sub, _packed(city))
+    _VOCAB.put(city.sub, _packed(city))
 
 
 searchpack.on_change(_city_changed)
@@ -827,9 +825,13 @@ def _wishes(parsed):
     """What a comment may say itself to count from a little further away: the
     dishes and descriptors the query names or, where nothing named them, every
     word of its text, whatever its number. Nothing for a query that turns a
-    phrase round: "not crowded" is not said by who says "crowded"."""
+    phrase round: "not crowded" is not said by who says "crowded". A cuisine
+    alone is one too: many have the label, few are praised as that."""
     if parsed.terms:
         return tuple(tuple(t) for t in parsed.terms)
+    for f in parsed.include:
+        if f.kind == "cuisine" and f.label in lexicon.CUISINES:
+            return (tuple(lexicon.CUISINES[f.label][1]),)
     words = fold(parsed.search_text).split()
     if NEGATIONS.intersection(words):
         return ()
@@ -857,6 +859,14 @@ def _wanted(parsed, limit):
 def _find(city, want):
     """(matches, total, semantic, ranked_by, matched) from a city's arrays."""
     ok = city.allowed(want.include, want.exclude, want.named)
+    if want.similar in city.index:
+        # Being alike decides which places are listed. The order stays the
+        # one number a reader can open: how many people brought each up.
+        like = city.like(city.index[want.similar], ok, ALIKE)
+        if like is not None:
+            ok[:] = False
+            ok[like] = True
+            return (*city.board(ok, want.limit), "ok", "people", None)
     if want.meaning and city.meaning:
         try:
             ask = searchcodec.codec().ask(queryvec.vector(want.meaning))
@@ -869,6 +879,11 @@ def _find(city, want):
         found, total, need = city.by_words(words, ok, not NEGATIONS.intersection(words), want.limit, TEXT_IDS)
         return found, total, "text", "matching_people", {"words": words, "need": need}
     return (*city.board(ok, want.limit), "unavailable" if want.text else "none", "people", None)
+
+
+# How many places are listed as like another. With 15 the list is as good as
+# in the order of likeness itself.
+ALIKE = 15
 
 
 def _evidence(city, places):
