@@ -23,7 +23,17 @@ import time
 
 from psycopg2.errors import UndefinedColumn, UndefinedTable
 
-from serving_places import ASPECT_AT, DELETED, FIRSTHAND, LEVEL_AT, NEGATED, NOT_FIRSTHAND, TEXT_MIN, TOP  # noqa: F401 (queries reads TOP here)
+import serving
+
+from .db import fetch_all as read_all
+
+# Where each thing is in place_pages.bits, and from how many mentions a place
+# has its text in place_texts: serving_places() in serving_places.sql writes both.
+NEGATED, FIRSTHAND, NOT_FIRSTHAND, DELETED = 0, 1, 2, 29
+ASPECT_AT = {a: 3 + i for i, a in enumerate(("food", "value", "service", "atmosphere", "wait"))}
+LEVEL_AT = {c: 8 + 3 * i for i, c in enumerate((
+    "overall_level", "taste_level", "value_level", "service_level", "atmosphere_level", "wait_level", "price_level"))}
+TEXT_MIN = 100
 
 MISSING = (UndefinedTable, UndefinedColumn)
 # How long "the tables are there" and "they are not" are believed, as for the
@@ -37,13 +47,14 @@ def forget_ready():
 
 
 def ready(conn, fetch_value):
-    """Whether the tables exist, kept a while."""
+    """Whether the tables are there and filled by the build this process ships
+    with (serving.ready), kept a while. One still being filled for the first
+    time is not read, or a place it has not come to would seem to have moved."""
     now = time.monotonic()
     at, yes = _ready["at"], _ready["ready"]
     if at is not None and now - at < READY_TTL[yes]:
         return yes
-    yes = bool(fetch_value(conn, "select to_regclass('place_pages') is not null and "
-                                 "to_regclass('place_texts') is not null", default=False))
+    yes = "places" in serving.ready(conn, read_all)
     _ready.update(at=now, ready=yes)
     return yes
 
@@ -223,7 +234,7 @@ def standout_negatives(conn, sub, entity_key, limit, select, fetch_all):
     return [r for r in rows if r["mention_id"] is not None]
 
 
-COUNTED = ("dishes", "descriptors", "hoods")
+COUNTED = ("descriptors", "hoods")
 
 
 def pairs(value):
@@ -239,6 +250,14 @@ def counted(conn, sub, entity_key, column, fetch_value):
         select {column} from place_pages where subreddit = %s and entity_key = %s
     """, (sub, entity_key))
     return None if value is None else pairs(value)
+
+
+def dish_lists(conn, sub, entity_key, fetch_value):
+    """The dish names of each mention that has any (dishes.top groups and
+    counts them), or None."""
+    return _read(conn, fetch_value, """
+        select dishes from place_pages where subreddit = %s and entity_key = %s
+    """, (sub, entity_key))
 
 
 def top_hoods(conn, sub, keys, fetch_all):

@@ -80,6 +80,11 @@ def in_use():
 class AppCase(unittest.TestCase):
     """One seeded database per class; the app's pool pointed at it."""
 
+    # Whether the app keeps the pages about places it answered, as it does in
+    # production (app/pagecache.py). Off, because a case changes rows by hand,
+    # which moves no version, and then looks at the page again.
+    KEEPS_PAGES = False
+
     @classmethod
     def setUpClass(cls):
         if not pgtest.URL:
@@ -111,7 +116,10 @@ class AppCase(unittest.TestCase):
         queries.forget_tables_ready()
         placepages.forget_ready()
         pagecache.forget()
-        return super().run(result)
+        if self.KEEPS_PAGES:
+            return super().run(result)
+        with mock.patch.object(pagecache, "version", return_value=None):
+            return super().run(result)
 
     def tearDown(self):
         appdb.close_pool()

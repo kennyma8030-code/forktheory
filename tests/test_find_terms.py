@@ -2,6 +2,7 @@
 frontend/tests/find.test.ts holds the frontend's copy to the same cases."""
 
 import unittest
+from unittest import mock
 
 from fakes import ROOT  # noqa: F401  (puts the repo root on sys.path)
 
@@ -46,7 +47,8 @@ class MentionsSql(unittest.TestCase):
         def fetch_value(conn, sql, params=None, default=None):
             seen.append((sql, list(params or [])))
             return 0 if "count(*)" in sql else False
-        queries.mentions_page(None, "FoodNYC", "katzs delicatessen", MentionQuery(**kw), fetch_all, fetch_value)
+        with mock.patch.object(queries.placepages, "ready", return_value=False):
+            queries.mentions_page(None, "FoodNYC", "katzs delicatessen", MentionQuery(**kw), fetch_all, fetch_value)
         return [s for s in seen if "live_mentions" in s[0]]
 
     def test_each_term_narrows_the_count_and_the_page(self):

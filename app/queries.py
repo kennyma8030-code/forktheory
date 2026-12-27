@@ -326,8 +326,8 @@ def place_detail(conn, sub, entity_key, fetch_all, fetch_one, fetch_value, algo=
     trips, each of them a few reads by key. What a database may be without
     (the rating, the summaries, the lookups, the counted lists) is left out of
     the statement when it is not there, as those functions leave it out."""
-    rated = rating_ready(conn, fetch_value)
-    for attempt in range(2):
+    for attempt in range(3):
+        rated = attempt < 2 and rating_ready(conn, fetch_value)
         try:
             row = fetch_one(conn, _detail_sql(
                 algo, rated, summary_ready(conn, fetch_value),
@@ -335,16 +335,16 @@ def place_detail(conn, sub, entity_key, fetch_all, fetch_one, fetch_value, algo=
                 placepages.ready(conn, fetch_value)), {"sub": sub, "key": entity_key})
             break
         except RATING_MISSING:
-            # Something went away since it was looked for, or the rating views
-            # are an older build's: look again, and do without the rating.
+            # Something went away since it was looked for: look again. If that
+            # does not help, the rating views are an older build's, which
+            # looking does not tell, and the page does without them.
             conn.rollback()
-            if attempt:
+            if attempt == 2:
                 raise
             forget_rating_ready()
             forget_summary_ready()
             forget_tables_ready()
             placepages.forget_ready()
-            rated = False
     if row is None:
         return None
     extra = {k: row.pop(k) for k in ("addresses", "rating", "categories", "place_summary", "researched",
@@ -360,7 +360,7 @@ def place_detail(conn, sub, entity_key, fetch_all, fetch_one, fetch_value, algo=
             "categories": extra["categories"] or [], "window_days": window},
         "place_summary": extra["place_summary"],
         "researched": placepages.details(extra["researched"] or []),
-        "dishes": placepages.pairs(extra["dishes"]) if counted
+        "dishes": dish_groups.top(extra["dishes"], sub, entity_key) if counted
         else top_dishes(conn, sub, entity_key, fetch_all),
         "descriptors": placepages.pairs(extra["descriptors"]) if counted
         else top_descriptors(conn, sub, entity_key, fetch_all),
@@ -821,12 +821,12 @@ def top_dishes(conn, sub, entity_key, fetch_all, limit=15):
     filler dropped (dishes.py). Grouped in Python because the merge is a
     lookup, and a place has at most a few hundred mentions with dishes.
 
-    Counted ahead for the places serving_places.py has built, as the
-    descriptors and the neighborhoods are; from the mentions otherwise."""
-    if limit <= placepages.TOP and placepages.ready(conn, fetch_value):
-        found = placepages.counted(conn, sub, entity_key, "dishes", fetch_value)
+    The names come together in the place's own row where that is built
+    (app/placepages.py), and from its mentions otherwise."""
+    if placepages.ready(conn, fetch_value):
+        found = placepages.dish_lists(conn, sub, entity_key, fetch_value)
         if found is not None:
-            return found[:limit]
+            return dish_groups.top(found, sub, entity_key, limit)
     rows = fetch_all(conn, f"""
         select m.dishes
         {PLACE_MENTIONS}

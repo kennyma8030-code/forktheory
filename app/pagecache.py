@@ -5,11 +5,12 @@ link someone shared. A page about a place changes only when the scores are
 rebuilt or a comment is found deleted, so the second reader can be given
 the first one's bytes, already compressed, without a connection from the pool
 or a query. It is a cache of answers, never a store of them: each entry is
-under the version of the data it was read from (place_version,
-serving_places.sql), and a new version makes every older one unreachable at
-once.
+under the version of the data it was read from, and a new version makes every
+older one unreachable at once. The version is two numbers: the city's in
+data_version, which moves when its scores have been rebuilt (serving.sql), and
+place_version, which moves when comments are found deleted (serving_places.sql).
 
-The version is one small row, read again at most every VERSION_TTL seconds
+They are a few small rows, read again at most every VERSION_TTL seconds
 by whichever request finds it old, while the others go on with the one they
 have. So a permalink outlives the discovery that its comment was deleted by
 no more than those seconds. What the version does not cover (a summary, a
@@ -20,7 +21,7 @@ so in a few bytes (304). `no-cache` means "ask before using what you have",
 not "do not keep it"; the site can be behind a password, so nothing between
 the browser and here may keep it at all.
 
-Without the version's table nothing is kept and every request is answered
+Without those tables nothing is kept and every request is answered
 from the database, as before there was a cache.
 """
 
@@ -32,7 +33,7 @@ import time
 import psycopg2
 from fastapi import Response
 
-from .db import PoolTimeout, connection, fetch_value
+from .db import PoolTimeout, connection, fetch_all
 from .rankcache import RankCache
 
 VERSION_TTL = 3.0
@@ -42,8 +43,9 @@ VERSION_GRACE = 60.0
 TTL = 300.0
 # About 5 KB an entry compressed, so 10 MB a worker when full.
 ENTRIES = 2000
-# A page of comments larger than this is a debugging view, not a reader's.
-MAX_BYTES = 64 * 1024
+# A page of comments larger than this, compressed, is a debugging view and not
+# a reader's. It is also what bounds the whole: 32 MB if every entry were as big.
+MAX_BYTES = 16 * 1024
 
 PAGES = RankCache(ttl=TTL, max_entries=ENTRIES, wait=10.0)
 
@@ -56,9 +58,25 @@ def forget():
     PAGES.clear()
 
 
-def version():
-    """The version of the data the pages are read from, or None when it is
-    not known, and then nothing may be kept."""
+def _read_version():
+    """{city: version, '': version}, or None without the tables."""
+    try:
+        with connection() as conn:
+            return {r["subreddit"]: (r["version"], r["deleted"]) for r in fetch_all(conn, """
+                select d.subreddit, d.version, p.version as deleted from data_version d cross join place_version p
+            """, ())}
+    except psycopg2.errors.UndefinedTable:
+        return None
+
+
+def version(sub):
+    """The version of the data the city's pages are read from, or None when it
+    is not known, and then nothing may be kept."""
+    every = _versions()
+    return every and every.get(sub, every.get(""))
+
+
+def _versions():
     now = time.monotonic()
     at, value = _version["at"], _version["value"]
     if at is not None and now - at < VERSION_TTL:
@@ -70,10 +88,7 @@ def version():
         if _version["at"] != at:
             return _version["value"]        # read while this request waited its turn
         try:
-            with connection() as conn:
-                value = fetch_value(conn, "select version from place_version")
-        except psycopg2.errors.UndefinedTable:
-            value = None
+            value = _read_version()
         except (PoolTimeout, psycopg2.OperationalError):
             if at is None or now - at >= VERSION_GRACE:
                 raise
@@ -106,14 +121,14 @@ def _knows(if_none_match, etag):
 
 def serve(request, key, make, keep=True):
     """The answer to `request` as a Response: the kept one for `key`, or
-    make(conn), a pydantic model or JSON bytes, kept from now on. `key` must
-    name the route and everything the answer depends on. make's exceptions
+    make(conn), a pydantic model or JSON bytes, kept from now on. `key` is the
+    route's name, the city, and everything else the answer depends on. make's exceptions
     are the route's own and are never kept."""
     def fresh():
         with connection() as conn:
             return _Kept(make(conn))
 
-    now = version() if keep else None
+    now = version(key[1]) if keep else None
     if now is None:
         page = fresh()
     else:
