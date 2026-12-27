@@ -509,17 +509,73 @@ def _is_wish(f, lx):
     return any(known(words[:i]) and known(words[i:]) for i in range(1, len(words)))
 
 
-def _whole_name(query, pieces, lx):
+# What is said around the name of one place: "is ___ any good". What stands
+# in the gap is a name even where it is a word too ("is grill any good").
+_FRAMES = [re.compile(p) for p in (
+    r"(?:is|was|are|hows|how is|how was) (.+?)(?: (?:really|actually|still))?(?: (?:any good|good|worth it|worth the hype|worth the wait|worth the money|overrated|legit|open|closed))?",
+    r"(?:what are your |any )?(?:thoughts|opinions|reviews?|experiences?) (?:on|of|about|for|with) (.+)",
+    r"(?:has )?(?:anyone|anybody|any one) (?:been to|tried|eaten at|gone to) (.+?)(?: yet| lately| recently)?",
+    r"(?:what is |whats )?(?:what|best thing|best things) (?:to )?(?:order|get|eat) (?:at|from) (.+)",
+    r"(.+?) (?:reviews?|menu|opening hours|hours|address|phone number|reservations?|worth it|worth the hype|overrated|any good)",
+)]
+# An "area" only commenters name is as often one of the city's food halls.
+_HALL = frozenset("market marketplace hall building court mall house center greenmarket".split())
+REAL = 25                    # TUNE: people for a name that also reads as a wish
+
+
+def _whole_name(pieces, lx):
     """The place the whole query names, chatter around it aside, or None."""
     words = [p for p in pieces if p not in _BREAK]
-    f = " ".join(words)
-    key = _name_at(words, lx, True)
+    key = _named(words, lx, 1)
     if key is not None:
-        t = lx.term(f)
-        # "ramen" and "soup dumplings" are somebody's name too, and never what is meant.
-        if (not _is_wish(f, lx) or lx.people(key) >= 150) and (t is None or lx.people(key) > t.n):
-            return _known_as(key, lx.name_key(f).split(), lx)
-    return None
+        return key
+    f = " ".join(words)
+    for frame in _FRAMES:
+        m = frame.fullmatch(f)
+        if m:
+            inner = m[1].split()
+            key = _named(inner, lx, 10)
+            if key is None and len(inner) > 1 and not _is_wish(m[1], lx) and lx.term(m[1]) is None:
+                key = _guess_name(inner, lx)
+            if key is not None:
+                return key
+    return _begins(words, lx)
+
+
+def _named(words, lx, times):
+    """The place whose name `words` are, unless they are rather a wish: a dish
+    or a tag is one where it is said more than `times` as often as the place."""
+    f, key = " ".join(words), _name_at(words, lx, True)
+    if key is None:
+        return None
+    t, n = lx.term(f), lx.people(key)
+    # "ramen" and "soup dumplings" are somebody's name too, and never what is meant.
+    if t is not None and n * times <= t.n:
+        return None
+    if _is_wish(f, lx) and n < 150:
+        area = lx.areas.get(f)
+        hall = area is not None and lx.m.area_label[area] == area and (key in lx.m.official or words[-1] in _HALL)
+        # "prince street pizza" and "khmer thai" have a licence; "greek
+        # astoria" is what somebody called a place without knowing its name.
+        real = area is None and f not in lx.m.cuisine_words and f not in _PHRASES and key in lx.m.official
+        if not (hall or real) or n < (15 if real else REAL):
+            return None
+    return _known_as(key, lx.name_key(f).split(), lx)
+
+
+def _begins(words, lx):
+    """The place whose name begins with the two or more words typed and
+    stopped there ("crave fish" for Crave Fish Bar): only where one place is
+    far better known than the others that begin so."""
+    f = " ".join(words)
+    if len(words) < 2 or len(f) < 8 or _is_wish(f, lx) or lx.term(f) is not None or words[-1] in _EDGE:
+        return None
+    found = sorted(((lx.people(k), k) for s, k in ((s, lx.vocab.names[s]) for s in lx.starts.get(words[0], ())) if s.startswith(f + " ")), reverse=True)
+    if not found or found[0][0] < 10:
+        return None
+    family = lx.family(found[0][1])
+    rest = next((n for n, k in found if k not in family), 0)
+    return found[0][1] if found[0][0] >= 3 * rest else None
 
 
 def _known_as(key, words, lx):
@@ -567,7 +623,7 @@ def read(query, lx, now=None):
     pieces = _pieces(query)
     if not pieces:
         return r
-    key = _whole_name(query, pieces, lx)
+    key = _whole_name(pieces, lx)
     if key is not None:
         r.place = key
         return r
@@ -585,6 +641,12 @@ def read(query, lx, now=None):
         if simple and (len(plain) > 1 or not wish):
             key = _guess_name(plain, lx)
             if key is not None and lx.people(key) >= 5:
+                r.place, r.fixed = key, []
+                return r
+        if r.fixed:
+            # "hewker" is no dish once it is put right, but a place.
+            key = _whole_name(again, lx)
+            if key is not None:
                 r.place, r.fixed = key, []
                 return r
         pieces, units = again, better
@@ -792,6 +854,8 @@ def _wishes(units, r, lx, now):
     _hours(r, m, now if at else None, exact, day, late, part)
     _settle(r, m, out)
     r.text, r.terms = _text(out, units, lx)
+    _thin(r, lx)
+    _say(r, m)
     r.unknown = [u.raw for u in units if u.kind == "unknown" and not u.used]
 
 
@@ -867,32 +931,42 @@ ENOUGH = 8                   # TUNE: places a filter on a thin fact has to leave
 FEW = 3                      # TUNE: places a cuisine has to have inside the other filters
 
 
+def _left(r):
+    """The places the filters leave, or None where there are none to keep to."""
+    groups = {}
+    for k, _, keys in r.include:
+        groups[k] = groups.get(k, frozenset()) | keys
+    if not groups:
+        return None
+    return frozenset.intersection(*sorted(groups.values(), key=len)).difference(*(keys for _, _, keys in r.exclude))
+
+
 def _settle(r, m, out):
-    """Which filters hold. A cuisine that all but nobody has within the area
-    becomes words to match, so that "peruvian in boulder" answers with the
-    nearest thing in Boulder instead of nothing; and a filter on a thin fact
-    comes in only where enough places are known to pass it."""
-    def left(kinds=None):
-        groups = {}
-        for k, _, keys in r.include:
-            if kinds is None or k in kinds:
-                groups[k] = groups.get(k, frozenset()) | keys
-        keys = None
-        for g in sorted(groups.values(), key=len):
-            keys = g if keys is None else keys & g
-        return keys
-    ruled_out = [keys for _, _, keys in r.exclude]
+    """A cuisine that all but nobody has within the area becomes words to
+    match, so that "peruvian in boulder" answers with the nearest thing in
+    Boulder instead of nothing."""
     if any(k == "cuisine" for k, _, _ in r.include):
-        if len(left().difference(*ruled_out)) < FEW:
+        if len(_left(r)) < FEW:
             for k, name, _ in [f for f in r.include if f[0] == "cuisine"]:
                 out.insert(0, Unit(name + " food", "text", ("cuisine", name), raw=name))
             r.include = [f for f in r.include if f[0] != "cuisine"]
+
+
+def _thin(r, lx):
+    """A filter on a thin fact comes in only where enough places are known to
+    pass it, and where they have the dish that was asked for: eight places
+    open late are no help to somebody after tacos when none has any."""
+    if not r.maybe:
+        return
+    dishes = [t[0] for t in r.terms if len(t) == 1 and (known := lx.term(t[0])) is not None and known.kind == "dish"]
+    have = [lx.m.counted([d]).keys() for d in dishes]
     for f in r.maybe:
-        now = left()
-        keys = f[2].difference(*ruled_out) if now is None else (now & f[2]).difference(*ruled_out)
+        now = _left(r)
+        keys = f[2].difference(*(gone for _, _, gone in r.exclude)) if now is None else now & f[2]
+        for h in have:
+            keys = keys & h
         if len(keys) >= ENOUGH:
             r.include.append(f)
-    _say(r, m)
 
 
 def _say(r, m):

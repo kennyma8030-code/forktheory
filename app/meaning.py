@@ -159,6 +159,7 @@ class Meaning:
         places, extra = rows["places"], rows.get("extra") or {}
         self.sub = sub
         self.people = {p["entity_key"]: p["people"] or 0 for p in places}
+        self.official = frozenset(p["entity_key"] for p in places if p.get("official_name"))
         self.chains = frozenset(p["entity_key"] for p in places if p.get("is_chain"))
         if term_places is None:
             # Without the city's search data (its first build has not run) the
@@ -270,7 +271,8 @@ class Meaning:
         areas = collections.defaultdict(set)
         for key, name in pinned.items():
             f = aliases.get(fold(name), fold(name))
-            labels.setdefault(f, name)
+            if f == fold(name):
+                labels.setdefault(f, name)
             if key in self.people:
                 areas[f].add(key)
         for key, v in votes.items():

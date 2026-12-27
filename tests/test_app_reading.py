@@ -112,6 +112,14 @@ class Reading(unittest.TestCase):
         # The few who misspelled it made a place of their own.
         self.assertEqual(read("via carotta").place, "via carota")
 
+    def test_names_in_a_question_shortened_and_misspelled(self):
+        for q, key in (("is home any good", "home"), ("thoughts on ippudo?", "ippudo"), ("has anyone been to minetta tavern", "minetta tavern"),
+                       ("ichiran menu", "ichiran"), ("is ichirran worth the hype", "ichiran")):
+            self.assertEqual(read(q).place, key, q)
+        # The dish and the cuisine stay what they are in the same words.
+        for q in ("is sushi any good", "best sushi", "italian menu"):
+            self.assertIsNone(read(q).place, q)
+
     def test_a_word_that_is_also_a_name_stays_a_word(self):
         self.assertIsNone(read("sushi").place)
         self.assertIsNone(read("cozy home cooking").place)
