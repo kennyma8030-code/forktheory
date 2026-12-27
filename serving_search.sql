@@ -51,12 +51,3 @@ create table if not exists search_packs (
 alter table search_codes alter column ids set storage external;
 alter table search_codes alter column codes set storage external;
 alter table search_packs alter column data set storage external;
-
--- The vectors of searches somebody made: what the embedding model answered
--- for each text, kept for good, so the same words never wait on it again.
-create table if not exists search_vectors (
-  model  text  not null,
-  text   text  not null,
-  vector bytea not null,                -- halfvec's own numbers, 2 bytes each
-  primary key (model, text)
-);

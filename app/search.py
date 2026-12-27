@@ -913,8 +913,20 @@ def _wanted(parsed, limit):
                    *_filters(parsed), parsed.similar, limit)
 
 
+# How many searches of a process go over the arrays at once. It is all
+# processor and memory, fifteen milliseconds of it: forty threads doing it
+# together took five seconds each and four times the memory, where in turn the
+# last of them waits a third of a second.
+_TURN = threading.BoundedSemaphore(2)
+
+
 def _find(city, want):
     """(matches, total, semantic, ranked_by, matched) from a city's arrays."""
+    with _TURN:
+        return _look(city, want)
+
+
+def _look(city, want):
     ok = city.allowed(want.include, want.exclude, want.named)
     if want.similar in city.index:
         # Being alike decides which places are listed. The order stays the

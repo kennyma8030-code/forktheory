@@ -13,7 +13,7 @@ moved it stops after a look at the small tables. Nothing here waits for a lock
 a visitor could hold, or holds one a visitor waits for.
 
     python serving_search.py            bring everything up to date
-    python serving_search.py --full     read every mention and vector again
+    python serving_search.py --full     read every mention again
     python serving_search.py --status   what is there; reads only
 """
 
@@ -410,14 +410,19 @@ VECTORS = (("comment", ">i8"),
            ("vector", np.dtype([("dims", ">i2"), ("zero", ">i2"), ("v", ">f2", (embedding.DIMS,))])))
 
 
+def coded(conn, sub, codec):
+    """The hashes of the city's comments that have a code."""
+    have = [np.frombuffer(r[0], "<i8") for r in db._read(
+        conn, "select ids from search_codes where subreddit = %s and codec = %s", (sub, codec.version))]
+    return np.concatenate(have) if have else np.empty(0, np.int64)
+
+
 def _codes(conn, want, codec):
     """{city: (hashes, codes)} of the comments that have a vector and no code
     yet. want: {city: (hashes in order, a mention id of each)}."""
     todo = {}
     for sub, (hashes, mentions) in want.items():
-        have = [np.frombuffer(r[0], "<i8") for r in db._read(
-            conn, "select ids from search_codes where subreddit = %s and codec = %s", (sub, codec.version))]
-        new = ~np.isin(hashes, np.concatenate(have)) if have else np.ones(len(hashes), bool)
+        new = ~np.isin(hashes, coded(conn, sub, codec))
         if new.any() and _embedded(conn, mentions[new]):
             todo[sub] = (hashes[new], mentions[new])
     found = {sub: ([], []) for sub in todo}
@@ -570,10 +575,6 @@ def _comments(conn, sub):
 
 def _build(conn, say, full):
     began, codec, source = time.time(), searchcodec.codec(), _source(conn)
-    if full:
-        with conn.cursor() as cur:
-            cur.execute("delete from search_codes where codec = %s", (codec.version,))
-        conn.commit()
     cities = [r[0] for r in db._read(conn, "select distinct subreddit from momentum_windows order by 1", ())]
     known = db._read(conn, "select source from search_packs where subreddit = '' and part = 'facts' and format = %s",
                      (FORMAT,))
@@ -620,7 +621,7 @@ def status(conn):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--full", action="store_true", help="read every mention and vector again")
+    ap.add_argument("--full", action="store_true", help="read every mention again")
     ap.add_argument("--status", action="store_true", help="say what is there and stop")
     args = ap.parse_args()
     conn = db.connect()

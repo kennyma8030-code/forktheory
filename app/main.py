@@ -30,11 +30,14 @@ from fastapi.staticfiles import StaticFiles
 
 import db as pipeline_db
 
-from . import auth, ratelimit, searchpack
+from . import auth, memory, ratelimit, searchpack
 from .db import PoolTimeout, close_pool, open_pool
 from .routers import auth as auth_routes
 from .routers import admin, extraction, feed, ledger, me, password, public, restaurants, search
 from .routers import ask as ask_routes
+
+# Before the first request starts the first thread (app/memory.py).
+memory.keep_small()
 
 # uvicorn configures this logger, so a line here lands in the Railway log.
 log = logging.getLogger("uvicorn.error")

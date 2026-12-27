@@ -511,7 +511,7 @@ def _large_blocks_apart():
     keep them in its heap instead, where they leave holes."""
     libc = _libc()
     if libc is not None:
-        libc.mallopt(-3, 4 << 20)           # M_MMAP_THRESHOLD
+        libc.mallopt(-3, int(os.environ.get("BIGT", 4 << 20)))           # M_MMAP_THRESHOLD
 
 
 _cities = {}                      # sub -> City; replaced whole, never changed
