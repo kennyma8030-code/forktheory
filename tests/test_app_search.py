@@ -1065,6 +1065,27 @@ class EndpointFromPacks(FromPacks, Endpoint):
         # Not remembered: the comments are there again a moment later.
         self.assertTrue(self.get("cash only")["items"][0]["comments"])
 
+    def test_searches_take_turns_at_the_arrays(self):
+        lock, live, most, real = threading.Lock(), [0], [0], search._look
+
+        def look(*args):
+            with lock:
+                live[0] += 1
+                most[0] = max(most[0], live[0])
+            time.sleep(.05)
+            with lock:
+                live[0] -= 1
+            return real(*args)
+        city = searchpack.current(subreddits.HOME)
+        with mock.patch.object(search, "_look", look):
+            threads = [threading.Thread(target=search._find, args=(city, search._wanted(
+                search.Parsed(search_text=f"slice {n}"), 5))) for n in range(8)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(most[0], 2)
+
     def test_a_comment_deleted_since_loses_its_link(self):
         katzs = self.get("cash only")["items"][2]
         self.assertTrue(katzs["comments"][0]["permalink"])
@@ -1408,10 +1429,12 @@ class Loading(FromPacks, SearchCase):
                 searchpack._rest_those_unused()
         look(IDLE=300)
         self.assertIsNotNone(city._keys)                # searched a moment ago
-        for limits in ({"WARM": 0}, {"IDLE": 0}):
-            look(**limits)
-            self.assertIsNone(city._keys)
-            self.assertIsNone(search._VOCAB.peek(subreddits.HOME))
+        for limits, words in (({"WARM": 0}, True), ({"IDLE": 0}, False)):
+            with mock.patch.object(searchpack._File, "rest", autospec=True) as rest:
+                look(**limits)
+                look(**limits)                      # once is enough
+            self.assertEqual(rest.call_count, len([p for p in city.files if p in searchpack._files]))
+            self.assertEqual((city._keys is not None, search._VOCAB.peek(subreddits.HOME) is not None), (words, words))
             search._RETRIEVED.clear()
             self.assertEqual(self.keys(self.get("cash only")), before)
 

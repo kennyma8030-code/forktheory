@@ -114,7 +114,7 @@ class City:
 
     def __init__(self, sub, version, serve, runs=(), joined=None, vocab=None):
         self.sub, self.version, self.vocab = sub, version, vocab
-        self.used, self.rested = time.monotonic(), 0.0
+        self.used, self.rested, self.left = time.monotonic(), 0.0, 0.0       # by a search; _rest, its files, all of it
         self.files = set()
         self.a = a = serve
         self.places = len(a["place_people"])
@@ -930,7 +930,7 @@ def _discard(sub):
                 pass
 
 
-def _rest(city):
+def _rest(city, files_only=False):
     """Give back the memory of a city nobody searches: its files', and of
     what was made from them. Its next search has it all back in a twentieth
     of a second."""
@@ -940,24 +940,32 @@ def _rest(city):
             f.rest()
         elif os.path.exists(path):
             _uncache(path)
-    city._keys = city._index = None
     city.rested = time.monotonic()
+    if files_only:
+        return
+    city._keys = city._index = None
+    city.left = city.rested
     for fn in _resters:
         fn(city.sub)
 
 
 def _rest_those_unused():
-    """Cities nobody searched for IDLE seconds, and those past WARM however
-    lately they were."""
-    now, room, tired = time.monotonic(), WARM, []
+    """Cities nobody searched for IDLE seconds, and the files of those past
+    WARM however lately they were. Only the files: letting go of the words of
+    a city that is being searched, to read them again a moment later, left
+    holes in this process's memory that were larger than the words."""
+    now, room, tired = time.monotonic(), WARM, False
     for city in sorted(_cities.values(), key=lambda c: -c.used):
-        if city.sub == subreddits.HOME or city.used < city.rested:
+        if city.sub == subreddits.HOME:
             continue
-        room -= sum(os.path.getsize(p) for p in city.files if p in _files)
-        if now - city.used >= IDLE or room < 0:
-            tired.append(city)
-    for city in tired:
-        _rest(city)
+        if now - city.used >= IDLE:
+            if city.left < city.used:
+                _rest(city)
+                tired = True
+        elif city.rested < city.used:
+            room -= sum(os.path.getsize(p) for p in city.files if p in _files and os.path.exists(p))
+            if room < 0:
+                _rest(city, files_only=True)
     if tired:
         memory.give_back()
 
