@@ -696,6 +696,10 @@ def _versions(conn):
         runs = {}
         for sub, run, v in cur.fetchall():
             runs.setdefault(sub, []).append((run, v))
+    # Nothing here stays in a transaction while files are made, for seconds or
+    # minutes: what it has read it keeps locked against a build that alters the
+    # tables, and the process that makes the files then waits behind that build.
+    conn.commit()
     return {sub: (v, packs[(sub, "vocab")], tuple(runs.get(sub, ())))
             for (sub, part), v in packs.items() if part == "serve" and (sub, "vocab") in packs}
 
@@ -726,6 +730,7 @@ def _load(conn, sub, version, pause):
         with conn.cursor() as cur:
             cur.execute(sql, params)
             row = cur.fetchone()
+        conn.commit()
         if row is None:
             raise LookupError(f"the search data of {sub} changed while it was read")
         return row
@@ -990,6 +995,14 @@ def _rest_those_unused():
         memory.give_back()
 
 
+def patient(conn):
+    """Settings for a connection that looks after the packs: no transaction
+    outlasts its statement, and no statement waits for ever."""
+    conn.autocommit = True
+    with conn.cursor() as cur:
+        cur.execute("set statement_timeout = '60s'")
+
+
 def _watch(connect):
     global _unseen
     down = 0
@@ -998,9 +1011,7 @@ def _watch(connect):
             conn = connect()
             try:
                 # In no hurry once the process answers requests.
-                with conn.cursor() as cur:
-                    cur.execute("set statement_timeout = '60s'")
-                conn.commit()
+                patient(conn)
                 sync(conn, pause=0.05 if _first.is_set() else 0.0, helper=True)
                 _see(conn)
                 down, _unseen = 0, None

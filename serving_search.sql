@@ -47,7 +47,15 @@ create table if not exists search_packs (
   primary key (subreddit, part, format)
 );
 
--- Codes are noise to a compressor and packs are compressed already.
-alter table search_codes alter column ids set storage external;
-alter table search_codes alter column codes set storage external;
-alter table search_packs alter column data set storage external;
+-- Codes are noise to a compressor and packs are compressed already. Only
+-- where it is not so yet: to say it again takes the table from its readers.
+do $$
+declare c record;
+begin
+  for c in select a.attrelid::regclass as t, a.attname as n from pg_attribute a
+           where a.attrelid in ('search_codes'::regclass, 'search_packs'::regclass)
+             and a.attname in ('ids', 'codes', 'data') and a.attstorage <> 'e' and not a.attisdropped
+  loop
+    execute format('alter table %s alter column %I set storage external', c.t, c.n);
+  end loop;
+end $$;

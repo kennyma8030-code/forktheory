@@ -18,6 +18,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 import psycopg2
+import psycopg2.extensions
 
 from fakes import ROOT  # noqa: F401  (puts the repo root on sys.path)
 import apptest
@@ -1331,6 +1332,26 @@ class EndpointFromPacks(FromPacks, Endpoint):
         apptest.build_views(self.conn)
         self.assertEqual(dict(self.q("select subreddit, distrusted from serving_cities where area = 'search'")),
                          {subreddits.HOME: False, "austinfood": False})
+
+    def test_a_build_and_a_reader_never_wait_for_one_another(self):
+        # A site that reads the packs in a transaction it leaves open...
+        other = pgtest.connect()
+        self.addCleanup(other.close)
+        searchpack._versions(other)
+        self.assertEqual(other.get_transaction_status(), psycopg2.extensions.TRANSACTION_STATUS_IDLE)
+        with other.cursor() as cur:
+            cur.execute("select count(*) from search_codes, search_packs")
+        # ...does not stop a build, which changes no table that is as it should be.
+        with self.conn.cursor() as cur:
+            cur.execute("set lock_timeout = '1s'")
+        self.addCleanup(self.q, "set lock_timeout = 0; select 1")
+        serving_search.build(self.conn, verbose=False, full=True)
+        # And the site holds nothing while another process makes the files.
+        search.forget()
+        state = []
+        with mock.patch.object(searchpack, "_prepare", lambda _: state.append(self.conn.get_transaction_status())):
+            self.assertEqual(searchpack.sync(self.conn, helper=True), [subreddits.HOME])
+        self.assertEqual(state, [psycopg2.extensions.TRANSACTION_STATUS_IDLE])
 
     def test_two_builds_are_kept_apart_and_the_second_does_not_wait_for_ever(self):
         other = pgtest.connect()
