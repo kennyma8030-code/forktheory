@@ -31,6 +31,7 @@ import sys
 import time
 
 import db
+import serving
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -143,6 +144,7 @@ def apply_sql(conn, verbose=True, force=False, waits=db.LOCK_RETRY_WAITS):
     if not todo:
         if verbose:
             print(f"  scoring SQL unchanged ({', '.join(SQL_FILES)}); nothing rebuilt", flush=True)
+        serving.apply(conn, verbose)
         apply_ask_views(conn, verbose)
         return []
 
@@ -158,6 +160,7 @@ def apply_sql(conn, verbose=True, force=False, waits=db.LOCK_RETRY_WAITS):
     db.with_lock_retry(conn, "apply scoring SQL", run, waits)
     if verbose:
         print(f"  committed {len(todo)} scoring file(s) ({time.time() - began:.1f}s)", flush=True)
+    serving.apply(conn, verbose, force=True)
     apply_ask_views(conn, verbose)
     return [name for name, _ in todo]
 
@@ -230,6 +233,8 @@ def refresh_views(conn, verbose=True):
         conn.commit()
         if verbose:
             print(f"  refreshed {name} ({time.time() - began:.1f}s)", flush=True)
+    serving.apply(conn, verbose)
+    serving.rebuild(conn, verbose=verbose)
 
 
 def run(conn, apply_first=False, verbose=True, force=False):
@@ -239,16 +244,27 @@ def run(conn, apply_first=False, verbose=True, force=False):
     refresh_views(conn, verbose)
 
 
+def run_serving(conn, only=None, verbose=True):
+    """Apply and rebuild the serving tables alone, from the scores as they are."""
+    serving.apply(conn, verbose)
+    return serving.rebuild(conn, only=only, verbose=verbose)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--apply", action="store_true",
                     help="re-run whichever scoring files changed before refreshing")
     ap.add_argument("--force", action="store_true",
                     help="with --apply: re-run every scoring file, changed or not")
+    ap.add_argument("--serving", nargs="*", metavar="AREA",
+                    help="only the serving tables (serving_<area>.sql; all, or the areas named): "
+                         "apply their files and rebuild them from the scores as they are")
     args = ap.parse_args()
 
     conn = db.connect()
     began = time.time()
+    if args.serving is not None:
+        sys.exit(1 if run_serving(conn, args.serving or None) else 0)
     run(conn, apply_first=args.apply, force=args.force)
 
     with conn.cursor() as cur:
