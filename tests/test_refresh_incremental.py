@@ -362,6 +362,15 @@ class When(Corpus):
         self.refresh()
         self.assertLessEqual({"one more", voted}, set(asked()["FoodNYC"]))
         self.assert_served()
+        # Marked deleted by hand, and a reply whose parent arrived late, which
+        # puts it into another chain.
+        self.sql("update comments set was_deleted_later = true where id = %s", votes)
+        self.assertEqual(self.refresh(), [])
+        self.assertIn(voted, asked()["FoodNYC"])
+        self.sql("update comments set root_comment_id = %s where id = %s", c, votes)
+        self.mention(c, "one more")
+        self.refresh()
+        self.assertIn(voted, asked()["FoodNYC"])
         self.sql("insert into alias_overrides (subreddit, entity_key, resolved_key) values ('FoodNYC', 'one more', %s)", place)
         self.refresh()
         self.assertLessEqual({"one more", place}, set(asked()["FoodNYC"]), "both sides of a merge")
@@ -407,7 +416,9 @@ class When(Corpus):
         self.assertIsNone(self.refresh(wait=False))
         threading.Timer(0.3, other.close).start()
         self.assertIsNotNone(self.refresh())
-        self.assertEqual(self.q("select count(*) from pg_locks where locktype = 'advisory'"), [(0,)])
+        # This database's: the cluster may run another suite beside this one.
+        self.assertEqual(self.q("select count(*) from pg_locks where locktype = 'advisory' and database = "
+                                "(select oid from pg_database where datname = current_database())"), [(0,)])
 
     def test_the_view_for_reading_every_mention_has_the_same_ones(self):
         self.sql("update mentions set schema_version = null where id % 7 = 0")
