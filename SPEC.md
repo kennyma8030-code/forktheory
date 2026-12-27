@@ -886,6 +886,9 @@ other half, with the held-out scores in view beside them.
 - the database is down, or takes more than 1.2 seconds over the comments:
   places and counts are right, without comments;
 - a file is damaged: it is deleted and fetched again.
+- more than 60 searches are in at once: the next is refused for two seconds
+  (429), which the page waits out by itself, so that waiting searches never
+  hold the threads the other pages are answered on (`app/routers/search.py`).
 
 **A new codec** (another fit, other sizes) has another version and its codes
 stand beside the old ones. Build New York's (`serving_search.py`), run
