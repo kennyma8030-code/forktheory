@@ -415,6 +415,12 @@ def _units(pieces, lx):
 _EDGE = frozenset("and or in at on to for with a of near by from is".split())
 
 
+def _two_wishes(words, m):
+    """"old school steakhouse" is a tag of its own and still a mood and a
+    cuisine: read as one it would lose every steakhouse called only that."""
+    return any(" ".join(words[:i]) in _PHRASES and " ".join(words[i:]) in m.cuisine_words for i in range(1, len(words)))
+
+
 def _unit(words, lx):
     """One phrase as the unit it is, or None where only shorter ones fit."""
     f = " ".join(words)
@@ -456,7 +462,8 @@ def _unit(words, lx):
         t = lx.term(f)
         # "cheap lunch" is a price and a meal, not a tag of its own.
         if t is not None and not (len(words) > 1 and (all(w in CHATTER for w in words) or words[0] in _PHRASES
-                                                                or words[0] in _EDGE and lx.term(" ".join(words[1:])) is not None)):
+                                                                or words[0] in _EDGE and lx.term(" ".join(words[1:])) is not None
+                                                                or _two_wishes(words, m))):
             return Unit(f, "text", (t.kind, t.label), raw=f)
     return None
 
@@ -785,6 +792,10 @@ def _rule_out(units, j, cue, r, lx):
 LOOSE = frozenset(("Southern", "American", "New American", "Bar"))
 
 
+# Says the same as "not a chain".
+_INDEPENDENT = frozenset(("independent", "independently owned", "locally owned"))
+
+
 def _wishes(units, r, lx, now):
     """What is left: filters, prices, hours, and the text."""
     m = lx.m
@@ -805,6 +816,8 @@ def _wishes(units, r, lx, now):
         elif u.kind == "diet":
             r.maybe.append(("diet", u.value, m.diets[u.value]))
             out.append(Unit(u.value, "text", ("diet", u.value), raw=u.raw))
+        elif u.raw in _INDEPENDENT:
+            r.exclude.append(("chain", "chains", m.chains | m.described("chain")))
         elif u.kind == "wish" or u.raw == "outside":
             out.append(Unit(u.raw, "wish", u.value or "outdoor seating", raw=u.raw))
         elif u.kind in ("cheap", "mid", "dear", "amount"):

@@ -129,7 +129,7 @@ Southern | Soul Food | southern, southern food | soul food, chicken and waffles 
 Soul food | Soul Food | soul food | |
 Cajun | Cajun, Creole, Creole/Cajun | cajun, creole, louisiana, new orleans | gumbo, crawfish, po boy |
 Barbecue | Barbecue | barbecue, bbq, barbeque, smokehouse, bbq joint, bbq place | texas bbq, brisket, smoked meats |
-Steakhouse | Steakhouse | steakhouse, steakhouses, steak house, chophouse, chop house | classic steakhouse, italian steakhouse |
+Steakhouse | Steakhouse | steakhouse, steakhouses, steak house, chophouse, chop house, steak place, steak places, steak restaurant, steak joint, steak spot | classic steakhouse, italian steakhouse |
 Seafood | Seafood | seafood, seafood restaurant | oyster bar, raw bar, mariscos, seafood boil, fish market |
 Burgers | Hamburgers | burgers, burger, hamburgers, hamburger, burger joint, burger place | smash burger, smashburger, smash burgers |
 Bakery | Bakery Products/Desserts | bakery, bakeries | pastry, patisserie, pastries, french bakery, italian bakery |
@@ -349,10 +349,11 @@ DEAR = ("expensive", "splurge", "splurge worthy", "high end", "pricey", "money i
 # Diets: how each is asked for, the tags that say a place serves it, and the
 # official labels that say so for the whole place.
 DIETS = {
-    "vegan": (("vegan", "vegans", "plant based", "vegan food", "vegan friendly", "vegan options"),
+    "vegan": (("vegan", "vegans", "plant based", "vegan food", "vegan friendly", "vegan options",
+               "no animal products", "without animal products"),
               ("vegan", "plant based", "vegan friendly", "vegan options"), ("Vegan",)),
     "vegetarian": (("vegetarian", "vegetarians", "veggie", "veg", "meatless", "meat free", "vegetarian friendly",
-                    "vegetarian options", "veggie friendly", "veggie options"),
+                    "vegetarian options", "veggie friendly", "veggie options", "no meat", "without meat", "doesnt eat meat", "dont eat meat"),
                    ("vegetarian", "vegetarian friendly", "vegetarian options", "veggie", "vegan", "plant based", "vegan friendly",
                     "vegan options", "meatless"), ("Vegetarian", "Vegan")),
     "halal": (("halal", "zabiha"), ("halal", "zabiha", "halal cart"), ()),
