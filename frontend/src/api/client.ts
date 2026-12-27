@@ -226,8 +226,8 @@ const key = (k: string) => encodeURIComponent(k);
 const TTL = 5 * 60_000;
 // A shared first page of a ranking lives only this long. The list's later
 // pages are fetched fresh as the reader scrolls, so an old first page would
-// sit above newer ones in one list; a minute is how long the server itself
-// keeps a ranking (app/rankcache.py), so this serves nothing it would not.
+// sit above newer ones in one list. Asking again costs a trip and, where
+// nothing has changed, no download (lib/keep.ts).
 const PAGE_TTL = 60_000;
 interface Entry {
   at: number;

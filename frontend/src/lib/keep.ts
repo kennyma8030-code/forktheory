@@ -11,8 +11,8 @@
 // Free of runtime imports, because the page runs it before the bundle has
 // arrived (src/early.ts), and so that it can be tested (frontend/tests).
 
-/** An answer younger than this is the answer: not worth asking about. A
- *  minute, as long as the server itself keeps a ranking (app/rankcache.py). */
+/** An answer younger than this is the answer: not worth asking about.
+ *  The scores behind it move every ten minutes at most (poller.py). */
 export const FRESH_MS = 60_000;
 /** One older than this is not shown while the new one comes: by then it is
  *  more likely than not to be seen changing. */
