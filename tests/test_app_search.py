@@ -1791,9 +1791,17 @@ class QueryVectors(unittest.TestCase):
         for text in ("", "?!", "\U0001f35c", "ß" * 200, "word " * 60, "ラーメン"):
             self.assertTrue(np.isfinite(queryvec.encoder()(text)).all(), text)
 
+    def afresh(self):
+        """Forget everything, once no call is under way: one that an earlier
+        case left behind would end this one's row of failures."""
+        for _ in range(queryvec.ASK_AT_ONCE):
+            self.assertTrue(queryvec._asking.acquire(timeout=10))
+        queryvec._asking.release(queryvec.ASK_AT_ONCE)
+        queryvec.forget()
+
     def asked(self, text, answer):
         """vector(text) with the large model answering `answer()`, and what it was asked."""
-        queryvec.forget()
+        self.afresh()
         self.addCleanup(queryvec.forget)
         texts = []
 
@@ -1836,7 +1844,7 @@ class QueryVectors(unittest.TestCase):
 
     def calls(self, texts, embed):
         """How many of `texts` the large model is asked about."""
-        queryvec.forget()
+        self.afresh()
         self.addCleanup(queryvec.forget)
         queryvec.encoder()
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(searchpack, "DIR", folder), \

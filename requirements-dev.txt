@@ -3,3 +3,5 @@
 -r requirements.txt
 -r requirements-similar.txt
 pytest>=9.0
+# Several test files at once (tests/pgtest.py says what that needs).
+pytest-xdist>=3.8

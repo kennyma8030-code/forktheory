@@ -303,7 +303,9 @@ class FakeAnthropic:
 
         self.server = Server(("127.0.0.1", 0), H)
         self.base_url = f"http://127.0.0.1:{self.server.server_port}"
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        # Looks every 10 ms whether it should stop. The usual half second is
+        # what shutdown() then waits, in every test that has a server.
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
         return self
 
     def __exit__(self, *exc):

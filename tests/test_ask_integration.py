@@ -23,6 +23,7 @@ from unittest import mock
 import fake_anthropic as fake
 from fakes import ROOT  # noqa: F401  (puts the repo root on sys.path)
 import apptest
+import pgtest
 import test_ask_search as TS
 from apptest import AppCase
 
@@ -388,7 +389,7 @@ class EndToEnd(AppCase):
             cur.execute("update comments set body = 'comment 5, though t1_c7 knows a better one' "
                         "where id = 't1_c5'")
         cls.conn.commit()
-        u = urlparse(os.environ["TEST_DATABASE_URL"])
+        u = urlparse(pgtest.URL)
         netloc = f"nyceats_ask:{test_ask_sql.TEST_PASSWORD}@{u.hostname}" + (f":{u.port}" if u.port else "")
         cls.ask_url = urlunparse(u._replace(netloc=netloc))
 

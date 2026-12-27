@@ -250,7 +250,7 @@ class Alerts(pgtest.PgCase):
             def log_message(self, *a):
                 pass
         srv = http.server.HTTPServer(("127.0.0.1", 0), Hook)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        threading.Thread(target=srv.serve_forever, args=(0.01,), daemon=True).start()
         self.x("update summary_state set last_pass_at = now() - interval '5 days'")
         wrote = "select sum(n_tup_ins + n_tup_upd + n_tup_del) from pg_stat_user_tables"
         had = self.q(wrote)
