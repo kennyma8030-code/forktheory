@@ -7,12 +7,14 @@ on that server as well.
 """
 
 import gc
+import io
 import json
 import os
 import tempfile
 import threading
 import time
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 import psycopg2
@@ -947,6 +949,11 @@ class Endpoint(SearchCase):
         body = self.get("pizza")
         self.assertEqual({i["mention_ids"] for i in body["items"]}, {None})
 
+    def test_an_id_no_comment_can_have(self):
+        for ids, code in (("9" * 20, 422), (str(1 << 63), 422), ("-1", 422), (str((1 << 63) - 1), 200), ("0", 200)):
+            r = self.client.get("/api/search/comments", params={"ids": ids})
+            self.assertEqual((r.status_code, code == 200 and r.json()), (code, [] if code == 200 else False), ids)
+
     def test_rate_limit_and_bad_input(self):
         with mock.patch.object(search, "REQUESTS", search.Window([(2, 60)])):
             codes = [self.client.get("/api/search/query", params={"q": "pizza"},
@@ -1058,6 +1065,27 @@ class EndpointFromPacks(FromPacks, Endpoint):
         # Not remembered: the comments are there again a moment later.
         self.assertTrue(self.get("cash only")["items"][0]["comments"])
 
+    def test_searches_take_turns_at_the_arrays(self):
+        lock, live, most, real = threading.Lock(), [0], [0], search._look
+
+        def look(*args):
+            with lock:
+                live[0] += 1
+                most[0] = max(most[0], live[0])
+            time.sleep(.05)
+            with lock:
+                live[0] -= 1
+            return real(*args)
+        city = searchpack.current(subreddits.HOME)
+        with mock.patch.object(search, "_look", look):
+            threads = [threading.Thread(target=search._find, args=(city, search._wanted(
+                search.Parsed(search_text=f"slice {n}"), 5))) for n in range(8)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(most[0], 2)
+
     def test_a_comment_deleted_since_loses_its_link(self):
         katzs = self.get("cash only")["items"][2]
         self.assertTrue(katzs["comments"][0]["permalink"])
@@ -1102,6 +1130,220 @@ class EndpointFromPacks(FromPacks, Endpoint):
         self.assertEqual({os.path.join(searchpack.DIR, n) for n in os.listdir(searchpack.DIR)
                           if n.startswith(subreddits.HOME + ".")}, after.files)
 
+    def changed(self, sql, undo):
+        """Something about a place, scored; put back after the test."""
+        def back():
+            self.q(undo + " returning 1")
+            apptest.build_views(self.conn)
+        self.addCleanup(back)
+        self.q(sql + " returning 1")
+
+    def test_an_excluded_place_is_gone_at_once_and_from_the_next_pack(self):
+        self.changed("insert into excluded_entities (subreddit, entity_key) values ('FoodNYC', 'abc')",
+                     "delete from excluded_entities where entity_key = 'abc'")
+        named = self.get("cash only")["items"][0]
+        self.assertEqual(named["entity_key"], "abc")
+        searchpack._see(self.conn)
+        self.assertEqual(self.keys(self.get("cash only")), ["cellos", "katzs"])      # nor the kept answer
+        self.assertNotIn("abc", self.keys(self.get("best restaurants")))
+        self.assertEqual(self.get("abc")["items"], [])
+        self.assertEqual(searchpack.current(subreddits.HOME).place_of(named["mention_ids"]), {})
+        # The scores have not moved; what is excluded is reason enough to pack again.
+        self.assertEqual(serving_search.build(self.conn, verbose=False), [subreddits.HOME])
+        searchpack.sync(self.conn)
+        self.assertNotIn("abc", searchpack.current(subreddits.HOME).keys)
+
+    def test_a_closed_place_is_not_packed_and_a_chain_only_when_named(self):
+        self.changed("update restaurants set closed = true where name_key = 'abc'",
+                     "update restaurants set closed = false where name_key = 'abc'")
+        self.changed("update restaurants set is_chain = true where name_key = 'cellos'",
+                     "update restaurants set is_chain = false where name_key = 'cellos'")
+        apptest.build_views(self.conn)
+        self.fresh()
+        self.assertEqual(sorted(searchpack.current(subreddits.HOME).keys), ["cellos", "katzs"])
+        self.assertEqual(self.keys(self.get("cash only")), ["katzs"])
+        self.assertEqual(self.keys(self.get("best restaurants")), ["katzs"])
+        self.assertEqual(self.keys(self.get("cellos")), ["cellos"])
+
+    def test_a_place_people_say_has_closed_is_listed_only_by_name(self):
+        gone = search.vocabulary(subreddits.HOME).reader.m
+        with mock.patch.object(gone, "gone", frozenset({"abc"})):
+            self.assertEqual(self.keys(self.get("cash only")), ["cellos", "katzs"])
+            self.assertNotIn("abc", self.keys(self.get("best restaurants")))
+            self.assertEqual(self.keys(self.get("abc")), ["abc"])
+
+    def test_a_pack_behind_the_scores_serves_without_what_is_off_the_board(self):
+        def clock(sql):
+            self.q(sql + " returning 1")
+            searchpack._see(self.conn)
+        home = subreddits.HOME
+        self.addCleanup(self.q, "delete from serving_cities where area = 'search' returning 1")
+        clock(f"""insert into serving_cities (area, subreddit, sha, scored_at)
+                  select 'search', '{home}', 'x', as_of from scoring_clock where subreddit = '{home}'
+                  on conflict (area, subreddit) do update set scored_at = excluded.scored_at, distrusted = false, failures = 0""")
+        self.assertEqual((searchpack._behind, dict(searchpack._hidden)), ({}, {}))
+        with mock.patch.object(searchpack, "TOO_OLD", -1), self.assertLogs("uvicorn.error", "WARNING"):
+            clock(f"update serving_cities set scored_at = scored_at - interval '1 day' where subreddit = '{home}' and area = 'search'")
+        self.assertIn("hours behind the scores", searchpack._behind[home])
+        self.assertEqual(self.keys(self.get("cash only")), ["abc", "cellos", "katzs"])
+        # Not late yet, and a failure is news at once.
+        searchpack._behind.clear()
+        searchpack._see(self.conn)
+        self.assertEqual(searchpack._behind, {})
+        city = searchpack.current(home)
+        city.a["place_key"] = np.frombuffer(city.a["place_key"].tobytes().replace(b"abc", b"xyz"), np.uint8)
+        with self.assertLogs("uvicorn.error", "WARNING"):
+            clock("update serving_cities set distrusted = true where area = 'search'")
+        self.assertIn("could not be packed", searchpack._behind[home])
+        self.assertEqual(searchpack.hidden(home), {"xyz"})
+        with mock.patch.object(searchpack, "_thread", object()), mock.patch.object(searchpack, "_unseen", None):
+            searchpack._stop.clear()
+            body = self.client.get("/healthz").json()
+        self.assertEqual(body["status"], "degraded")
+        self.assertIn("r/FoodNYC could not be packed", body["detail"])
+
+    def test_a_folder_that_was_deleted_costs_nothing_but_a_look(self):
+        home = subreddits.HOME
+        city, before = searchpack.current(home), self.keys(self.get("cash only"))
+        for path in city.files:                 # Windows keeps what is mapped, so only the rest go
+            if path not in searchpack._files or os.name != "nt":
+                os.remove(path)
+        search._VOCAB.discard(home)
+        search._RETRIEVED.clear()
+        with mock.patch.object(queries, "vocab_terms", side_effect=AssertionError("scanned")), \
+                self.assertLogs("uvicorn.error", "ERROR"):
+            self.assertEqual(self.keys(self.get("cash only")), before)
+        held = search._VOCAB.peek(home)
+        # Not even where the database has moved on, twice.
+        self.q("update search_packs set version = 'new' where part = 'vocab' and subreddit = %s returning 1", home)
+        search._VOCAB.discard(home)
+        with self.assertLogs("uvicorn.error", "ERROR"):
+            self.get("cash only")
+        with mock.patch.object(search, "_load", side_effect=AssertionError("built again")):
+            self.get("slice")
+        self.q("update search_packs set version = %s where part = 'vocab' and subreddit = %s returning 1",
+               held.version[1], home)
+        # The next look makes the files anew.
+        self.assertEqual(searchpack.sync(self.conn), [home])
+        self.assertTrue(all(os.path.exists(p) for p in searchpack.current(home).files))
+        self.assertEqual(searchpack.sync(self.conn), [])
+
+    def test_a_file_whose_length_is_right_and_whose_bytes_are_not(self):
+        paths = sorted(searchpack.current(subreddits.HOME).files)
+        before = self.keys(self.get("cash only"))
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        search.forget()
+        for path in paths:
+            with open(path, "rb") as f:
+                data = bytearray(f.read())
+            data[len(data) // 2] ^= 1
+            with open(os.path.join(folder.name, os.path.basename(path)), "wb") as f:
+                f.write(data)
+        with mock.patch.object(searchpack, "DIR", folder.name), self.assertLogs("uvicorn.error", "WARNING") as said:
+            self.assertEqual(searchpack.sync(self.conn), [subreddits.HOME])
+            self.assertEqual(self.keys(self.get("cash only")), before)
+            self.assertTrue(all(searchpack.sound(p) for p in searchpack.current(subreddits.HOME).files))
+        self.assertGreaterEqual(len([x for x in said.output if "is damaged" in x]), len(paths))
+
+    def test_a_full_disk_is_not_asked_at_every_look(self):
+        search.forget()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        real = searchpack.write
+
+        def full(path, data):
+            if ".serve." in path:
+                raise OSError(28, "No space left on device")
+            real(path, data)
+        with mock.patch.object(searchpack, "DIR", folder.name):
+            with mock.patch.object(searchpack, "write", side_effect=full) as wrote:
+                with self.assertLogs("uvicorn.error", "WARNING"):
+                    searchpack.sync(self.conn)
+                n = wrote.call_count
+                self.assertEqual((n, searchpack.sync(self.conn), wrote.call_count), (1, [], 1))
+                self.assertEqual(searchpack._missing, (subreddits.HOME,))
+                version, tries, until = searchpack._again[subreddits.HOME]
+                searchpack._again[subreddits.HOME] = (version, tries, 0)
+                with self.assertLogs("uvicorn.error", "WARNING"):
+                    searchpack.sync(self.conn)
+                self.assertEqual((wrote.call_count, searchpack._again[subreddits.HOME][1]), (2, 2))
+                self.assertGreater(searchpack._again[subreddits.HOME][2], until)
+            searchpack._again[subreddits.HOME] = (version, tries, 0)
+            self.assertEqual(searchpack.sync(self.conn), [subreddits.HOME])      # there is room again
+            self.assertEqual((searchpack._again, searchpack._missing), ({}, ()))
+
+    def test_a_file_is_whole_or_not_there(self):
+        path = os.path.join(searchpack.DIR, "x")
+        searchpack.write(path, b"one")
+
+        def cut_short(tmp, at):
+            self.assertNotEqual(tmp, path)
+            self.assertTrue(searchpack.sound(path))         # the old one, while the new is written
+            raise OSError("no room")
+        with mock.patch.object(os, "replace", cut_short):
+            self.assertRaises(OSError, searchpack.write, path, b"two")
+        with open(path, "rb") as f:
+            self.assertEqual(f.read()[:-searchpack.SUM], b"one")
+        self.assertEqual([n for n in os.listdir(searchpack.DIR) if n.startswith("x")], ["x"])
+
+    @unittest.skipIf(os.name == "nt", "Windows has no lock between the processes")
+    def test_a_search_waits_a_moment_for_another_process_and_then_goes_on(self):
+        search._VOCAB.discard(subreddits.HOME)
+        with searchpack.one_at_a_time(f"lock.{subreddits.HOME}"), mock.patch.object(search, "LOCK_WAIT", .2):
+            with mock.patch.object(searchpack, "one_at_a_time", side_effect=AssertionError("waited")):
+                self.get("cash only")               # the words are in their file
+            os.remove(search._words_file(searchpack.current(subreddits.HOME)))
+            search._VOCAB.discard(subreddits.HOME)
+            began = time.monotonic()
+            self.get("cash only")
+            self.assertLess(time.monotonic() - began, 5)
+
+    def test_one_city_that_fails_stops_no_other(self):
+        self.q("""with t as (insert into threads (id, subreddit, title, created_utc) values ('t3_z', 'austinfood', 'x', now())),
+                       c as (insert into comments (id, thread_id, parent_id, author, body, permalink, created_utc, score, score_settled)
+                             values ('t1_z', 't3_z', 't3_z', 'z', 'more', '/r/z/', now(), 1, true))
+                  insert into mentions (comment_id, restaurant_raw, entity_key, model_version, prompt_hash)
+                  values ('t1_z', 'franklin', 'franklin', 'm', 'p') returning 1""")
+
+        def gone():
+            self.q("delete from mentions where comment_id = 't1_z' returning 1")
+            self.q("delete from comments where id = 't1_z' returning 1")
+            self.q("delete from threads where id = 't3_z' returning 1")
+            self.q("delete from search_packs where subreddit = 'austinfood' returning 1")
+            apptest.build_views(self.conn)
+        self.addCleanup(gone)
+        real = serving_search.make_city
+
+        def make(conn, sub, w, facts):
+            if sub == subreddits.HOME:
+                raise ValueError("a name nobody expected")
+            return real(conn, sub, w, facts)
+        old = self.q("select version from search_packs where subreddit = %s and part = 'serve'", subreddits.HOME)
+        with mock.patch.object(serving_search, "make_city", make), redirect_stdout(io.StringIO()), \
+                redirect_stderr(io.StringIO()):
+            apptest.build_views(self.conn)
+        self.assertEqual(self.q("select version from search_packs where subreddit = %s and part = 'serve'", subreddits.HOME), old)
+        self.assertEqual(len(self.q("select 1 from search_packs where subreddit = 'austinfood'")), 2)
+        state = dict(self.q("select subreddit, distrusted from serving_cities where area = 'search'"))
+        self.assertEqual(state, {subreddits.HOME: True, "austinfood": False})
+        # Tried again, by whoever builds next, though no score has moved.
+        apptest.build_views(self.conn)
+        self.assertEqual(dict(self.q("select subreddit, distrusted from serving_cities where area = 'search'")),
+                         {subreddits.HOME: False, "austinfood": False})
+
+    def test_two_builds_are_kept_apart_and_the_second_does_not_wait_for_ever(self):
+        other = pgtest.connect()
+        self.addCleanup(other.close)
+        with other.cursor() as cur:
+            cur.execute("select pg_advisory_lock(%s)", (serving_search.LOCK_KEY,))
+        with mock.patch.object(serving_search, "LOCK_WAIT", "200ms"):
+            self.assertRaises(psycopg2.errors.LockNotAvailable, serving_search.build, self.conn, verbose=False)
+        self.conn.rollback()
+        with other.cursor() as cur:
+            cur.execute("select pg_advisory_unlock(%s)", (serving_search.LOCK_KEY,))
+        serving_search.build(self.conn, verbose=False)
+
     def test_a_damaged_file_is_made_again(self):
         names = [os.path.basename(p) for p in searchpack.current(subreddits.HOME).files]
         search.forget()
@@ -1115,10 +1357,7 @@ class EndpointFromPacks(FromPacks, Endpoint):
         p.start()
         self.addCleanup(p.stop)
         with self.assertLogs("uvicorn.error", "WARNING"):
-            searchpack.sync(self.conn)
-        self.assertIsNone(searchpack.current(subreddits.HOME))
-        self.assertEqual(self.keys(self.get("cash only")), ["abc", "cellos", "katzs"])      # the live tables
-        self.assertIn(subreddits.HOME, searchpack.sync(self.conn))
+            self.assertEqual(searchpack.sync(self.conn), [subreddits.HOME])
         self.assertEqual(self.keys(self.get("cash only")), ["abc", "cellos", "katzs"])
 
 
@@ -1190,10 +1429,12 @@ class Loading(FromPacks, SearchCase):
                 searchpack._rest_those_unused()
         look(IDLE=300)
         self.assertIsNotNone(city._keys)                # searched a moment ago
-        for limits in ({"WARM": 0}, {"IDLE": 0}):
-            look(**limits)
-            self.assertIsNone(city._keys)
-            self.assertIsNone(search._VOCAB.peek(subreddits.HOME))
+        for limits, words in (({"WARM": 0}, True), ({"IDLE": 0}, False)):
+            with mock.patch.object(searchpack._File, "rest", autospec=True) as rest:
+                look(**limits)
+                look(**limits)                      # once is enough
+            self.assertEqual(rest.call_count, len([p for p in city.files if p in searchpack._files]))
+            self.assertEqual((city._keys is not None, search._VOCAB.peek(subreddits.HOME) is not None), (words, words))
             search._RETRIEVED.clear()
             self.assertEqual(self.keys(self.get("cash only")), before)
 
@@ -1259,6 +1500,17 @@ class Semantic(FromPacks, SearchCase):
         self.assertEqual(([c["comment_id"] for c in katzs["comments"]], katzs["total_people"]),
                          (["t1_c5"], 4))
         self.assertEqual(body["notes"], [])
+
+    def test_one_person_with_much_to_say_is_one(self):
+        for c in ("t1_g1", "t1_g2", "t1_g3"):
+            self.add(c, "u20", "abc")
+            self.q("""insert into comment_embeddings (comment_id, model, input_hash, embedding)
+                      values (%s, %s, 'h', %s::halfvec) returning 1""", c, embedding.MODEL_KEY,
+                   embedding.to_pgvector((0.91 * self.axes[0] + 0.41 * self.axes[1]).tolist()))
+        self.fresh()
+        items = self.get("cash only")["items"]
+        self.assertEqual([(i["entity_key"], i["people"], i["comment_count"]) for i in items][:2],
+                         [("cellos", 3, 3), ("abc", 2, 4)])
 
     def test_filters_apply_before_the_nearest_are_taken(self):
         self.assertEqual(self.keys(self.get("cash only pizza")), ["cellos", "katzs"])
@@ -1377,10 +1629,11 @@ class QueryVectors(unittest.TestCase):
 
         def fails():
             raise embedding.ServiceError("down")
-        with self.assertLogs(queryvec.log, "WARNING"):
+        with self.assertLogs(queryvec.log, "WARNING") as said:
             v, again, texts = self.asked("laphet thoke", fails)
+        self.assertIn("down", said.output[0])
         np.testing.assert_allclose(v, own, atol=1e-6)
-        self.assertEqual(len(texts), 1)     # and no second call for a minute
+        self.assertEqual(len(texts), 2)     # one that fails is no reason to stop
         far, gate = np.eye(embedding.DIMS, dtype=np.float32)[3], threading.Event()
         v, _, _ = self.asked("laphet thoke", lambda: gate.wait(5) and list(far))
         np.testing.assert_allclose(v, own, atol=1e-6)
@@ -1390,6 +1643,69 @@ class QueryVectors(unittest.TestCase):
                 break
             time.sleep(.02)
         self.assertEqual(float(queryvec.vector("laphet thoke")[3]), 1.0)
+
+    def calls(self, texts, embed):
+        """How many of `texts` the large model is asked about."""
+        queryvec.forget()
+        self.addCleanup(queryvec.forget)
+        queryvec.encoder()
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(searchpack, "DIR", folder), \
+                mock.patch.object(embedding, "embed_batch", side_effect=embed) as asked, \
+                mock.patch.dict(os.environ, {embedding.KEY_VARS[0]: "x"}):
+            for text in texts:
+                queryvec.vector(text)
+            return asked.call_count
+
+    def test_only_failures_in_a_row_stop_the_calls(self):
+        words = [f"laphet{n}" for n in range(8)]
+        far = [(list(np.eye(embedding.DIMS)[3]), None)]
+
+        def turns(*what):
+            left = iter(what)
+
+            def embed(*a, **k):
+                x = next(left)
+                if isinstance(x, Exception):
+                    raise x
+                return x
+            return embed
+        down, refused = embedding.ServiceError("http 503"), embedding.InputRejected("http 400")
+        with self.assertLogs(queryvec.log, "WARNING"):
+            self.assertEqual(self.calls(words, turns(*[down] * 8)), queryvec.FAILURES)
+            self.assertEqual(self.calls(words, turns(down, down, far, down, down, far, far, far)), 8)
+            self.assertEqual(self.calls(words, turns(*[refused] * 8)), 8)
+            self.assertEqual(self.calls(["laphet"] * 3, turns(refused)), 1)          # not asked for twice
+            self.assertEqual(self.calls(words, turns(embedding.ServiceError("no credit", refused=True))), 1)
+
+    def test_the_service_asks_so_many_times_a_day(self):
+        far = [(list(np.eye(embedding.DIMS)[3]), None)]
+        with mock.patch.object(queryvec, "ASK_PER_DAY", 3), self.assertLogs(queryvec.log, "WARNING") as said:
+            self.assertEqual(self.calls([f"laphet{n}" for n in range(6)], lambda *a, **k: far), 3)
+        self.assertEqual(len(said.output), 1)
+        # What another process asked counts as well.
+        queryvec.forget()
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(searchpack, "DIR", folder), \
+                mock.patch.object(queryvec, "ASK_PER_DAY", 3):
+            with open(os.path.join(folder, time.strftime("asked.%Y%m%d", time.gmtime())), "wb") as f:
+                f.write(b"..")
+            self.assertEqual([queryvec._allowed() for _ in range(3)], [True, False, False])
+
+    def test_few_calls_are_under_way_at_once(self):
+        gate, lock, live, most = threading.Event(), threading.Lock(), [0], [0]
+
+        def slow(*a, **k):
+            with lock:
+                live[0] += 1
+                most[0] = max(most[0], live[0])
+            gate.wait(5)
+            with lock:
+                live[0] -= 1
+            return [(list(np.eye(embedding.DIMS)[3]), None)]
+        with mock.patch.object(queryvec, "ASK_WAIT", .05):
+            self.assertEqual(self.calls([f"laphet{n}" for n in range(12)], slow), queryvec.ASK_AT_ONCE)
+        gate.set()
+        self.assertEqual(most[0], queryvec.ASK_AT_ONCE)
+        self.assertLessEqual(queryvec.ASK_AT_ONCE, 8)
 
 
 if __name__ == "__main__":

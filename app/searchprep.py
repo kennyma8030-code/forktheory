@@ -1,43 +1,35 @@
-"""Makes the files of the search data, in processes of its own.
+"""Makes the files of the search data, in a process of its own.
 
 searchpack._prepare runs it when a refresh moved a city and when the site
 starts: `python -m app.searchprep`. It does what the web process would do
-itself, three cities at a time, and leaves the files; the memory and the
-seconds it took go with it.
+itself and leaves the files; the memory and the seconds it took go with it.
+
+One city after another. Three at a time were done in half the seconds, but
+needed 780 MB for them, beside a web process that has 1 GB with it.
 """
 
-from concurrent.futures import ProcessPoolExecutor
+import sys
 
 import db
 import subreddits
 
 from . import memory, queryvec, search, searchpack        # search, for the vocabularies it makes when a city changes
 
-AT_ONCE = 3
 
-
-def city(sub):
+def main(subs):
+    """subs: the cities to make files for; none given, all."""
     memory.keep_small()
     conn = db.connect()
     try:
-        searchpack.sync(conn, only=sub)
+        queryvec.encoder()
+        for sub in sorted(subs or searchpack._versions(conn), key=lambda s: (s != subreddits.HOME, s)):
+            searchpack.sync(conn, only=sub)
+            search.forget()
+            memory.give_back()
     finally:
         conn.close()
-
-
-def main():
-    conn = db.connect()
-    try:
-        subs = sorted(searchpack._versions(conn), key=lambda s: (s != subreddits.HOME, s))
-    finally:
-        conn.close()
-    with ProcessPoolExecutor(AT_ONCE) as pool:
-        made = pool.map(city, subs)
-        if subs:
-            queryvec.encoder()
-        list(made)
     search.log.debug("search data is ready")
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

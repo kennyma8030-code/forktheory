@@ -838,13 +838,25 @@ nearest 1,500 that use the query's own words), and counts the mentions within
 0.14 of the best, 300 at most. What everybody says of a place moves its
 mentions a little, and so does using the query's words. Two searches at a time
 have the processor. New York stays in memory. Another city gives its memory
-back after five minutes, or sooner past `SEARCH_WARM_MB` (150) of them.
+back after five minutes, and its files' sooner past `SEARCH_WARM_MB` (150) of
+them. The files are made by a process beside it, one city after another
+(`app/searchprep.py`), which needs 180 MB while it runs.
+
+**Places that left the site** are not shown from the next look on, whenever
+the next refresh is: `excluded_entities` is read with the versions. A pack
+older than the scores still serves, because who said what does not fade as a
+score does and the live tables know no meaning; but where it is three hours
+behind, or its last build failed (`serving_cities`), what is not on the board
+any more is left out, and `/healthz` says so. A city whose build fails keeps
+its old pack and stops no other; only it is tried again.
 
 **The query's vector** comes from a small network in the process
 (`app/queryvec.py`), two or three milliseconds, taught on 326,000 made-up
 queries what the large model says of them. A query with a word it was not
 taught, or of more than twelve, is sent to the large model for one second at
-most, and answered with the network's own vector if that is late.
+most, and answered with the network's own vector if that is late. That is at
+most `SEARCH_ASK_PER_DAY` (3,000) calls a day for the whole service, and none
+for a minute after three that failed in a row.
 
 **How it was judged.** 274 queries over seven cities, half of them held out
 (`eval/search`), nDCG@10 on the held-out half, everything else as shipped:
@@ -869,7 +881,11 @@ other half, with the held-out scores in view beside them.
 - no packs, or tables not there yet: the same from the live tables, slower;
 - the database is down, or takes more than 1.2 seconds over the comments:
   places and counts are right, without comments;
-- a file is damaged: it is deleted and fetched again.
+- a file is damaged (each ends in a checksum, read when it is first opened) or
+  gone: it is fetched again, and the words of a city come from the database
+  until then;
+- the disk is full: what is loaded serves, and the rest is tried again after a
+  minute, then after twice as long each time, up to an hour.
 
 **A new codec** (another fit, other sizes) has another version and its codes
 stand beside the old ones. Build New York's (`serving_search.py`), run
