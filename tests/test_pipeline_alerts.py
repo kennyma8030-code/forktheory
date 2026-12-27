@@ -218,9 +218,12 @@ class Alerts(pgtest.PgCase):
 
     def test_site_tables_that_cannot_be_built(self):
         self.x("insert into serving_cities (area, subreddit, sha, failures, failed_since) "
-               "values ('lists', %s, 'x', 1, now() - interval '1 hour')", NYC)
+               "values ('lists', %s, 'x', 1, now() - interval '1 hour') "
+               # The refresh in setUp has already built this city's lists.
+               "on conflict (area, subreddit) do update set failures = 1, failed_since = excluded.failed_since", NYC)
         self.assertEqual(self.told(), {}, "the next pass may have it")
-        self.x("update serving_cities set failures = 9, failed_since = now() - interval '5 hours'")
+        self.x("update serving_cities set failures = 9, failed_since = now() - interval '5 hours' "
+               "where area = 'lists' and subreddit = %s", NYC)
         self.assertIn("lists for r/FoodNYC", self.told()["Site tables"])
 
     # ------------------------------------------------------------ telling
