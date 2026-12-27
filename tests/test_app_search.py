@@ -994,7 +994,7 @@ class FromPacks:
         searchpack.sync(self.conn)
         self.assertIsNotNone(searchpack.current(subreddits.HOME))
 
-    def add(self, comment, author, key, descriptors=None):
+    def add(self, comment, author, key, descriptors=None, notes=None, negated=False):
         """One more comment about a place, scored; gone after the test."""
         def gone():
             self.q("delete from comment_embeddings where comment_id = %s", comment)
@@ -1005,8 +1005,8 @@ class FromPacks:
         self.q("""insert into comments (id, thread_id, parent_id, author, body, permalink, created_utc, score,
                                         score_settled)
                   values (%s, 't3_a', 't3_a', %s, 'more', '/r/x/', now(), 1, true)""", comment, author)
-        self.q("""insert into mentions (comment_id, restaurant_raw, entity_key, descriptors, model_version, prompt_hash)
-                  values (%s, %s, %s, %s, 'm', 'p')""", comment, key, key, descriptors)
+        self.q("""insert into mentions (comment_id, restaurant_raw, entity_key, descriptors, notes, is_negated, model_version, prompt_hash)
+                  values (%s, %s, %s, %s, %s, %s, 'm', 'p')""", comment, key, key, descriptors, notes, negated)
         apptest.build_views(self.conn)
 
 
@@ -1283,6 +1283,23 @@ class Semantic(FromPacks, SearchCase):
             search_text="cash only", include=[Filter("area", "Nowhere", frozenset(["gone"]))]), 20)
         self.assertEqual((out["semantic"], out["items"], out["total"]), ("ok", [], 0))
         self.assertIn("closely enough", " ".join(out["notes"]))
+
+    def test_who_names_the_dish_comes_first(self):
+        def keys(*tell):
+            return self.keys(search.retrieve(subreddits.HOME, search.Parsed(search_text="x", embed_text="x", tell=list(tell)), 20))
+        self.assertEqual(keys(), ["cellos", "abc", "katzs"])
+        self.assertEqual(keys(frozenset(["katzs"])), ["katzs", "cellos", "abc"])
+        self.assertEqual(keys(frozenset(["katzs", "abc"]), frozenset(["abc"])), ["abc", "katzs", "cellos"])
+        # With enough places that have it, the others are left off.
+        with mock.patch.object(search, "TOLD_ENOUGH", 2):
+            self.assertEqual(keys(frozenset(["katzs", "abc"])), ["abc", "katzs"])
+
+    def test_what_the_notes_say_is_counted_with_those_who_knock_the_place(self):
+        loud = '[{"about": "atmosphere", "text": "very loud inside"}]'
+        self.add("t1_n1", "u21", "cellos", notes=loud)
+        self.add("t1_n2", "u22", "cellos", notes=loud, negated=True)
+        self.fresh()
+        self.assertEqual(search.vocabulary(subreddits.HOME).reader.m.heard["loud"], {"cellos": 2})
 
     def test_places_like_one_are_the_alike_by_people(self):
         out = search.retrieve(subreddits.HOME, search.Parsed(

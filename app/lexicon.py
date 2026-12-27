@@ -133,6 +133,7 @@ Barbecue | Barbecue | barbecue, bbq, barbeque, smokehouse, bbq joint, bbq place 
 Steakhouse | Steakhouse | steakhouse, steakhouses, steak house, chophouse, chop house, steak place, steak places, steak restaurant, steak joint, steak spot | classic steakhouse, italian steakhouse |
 Seafood | Seafood | seafood, seafood restaurant | oyster bar, raw bar, mariscos, seafood boil, fish market |
 Burgers | Hamburgers | burgers, burger, hamburgers, hamburger, burger joint, burger place | smash burger, smashburger, smash burgers |
+Coffee | Coffee/Tea | coffee, coffee shop, coffee shops, coffeeshop, coffee place, coffee spot, coffee house, coffeehouse, cafe, cafes, espresso, espresso bar, coffee bar, coffee roaster, coffee roasters, roastery | tea house, tea shop, tea room, matcha, pour over, latte, lattes, cappuccino, cortado, cold brew |
 Bakery | Bakery Products/Desserts | bakery, bakeries | pastry, patisserie, pastries, french bakery, italian bakery |
 Bar | Bar, Bottled Beverages | bar, bars | cocktail bar, dive bar, pub, wine bar, sports bar, brewery, tavern, beer bar, tiki bar, speakeasy |
 """
@@ -247,6 +248,7 @@ _AREA_PARTS = {
     "FoodSanDiego": {
         "north county": "carlsbad, encinitas, oceanside, escondido, vista, san marcos, solana beach, del mar, rancho bernardo, poway, leucadia, cardiff",
         "south bay": "chula vista, national city, imperial beach, bonita, eastlake, otay ranch, san ysidro",
+        "beaches": "pacific beach, ocean beach, mission beach, la jolla, imperial beach, coronado, point loma, del mar, solana beach, encinitas, cardiff, leucadia, bird rock",
         "east county": "el cajon, la mesa, santee, lakeside, spring valley, lemon grove, alpine",
         "downtown": "gaslamp, east village, little italy, marina, seaport village",
     },
@@ -304,6 +306,19 @@ LANDMARKS = {
         "the met": (40.7794, -73.9632), "world trade center": (40.7127, -74.0134), "brooklyn bridge": (40.7033, -73.9903),
         "prospect park": (40.6655, -73.9790), "bam": (40.6865, -73.9777), "astor place": (40.7300, -73.9911),
         "madison square park": (40.7424, -73.9876), "columbia university": (40.8075, -73.9626),
+        "tenement museum": (40.7188, -73.9900), "brooklyn bridge park": (40.7003, -73.9967), "brooklyn museum": (40.6712, -73.9636),
+        "times square": (40.7580, -73.9855), "empire state building": (40.7484, -73.9857), "met opera": (40.7728, -73.9843),
+        "carnegie hall": (40.7651, -73.9799), "radio city": (40.7600, -73.9800), "beacon theatre": (40.7805, -73.9811), "beacon theater": (40.7805, -73.9811),
+        "natural history museum": (40.7813, -73.9740), "museum of natural history": (40.7813, -73.9740), "guggenheim": (40.7830, -73.9590),
+        "whitney": (40.7396, -74.0089), "whitney museum": (40.7396, -74.0089), "the whitney": (40.7396, -74.0089), "the vessel": (40.7538, -74.0022),
+        "javits": (40.7578, -74.0026), "javits center": (40.7578, -74.0026), "tompkins square park": (40.7265, -73.9817),
+        "bowery ballroom": (40.7204, -73.9934), "webster hall": (40.7318, -73.9891), "irving plaza": (40.7350, -73.9883), "terminal 5": (40.7697, -73.9928),
+        "brooklyn steel": (40.7193, -73.9387), "kings theatre": (40.6461, -73.9571), "mccarren park": (40.7206, -73.9515), "domino park": (40.7147, -73.9680),
+        "forest hills stadium": (40.7196, -73.8482), "wall street": (40.7064, -74.0094), "city hall": (40.7128, -74.0060), "south street seaport": (40.7063, -74.0036),
+        "battery park": (40.7033, -74.0170), "statue of liberty ferry": (40.7033, -74.0170), "staten island ferry": (40.7013, -74.0132), "pier 57": (40.7436, -74.0101),
+        "little island": (40.7420, -74.0103), "chelsea market": (40.7424, -74.0061), "flatiron building": (40.7411, -73.9897), "united nations": (40.7489, -73.9680),
+        "brooklyn botanic garden": (40.6694, -73.9624), "industry city": (40.6565, -74.0072), "fort greene park": (40.6915, -73.9755), "apollo theater": (40.8100, -73.9501),
+        "bronx zoo": (40.8506, -73.8770), "botanical garden": (40.8623, -73.8770), "jfk": (40.6446, -73.7845), "laguardia": (40.7769, -73.8740), "nyu langone": (40.7421, -73.9739),
     },
     "FoodLosAngeles": {
         "lax": (33.9425, -118.4081), "ucla": (34.0635, -118.4455), "usc": (34.0224, -118.2851), "the grove": (34.0720, -118.3576),
@@ -311,17 +326,31 @@ LANDMARKS = {
         "crypto arena": (34.0430, -118.2673), "staples center": (34.0430, -118.2673), "sofi stadium": (33.9535, -118.3392),
         "universal studios": (34.1381, -118.3534), "griffith park": (34.1184, -118.3004), "disney hall": (34.0553, -118.2498),
         "lacma": (34.0639, -118.3592), "greek theatre": (34.1194, -118.2963),
+        "getty center": (34.0689, -118.4513), "the getty": (34.0689, -118.4513), "getty": (34.0689, -118.4513), "getty villa": (34.0400, -118.5490), "the broad": (34.0545, -118.2505),
+        "grand central market": (34.0508, -118.2489), "echo park lake": (34.0728, -118.2606), "griffith observatory": (34.1184, -118.3004), "pantages": (34.1019, -118.3259),
+        "hollywood bowl": (34.1122, -118.3391), "the wiltern": (34.0614, -118.3085), "wiltern": (34.0614, -118.3085), "the forum": (33.9583, -118.3419), "kia forum": (33.9583, -118.3419), "intuit dome": (33.9450, -118.3430),
+        "rose bowl": (34.1613, -118.1676), "huntington library": (34.1292, -118.1145), "santa monica pier": (34.0100, -118.4960), "venice beach": (33.9850, -118.4695),
+        "dolby theatre": (34.1027, -118.3403), "convention center": (34.0403, -118.2696), "burbank airport": (34.1983, -118.3574), "cedars sinai": (34.0752, -118.3801),
+        "exposition park": (34.0159, -118.2869), "natural history museum": (34.0170, -118.2887), "abbot kinney": (33.9908, -118.4663), "hollywood palladium": (34.0982, -118.3244),
     },
     "FoodSanDiego": {
         "petco park": (32.7076, -117.1570), "petco": (32.7076, -117.1570), "balboa park": (32.7314, -117.1470),
         "the zoo": (32.7353, -117.1490), "convention center": (32.7065, -117.1625), "airport": (32.7338, -117.1933),
         "sdsu": (32.7757, -117.0719), "ucsd": (32.8801, -117.2340), "liberty station": (32.7407, -117.2108),
+        "san diego zoo": (32.7353, -117.1490), "zoo": (32.7353, -117.1490), "comic con": (32.7065, -117.1625), "seaworld": (32.7648, -117.2266), "sea world": (32.7648, -117.2266),
+        "waterfront park": (32.7215, -117.1720), "uss midway": (32.7137, -117.1751), "midway museum": (32.7137, -117.1751), "seaport village": (32.7090, -117.1710),
+        "torrey pines": (32.9200, -117.2530), "la jolla cove": (32.8506, -117.2729), "sunset cliffs": (32.7180, -117.2560), "hotel del": (32.6809, -117.1784), "hotel del coronado": (32.6809, -117.1784),
+        "snapdragon stadium": (32.7838, -117.1229), "pechanga arena": (32.7552, -117.2123), "sports arena": (32.7552, -117.2123), "old town": (32.7548, -117.1976),
     },
     "austinfood": {
         "zilker park": (30.2669, -97.7729), "capitol": (30.2747, -97.7404), "moody center": (30.2819, -97.7326),
         "convention center": (30.2636, -97.7396), "rainey street": (30.2586, -97.7387), "rainey": (30.2586, -97.7387),
         "airport": (30.2026, -97.6664), "sixth street": (30.2672, -97.7394), "6th street": (30.2672, -97.7394),
         "q2 stadium": (30.3879, -97.7195), "acl live": (30.2654, -97.7471), "barton springs": (30.2640, -97.7713),
+        "texas capitol": (30.2747, -97.7404), "state capitol": (30.2747, -97.7404), "the capitol": (30.2747, -97.7404), "lady bird lake": (30.2620, -97.7450), "town lake": (30.2620, -97.7450),
+        "stubbs": (30.2685, -97.7361), "paramount theatre": (30.2695, -97.7420), "dkr": (30.2836, -97.7325), "ut stadium": (30.2836, -97.7325),
+        "bullock museum": (30.2803, -97.7390), "blanton museum": (30.2810, -97.7377), "mount bonnell": (30.3209, -97.7733), "cota": (30.1346, -97.6411), "the domain": (30.4020, -97.7253),
+        "long center": (30.2598, -97.7514), "emos": (30.2415, -97.7270), "acl fest": (30.2669, -97.7729), "acl": (30.2669, -97.7729),
     },
     "chicagofood": {
         "ohare": (41.9786, -87.9048), "midway": (41.7868, -87.7522), "united center": (41.8807, -87.6742),
@@ -329,11 +358,21 @@ LANDMARKS = {
         "union station": (41.8787, -87.6403), "art institute": (41.8796, -87.6237), "mccormick place": (41.8513, -87.6155),
         "soldier field": (41.8623, -87.6167), "ogilvie": (41.8827, -87.6405), "uchicago": (41.7886, -87.5987),
         "magnificent mile": (41.8954, -87.6242), "field museum": (41.8663, -87.6170),
+        "cubs game": (41.9484, -87.6553), "sox game": (41.8299, -87.6338), "white sox game": (41.8299, -87.6338), "bulls game": (41.8807, -87.6742), "blackhawks game": (41.8807, -87.6742), "bears game": (41.8623, -87.6167),
+        "guaranteed rate field": (41.8299, -87.6338), "rate field": (41.8299, -87.6338), "the bean": (41.8826, -87.6226), "willis tower": (41.8789, -87.6359), "sears tower": (41.8789, -87.6359),
+        "chicago theatre": (41.8854, -87.6278), "chicago theater": (41.8854, -87.6278), "lyric opera": (41.8826, -87.6375), "symphony center": (41.8790, -87.6249), "lincoln park zoo": (41.9217, -87.6337),
+        "shedd aquarium": (41.8676, -87.6140), "aquarium": (41.8676, -87.6140), "museum campus": (41.8663, -87.6170), "salt shed": (41.9070, -87.6590), "the salt shed": (41.9070, -87.6590),
+        "metro chicago": (41.9498, -87.6589), "the vic": (41.9398, -87.6536), "riviera theatre": (41.9684, -87.6597), "green mill": (41.9692, -87.6598), "aragon": (41.9696, -87.6580), "thalia hall": (41.8578, -87.6573),
+        "uic": (41.8719, -87.6493), "depaul": (41.9249, -87.6553), "northwestern hospital": (41.8954, -87.6218), "merchandise mart": (41.8885, -87.6354), "steppenwolf": (41.9126, -87.6486), "second city": (41.9116, -87.6351),
     },
     "denverfood": {
         "red rocks": (39.6654, -105.2057), "ball arena": (39.7487, -105.0077), "coors field": (39.7559, -104.9942),
         "airport": (39.8561, -104.6737), "du": (39.6766, -104.9619), "union station": (39.7527, -105.0002),
         "mission ballroom": (39.7745, -104.9709), "mile high": (39.7439, -105.0201), "convention center": (39.7421, -104.9970),
+        "rockies game": (39.7559, -104.9942), "nuggets game": (39.7487, -105.0077), "avs game": (39.7487, -105.0077), "broncos game": (39.7439, -105.0201), "empower field": (39.7439, -105.0201),
+        "denver art museum": (39.7372, -104.9893), "art museum": (39.7372, -104.9893), "state capitol": (39.7393, -104.9848), "the capitol": (39.7393, -104.9848), "denver zoo": (39.7494, -104.9497),
+        "museum of nature and science": (39.7475, -104.9428), "fillmore": (39.7404, -104.9783), "ogden theatre": (39.7403, -104.9750), "bluebird theater": (39.7403, -104.9483), "paramount theatre": (39.7444, -104.9906),
+        "performing arts center": (39.7447, -104.9977), "dcpa": (39.7447, -104.9977), "buell theatre": (39.7447, -104.9977), "meow wolf": (39.7391, -105.0166), "16th street mall": (39.7470, -104.9940), "dia": (39.8561, -104.6737),
         "botanic gardens": (39.7322, -104.9612), "larimer square": (39.7479, -104.9992), "city park": (39.7475, -104.9502),
     },
     "FoodToronto": {
@@ -342,6 +381,11 @@ LANDMARKS = {
         "pacific mall": (43.8259, -79.3062), "high park": (43.6465, -79.4637), "yorkdale": (43.7254, -79.4522),
         "yonge and dundas": (43.6561, -79.3802), "yonge and bloor": (43.6709, -79.3857), "financial district": (43.6480, -79.3812),
         "massey hall": (43.6540, -79.3791), "pearson": (43.6777, -79.6248),
+        "leafs game": (43.6435, -79.3791), "raptors game": (43.6435, -79.3791), "jays game": (43.6414, -79.3894), "blue jays game": (43.6414, -79.3894), "skydome": (43.6414, -79.3894), "bmo field": (43.6332, -79.4186), "tfc game": (43.6332, -79.4186),
+        "ripleys aquarium": (43.6424, -79.3860), "aquarium": (43.6424, -79.3860), "the rom": (43.6677, -79.3948), "royal ontario museum": (43.6677, -79.3948), "the ago": (43.6536, -79.3925), "art gallery of ontario": (43.6536, -79.3925),
+        "casa loma": (43.6780, -79.4094), "dundas square": (43.6561, -79.3802), "sankofa square": (43.6561, -79.3802), "tiff": (43.6466, -79.3904), "tiff lightbox": (43.6466, -79.3904), "roy thomson hall": (43.6466, -79.3863),
+        "princess of wales": (43.6468, -79.3895), "royal alexandra": (43.6474, -79.3877), "budweiser stage": (43.6290, -79.4149), "danforth music hall": (43.6762, -79.3570), "trinity bellwoods": (43.6476, -79.4139), "trinity bellwoods park": (43.6476, -79.4139),
+        "tmu": (43.6577, -79.3788), "ryerson": (43.6577, -79.3788), "sickkids": (43.6571, -79.3876), "ontario science centre": (43.7167, -79.3390), "toronto zoo": (43.8177, -79.1859), "stackt": (43.6410, -79.4020), "stackt market": (43.6410, -79.4020),
     },
 }
 
@@ -350,6 +394,7 @@ LANDMARKS = {
 CHEAP = ("cheap", "cheap eats", "cheapest", "affordable", "inexpensive", "budget", "budget friendly", "low cost", "on a budget",
          "wallet friendly", "bang for buck", "bang for your buck", "good value", "best value", "not expensive", "economical",
          "without breaking the bank", "doesnt break the bank", "wont break the bank", "cheapish", "broke", "not a millionaire", "student budget",
+         "wont bankrupt us", "wont bankrupt me", "without going broke", "wont cost a fortune", "doesnt cost a fortune", "easy on the wallet", "kind to the wallet",
          "without spending a fortune", "without spending a paycheck", "not a lot of money", "dont have a lot of money")
 MID = ("mid range", "midrange", "moderately priced", "mid priced", "reasonably priced", "reasonable prices", "reasonable price",
        "not too expensive", "not super expensive", "not crazy expensive", "medium priced", "less expensive", "cheaper",
@@ -450,6 +495,12 @@ WISHES = {
     "old school": (("old school", "oldschool", "old timey", "old fashioned place", "classic", "historic", "institution"),
                    ("old school", "classic", "historic", "institution", "traditional", "landmark", "nostalgia", "iconic")),
     "hole in the wall": (("hole in the wall", "holes in the wall", "dive", "divey", "no frills", "mom and pop"), ("hole in the wall", "dive", "no frills", "mom and pop", "divey", "greasy spoon")),
+    "easy to get a table, not crowded": (("easier to get into", "easy to get into", "easier to get a table", "easy to get a table", "easier to book", "easy to book",
+                                          "easier to get a reservation", "easy to get a reservation", "easier reservation", "less crowded", "less packed", "never packed",
+                                          "never crowded", "never full", "no crowds", "no line", "no lines", "no wait", "short lines", "short line", "short wait"),
+                                         ("walk in", "walk ins", "no wait", "no reservations", "walk in friendly", "under the radar")),
+    "relaxed and unpretentious": (("unpretentious", "not pretentious", "relaxed", "down to earth", "no attitude", "without the attitude"),
+                                  ("unpretentious", "casual", "laid back", "low key", "relaxed", "homey", "neighborhood spot")),
     "hidden gem": (("hidden gem", "hidden gems", "under the radar", "underrated", "slept on", "sleeper"), ("hidden gem", "neighborhood spot", "hole in the wall")),
     "neighborhood spot where locals go": (("where locals go", "locals go", "local spot", "neighborhood spot", "neighborhood place", "local favorite"),
                                           ("neighborhood spot", "local", "neighborhood", "local spot", "go to", "institution", "hidden gem")),
@@ -467,6 +518,10 @@ WISHES = {
     "tasting menu": (("tasting menu", "tasting menus", "chefs table", "chefs counter", "degustation"), ("tasting menu", "chefs counter", "chefs table", "fine dining")),
     "study or work with a laptop": (("study", "work from", "laptop", "laptop friendly", "remote work", "wifi", "get work done", "study spot"),
                                     ("work friendly", "work spot", "study spot", "reading spot", "coffee shop")),
+    "sit down": (("sit down", "sitdown", "sit down restaurant", "sit down dinner", "sit down meal", "sit down lunch", "table service", "full service", "waiter service",
+                  "proper restaurant", "actual restaurant", "real restaurant", "actual seating", "white tablecloth"), ("sit down", "sit down restaurant", "table service", "full service")),
+    "a la carte": (("a la carte", "ala carte"), ("a la carte",)),
+    "pizza by the slice": ((), ("slice", "slices", "slice shop", "pizza slice", "by the slice", "pizza by the slice", "slice joint", "dollar slice")),
     "quick bite": (("quick bite", "quick lunch", "grab and go", "quick", "fast"), ("quick bite", "quick lunch", "grab and go", "counter service", "quick", "fast casual")),
     "healthy": (("healthy", "light and healthy", "clean eating", "salads", "low carb"), ("healthy", "salad", "salads", "bowls", "vegetable forward")),
     "comfort food": (("comfort food", "carbs", "need carbs", "hearty", "stick to your ribs", "hangover", "hangover food", "hungover"),
@@ -520,4 +575,66 @@ ORIGINS = {place: name for name, places in {
 
 # A wish that is also a part of town. "before a broadway show" is a dinner
 # beside the theaters.
-WISH_AREAS = {"FoodNYC": {"broadway": "times square"}}
+WISH_AREAS = {"FoodNYC": {"broadway": "times square"}, "FoodSanDiego": {"beach": "beaches"}}
+
+
+# --- what speaks against a wish -----------------------------------------------
+
+# Kinds of place where nobody is served at a table, as commenters call them.
+STREET = ("food truck", "taco truck", "truck", "trailer", "food trailer", "cart", "food cart", "halal cart", "coffee cart", "street food", "stand", "food stand",
+          "taco stand", "street vendor", "street cart", "pop up", "street tacos")
+COUNTER = STREET + ("bakery", "deli", "sandwich shop", "fast food", "fast casual", "counter service", "takeout", "slice shop", "food court", "food hall",
+                    "grocery store", "grocery", "market", "butcher", "butcher shop", "bodega", "gas station", "coffee shop", "cafe", "donut shop", "drive thru",
+                    "catering", "taqueria", "taco shop", "ice cream shop", "bagel shop", "convenience store", "meal prep")
+TABLES = ("sit down", "date night", "date spot", "romantic", "fine dining", "upscale", "tasting menu", "cocktails", "wine list", "wine", "special occasion", "steakhouse",
+          "omakase", "bar", "group dining", "bistro", "patio", "outdoor seating", "wine bar", "brunch", "small plates", "happy hour", "diner", "reservations",
+          "cocktail bar", "family style", "business dinner", "anniversary", "pub", "bar seating", "gastropub", "dim sum", "hot pot", "all you can eat", "byob")
+# What is ruled out together with one of them: "not a cart" wants no truck either.
+SAME_KIND = {w: STREET for w in ("cart", "carts", "food cart", "food carts", "truck", "trucks", "food truck", "food trucks", "street food", "stand", "stands", "taco truck", "taco trucks")}
+SAME_KIND.update({w: STREET + ("taco shop", "taqueria", "fast food", "fast casual", "drive thru") for w in ("taco shop", "taco shops", "taco stand")})
+SAME_KIND.update({w: ("drive thru", "drive through", "fast food") for w in ("drive thru", "drive through", "drivethru")})
+SAME_KIND.update({w: ("bakery", "patisserie", "bakery cafe", "bagel shop", "donut shop") for w in ("bakery", "bakeries")})
+
+# {what: (words in the notes, tags, notes that say the opposite, tags that do,
+# people it takes, their share of all who wrote of the place, how many times
+# the opposite)}. The notes say these seldom even of a place known for them:
+# fifteen people of five hundred call the loudest one loud.                 TUNE
+AGAINST = {
+    "loud": (("loud",), ("loud", "rowdy", "noisy"), ("quiet",), ("quiet",), 2, .01, 1),
+    "very loud": (("loud",), ("loud", "rowdy", "noisy"), ("quiet",), ("quiet",), 4, .015, 2),
+    "packed": (("packed",), ("long lines", "hard to get into"), ("no wait",), ("walk in", "walk ins"), 3, .025, 2),
+    "touristy": (("touristy",), ("touristy", "tourist trap", "tourist traps"), (), ("neighborhood spot", "local", "local spot"), 2, .004, 1),
+    "stuffy": (("stuffy",), ("stuffy", "pretentious", "formal"), (), ("casual", "laid back", "unpretentious", "low key"), 2, .006, 1),
+    "tasting menu only": (("tasting menu only",), ("tasting menu", "chefs counter", "chefs table"), (), ("a la carte",), 2, .07, 2),
+    "counter": (("no seating",), COUNTER, ("sit down",), TABLES, 2, .012, 1),
+}
+# Licences of places that serve at a counter, unless enough people speak of sitting down there.
+COUNTER_LABELS = frozenset(("Bagels/Pretzels", "Donuts", "Sandwiches", "Bakery Products/Desserts", "Coffee/Tea", "Frozen Desserts", "Hotdogs", "Hotdogs/Pretzels",
+                            "Juice, Smoothies, Fruit Salads", "Sandwiches/Salads/Mixed Buffet", "Soups/Salads/Sandwiches"))
+# {wish: what speaks against it}
+SPOILS = {
+    "quiet": ("loud",), "a la carte": ("tasting menu only",), "sit down": ("counter",),
+    "romantic": ("very loud", "counter"), "date night": ("very loud", "counter"), "anniversary": ("counter",), "romantic proposal": ("very loud", "counter"),
+    "parents visiting": ("very loud", "counter"), "business dinner": ("very loud", "counter"), "birthday": ("counter",), "special occasion": ("counter",),
+    "rehearsal dinner": ("counter",), "bachelorette party": ("counter",), "easy to get a table, not crowded": ("packed",),
+    "neighborhood spot where locals go": ("touristy",), "relaxed and unpretentious": ("stuffy", "tasting menu only"), "fancy": ("counter",),
+}
+# Ruled out in so many words, and the same measure.
+SHUNNED = {
+    **dict.fromkeys(("loud", "noisy", "rowdy"), "loud"),
+    **dict.fromkeys(("crowded", "packed", "busy", "wait", "long wait", "line", "lines", "long line", "long lines"), "packed"),
+    **dict.fromkeys(("touristy", "tourist", "tourists", "tourist trap", "tourist traps"), "touristy"),
+    **dict.fromkeys(("stuffy", "pretentious", "formal", "snobby"), "stuffy"), "takeout": "counter",
+}
+# Words that say little of whether a place has what is asked for, or that
+# nobody writes down: a place with beer is seldom praised for having it.
+PLAIN_TERMS = frozenset("""spicy sides corn reservations combo smoked beer beers wine drinks drink music sandwich sandwiches dessert desserts snacks appetizers
+    bread cheese meat chicken beef pork fish vegetables salad sauce coffee food breakfast""".split())
+# Wishes that a place meets or does not, so that somebody has to say it does.
+TOLD_WISHES = frozenset(("byob", "dog friendly", "kid friendly", "outdoor seating", "live music", "pizza by the slice", "happy hour", "nut free"))
+# Names too wide to say what a place is like.
+WIDE = frozenset(("Asian", "East Asian", "Southeast Asian", "American", "New American", "Southern", "Bar", "Bakery", "Coffee", "Mediterranean", "Middle Eastern", "Latin American"))
+# Bought at a counter anywhere: with one of these in it a wish for a birthday
+# is after a cake and not a table.
+OVER_THE_COUNTER = frozenset("""cake cakes cupcake cupcakes dessert desserts pastry pastries cookie cookies pie pies donut donuts bakery bakeries coffee cafe cafes
+    icecream gelato bread bagel bagels chocolate chocolates candy catering takeout truck trucks cart slice slices sandwich sandwiches""".split())

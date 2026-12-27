@@ -33,6 +33,7 @@ import neighborhoods
 import subreddits
 
 from . import geo, hoods, lexicon
+from .heard import ALL_NIGHT, UNTIL
 from .narrow import DAYS, open_at
 
 # A place belongs to a cuisine by its tags when at least this many people,
@@ -177,10 +178,15 @@ class Meaning:
                 tags[fold(r["term"])].append((r["entity_key"], r["n"]))
             term_places = lambda term: tags.get(term, ())
         self._term_places = term_places
+        self.official = {p["entity_key"]: p["cuisine"] for p in places if p.get("cuisine")}
         self._cuisines(places)
         self._areas(places, rows["areas"], extra)
         self.price = {k: v for k, v in (extra.get("price") or {}).items() if k in self.people}
         self.hours = {k: v for k, v in (extra.get("hours") or {}).items() if k in self.people}
+        # How a place is, by the notes on its mentions: {what: {place: people}}.
+        self._spoiled = {}
+        self._around_of = {}
+        self.heard = {w: {k: n for k, n in said.items() if k in self.people} for w, said in (extra.get("heard") or {}).items()}
         self.diets = {name: self._tagged(tags) | self._labelled(places, labels)
                       for name, (_, tags, labels) in lexicon.DIETS.items()}
         self.gone = frozenset(k for k, said in (extra.get("closed") or {}).items() if _gone(*said))
@@ -239,6 +245,63 @@ class Meaning:
         if word.endswith("ies"):
             said.append(word[:-3] + "y")
         return self._tagged(said)
+
+    def spoiled(self, what):
+        """The places that more people call `what` (lexicon.AGAINST) than the
+        opposite, and enough of them to believe it."""
+        if what not in self._spoiled:
+            notes, tags, other_notes, other_tags, least, share, times = lexicon.AGAINST[what]
+            def most(notes, tags):
+                out = self.counted(tags)
+                for w in notes:
+                    for k, n in self.heard.get(w, {}).items():
+                        if n > out.get(k, 0):
+                            out[k] = n
+                return out
+            bad, good = most(notes, tags), most(other_notes, other_tags)
+            # One is enough about a place that few wrote of.
+            keys = {k for k, n in bad.items() if (n >= max(least, share * self.people[k]) or n >= .03 * self.people[k])
+                    and n > times * good.get(k, 0)}
+            if what == "counter":
+                keys |= {k for k, label in self.official.items() if label in lexicon.COUNTER_LABELS and k in self.people
+                         and good.get(k, 0) < max(2, .02 * self.people[k])}
+            self._spoiled[what] = frozenset(keys)
+        return self._spoiled[what]
+
+    def until(self, at):
+        """The places somebody named with that hour of the night or a later
+        one: "food until 2am", "went at 3am"."""
+        hour = int(at[:2])
+        return frozenset().union(*(self.heard.get(f"{UNTIL}{h}", ()) for h in range(hour, 5)), self.heard.get(ALL_NIGHT, ())) if hour < 5 else frozenset()
+
+    def around(self, area, far=1.7):
+        """The places a longer walk from an area than its own, by their pins:
+        for what nobody there serves."""
+        if area not in self._around_of:
+            pins, at = geo.pins(self.sub), lexicon.LANDMARKS.get(self.sub, {}).get(area)
+            reach = NEAR_KM.get(self.sub, NEAR_KM_ELSEWHERE)
+            if at is None:
+                own = [pins[k][0] for k in self.areas[area] if k in pins]
+                if len(own) < 6:
+                    return frozenset()
+                at = (sorted(a[0] for a in own)[len(own) // 2], sorted(a[1] for a in own)[len(own) // 2])
+                reach = min(reach, sorted(km(at, a) for a in own)[len(own) * 2 // 3])
+            self._around_of[area] = frozenset(k for k, ps in pins.items() if k in self.people and km(at, ps[0]) <= far * reach)
+        return self._around_of[area]
+
+    def akin(self, place):
+        """(what it is called, the places that are of one kind with `place`):
+        its cuisine by its licence or, without one that says much, by its
+        commenters. A vegetarian place is that before all else. None for a
+        place that is of no kind in particular."""
+        if place in self.diets["vegetarian"] and max(self.counted(w).get(place, 0) for w in (("vegan", "vegetarian"), ("plant based",))) >= .1 * self.people[place]:
+            return "vegetarian", self.diets["vegetarian"]
+        names = [n for n in self.cuisines if n not in lexicon.WIDE and place in self.cuisines[n]]
+        held = [n for n in names if self.official.get(place) in lexicon.CUISINES[n][0]]
+        if not held and names:
+            count = {n: self.counted(lexicon.CUISINES[n][1]).get(place, 0) for n in names}
+            held = [n for n in names if count[n] == max(count.values())]
+        return (held[0], self.cuisines[held[0]]) if held else None
 
     # --- cuisines
 

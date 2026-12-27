@@ -34,9 +34,12 @@ def city():
     areas += [(f"taverna {i}", "astoria") for i in range(5)]
     extra = {"price": {"italian 0": 4, "italian 1": 1, "sushi 0": 3},
              "hours": {**{f"italian {i}": WEEK for i in range(12)}, **{f"sushi {i}": LATE for i in range(10)}},
-             "pinned": {}, "closed": {"shut cafe": [9, 12], "ichiran": [3, 300], "burst": [8, 12, 1, 4]}}
+             "pinned": {}, "closed": {"shut cafe": [9, 12], "ichiran": [3, 300], "burst": [8, 12, 1, 4]},
+             "heard": {"loud": {"italian 3": 5, "italian 5": 1, "italian 6": 4}, "quiet": {"italian 6": 9}, "packed": {"via carota": 60},
+                       "tasting menu only": {"sushi 7": 9}, "open until 2": {"taverna 1": 1}}}
     posts = {"omakase": [(f"sushi {i}", 40) for i in range(5)], "romantic": [("italian 3", 30)],
-             "vegan": [(f"italian {i}", 25) for i in range(9)], "fine dining": [("sushi 7", 45)]}
+             "vegan": [(f"italian {i}", 25) for i in range(9)], "fine dining": [("sushi 7", 45)],
+             "food truck": [("taverna 2", 30)], "sit down": [("taverna 3", 9)], "soup dumplings": [("sushi 4", 3), ("sushi 12", 1)]}
     rows = {"places": places, "areas": [{"entity_key": k, "term": t, "n": 9} for k, t in areas], "extra": extra}
     m = Meaning(subreddits.HOME, rows, lambda term: posts.get(term, []))
     names, labels = {}, {}
@@ -246,6 +249,47 @@ class Reading(unittest.TestCase):
         self.assertNotIn("burst", LX.m.gone)
         self.assertEqual(read("shut cafe").place, "shut cafe")
         self.assertEqual(read("shut cafe").notes, ["Commenters say Shut Cafe has closed."])
+
+    def left_out(self, q, label):
+        return next((keys for _, name, keys in read(q).exclude if name == label), None)
+
+    def test_what_speaks_against_a_wish_leaves_a_place_out(self):
+        # Four call the other loud too, and nine quiet; one voice in fifty is none.
+        self.assertEqual(self.left_out("quiet italian", "loud"), {"italian 3"})
+        self.assertEqual(self.left_out("italian that isn't loud", "loud"), {"italian 3"})
+        self.assertIsNone(self.left_out("italian", "loud"))
+        self.assertIn("sushi 7", self.left_out("sushi a la carte", "tasting menu only"))
+        self.assertIn("via carota", self.left_out("like minetta tavern but easier to get into", "packed"))
+
+    def test_nobody_is_sent_to_a_truck_for_an_anniversary(self):
+        self.assertIn("taverna 2", self.left_out("greek for our anniversary", "counter service"))
+        self.assertNotIn("taverna 3", self.left_out("sit down greek", "counter service"))
+        self.assertIsNone(self.left_out("birthday cake", "counter service"))
+        self.assertIn("taverna 2", self.left_out("greek, not a cart", "cart"))
+
+    def test_where_somebody_ate_at_that_hour(self):
+        m = LX.m
+        self.assertEqual((m.until("01:00"), m.until("02:00"), m.until("03:00")), ({"taverna 1"}, {"taverna 1"}, frozenset()))
+
+    def test_who_names_the_dish(self):
+        self.assertEqual(read("soup dumplings").tell[0], {"sushi 4", "sushi 12"})
+        self.assertEqual(read("cozy").tell, [])
+        self.assertEqual(read("sushi in williamsburg").tell, [])
+
+    def test_a_place_like_another_is_of_its_kind(self):
+        r = read("like italian 0")
+        self.assertEqual(r.similar, "italian 0")
+        self.assertTrue({"sushi 1", "taverna 1", "italian 1"} <= r.unlike)       # italian 1 costs a quarter
+        self.assertNotIn("italian 2", r.unlike)
+
+    def test_a_portion_and_a_pie(self):
+        self.assertEqual(read("a slice of cheesecake").include, [])
+        self.assertIn("by the slice", read("slice of pizza").text)
+
+    def test_search_data_without_the_notes_still_reads(self):
+        rows = {"places": [place("a", 90)], "areas": [], "extra": {"price": {}, "hours": {}, "pinned": {}, "closed": {}}}
+        m = Meaning(subreddits.HOME, rows, lambda term: ())
+        self.assertEqual((m.spoiled("loud"), m.spoiled("counter"), m.until("02:00")), (frozenset(),) * 3)
 
     def test_a_time_that_is_ruled_out(self):
         r = read("sushi not open late")
