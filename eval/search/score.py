@@ -169,6 +169,10 @@ for row in ("river north|rino", "kearny mesa|convoy", "domain|the domain", "thea
             "highlands|the highlands", "westside|west side", "pacific beach|pb", "ocean beach|ob", "financial district|fidi", "east end|the east end"):
     names = row.split("|")
     AREAS.update({n: names[0] for n in names})
+# A narrower cuisine a system may read where the gold says the wider one and
+# keeps the rest as words ("korean" and "barbecue").
+WIDER = {"korean bbq": "korean", "sichuan": "chinese", "cantonese": "chinese", "shanghainese": "chinese", "south indian": "indian", "north indian": "indian",
+         "tamil": "south indian", "oaxacan": "mexican", "tex mex": "mexican"}
 HOURS_THAT_FILTER = re.compile(r"now|late|midnight|24|\d|monday|tuesday|wednesday|thursday|friday|saturday|sunday")
 
 
@@ -180,7 +184,11 @@ def read_right(q, parse):
     out = {"area": area(got["area"]) == area(g.get("area") or []), "not_area": area(got["not_area"]) == area(g.get("not_area") or [])}
     meaning = {same(w) for m in g.get("meaning") or [] for w in [m, *m.split()]}
     want, have = {same(x) for x in g.get("cuisine") or []}, got["cuisine"]
-    out["cuisine"] = all(c in have or f" {c}" in text for c in want) and all(c in want or c in meaning for c in have)
+    have |= {WIDER[c] for c in have if c in WIDER}
+    # A dish kept as words ("dim sum") says its cuisine by itself.
+    dish = any(f" {fold(m)} " in text for m in g.get("meaning") or [])
+    out["cuisine"] = (all(c in have or f" {c}" in text or WIDER.get(c) in have or dish for c in want)
+                      and all(c in want or c in meaning or c in WIDER and WIDER[c] in want for c in have))
     out["not_cuisine"] = {same(x) for x in g.get("not_cuisine") or []} <= got["not_cuisine"] | got["not_tag"]
     inside = lambda a, b: set(fold(a).split()) <= set(fold(b).split())
     names = lambda k, shown: any(inside(k, x) or inside(x, k) for x in shown)
