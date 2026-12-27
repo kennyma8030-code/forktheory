@@ -67,15 +67,17 @@ class Chores(unittest.TestCase):
 
     def test_extract_failure_still_embeds(self):
         calls, _ = self.run_chores(args(), extract_once=(None, RuntimeError("deepseek down")))
-        self.assertEqual(calls, ["settle", "extract", "embed"])
+        self.assertEqual(calls, ["settle", "extract", "refresh", "embed"])
 
     def test_settle_failure_still_extracts_and_embeds(self):
         calls, _ = self.run_chores(args(), settle_once=(None, RuntimeError("arctic down")))
         self.assertEqual(calls, ["settle", "extract", "refresh", "embed"])
 
-    def test_nothing_extracted_means_no_refresh(self):
+    def test_the_refresh_is_asked_even_when_nothing_was_extracted_here(self):
+        # The daily job extracts too, and names are decided by hand; a refresh
+        # with nothing to do costs one small read (refresh.refresh_views).
         calls, _ = self.run_chores(args(), extract_once=(0, None))
-        self.assertEqual(calls, ["settle", "extract", "embed"])
+        self.assertEqual(calls, ["settle", "extract", "refresh", "embed"])
 
     def test_embed_off(self):
         calls, _ = self.run_chores(args(embed=False))
@@ -83,7 +85,7 @@ class Chores(unittest.TestCase):
 
     def test_embed_without_extract(self):
         calls, _ = self.run_chores(args(extract=False))
-        self.assertEqual(calls, ["settle", "embed"])
+        self.assertEqual(calls, ["settle", "refresh", "embed"])
 
     def test_refresh_runs_before_embed_even_when_embed_hangs(self):
         # #4: the board is rebuilt before embedding starts, so nothing in

@@ -1088,10 +1088,10 @@ class AskDatabase(AppCase):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(refresh.apply_sql(self.conn), [])        # nothing changed
             with self.conn.cursor() as cur:
-                cur.execute("drop materialized view entity_rating cascade")   # takes ask.places too
+                cur.execute("drop table entity_rating cascade")   # takes ask.places too
             self.conn.commit()
             self.assertIsNone(self.q("select to_regclass('ask.places')")[0][0])
-            self.assertEqual(refresh.apply_sql(self.conn), ["scoring.sql", "scoring_v2.sql", "resolve.sql"])
+            self.assertEqual(refresh.apply_sql(self.conn), ["scoring.sql", "scoring_v2.sql"])
             refresh.refresh_views(self.conn, verbose=False)
         # Rebuilt after them, in its own step, with the role's grant back.
         self.assertIsNotNone(self.q("select to_regclass('ask.places')")[0][0])

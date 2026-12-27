@@ -61,24 +61,24 @@ class Resweep(unittest.TestCase):
         search.assert_not_called()
 
 
-class RefreshTimer(unittest.TestCase):
-    def chores(self, **kw):
-        a = types.SimpleNamespace(extract=False, embed=False, **kw)
+class Refresh(unittest.TestCase):
+    def test_every_pass_asks_and_the_refresh_decides(self):
+        # Extraction runs in a process of its own too, and merges are made by
+        # hand: only refresh_views knows whether there is anything to do.
+        a = types.SimpleNamespace(extract=False, embed=False)
         refresh = mock.Mock(return_value=True)
         with mock.patch.multiple(poller, settle_once=mock.Mock(), disk_once=mock.Mock(),
                                  refresh_once=refresh), redirect_stdout(io.StringIO()):
             poller.run_chores(mock.Mock(closed=0), a)
-        return refresh.call_count, a
+        self.assertEqual(refresh.call_count, 1)
 
-    def test_no_timer_outside_the_main_loop(self):
-        self.assertEqual(self.chores()[0], 0)
-
-    def test_refreshes_when_the_board_is_old_then_waits(self):
-        n, a = self.chores(refresh_every=6 * HOUR, refreshed_at=0.0)
-        self.assertEqual(n, 1)
-        self.assertGreater(a.refreshed_at, 0)
-        n, _ = self.chores(refresh_every=6 * HOUR, refreshed_at=a.refreshed_at)
-        self.assertEqual(n, 0)
+    def test_a_pass_with_nothing_to_do_says_nothing(self):
+        import refresh
+        for cities, said in (([], ""), (None, ""), (["FoodNYC"], "  scored r/FoodNYC\n")):
+            out = io.StringIO()
+            with mock.patch.object(refresh, "refresh_views", return_value=cities), redirect_stdout(out):
+                self.assertTrue(poller.refresh_once(mock.MagicMock()))
+            self.assertEqual(out.getvalue(), said)
 
 
 class Backfill(unittest.TestCase):

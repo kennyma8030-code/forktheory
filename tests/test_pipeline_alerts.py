@@ -212,6 +212,9 @@ class Alerts(pgtest.PgCase):
         # Just stored: the next refresh is not late yet.
         self.read(f"{late} and c.id like '%%\\_4'", "newer still", hours=3)
         self.assertEqual(self.told(), {})
+        # Nothing new, and still not scored for the decay.
+        self.x("update scoring_clock set as_of = now() - interval '40 hours' where subreddit = %s", DEN)
+        self.assertIn("last scored 40 hours ago", self.told()["Scores"])
 
     # ------------------------------------------------------------ telling
     def test_told_for_three_hours_and_then_at_two_hours_of_the_day(self):

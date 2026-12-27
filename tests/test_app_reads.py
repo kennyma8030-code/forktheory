@@ -4,7 +4,7 @@ import threading
 import time
 from unittest import mock
 
-from apptest import AppCase, build_views, in_use
+from apptest import AppCase, build_views, in_use, refresh_board
 import refresh
 from app.routers import public
 
@@ -26,7 +26,7 @@ class Reads(AppCase):
 
     def test_health_reports_every_refreshed_view(self):
         views = self.client.get("/healthz").json()["views_populated"]
-        self.assertEqual(set(views), {name for name, _ in refresh.VIEWS})
+        self.assertEqual(set(views), set(refresh.TABLES))
         self.assertTrue(views["mention_resolution"])
 
 
@@ -52,10 +52,10 @@ class FacetsCache(AppCase):
 
     def test_places_only_never_scans_the_mentions_nor_waits_for_a_scan(self):
         self.q("""insert into restaurants (name, name_key, cuisine, boroughs)
-                  values ('Cellos', 'cellos', 'Pizza', '{Manhattan}');
-                  refresh materialized view entity_leaderboard; select 1""")
-        self.addCleanup(self.q, "delete from restaurants where name_key = 'cellos'; "
-                                "refresh materialized view entity_leaderboard; select 1")
+                  values ('Cellos', 'cellos', 'Pizza', '{Manhattan}') returning 1""")
+        refresh_board(self.conn)
+        self.addCleanup(refresh_board, self.conn)
+        self.addCleanup(self.q, "delete from restaurants where name_key = 'cellos' returning 1")
         full = self.client.get("/api/facets").json()
         self.assertTrue(full["cuisines"] and full["boroughs"] and full["statuses"] and full["descriptors"])
         public._facets_cache.clear()

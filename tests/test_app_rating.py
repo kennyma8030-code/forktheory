@@ -40,15 +40,9 @@ class Wiring(unittest.TestCase):
         self.assertEqual(set(get_args(VoiceFilter)), set(queries.VOICE_SOURCES))
         self.assertEqual(set(CATEGORY_VOICE_FILTERS), set(queries.CATEGORY_VOICE_SOURCES))
 
-    def test_rating_views_refresh_after_their_inputs(self):
-        order = [name for name, _ in refresh.VIEWS]
-        at = {name: order.index(name) for name in RATING_VIEWS}
-        self.assertLess(order.index("mention_weights"), at["rating_mentions"])
-        self.assertLess(at["rating_mentions"],
-                        min(at["place_voices"], at["place_recommenders"],
-                            at["place_category_voices"]))
-        self.assertLess(max(at["place_voices"], at["place_recommenders"]), at["entity_rating"])
-        self.assertLess(at["place_category_voices"], at["entity_category_rating"])
+    def test_the_rating_is_built_and_checked_by_name(self):
+        self.assertLess(refresh.SQL_FILES.index("scoring_mentions.sql"), refresh.SQL_FILES.index("scoring.sql"))
+        self.assertLessEqual(set(RATING_VIEWS) - {"rating_mentions"}, set(refresh.TABLES))
         with open(refresh.os.path.join(refresh.HERE, "scoring.sql"), encoding="utf-8") as f:
             created = refresh.created_views(f.read())
         self.assertTrue(set(RATING_VIEWS) | {"rating_params"} <= set(created))
@@ -312,10 +306,10 @@ class Rating(AppCase):
         # alpha on the city's list with a cuisine, which its pin's icon is
         # picked by; beta on no list, so no cuisine.
         self.q("""insert into restaurants (name, name_key, cuisine, boroughs)
-                  values ('Alpha', 'alpha', 'Pizza', '{Manhattan}');
-                  refresh materialized view entity_leaderboard; select 1""")
-        self.addCleanup(self.q, "delete from restaurants where name_key = 'alpha'; "
-                                "refresh materialized view entity_leaderboard; select 1")
+                  values ('Alpha', 'alpha', 'Pizza', '{Manhattan}') returning 1""")
+        apptest.refresh_board(self.conn)
+        self.addCleanup(apptest.refresh_board, self.conn)
+        self.addCleanup(self.q, "delete from restaurants where name_key = 'alpha' returning 1")
         top = self.client.get("/api/boards?board=top").json()["items"]
         self.assertEqual([i["entity_key"] for i in top], ["beta", "alpha"])
         where = {"alpha": [[40.72, -73.99, "1 A ST", "Manhattan"]], "beta": [[40.68, -73.95, "", ""]]}

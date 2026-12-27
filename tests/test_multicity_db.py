@@ -207,7 +207,7 @@ class Scoring(Seeded):
     def snapshot(self, sub=HOME):
         refresh.refresh_views(self.conn, verbose=False)
         return (self.q("select comment_id from mention_weights where subreddit = %s order by 1", sub),
-                self.q("select entity_key, volume_share from entity_volume "
+                self.q("select entity_key, volume_share from entity_leaderboard "
                        "where subreddit = %s order by 1", sub),
                 self.q("select window_days, recent_comments, baseline_comments "
                        "from momentum_windows where subreddit = %s order by 1", sub))
@@ -239,7 +239,7 @@ class Scoring(Seeded):
     def test_a_city_collected_but_not_extracted_is_not_scored(self):
         self.seed_chicago(mention=False)
         refresh.refresh_views(self.conn, verbose=False)
-        for view in ("mention_weights", "momentum_windows", "entity_volume", "entity_alias",
+        for view in ("mention_weights", "momentum_windows", "scoring_clock", "entity_alias",
                      "entity_leaderboard", "entity_leaderboard_v2", "mention_resolution"):
             self.assertEqual(self.q(f"select distinct subreddit from {view}"), [(HOME,)], view)
 
@@ -263,7 +263,7 @@ class Scoring(Seeded):
                          [(HOME, "lucali", 3, 3), ("chicagofood", "lucali", 1, 1)])
         self.assertEqual(self.rows("select subreddit, count(*) from momentum_windows group by 1 order by 1"),
                          [(HOME, 4), ("chicagofood", 4)])
-        self.assertEqual(self.rows("select subreddit, entity_key from entity_momentum order by 1"),
+        self.assertEqual(self.rows("select subreddit, entity_key from entity_leaderboard where momentum_window_days is not null order by 1"),
                          [(HOME, "lucali"), ("chicagofood", "lucali")])
 
     def test_each_city_resolves_against_its_own_list_merges_and_exclusions(self):

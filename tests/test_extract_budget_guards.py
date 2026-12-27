@@ -123,7 +123,7 @@ class Runner(unittest.TestCase):
     def test_the_command(self):
         self.assertEqual(R.plan(self.ENV), (20.0, 25.48))
         self.assertEqual(R.command(self.ENV, 20.0, 25.48),
-                         ["--mode", "thread", "--effort", "medium", "--newest-first", "--batch",
+                         ["--mode", "thread", "--effort", "medium", "--newest-first", "--batch", "--no-refresh",
                           "--max-usd", "20.0", "--ceiling-usd", "25.48",
                           "--subreddit", "FoodNYC", "--since", "FoodNYC=2025-06-01", "--min-post-age", "48h",
                           "--lock-wait", "900"])

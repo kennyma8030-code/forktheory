@@ -7,83 +7,77 @@
 -- does not filter.
 --
 -- Per city: a typed name is one row per subreddit it was typed in, checked
--- against that city's own list (`places`, scoring.sql).
+-- against that city's own list (`places`, scoring_mentions.sql).
 --
 -- What separates a hallucination from an unlisted real place is corroboration:
 -- an invented name appears once, from one person. A real one gets repeated.
 -- ===========================================================================
 
--- Materialised. Every leaderboard row reaches this through a lateral to
--- report how confidently its name matched, and as a plain view that meant
--- recomputing a word_similarity lateral over 8,769 keys per request --
--- measured at ~2s for the view, which a 50-row page paid fifty times.
---
--- Same reasoning as entity_alias and mention_weights: it is derived, it is
--- expensive, and it is read far more often than the mentions under it change.
---   refresh materialized view concurrently mention_resolution;
-do $$
+-- A table. Every leaderboard row reaches this through a lateral to report how
+-- confidently its name matched, and worked out per request that meant
+-- a word_similarity lateral over 8,769 keys -- measured at ~2s, which a 50-row
+-- page paid fifty times.
+create table mention_resolution (
+  subreddit        text not null,
+  entity_key       text not null,
+  mentions         bigint not null,
+  distinct_authors bigint not null,
+  threads          bigint not null,
+  exact_match      text,
+  cuisine          text,
+  is_chain         boolean,
+  -- best trigram candidate when nothing matches exactly (entity_alias.fuzzy_key)
+  fuzzy_match      text,
+  fuzzy_score      numeric,
+  status           text not null,
+  constraint mention_resolution_pk primary key (subreddit, entity_key)
+);
+create index mention_resolution_status_idx on mention_resolution(subreddit, status);
+
+-- Report again on the names of these places (NULL: every name of the city).
+-- A name's mentions all lie among its place's rows, so those are all it reads.
+create function resolve_names(p_city text, p_places text[]) returns bigint language plpgsql as $$
+declare gone bigint; n bigint;
 begin
-  if exists (select 1 from pg_matviews where matviewname = 'mention_resolution') then
-    drop materialized view mention_resolution cascade;
-  elsif exists (select 1 from pg_views where viewname = 'mention_resolution') then
-    drop view mention_resolution cascade;
-  end if;
+  delete from mention_resolution r
+  where r.subreddit = p_city
+    and not exists (select 1 from entity_alias a where a.subreddit = p_city and a.entity_key = r.entity_key);
+  get diagnostics gone = row_count;
+
+  insert into mention_resolution as r
+  select p_city, k.typed_key, k.mentions, k.distinct_authors, k.threads,
+         x.name, x.cuisine, x.is_chain,
+         fz.name, case when x.name is null then a.score end,
+         case
+           when x.name is not null       then 'exact'
+           -- TUNE. 0.75 sits in the gap measured on real extractions: correct
+           -- matches scored 0.80+, incorrect ones 0.60 and below. Tested on the
+           -- score itself, not on its two shown digits.
+           when fz.near >= 0.75          then 'fuzzy'
+           when k.voices >= 3            then 'unlisted'   -- corroborated
+           else                               'unverified' -- 1-2 people, no match
+         end
+  from (select w.entity_key, w.typed_key,
+               count(*)                                                        as mentions,
+               count(distinct w.author) filter (where w.author <> '[deleted]') as distinct_authors,
+               count(distinct w.author)                                        as voices,
+               count(distinct w.thread_id)                                     as threads
+        from mention_weights w
+        where w.subreddit = p_city and (p_places is null or w.entity_key = any(p_places))
+        group by 1, 2) k
+  join entity_alias a on a.subreddit = p_city and a.entity_key = k.typed_key
+  left join lateral (select l.name, l.cuisine, l.is_chain from places l
+                     where l.subreddit = p_city and l.name_key = k.typed_key) x on true
+  left join lateral (select l.name, word_similarity(k.typed_key, l.name_key) as near from places l
+                     where x.name is null and l.subreddit = p_city and l.name_key = a.fuzzy_key) fz on true
+  on conflict (subreddit, entity_key) do update
+    set mentions = excluded.mentions, distinct_authors = excluded.distinct_authors, threads = excluded.threads,
+        exact_match = excluded.exact_match, cuisine = excluded.cuisine, is_chain = excluded.is_chain,
+        fuzzy_match = excluded.fuzzy_match, fuzzy_score = excluded.fuzzy_score, status = excluded.status
+    where (r.mentions, r.distinct_authors, r.threads, r.exact_match, r.cuisine, r.is_chain, r.fuzzy_match,
+           r.fuzzy_score, r.status) is distinct from
+          (excluded.mentions, excluded.distinct_authors, excluded.threads, excluded.exact_match, excluded.cuisine,
+           excluded.is_chain, excluded.fuzzy_match, excluded.fuzzy_score, excluded.status);
+  get diagnostics n = row_count;
+  return gone + n;
 end $$;
-create materialized view mention_resolution as
-select
-  c.subreddit,
-  m.entity_key,
-  count(*)                          as mentions,
-  count(distinct c.author)
-    filter (where c.author <> '[deleted]')  as distinct_authors,
-  count(distinct c.thread_id)       as threads,
-
-  r_exact.name                      as exact_match,
-  r_exact.cuisine,
-  r_exact.is_chain,
-
-  -- best trigram candidate when nothing matches exactly
-  fuzzy.name                        as fuzzy_match,
-  round(fuzzy.score::numeric, 2)    as fuzzy_score,
-
-  case
-    when r_exact.name is not null              then 'exact'
-    -- TUNE. 0.75 sits in the gap measured on real extractions: correct
-    -- matches scored 0.80+, incorrect ones 0.60 and below.
-    when fuzzy.score >= 0.75                   then 'fuzzy'
-    when count(distinct c.author) >= 3         then 'unlisted'   -- corroborated
-    else                                            'unverified' -- 1-2 people, no match
-  end as status
-
-from live_mentions m
-join comments c on c.id = m.comment_id
-left join places r_exact on r_exact.subreddit = c.subreddit
-                       and r_exact.name_key = m.entity_key
-left join lateral (
-  -- word_similarity, not similarity. Plain trigram penalises length
-  -- differences, so "katz" scored 0.20 against "katzs delicatessen" and 0.16
-  -- against the unrelated "katou restaurant" -- no threshold separates those.
-  -- word_similarity asks how well the key matches SOME WORD RUN inside the
-  -- official name, which is exactly how people shorten restaurant names.
-  -- Measured: correct matches land 0.80-1.00, wrong ones 0.45-0.60.
-  select r.name, word_similarity(m.entity_key, r.name_key) as score
-  from places r
-  where r.subreddit = c.subreddit
-    and m.entity_key <% r.name_key         -- uses the trgm GIN index
-  -- Shortest name wins ties. Food halls are licensed under one combined name
-  -- ("WOK TO WALK, LOS TACOS HERMANOS, POKE BOWL, ..."), which scores a
-  -- perfect 1.00 for any tenant it contains and would otherwise beat the
-  -- actual restaurant.
-  order by score desc, length(r.name_key) asc
-  limit 1
-) fuzzy on r_exact.name is null
-
-group by c.subreddit, m.entity_key, r_exact.name, r_exact.cuisine, r_exact.is_chain,
-         fuzzy.name, fuzzy.score;
-
--- Unique index is required for REFRESH ... CONCURRENTLY, and is what turns
--- the leaderboard's per-row lateral into an index lookup.
-create unique index if not exists mention_resolution_pk
-  on mention_resolution(subreddit, entity_key);
-create index if not exists mention_resolution_status_idx
-  on mention_resolution(subreddit, status);

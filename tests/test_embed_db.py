@@ -1031,6 +1031,31 @@ class PollerStep(DbCase):
         self.assertFalse(any("Lucali" in t for t in api.inputs))
         self.assertTrue(all(r["timeout"] == poller.EMBED_TIMEOUT for r in api.requests))
 
+    def test_a_finished_pass_shortens_the_next_ones_window(self):
+        import poller
+        state, since = {}, []
+        real = embed.run
+
+        def run(*a, **k):
+            since.append(k["since"])
+            return real(*a, **k)
+
+        def once(limit=10_000, scope="comments"):
+            with FakeOpenRouter(), mock.patch.object(embed, "run", run):
+                return poller.embed_once(self.conn, 3, limit, 0.05, scope, 1, ["FoodNYC"], state)
+        self.assertEqual(once(limit=1), 1)
+        self.assertEqual(state, {})                      # it left some: the whole window again
+        self.assertGreater(once(), 0)
+        with self.conn.cursor() as cur:
+            cur.execute("delete from comment_embeddings where comment_id in (select comment_id from mentions "
+                        "where created_at > now() - interval '1 hour') returning 1")
+            n = cur.rowcount
+        self.conn.commit()
+        self.assertEqual(once(), n)                      # what is new since is found
+        self.assertLess(since[1], since[2] - poller.dt.timedelta(days=2))
+        once(scope="both")                               # threads may arrive late: never shortened
+        self.assertLess(since[3], since[2] - poller.dt.timedelta(days=2))
+
     def test_embed_once_skips_without_tables(self):
         import poller
         with self.conn.cursor() as cur:
