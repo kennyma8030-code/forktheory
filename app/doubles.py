@@ -133,3 +133,25 @@ def terms_of(city):
             out[city.keys[p]].add(words[t])
         return out
     return of
+
+
+def main(path):
+    """Every pair of every city as a table, for whoever merges them in the data."""
+    import csv
+    import db
+    from . import search, searchpack
+    searchpack.sync(db.connect())
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        out = csv.writer(f)
+        out.writerow(("city", "larger", "its people", "smaller", "people of the smaller", "names differ by", "hidden in search", "why"))
+        for sub, city in searchpack._cities.items():
+            rows, m = searchpack.vocab_rows(city), search.vocabulary(sub).reader.m
+            licensed = {p["entity_key"]: p["official_name"] for p in rows["places"]}
+            found = pairs(m, licensed, terms_of(city))
+            for a, b, how, sure, why in sorted(found, key=lambda p: (not p[3], -m.people[p[1]], p[1])):
+                out.writerow((sub, a, m.people[a], b, m.people[b], how, "yes" if sure else "no", why))
+
+
+if __name__ == "__main__":
+    import sys
+    main(sys.argv[1])
