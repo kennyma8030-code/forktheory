@@ -31,6 +31,7 @@ import numpy as np
 
 import db
 import embedding
+import serving
 import subreddits
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -50,6 +51,9 @@ NO_SCORE = -(1 << 31)    # a comment whose upvotes are not known: after all othe
 
 # Two builds at once would do the same work twice. The ASCII bytes "srchPack".
 LOCK_KEY = 0x73726368_5061636B
+# How long one waits for the other. A refresh waits here with its own lock in
+# hand, and must not do so for as long as somebody's build by hand hangs.
+LOCK_WAIT = "60s"
 
 
 # --- reading -----------------------------------------------------------------
@@ -547,10 +551,14 @@ def build(conn, verbose=True, full=False):
 
     A reader finds each pack whole, old or new. A city's codes are written
     before its pack, so the pack never names comments whose codes are still to
-    come; a comment with no vector yet is simply not found by meaning."""
+    come; a comment with no vector yet is simply not found by meaning.
+
+    A city that fails keeps its old packs and stops no other. Which did is
+    raised at the end, as serving.CitiesFailed."""
     say = (lambda s: print(s, flush=True)) if verbose else (lambda s: None)
     apply(conn)
     with conn.cursor() as cur:
+        cur.execute("select set_config('lock_timeout', %s, true)", (LOCK_WAIT,))
         cur.execute("select pg_advisory_lock(%s)", (LOCK_KEY,))
         cur.execute("set max_parallel_workers_per_gather = 0")
     conn.commit()
@@ -578,7 +586,14 @@ def _build(conn, say, full):
     cities = [r[0] for r in db._read(conn, "select distinct subreddit from momentum_windows order by 1", ())]
     known = db._read(conn, "select source from search_packs where subreddit = '' and part = 'facts' and format = %s",
                      (FORMAT,))
-    want, packs, facts, changed = {}, {}, None, set()
+    want, packs, facts, changed, failed = {}, {}, None, set(), {}
+
+    def fails(sub, e):
+        if conn.closed:
+            raise e
+        conn.rollback()
+        failed[sub] = e
+        say(f"  search: {sub} not packed: {type(e).__name__}: {str(e).strip()[:200]}")
     if known and known[0][0] == source and not full:
         want = {sub: _comments(conn, sub) for sub in cities}
     if not want or None in want.values():
@@ -592,22 +607,43 @@ def _build(conn, say, full):
             w = w[np.isin(w["id"], facts.id)]
         say(f"  search: {len(new):,} new of {len(w):,} mentions read ({time.time() - began:.1f}s)")
         for i, sub in enumerate(cities):
-            serve, vocab, *want[sub] = make_city(conn, sub, w[w["city"] == i], facts)
-            conn.commit()
+            try:
+                serve, vocab, *found = make_city(conn, sub, w[w["city"] == i], facts)
+                conn.commit()
+            except Exception as e:
+                fails(sub, e)
+                want.pop(sub, None)
+                continue
+            want[sub] = found
             packs[sub] = (zlib.compress(vocab, 1), zlib.compress(serve, 1))
     if _there(conn, "comment_embeddings"):
-        for sub, (ids, codes) in _codes(conn, want, codec).items():
-            _append(conn, sub, codec, ids, codes)
+        try:
+            fresh = _codes(conn, want, codec)
+        except Exception as e:              # read for all of them at once
+            fresh = {}
+            for sub in want:
+                fails(sub, e)
+        for sub, (ids, codes) in fresh.items():
+            try:
+                _append(conn, sub, codec, ids, codes)
+            except Exception as e:
+                fails(sub, e)
+                continue
             changed.add(sub)
             say(f"  search: {len(ids):,} comments of {sub} coded ({time.time() - began:.1f}s)")
     for sub, made in packs.items():
-        for part, blob in zip(("vocab", "serve"), made):
-            if _store(conn, sub, part, zlib.decompress(blob)):
-                changed.add(sub)
+        try:
+            for part, blob in zip(("vocab", "serve"), made):
+                if _store(conn, sub, part, zlib.decompress(blob)):
+                    changed.add(sub)
+        except Exception as e:
+            fails(sub, e)
     if facts:
         # Last: until this says so, the next build does all of it again.
-        _store(conn, "", "facts", facts.blob(), source)
+        _store(conn, "", "facts", facts.blob(), None if failed else source)
     say(f"  search: {len(changed)} of {len(cities)} cities changed ({time.time() - began:.1f}s)")
+    if failed:
+        raise serving.CitiesFailed(failed)
     return sorted(changed)
 
 

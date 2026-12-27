@@ -444,21 +444,38 @@ def _words_file(city):
     return os.path.join(searchpack.DIR, f"{city.sub}.words.{zlib.crc32(repr(city.version).encode()):08x}.{_CODE}")
 
 
-def _packed(city):
+def _read_words(city, path):
+    """The vocabulary as a process left it in a file, or None."""
+    if not searchpack.sound(path):
+        return None
+    try:
+        with open(path, "rb") as f:
+            reader = _Unpickler(_Slices(f))
+            reader.city = city
+            return searchpack.kept(reader.load)
+    except Exception as e:                  # deleted this instant, or by code that is not this code
+        log.warning("search vocabulary of %s made again: %s", city.sub, type(e).__name__)
+        return None
+
+
+# How long a search waits for another process that is making a city's files,
+# before it makes the words itself.
+LOCK_WAIT = 1.0
+
+
+def _packed(city, wait=None):
     """The vocabulary from the rows a refresh counted, with no query. Making
     it takes a second or two and reading it back a fiftieth of that, so the
-    first process to make it leaves it in a file for the other and for later."""
+    first process to make it leaves it in a file for the other and for later.
+    That file is whole or not there, so reading it waits for nobody."""
     path = _words_file(city)
-    with searchpack.one_at_a_time(f"lock.{city.sub}"):
-        try:
-            with open(path, "rb") as f:
-                reader = _Unpickler(_Slices(f))
-                reader.city = city
-                return searchpack.kept(reader.load)
-        except FileNotFoundError:
-            pass
-        except Exception as e:
-            log.warning("search vocabulary of %s made again: %s", city.sub, type(e).__name__)
+    vocab = _read_words(city, path)
+    if vocab is not None:
+        return vocab
+    with searchpack.one_at_a_time(f"lock.{city.sub}", wait):
+        vocab = _read_words(city, path)     # made while this one waited
+        if vocab is not None:
+            return vocab
         vocab = searchpack.kept(lambda: build_vocabulary(
             city.sub, city.version, searchpack.vocab_rows(city), city.term_places))
         out = io.BytesIO()
@@ -478,7 +495,7 @@ def _city_changed(city):
     of holes in each process that nothing filled again."""
     path = _words_file(city)
     city.files.add(path)
-    if city.sub == subreddits.HOME or _VOCAB.peek(city.sub) or not os.path.exists(path):
+    if city.sub == subreddits.HOME or _VOCAB.peek(city.sub) or not searchpack.sound(path):
         _VOCAB.put(city.sub, _packed(city))
 
 
@@ -494,11 +511,16 @@ def _load(sub):
     city = searchpack.current(sub)
     if city is not None:
         try:
-            return _packed(city)
-        except OSError as e:                # the folder of the files is gone or full
-            log.error("search vocabulary of %s comes from the live tables: %s", sub, e)
+            return _packed(city, LOCK_WAIT)
+        except OSError as e:                # the folder of the files is gone; the next look makes it anew
+            log.error("search vocabulary of %s comes from the database: %s", sub, e)
     with connection() as conn:
-        version = queries.facets_version(conn, fetch_value)
+        rows = searchpack.vocab_rows(city, conn) if city is not None else None
+        if rows is not None:
+            return searchpack.kept(lambda: build_vocabulary(sub, city.version, rows, city.term_places))
+        # By the city's version where there is one, or every search would find
+        # that it is not that and scan again (vocabulary()).
+        version = queries.facets_version(conn, fetch_value) if city is None else city.version
         try:
             with _limited(conn, VOCAB_FIRST_MS):
                 return build_vocabulary(sub, version, vocabulary_rows(conn, sub))
@@ -1140,7 +1162,7 @@ def retrieve(sub, parsed, limit):
     and the sentences that say how far the answer can be trusted."""
     want, city = _wanted(parsed, limit), searchpack.current(sub)
     # Shared between requests, so nothing in it may be changed by a caller.
-    key = (sub, city.version if city else None, want)
+    key = (sub, city.version if city else None, searchpack.hidden(sub), want)
     found = _RETRIEVED.get(key, lambda: _from_pack(city, want) if city else _from_tables(sub, want))
     why, slow = found["why"], found["slow"]
     if found["unread"]:

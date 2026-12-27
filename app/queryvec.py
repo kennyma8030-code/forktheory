@@ -37,6 +37,7 @@ import time
 import unicodedata
 import zlib
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -53,7 +54,11 @@ KEPT = 512                        # vectors remembered, 4 kB each
 LONG = 12
 ASK_WAIT = 1.0                    # half of the answers take less than half of it
 ASK_AT_ONCE = 4                   # so that no more threads than this wait for a slow provider
-ASK_AGAIN = 60.0                  # seconds without a call after one that failed
+ASK_AGAIN = 60.0                  # seconds without a call after FAILURES in a row
+FAILURES = 3
+# Calls a day for the whole service, whatever visitors type: some ten times
+# what they need, and five cents a month if they were all used.
+ASK_PER_DAY = int(os.environ.get("SEARCH_ASK_PER_DAY", "3000"))
 _WORD = re.compile(r"[^\W_]+(?:'[^\W_]+)*|[$&+%]")
 
 
@@ -161,7 +166,7 @@ def encoder():
                 with open(PATH, "rb") as f:
                     return f.read()
             try:
-                if not os.path.exists(at):
+                if not searchpack.sound(at):
                     os.makedirs(searchpack.DIR, exist_ok=True)
                     searchpack.write(at, spread(blob()))
                 _encoder = Encoder(arrays.open_file(at))
@@ -199,38 +204,85 @@ def vector(text):
 
 _computing = threading.BoundedSemaphore(2)       # all processor: more at once only take turns
 _asking = threading.BoundedSemaphore(ASK_AT_ONCE)
+# Threads that stay, because each keeps its connection (embedding._session): a
+# new one for every call took 600 ms where these take 300, and three times as
+# many calls came too late.
+_askers = ThreadPoolExecutor(ASK_AT_ONCE, thread_name_prefix="query-vector")
 _quiet_until = 0.0
+_failed = 0                       # calls in a row that brought nothing
+_today = (None, 0)                # the day, and this process's calls on it
+_told = None                      # the day it was last said that they were used up
+
+
+def _allowed():
+    """Counts one more call, unless the day's are used up. Counted in a file
+    beside the search data, a byte each, so that every process of the service
+    counts the same ones; by this process alone where it cannot be written."""
+    global _today, _told
+    from . import searchpack
+    day = time.strftime("%Y%m%d", time.gmtime())
+    with _lock:
+        n = _today[1] if _today[0] == day else 0
+        at = os.path.join(searchpack.DIR, f"asked.{day}")
+        try:
+            n = max(n, os.path.getsize(at))
+        except OSError:
+            pass
+        if n >= ASK_PER_DAY:
+            if _told != day:
+                _told = day
+                log.warning("search has asked the embedding model %d times today and asks no more", n)
+            return False
+        _today = (day, n + 1)
+        try:
+            with open(at, "ab") as f:
+                f.write(b".")
+        except OSError:
+            pass
+        return True
 
 
 def _asked(text):
     """The large model's vector if it comes within ASK_WAIT, else None."""
-    global _quiet_until
     if time.monotonic() < _quiet_until or not any(os.environ.get(k) for k in embedding.KEY_VARS) \
             or not _asking.acquire(blocking=False):
+        return None
+    if not _allowed():
+        _asking.release()
         return None
     came, done = [], threading.Event()
 
     def ask():
-        global _quiet_until
+        global _quiet_until, _failed
         try:
-            [(v, error)] = embedding.embed_batch([embedding.format_query(text)], embedding.Budget(), attempts=1, timeout=5)
+            [(v, error)] = embedding.embed_batch([embedding.format_query(text)], embedding.Budget(),
+                                                  attempts=2, timeout=5, sleep=lambda s: None)
+            _failed = 0
             if error is None:
                 v = np.asarray(v, np.float32)
                 came.append(v / np.linalg.norm(v))
                 _keep(text, came[0])
+        except embedding.InputRejected as e:
+            # This text's own fault, and no reason to ask for it again.
+            _keep(text, encoder()(text))
+            log.warning("the embedding model refused a search: %s", str(e)[:200])
         except Exception as e:              # an outage, no credit, a key turned off: all end the same
-            _quiet_until = time.monotonic() + ASK_AGAIN
-            log.warning("search asks the embedding model again in a minute: %s", type(e).__name__)
+            _failed += 1
+            log.warning("the embedding model did not answer a search (%d in a row): %s: %s", _failed,
+                        type(e).__name__, str(e)[:200])
+            if _failed >= FAILURES or getattr(e, "refused", False):
+                _quiet_until = time.monotonic() + ASK_AGAIN
+                log.warning("search asks the embedding model again in a minute")
         finally:
             _asking.release()
             done.set()
-    threading.Thread(target=ask, name="query-vector", daemon=True).start()
+    _askers.submit(ask)
     done.wait(ASK_WAIT)
     return came[0] if came else None
 
 
 def forget():
-    global _quiet_until
+    global _quiet_until, _failed, _today, _told
     with _lock:
         _vectors.clear()
-    _quiet_until = 0.0
+    _quiet_until, _failed, _today, _told = 0.0, 0, (None, 0), None

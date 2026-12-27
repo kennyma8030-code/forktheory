@@ -26,7 +26,8 @@ An area whose tables SQL cannot fill has a module beside its file instead of
 the function: serving_<area>.py, whose `build(conn, verbose)` is called once,
 with nothing else, after a refresh in which any score or place changed, and
 finds out for itself what that means for it. It must leave the connection
-usable and be safe to stop anywhere.
+usable and be safe to stop anywhere. Where some cities failed and the others
+are done it raises CitiesFailed, and is asked again only for those.
 
 Each call is its own transaction, so readers see the old rows until the new
 ones are all there, and one city's rebuild never holds up another's. After the
@@ -71,6 +72,14 @@ SETTINGS = {"max_parallel_workers_per_gather": "0", "work_mem": "64MB",
 PASSING = (psycopg2.errors.LockNotAvailable, psycopg2.errors.DeadlockDetected,
            psycopg2.errors.SerializationFailure, psycopg2.errors.QueryCanceled)
 RETRY_WAITS = (2, 10)
+
+
+class CitiesFailed(Exception):
+    """Raised by an area's module once every other city is up to date."""
+
+    def __init__(self, cities):
+        super().__init__("; ".join(f"{c}: {type(e).__name__}: {str(e).strip()[:200]}" for c, e in sorted(cities.items())))
+        self.cities = cities            # {city: what went wrong with it}
 
 
 class Area:
@@ -267,17 +276,22 @@ def rebuild(conn, changes=None, only=None, verbose=True, folder=HERE, pause=0.0,
             continue
         moved.update(c for c, _ in todo)
         began, wrote, bad = time.time(), 0, 0
-        # A module builds every city in one go, and they stand or fall together.
+        # A module builds every city in one go, and says which failed.
         for group in [todo] if area.python else [[one] for one in todo]:
-            started = time.time()
+            started, wrong = time.time(), {}
             try:
                 wrote += _fill(conn, area, group, verbose)
+            except CitiesFailed as e:
+                conn.rollback()
+                wrong = e.cities
             except Exception as e:
+                wrong = {city: e for city, _ in group}
+            for city, e in wrong.items():
                 bad += 1
-                for city, _ in group:
-                    _failed_city(conn, area, city, e)
-                continue
+                _failed_city(conn, area, city, e)
             for city, _ in group:
+                if city in wrong:
+                    continue
                 _run(conn, """insert into serving_cities (area, subreddit, sha, scored_at, built_at, seconds)
                               values (%s, %s, %s, %s, now(), %s)
                               on conflict (area, subreddit) do update
@@ -316,9 +330,9 @@ def _fill(conn, area, group, verbose):
             (city, places), = group
             return _run(conn, f"select serving_{area.name}(%s, %s::text[])",
                         (city, None if places is None else sorted(places))) or 0
-        except PASSING:
+        except (*PASSING, CitiesFailed) as e:
             conn.rollback()
-            if wait is None:
+            if wait is None or not all(isinstance(x, PASSING) for x in getattr(e, "cities", {}).values()):
                 raise
             time.sleep(wait)
 
