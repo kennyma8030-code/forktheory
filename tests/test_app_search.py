@@ -6,8 +6,10 @@ needs TEST_DATABASE_URL (tests/pgtest.py), and its last class needs pgvector
 on that server as well.
 """
 
+import gc
 import json
 import os
+import tempfile
 import threading
 import time
 import unittest
@@ -21,9 +23,13 @@ import fake_anthropic as fake
 import pgtest
 from apptest import AppCase
 
+from app import geo, meaning, parse, queries, queryvec, reading, search, searchcodec, searchpack  # before numpy
+
+import numpy as np
+
 import embedding
+import serving_search
 import subreddits
-from app import geo, meaning, parse, queries, reading, search
 from app.search import Filter, Term, Vocabulary
 
 
@@ -393,9 +399,9 @@ def hit(key, people, comments, ids, total, need):
 
 
 class Degrading(unittest.TestCase):
-    """What a search does when matching by meaning cannot run, with the
-    database faked: which statements are sent, what is remembered and what
-    the answer says. The statements themselves run in the classes below."""
+    """What a search does before its city's arrays are here, with the database
+    faked: which statements are sent and what the answer says. The statements
+    themselves run in the classes below."""
 
     def setUp(self):
         search.forget()
@@ -408,9 +414,7 @@ class Degrading(unittest.TestCase):
         self.q.top_neighborhoods.return_value = []
         self.q.summaries_for.return_value = {"katzs": "Regulars love the pastrami."}
         self.q.text_matches.return_value = [hit("cellos", 2, 70, [5, 6], 1, 2)]
-        for name, value in (("queries", self.q), ("connection", FakeConn),
-                            ("transaction", lambda conn: FakeConn()),
-                            ("_embed", mock.Mock(return_value="[0]"))):
+        for name, value in (("queries", self.q), ("connection", FakeConn)):
             p = mock.patch.object(search, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -418,25 +422,7 @@ class Degrading(unittest.TestCase):
     def find(self, text="cash only", **parsed):
         return search.retrieve(subreddits.HOME, search.Parsed(search_text=text, **parsed), 20)
 
-    def test_a_vector_query_that_timed_out_is_not_followed_by_a_heavier_scan(self):
-        self.q.semantic_matches.side_effect = psycopg2.errors.QueryCanceled("statement timeout")
-        with self.assertLogs("uvicorn.error", "WARNING"):
-            out = self.find()
-        self.q.text_matches.assert_not_called()
-        self.assertEqual((out["semantic"], out["ranked_by"], out["matched"]),
-                         ("unavailable", "people", None))
-        self.assertEqual([i["entity_key"] for i in out["items"]], ["katzs"])
-        self.assertEqual(out["notes"], ["Matching by meaning is not available right now, so this "
-                                        "is the most talked-about places."])
-        self.assertNotIn("why", out)
-        self.assertNotIn("slow", out)
-        # Kept its minute: asking again at once would run the statement that
-        # just timed out.
-        self.find()
-        self.assertEqual(self.q.semantic_matches.call_count, 1)
-
     def test_a_text_match_that_timed_out_is_the_board_and_not_an_error(self):
-        self.q.semantic_matches.side_effect = psycopg2.OperationalError("connection reset")
         self.q.text_matches.side_effect = psycopg2.errors.QueryCanceled("statement timeout")
         with self.assertLogs("uvicorn.error", "WARNING"):
             out = self.find()
@@ -444,105 +430,57 @@ class Degrading(unittest.TestCase):
         self.assertEqual([i["entity_key"] for i in out["items"]], ["katzs"])
         self.assertIn("took too long", out["notes"][0])
         self.assertIn("most talked-about", out["notes"][0])
-
-    def test_a_lost_connection_still_matches_the_words_and_is_tried_again(self):
-        self.q.semantic_matches.side_effect = psycopg2.OperationalError("connection reset")
-        with self.assertLogs("uvicorn.error", "WARNING"):
-            out = self.find()
-            self.find()
-        self.assertEqual(out["semantic"], "text")
-        self.assertEqual(self.q.semantic_matches.call_count, 2)
-
-    def test_a_broken_vector_query_is_an_error_in_the_log_and_is_not_rerun(self):
-        for error in (psycopg2.errors.UndefinedColumn("column e.embeding does not exist"),
-                      psycopg2.errors.UndefinedTable('relation "mention_weights" does not exist')):
-            search.forget()
-            self.q.semantic_matches.reset_mock()
-            self.q.semantic_matches.side_effect = error
-            with self.assertLogs("uvicorn.error", "ERROR") as logged:
-                out = self.find()
-            self.assertIsNotNone(logged.records[0].exc_info)
-            # The search is still answered, by its words.
-            self.assertEqual(out["semantic"], "text")
-            # Another search, a moment later, does not run it again.
-            with self.assertNoLogs("uvicorn.error", "WARNING"):
-                self.find("date night")
-            self.assertEqual(self.q.semantic_matches.call_count, 1)
-            self.assertEqual(search._embed.call_count, 1)
-            search._embed.reset_mock()
-            # Until the wait is over.
-            later = time.monotonic() + search.VECTORS_RETRY + 1
-            with mock.patch.object(search.time, "monotonic", return_value=later), \
-                    self.assertLogs("uvicorn.error", "ERROR"):
-                self.find("brunch")
-            self.assertEqual(self.q.semantic_matches.call_count, 2)
-            search._embed.reset_mock()
-
-    def test_a_database_without_vectors_is_quiet_and_is_not_asked_again(self):
-        self.q.semantic_matches.side_effect = psycopg2.errors.UndefinedTable(
-            'relation "comment_embeddings" does not exist')
-        with self.assertNoLogs("uvicorn.error", "ERROR"):
-            self.find()
-            self.find("date night")
-        self.assertEqual(self.q.semantic_matches.call_count, 1)
+        self.assertNotIn("why", out)
+        self.assertNotIn("slow", out)
 
     def test_a_busy_pool_is_not_swallowed(self):
         from app.db import PoolTimeout
-        self.q.semantic_matches.side_effect = PoolTimeout("busy")
+        self.q.text_matches.side_effect = PoolTimeout("busy")
         with self.assertRaises(PoolTimeout):
             self.find()
 
     def test_the_note_says_which_words_were_matched(self):
-        self.q.semantic_matches.side_effect = psycopg2.OperationalError("connection reset")
-        with self.assertLogs("uvicorn.error", "WARNING"):
-            out = self.find("cash only")
-            self.assertEqual(out["matched"], {"words": ["cash", "only"], "need": 2})
-            self.assertEqual(out["notes"], [
-                "Matching by meaning is not available right now, so these are the places whose "
-                "comments use the words “cash” and “only”."])
-            # Loose unless a word turns the phrase round.
-            self.assertIs(self.q.text_matches.call_args.args[3], True)
+        out = self.find("cash only")
+        self.assertEqual(out["matched"], {"words": ["cash", "only"], "need": 2})
+        self.assertEqual(out["notes"], [
+            "Matching by meaning is not available right now, so these are the places whose "
+            "comments use the words “cash” and “only”."])
+        # Loose unless a word turns the phrase round.
+        self.assertIs(self.q.text_matches.call_args.args[3], True)
 
-            self.q.text_matches.return_value = [hit("cellos", 2, 2, [5, 6], 1, 1)]
-            out = self.find("where should we take my parents for dinner")
-            self.assertEqual(out["matched"], {"words": ["take", "parents", "dinner"], "need": 1})
-            self.assertTrue(out["notes"][0].endswith(
-                "and no comment uses all of the words “take”, “parents” and “dinner”, so these "
-                "are the places whose comments use any of them."), out["notes"])
+        self.q.text_matches.return_value = [hit("cellos", 2, 2, [5, 6], 1, 1)]
+        out = self.find("where should we take my parents for dinner")
+        self.assertEqual(out["matched"], {"words": ["take", "parents", "dinner"], "need": 1})
+        self.assertTrue(out["notes"][0].endswith(
+            "and no comment uses all of the words “take”, “parents” and “dinner”, so these "
+            "are the places whose comments use any of them."), out["notes"])
 
-            self.q.text_matches.return_value = [hit("cellos", 2, 2, [5, 6], 1, 2)]
-            out = self.find("cheap parents dinner")
-            self.assertIn("use at least 2 of them.", out["notes"][0])
+        self.q.text_matches.return_value = [hit("cellos", 2, 2, [5, 6], 1, 2)]
+        out = self.find("cheap parents dinner")
+        self.assertIn("use at least 2 of them.", out["notes"][0])
 
-            out = self.find("tacos")
-            self.assertIn("use the word “tacos”.", out["notes"][0])
+        out = self.find("tacos")
+        self.assertIn("use the word “tacos”.", out["notes"][0])
 
-            self.find("not crowded")
-            self.assertIs(self.q.text_matches.call_args.args[3], False)
+        self.find("not crowded")
+        self.assertIs(self.q.text_matches.call_args.args[3], False)
 
-            self.q.text_matches.return_value = []
-            out = self.find("zzz qqq")
-            self.assertEqual((out["semantic"], out["items"], out["notes"][-1]),
-                             ("text", [], "No comments use those words."))
+        self.q.text_matches.return_value = []
+        out = self.find("zzz qqq")
+        self.assertEqual((out["semantic"], out["items"], out["notes"][-1]),
+                         ("text", [], "No comments use those words."))
 
     def test_a_text_match_names_a_bounded_number_of_its_comments(self):
-        self.q.semantic_matches.side_effect = psycopg2.OperationalError("connection reset")
-        with self.assertLogs("uvicorn.error", "WARNING"):
-            out = self.find()
+        out = self.find()
         self.assertEqual(self.q.text_matches.call_args.args[-2], search.TEXT_IDS)
         cellos = out["items"][0]
         # The count is all seventy; two are named and the rest are paged.
         self.assertEqual((cellos["people"], cellos["comment_count"], cellos["mention_ids"]),
                          (2, 70, [5, 6]))
 
-    def test_a_meaning_match_and_the_board_say_how_many_comments(self):
-        self.q.semantic_matches.return_value = [
-            {"entity_key": "katzs", "mention_id": m, "comment_id": f"c{m}", "person": f"u{m}",
-             "similarity": 0.9} for m in (1, 2, 3)]
-        out = self.find()
-        self.assertEqual((out["semantic"], out["items"][0]["comment_count"]), ("ok", 3))
+    def test_the_board_shows_a_places_line_and_a_match_its_comments(self):
         # The comments say why it is here; with the board's own count its line does.
-        self.assertIsNone(out["items"][0]["brief"])
+        self.assertIsNone(self.find()["items"][0]["brief"])
         out = self.find("")
         self.assertEqual(out["items"][0]["brief"], "Regulars love the pastrami.")
         self.assertEqual((out["semantic"], out["items"][0]["comment_count"],
@@ -563,9 +501,7 @@ class Degrading(unittest.TestCase):
         self.q.text_match_ids.assert_not_called()
 
     def test_a_waiter_outlasts_the_slowest_retrieval(self):
-        slowest = (embedding.QUERY_ATTEMPTS * (embedding.QUERY_TIMEOUT + 1)
-                   + 2 * search.POOL_TIMEOUT + search.STATEMENT_TIMEOUT_MS / 1000)
-        self.assertGreater(search.RETRIEVED_WAIT, slowest)
+        self.assertGreater(search.RETRIEVED_WAIT, search.POOL_TIMEOUT + search.STATEMENT_TIMEOUT_MS / 1000)
 
 
 class Statements(unittest.TestCase):
@@ -713,6 +649,13 @@ class SearchCase(AppCase):
 
 
 class Endpoint(SearchCase):
+    """Before a city's arrays are here: the live tables answer."""
+    NOTE, FOUND_BY = "not available right now", "_from_tables"
+
+    def fresh(self):
+        """Search again as after a refresh."""
+        search.forget()
+
     def test_a_scan_past_its_time_still_leaves_a_search(self):
         """On a database that has not been read for a while the scans of the
         mentions time out: names and official cuisines work at once, and the
@@ -812,8 +755,7 @@ class Endpoint(SearchCase):
     def test_fast_then_full_with_the_model(self):
         with says(answer(exclude=[("cuisine", "Pizza")])) as api, \
                 mock.patch.dict(os.environ, {parse.KEY_VAR: "sk-test"}), \
-                mock.patch.object(parse, "BASE_URL", api.base_url), \
-                mock.patch.object(search, "_embed", side_effect=embedding.EmbedError("no key")):
+                mock.patch.object(parse, "BASE_URL", api.base_url):
             fast = self.get("blorptown not pizza", mode="fast")
             full = self.get("blorptown not pizza")
             again = self.get("Blorptown NOT  pizza")
@@ -827,6 +769,7 @@ class Endpoint(SearchCase):
         # once: the provisional fast answer is not a search of its own.
         self.assertEqual(self.q("select query, model, parse->'exclude' from search_parses"),
                          [("blorptown not pizza", parse.MODEL, [{"type": "cuisine", "value": "Pizza"}])])
+        search._lines.join()
         self.assertEqual(self.q("select query, mode, source, results from search_log "
                                 "where query = 'blorptown not pizza' order by id"),
                          [("blorptown not pizza", "full", "model", 1), ("blorptown not pizza", "full", "cache", 1)])
@@ -839,14 +782,13 @@ class Endpoint(SearchCase):
         with says(answer("open late", no_data=["hours"], hard=True,
                          exclude=[("restaurant", "Nowhere Grill")])) as api, \
                 mock.patch.dict(os.environ, {parse.KEY_VAR: "sk-test"}), \
-                mock.patch.object(parse, "BASE_URL", api.base_url), \
-                mock.patch.object(search, "_embed", side_effect=embedding.EmbedError("no key")):
+                mock.patch.object(parse, "BASE_URL", api.base_url):
             body = self.get("open late tonight but not blorptown grill")
         notes = " ".join(body["notes"])
         self.assertIn("Opening hours are not known", notes)
         self.assertIn("Nowhere Grill", notes)
         self.assertIn("more of a question", notes)
-        self.assertIn("not available right now", notes)
+        self.assertIn(self.NOTE, notes)
         self.assertEqual(body["parse"]["ignored"], ["Nowhere Grill"])
 
     def as_text(self, text):
@@ -854,18 +796,8 @@ class Endpoint(SearchCase):
         to the reader, and here a word every comment's thread has."""
         return mock.patch.object(search, "read_query", return_value=(search.Parsed(search_text=text), []))
 
-    def no_vectors(self, error=None):
-        """Search as on a server whose vector query fails with `error`."""
-        error = error or psycopg2.errors.UndefinedTable("comment_embeddings")
-        return mock.patch.multiple(
-            "app.search", _embed=mock.Mock(return_value=embedding.to_pgvector([0.0] * embedding.DIMS)),
-            queries=mock.Mock(wraps=queries, semantic_matches=mock.Mock(side_effect=error)))
-
     def test_text_without_vectors_is_matched_as_words_and_says_so(self):
-        # This server has no embeddings table (or the class below covers
-        # it): the words still filter the list, with a note, not a 500.
-        with self.no_vectors():
-            body = self.get("cash only")
+        body = self.get("cash only")
         self.assertEqual((body["parse"]["search_text"], body["semantic"], body["ranked_by"]),
                          ("cash only", "text", "matching_people"))
         # One person each wrote "cash only" of these three; nobody of a fourth.
@@ -873,50 +805,33 @@ class Endpoint(SearchCase):
         self.assertEqual([i["people"] for i in body["items"]], [1, 1, 1])
         self.assertEqual(body["total"], 3)
         self.assertEqual([c["comment_id"] for c in body["items"][2]["comments"]], ["t1_c5"])
-        self.assertIn("not available right now", " ".join(body["notes"]))
-
-    def test_a_slow_or_failed_vector_query_degrades_instead_of_failing(self):
-        with self.no_vectors(psycopg2.OperationalError("server closed the connection")):
-            body = self.get("cash only")
-        self.assertEqual((body["semantic"], self.keys(body)), ("text", ["abc", "cellos", "katzs"]))
-        self.assertEqual(body["matched"], {"words": ["cash", "only"], "need": 2})
-        # One that timed out is not followed by the heavier text scan: the
-        # board, and a note.
-        search.forget()
-        with self.no_vectors(psycopg2.errors.QueryCanceled("statement timeout")), \
-                mock.patch.object(queries, "text_matches", wraps=queries.text_matches) as scan:
-            body = self.get("cash only")
-            scan.assert_not_called()
-        self.assertEqual((body["semantic"], self.keys(body)), ("unavailable", ["katzs", "cellos", "abc"]))
-        self.assertIn("not available right now", " ".join(body["notes"]))
+        self.assertIn(self.NOTE, " ".join(body["notes"]))
 
     def test_a_question_matches_the_words_some_comment_uses(self):
         # Nobody wrote "cash", "only" and "parents" of one place, so the
         # comments that use the most of them together count, and the note
         # says so. Asked for strictly, this was an empty list.
-        with self.no_vectors():
-            body = self.get("where should I take my parents, cash only?")
+        body = self.get("where should I take my parents, cash only?")
         self.assertEqual(body["matched"], {"words": ["take", "parents", "cash", "only"], "need": 2})
         self.assertEqual(self.keys(body), ["abc", "cellos", "katzs"])
         self.assertEqual([i["people"] for i in body["items"]], [1, 1, 1])
         self.assertIn("at least 2 of them", " ".join(body["notes"]))
         # A word that turns the phrase round keeps the match strict.
-        with self.no_vectors(), self.as_text("not zzz slice"):
+        with self.as_text("not zzz slice"):
             body = self.get("not zzz slice")
         self.assertEqual((body["semantic"], body["items"]), ("text", []))
 
     def test_punctuation_is_not_a_word_to_match(self):
-        with self.no_vectors():
-            self.assertEqual(self.keys(self.get("cash & only")), ["abc", "cellos", "katzs"])
+        self.assertEqual(self.keys(self.get("cash & only")), ["abc", "cellos", "katzs"])
 
     def test_a_long_text_match_is_named_in_part_and_read_in_pages(self):
-        with self.no_vectors(), self.as_text("slice"), mock.patch.object(search, "TEXT_IDS", 2):
+        with self.as_text("slice"), mock.patch.object(search, "TEXT_IDS", 2):
             body = self.get("slice")
         katzs = body["items"][0]
         self.assertEqual((katzs["entity_key"], katzs["people"], katzs["comment_count"],
                           len(katzs["mention_ids"])), ("katzs", 4, 4, 2))
         self.assertEqual(body["matched"], {"words": ["slice"], "need": 1})
-        with self.no_vectors(), self.as_text("slice"):
+        with self.as_text("slice"):
             whole = self.get("slice", limit=19)["items"][0]["mention_ids"]
         self.assertEqual(whole[:2], katzs["mention_ids"])
         page = {"key": "katzs", "words": ["slice"], "need": 1}
@@ -936,28 +851,24 @@ class Endpoint(SearchCase):
             self.assertEqual(r.status_code, 422, bad)
 
     def test_filters_hold_under_the_text_match(self):
-        with self.no_vectors():
-            self.assertEqual(self.keys(self.get("cash only pizza")), ["cellos", "katzs"])
-            # abc's only comment in the thread that is not a knock is c4.
-            self.assertEqual(self.keys(self.get("cash only in manhattan")), ["abc", "katzs"])
+        self.assertEqual(self.keys(self.get("cash only pizza")), ["cellos", "katzs"])
+        # abc's only comment in the thread that is not a knock is c4.
+        self.assertEqual(self.keys(self.get("cash only in manhattan")), ["abc", "katzs"])
 
     def test_text_with_no_word_to_match_is_the_board_and_says_so(self):
-        with self.no_vectors():
-            out = search.retrieve(subreddits.HOME, search.Parsed(search_text="the best"), 20)
+        out = search.retrieve(subreddits.HOME, search.Parsed(search_text="the best"), 20)
         self.assertEqual((out["semantic"], out["ranked_by"]), ("unavailable", "people"))
         self.assertEqual([i["entity_key"] for i in out["items"]], ["katzs", "cellos", "abc"])
         self.assertIn("most talked-about", " ".join(out["notes"]))
 
-    def test_another_city_is_never_matched_against_new_yorks_vectors(self):
-        with mock.patch.object(search, "_embed") as embed:
-            r = self.client.get("/api/search/query", params={"q": "tacos", "subreddit": "austinfood"})
-            self.assertEqual(r.status_code, 200, r.text)
-            embed.assert_not_called()
-        body = r.json()
-        # The typed word filters the list, as the topic match did: nobody
-        # in this empty city wrote it, so nothing is listed, not everything.
-        self.assertEqual((body["semantic"], body["items"]), ("text", []))
-        self.assertIn("not available for this city yet", " ".join(body["notes"]))
+    def test_a_city_with_nothing_in_it_lists_nothing(self):
+        # The typed word filters the list: nobody in this empty city wrote
+        # it, so nothing is listed, not everything.
+        r = self.client.get("/api/search/query", params={"q": "tacos", "subreddit": "austinfood"})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual((r.json()["semantic"], r.json()["items"]), ("text", []))
+        r = self.client.get("/api/search/query", params={"q": "best", "subreddit": "austinfood"})
+        self.assertEqual((r.status_code, r.json()["items"]), (200, []))
 
     def test_another_citys_words_filter_its_own_list(self):
         self.q("""insert into threads (id, subreddit, title, created_utc)
@@ -970,7 +881,7 @@ class Endpoint(SearchCase):
                   values ('t1_x1', 'Veracruz', 'veracruz', '["migas tacos"]', 'm', 'p'),
                          ('t1_x2', 'Franklin', 'franklin', '["brisket"]', 'm', 'p')""")
         apptest.build_views(self.conn)
-        search.forget()
+        self.fresh()
         r = self.client.get("/api/search/query", params={"q": "tacos", "subreddit": "austinfood"})
         self.assertEqual(r.status_code, 200, r.text)
         body = r.json()
@@ -978,11 +889,12 @@ class Endpoint(SearchCase):
         self.assertEqual([c["comment_id"] for c in body["items"][0]["comments"]], ["t1_x1"])
 
     def test_without_a_key_what_is_ruled_out_is_left_out(self):
-        with self.no_vectors(), mock.patch.dict(os.environ, {parse.KEY_VAR: ""}):
+        with mock.patch.dict(os.environ, {parse.KEY_VAR: ""}):
             body = self.get("not pizza", mode="fast")
         self.assertEqual((body["source"], body["needs_model"]), ("vocabulary", False))
         self.assertEqual(self.keys(body), ["abc"])
         # One request was the whole search, so it is the one logged.
+        search._lines.join()
         self.assertEqual(self.q("select mode, source from search_log where query = 'not pizza'"),
                          [("fast", "vocabulary")])
 
@@ -990,27 +902,20 @@ class Endpoint(SearchCase):
         with fake.FakeAnthropic(answer=lambda p: fake.error(529, "overloaded_error")) as api, \
                 mock.patch.dict(os.environ, {parse.KEY_VAR: "sk-test"}), \
                 mock.patch.object(parse, "BASE_URL", api.base_url), \
-                self.no_vectors(), \
-                mock.patch.object(search, "_retrieve", wraps=search._retrieve) as retrieved:
+                mock.patch.object(search, self.FOUND_BY, wraps=getattr(search, self.FOUND_BY)) as retrieved:
             fast = self.get("blorptown romantic", mode="fast")
             full = self.get("blorptown romantic")
             self.assertEqual(retrieved.call_count, 1)
         self.assertEqual((fast["source"], full["source"]), ("unparsed", "fallback"))
         self.assertEqual(fast["items"], full["items"])
+        search._lines.join()
         self.assertEqual(self.q("select mode, source from search_log where query = 'blorptown romantic'"),
                          [("full", "fallback")])
-
-    def test_a_provider_hiccup_is_not_kept_for_the_next_search(self):
-        with mock.patch.object(search, "_embed", side_effect=embedding.EmbedError("down")), \
-                mock.patch.object(search, "_retrieve", wraps=search._retrieve) as retrieved:
-            self.get("cash only")
-            self.get("cash only")
-            self.assertEqual(retrieved.call_count, 2)
 
     def test_the_whole_count_can_be_opened(self):
         # Every mention is in the thread "Best slice?", so each place's
         # count for "slice" is all of its people who did not knock it.
-        with self.no_vectors(), self.as_text("slice"):
+        with self.as_text("slice"):
             body = self.get("slice")
         self.assertEqual([(i["entity_key"], i["people"]) for i in body["items"]],
                          [("katzs", 4), ("cellos", 3), ("abc", 1)])
@@ -1036,25 +941,6 @@ class Endpoint(SearchCase):
                                          params={"ids": list(range(51))}).status_code, 422)
         self.assertEqual(self.client.get("/api/search/comments").status_code, 422)
 
-    def test_a_meaning_ranked_count_names_every_comment_it_counts(self):
-        # The vector query is faked (the class below runs the real one where
-        # there is pgvector): four of katzs' comments are near, by four people.
-        ids = dict(self.q("""select comment_id, min(id) from mentions
-                             where entity_key = 'katzs' group by 1"""))
-        near = [{"entity_key": "katzs", "mention_id": ids[c], "comment_id": c, "person": who,
-                 "similarity": sim}
-                for c, who, sim in (("t1_c5", "u5", 0.7), ("t1_c6", "u6", 0.9),
-                                    ("t1_c7", "u7", 0.8), ("t1_c8", "u8", 0.6))]
-        with mock.patch.multiple(
-                "app.search", _embed=mock.Mock(return_value="[0]"),
-                queries=mock.Mock(wraps=queries, semantic_matches=mock.Mock(return_value=near))):
-            body = self.get("cash only")
-        self.assertEqual((body["semantic"], body["ranked_by"], body["total"]), ("ok", "matching_people", 1))
-        katzs = body["items"][0]
-        self.assertEqual(katzs["people"], 4)
-        self.assertEqual(katzs["mention_ids"], [ids[c] for c in ("t1_c6", "t1_c7", "t1_c5", "t1_c8")])
-        self.assertEqual([c["comment_id"] for c in katzs["comments"]], ["t1_c6", "t1_c7", "t1_c5"])
-
     def test_the_boards_own_count_names_no_comments_of_its_own(self):
         body = self.get("pizza")
         self.assertEqual({i["mention_ids"] for i in body["items"]}, {None})
@@ -1078,23 +964,179 @@ class Endpoint(SearchCase):
         with mock.patch.object(queries, "search_log_put",
                                side_effect=psycopg2.errors.ReadOnlySqlTransaction("read only")):
             self.assertEqual(self.keys(self.get("pizza")), ["katzs", "cellos"])
+            search._lines.join()
+        # And the next one is written down again.
+        self.get("pizza")
+        search._lines.join()
+        self.assertTrue(self.q("select 1 from search_log where query = 'pizza'"))
 
 
-def unit(i):
-    """A unit vector along axis i."""
-    v = [0.0] * embedding.DIMS
-    v[i] = 1.0
-    return v
+class FromPacks:
+    """For a SearchCase: its city packed, and searched from the arrays."""
+
+    def setUp(self):
+        super().setUp()
+        # Windows deletes no file that is still mapped, whoever let go of it.
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        p = mock.patch.object(searchpack, "DIR", folder.name)
+        p.start()
+        self.addCleanup(p.stop)
+        self.addCleanup(search.forget)
+        self.fresh()
+
+    def fresh(self):
+        search.forget()
+        self.conn.commit()
+        serving_search.build(self.conn, verbose=False, full=True)
+        searchpack.sync(self.conn)
+        self.assertIsNotNone(searchpack.current(subreddits.HOME))
+
+    def add(self, comment, author, key, descriptors=None):
+        """One more comment about a place, scored; gone after the test."""
+        def gone():
+            self.q("delete from comment_embeddings where comment_id = %s", comment)
+            self.q("delete from mentions where comment_id = %s", comment)
+            self.q("delete from comments where id = %s", comment)
+            apptest.build_views(self.conn)
+        self.addCleanup(gone)
+        self.q("""insert into comments (id, thread_id, parent_id, author, body, permalink, created_utc, score,
+                                        score_settled)
+                  values (%s, 't3_a', 't3_a', %s, 'more', '/r/x/', now(), 1, true)""", comment, author)
+        self.q("""insert into mentions (comment_id, restaurant_raw, entity_key, descriptors, model_version, prompt_hash)
+                  values (%s, %s, %s, %s, 'm', 'p')""", comment, key, key, descriptors)
+        apptest.build_views(self.conn)
 
 
-def toward(i, j, cos):
-    """A unit vector at cosine `cos` to axis i, leaning to axis j."""
-    v = [0.0] * embedding.DIMS
-    v[i], v[j] = cos, (1 - cos * cos) ** 0.5
-    return v
+class EndpointFromPacks(FromPacks, Endpoint):
+    """Every one of the same answers, from the arrays a refresh packs. No
+    comment here has a vector, so text is matched by its words as well."""
+    NOTE, FOUND_BY = "not available for this city yet", "_from_pack"
+
+    # Of the live tables only.
+    test_a_scan_past_its_time_still_leaves_a_search = None
+    test_the_longer_limit_does_not_stay_on_the_connection = None
+
+    def test_the_words_are_those_of_the_live_tables(self):
+        mine = search.vocabulary(subreddits.HOME)
+        search.forget()
+        theirs = search.vocabulary(subreddits.HOME)
+        self.assertEqual(json.dumps(mine.compact()), json.dumps(theirs.compact()))
+        for kind in mine.terms:
+            self.assertEqual({k: t.keys for k, t in mine.terms[kind].items()},
+                             {k: t.keys for k, t in theirs.terms[kind].items()})
+        self.assertEqual((mine.names, mine.labels), (theirs.names, theirs.labels))
+
+    def test_the_answers_are_those_of_the_live_tables(self):
+        def ask():
+            out = []
+            for text in ("cash only", "slice", "pastrami", "slice cash", "nobody said this", ""):
+                for include in ((), [Filter("cuisine", "Pizza", frozenset(["cellos", "katzs"]))]):
+                    for exclude in ((), [Filter("restaurant", "abc", frozenset(["abc"]))]):
+                        a = search.retrieve(subreddits.HOME, search.Parsed(
+                            search_text=text, include=list(include), exclude=list(exclude)), 20)
+                        a.pop("notes")
+                        for i in a["items"]:
+                            for c in i["comments"]:
+                                c.pop("rn", None)
+                        out.append(a)
+            return out
+        mine = ask()
+        search.forget()
+        self.assertEqual(mine, ask())
+
+    def test_a_database_that_is_down_still_leaves_places_and_counts(self):
+        search.vocabulary(subreddits.HOME)
+        with mock.patch.object(search, "connection", side_effect=psycopg2.OperationalError("down")), \
+                self.assertLogs("uvicorn.error", "WARNING"):
+            body = self.get("cash only")
+        self.assertEqual([(i["entity_key"], i["people"], i["comments"]) for i in body["items"]],
+                         [("abc", 1, []), ("cellos", 1, []), ("katzs", 1, [])])
+        self.assertIn("could not be read just now", " ".join(body["notes"]))
+        # Not remembered: the comments are there again a moment later.
+        self.assertTrue(self.get("cash only")["items"][0]["comments"])
+
+    def test_a_comment_deleted_since_loses_its_link(self):
+        katzs = self.get("cash only")["items"][2]
+        self.assertTrue(katzs["comments"][0]["permalink"])
+        self.q("update comments set was_deleted_later = true where id = 't1_c5' returning 1")
+        self.addCleanup(self.q, "update comments set was_deleted_later = false where id = 't1_c5' returning 1")
+        search._RETRIEVED.clear()
+        self.assertIsNone(self.get("cash only")["items"][2]["comments"][0]["permalink"])
+
+    def test_a_refresh_is_picked_up_and_the_old_files_go(self):
+        before = searchpack.current(subreddits.HOME)
+        self.assertEqual(searchpack.sync(self.conn), [])
+        self.assertIs(searchpack.current(subreddits.HOME), before)
+        self.add("t1_e1", "u11", "cellos", descriptors='["cash only"]')
+        self.assertEqual(serving_search.build(self.conn, verbose=False), [subreddits.HOME])
+        self.assertEqual(searchpack.sync(self.conn), [subreddits.HOME])
+        after = searchpack.current(subreddits.HOME)
+        self.assertNotEqual(before.version, after.version)
+        self.assertEqual({i["entity_key"]: i["people"] for i in self.get("cash only")["items"]},
+                         {"abc": 1, "cellos": 2, "katzs": 1})
+        # The other process may still read the old ones for a moment.
+        self.assertTrue(before.files - after.files)
+        self.assertTrue(all(os.path.exists(p) for p in before.files))
+        del before
+        with mock.patch.object(searchpack, "KEEP_UNUSED", -1):
+            searchpack._tidy()
+        self.assertEqual({os.path.join(searchpack.DIR, n) for n in os.listdir(searchpack.DIR)
+                          if n.startswith(subreddits.HOME + ".")}, after.files)
+
+    def test_a_damaged_file_is_made_again(self):
+        names = [os.path.basename(p) for p in searchpack.current(subreddits.HOME).files]
+        search.forget()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        for name in names:
+            if ".serve." in name or ".words." in name:
+                with open(os.path.join(folder.name, name), "wb") as f:
+                    f.write(b"half a file")
+        p = mock.patch.object(searchpack, "DIR", folder.name)
+        p.start()
+        self.addCleanup(p.stop)
+        with self.assertLogs("uvicorn.error", "WARNING"):
+            searchpack.sync(self.conn)
+        self.assertIsNone(searchpack.current(subreddits.HOME))
+        self.assertEqual(self.keys(self.get("cash only")), ["abc", "cellos", "katzs"])      # the live tables
+        self.assertIn(subreddits.HOME, searchpack.sync(self.conn))
+        self.assertEqual(self.keys(self.get("cash only")), ["abc", "cellos", "katzs"])
 
 
-class Semantic(SearchCase):
+class Watching(SearchCase):
+    def test_a_database_without_the_tables_is_searched_as_before(self):
+        self.q("drop table if exists search_packs, search_codes; select 1")
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(searchpack, "DIR", folder), \
+                self.assertLogs("uvicorn.error", "WARNING") as logged:
+            started = time.monotonic()
+            searchpack.start(pgtest.connect, wait=20)
+            self.addCleanup(searchpack.stop)
+            self.assertLess(time.monotonic() - started, 10)
+            self.assertEqual(self.keys(self.get("cash only")), ["abc", "cellos", "katzs"])
+            searchpack.stop()
+            searchpack._thread.join(10)
+        self.assertIn("search data not checked", logged.output[0])
+
+    def test_a_city_on_its_way_is_waited_for(self):
+        coming = threading.Event()
+        searchpack._coming["austinfood"] = coming
+        self.addCleanup(searchpack._coming.clear)
+        city = mock.Mock(sub="austinfood")
+        threading.Timer(0.1, lambda: (searchpack.put(city), coming.set())).start()
+        self.assertIs(searchpack.current("austinfood"), city)
+        self.assertIsNone(searchpack.current("denverfood"))
+
+
+def _axes(n):
+    """Vectors that lie where the codes look, and square to one another."""
+    rng = np.random.default_rng(3)
+    c = searchcodec.codec()
+    z = (rng.random((n, searchcodec.KEPT)) - 0.5) * c.step * 6
+    return np.linalg.qr((z @ np.linalg.pinv(c.doc)).T)[0].T.astype(np.float32)
+
+
+class Semantic(FromPacks, SearchCase):
     """The retrieval itself, on real vectors. Needs pgvector."""
 
     @classmethod
@@ -1108,27 +1150,34 @@ class Semantic(SearchCase):
         finally:
             conn.close()
         super().setUpClass()
+        cls.axes = _axes(3)
+
+        def toward(cos):
+            return cos * cls.axes[0] + (1 - cos * cos) ** 0.5 * cls.axes[1]
         # The query is axis 0. cellos: three comments by three people, near.
         # katzs: four comments, one near and three far. abc: its praise (c4)
         # is nearest of all, and so is its knock (c9), which must not count.
-        vectors = {"t1_c1": toward(0, 1, 0.90), "t1_c2": toward(0, 1, 0.85),
-                   "t1_c3": toward(0, 1, 0.80), "t1_c4": toward(0, 1, 0.99),
-                   "t1_c5": toward(0, 1, 0.95), "t1_c6": unit(2), "t1_c7": unit(2),
-                   "t1_c8": unit(2), "t1_c9": toward(0, 1, 0.98)}
+        vectors = {"t1_c1": toward(0.90), "t1_c2": toward(0.88), "t1_c3": toward(0.86), "t1_c4": toward(0.92),
+                   "t1_c5": toward(0.89), "t1_c6": cls.axes[2], "t1_c7": cls.axes[2],
+                   "t1_c8": cls.axes[2], "t1_c9": toward(0.93)}
         with cls.conn.cursor() as cur:
             for cid, vec in vectors.items():
                 cur.execute("""insert into comment_embeddings (comment_id, model, input_hash, embedding)
                                values (%s, %s, 'h', %s::halfvec)""",
-                            (cid, embedding.MODEL_KEY, embedding.to_pgvector(vec)))
+                            (cid, embedding.MODEL_KEY, embedding.to_pgvector(vec.tolist())))
         cls.conn.commit()
 
-    def find(self, q, **params):
-        with mock.patch.object(search, "_embed", return_value=embedding.to_pgvector(unit(0))), \
-                mock.patch.object(search, "MIN_SIMILARITY", 0.5):
-            return self.get(q, **params)
+    def setUp(self):
+        super().setUp()
+        for module, name, value in ((queryvec, "vector", lambda text: self.axes[0]),
+                                    # What a place is like, and who says the words, is tested by itself.
+                                    (searchpack, "FIT", 0.0), (searchpack, "SAID", 0.0), (searchpack, "TOLD", 0.0)):
+            p = mock.patch.object(module, name, value)
+            p.start()
+            self.addCleanup(p.stop)
 
     def test_ranks_by_distinct_people_with_a_matching_comment(self):
-        body = self.find("cash only")
+        body = self.get("cash only")
         self.assertEqual((body["semantic"], body["ranked_by"]), ("ok", "matching_people"))
         # cellos 3 people; then abc and katzs with one each, abc's comment nearer.
         self.assertEqual(self.keys(body), ["cellos", "abc", "katzs"])
@@ -1139,24 +1188,104 @@ class Semantic(SearchCase):
         # shows without a link.
         self.assertEqual([c["comment_id"] for c in cellos["comments"]], ["t1_c1", "t1_c2", "t1_c3"])
         self.assertEqual(cellos["mention_ids"], [c["mention_id"] for c in cellos["comments"]])
+        self.assertEqual(cellos["comment_count"], 3)
         self.assertIsNone(cellos["comments"][1]["permalink"])
-        self.assertAlmostEqual(cellos["best_similarity"], 0.90, places=2)
+        self.assertGreater(abc["best_similarity"], cellos["best_similarity"])
         # The knock is nearer than the praise and is neither counted nor shown.
         self.assertEqual([c["comment_id"] for c in abc["comments"]], ["t1_c4"])
-        # Far comments are under the cutoff: one of katzs' four people matches.
+        # Far comments are outside the band: one of katzs' four people matches.
         self.assertEqual(([c["comment_id"] for c in katzs["comments"]], katzs["total_people"]),
                          (["t1_c5"], 4))
+        self.assertEqual(body["notes"], [])
 
-    def test_filters_apply_to_the_nearest(self):
-        self.assertEqual(self.keys(self.find("cash only pizza")), ["cellos", "katzs"])
-        self.assertEqual(self.keys(self.find("cash only in manhattan")), ["abc", "katzs"])
+    def test_filters_apply_before_the_nearest_are_taken(self):
+        self.assertEqual(self.keys(self.get("cash only pizza")), ["cellos", "katzs"])
+        self.assertEqual(self.keys(self.get("cash only in manhattan")), ["abc", "katzs"])
+        search._RETRIEVED.clear()
+        with mock.patch.object(searchpack, "COUNTED", 1):
+            self.assertEqual(self.keys(self.get("cash only pizza")), ["cellos"])
 
-    def test_nothing_near_enough_is_an_empty_answer(self):
-        with mock.patch.object(search, "_embed", return_value=embedding.to_pgvector(unit(5))), \
-                mock.patch.object(search, "MIN_SIMILARITY", 0.5):
+    def test_a_comment_that_says_the_words_counts_from_further_away(self):
+        # Only c3 says "cash only" of cellos, and it is the furthest of them.
+        with mock.patch.multiple(searchpack, BAND=0.025, SAID=0.05):
+            body = self.get("cash only pizza")
+        self.assertEqual([c["comment_id"] for c in body["items"][0]["comments"]], ["t1_c3", "t1_c1", "t1_c2"])
+        self.assertEqual(self.keys(body), ["cellos", "katzs"])
+
+    def test_a_filter_alone_ranks_by_who_praises_it_as_that(self):
+        body = self.get("pizza")
+        self.assertEqual((body["semantic"], self.keys(body)), ("ok", ["cellos", "katzs"]))
+
+    def test_no_place_left_is_an_empty_answer(self):
+        out = search.retrieve(subreddits.HOME, search.Parsed(
+            search_text="cash only", include=[Filter("area", "Nowhere", frozenset(["gone"]))]), 20)
+        self.assertEqual((out["semantic"], out["items"], out["total"]), ("ok", [], 0))
+        self.assertIn("closely enough", " ".join(out["notes"]))
+
+    def test_places_like_one_are_the_alike_by_people(self):
+        out = search.retrieve(subreddits.HOME, search.Parsed(
+            search_text="", embed_text="like cellos", similar="cellos", drop=frozenset(["cellos"])), 20)
+        self.assertEqual((out["semantic"], out["ranked_by"], [i["entity_key"] for i in out["items"]]),
+                         ("ok", "people", ["katzs"]))
+        # Too few wrote about abc to say what it is like: its words are the query.
+        out = search.retrieve(subreddits.HOME, search.Parsed(
+            search_text="", embed_text="like abc", similar="abc", drop=frozenset(["abc"])), 20)
+        self.assertEqual((out["ranked_by"], [i["entity_key"] for i in out["items"]]),
+                         ("matching_people", ["cellos", "katzs"]))
+
+    def test_without_the_network_the_words_are_matched(self):
+        with mock.patch.object(queryvec, "vector", side_effect=FileNotFoundError("search_encoder.bin")), \
+                self.assertLogs("uvicorn.error", "ERROR"):
             body = self.get("cash only")
-        self.assertEqual((body["semantic"], body["items"]), ("ok", []))
-        self.assertIn("closely enough", " ".join(body["notes"]))
+        self.assertEqual((body["semantic"], self.keys(body)), ("text", ["abc", "cellos", "katzs"]))
+
+    def test_odd_input_is_an_answer(self):
+        for q in ("?", "\U0001f35c\U0001f35c", "a", "%", "'; drop table mentions; --", "ラーメン", "x " * 100, "not", "\x00soup"):
+            r = self.client.get("/api/search/query", params={"q": q})
+            self.assertEqual(r.status_code, 200, (q, r.text[:200]))
+
+    def test_a_mention_deleted_since_the_refresh_is_not_counted(self):
+        self.add("t1_f1", "u12", "abc")
+        self.q("delete from mentions where comment_id = 't1_f1'")
+        self.fresh()
+        self.assertEqual(self.keys(self.get("cash only")), ["cellos", "abc", "katzs"])
+
+    def test_new_comments_are_added_to_the_codes(self):
+        self.add("t1_d1", "u10", "abc")
+        self.q("""insert into comment_embeddings (comment_id, model, input_hash, embedding)
+                  values ('t1_d1', %s, 'h', %s::halfvec) returning 1""",
+               embedding.MODEL_KEY, embedding.to_pgvector((0.91 * self.axes[0] + 0.41 * self.axes[1]).tolist()))
+        self.assertEqual(serving_search.build(self.conn, verbose=False), [subreddits.HOME])
+        searchpack.sync(self.conn)
+        body = self.get("cash only")
+        self.assertEqual({i["entity_key"]: i["people"] for i in body["items"]}, {"cellos": 3, "abc": 2, "katzs": 1})
+
+
+class Codes(unittest.TestCase):
+    def test_a_code_is_as_near_a_query_as_its_vector(self):
+        c, rng = searchcodec.codec(), np.random.default_rng(5)
+        # Vectors that vary where and as much as comments do.
+        v = (c.low + c.step * rng.random((200, searchcodec.KEPT)) * np.repeat([256, 16, 4], [searchcodec.WIDE, searchcodec.HALF, searchcodec.QUARTER])) @ np.linalg.pinv(c.doc)
+        v = v.astype(np.float32)
+        codes = c.encode(v)
+        self.assertEqual((codes.shape, codes.dtype), ((200, searchcodec.CODE_BYTES), np.uint8))
+        q = v[0] / np.linalg.norm(v[0])
+        near = c.ask(q).similarity(codes[:, searchcodec.SIGN_BYTES:])
+        self.assertLess(np.abs(near - v @ q).max(), 0.02 * np.abs(v @ q).max())
+        z = c.decode(codes[:, searchcodec.SIGN_BYTES:])
+        self.assertLess(np.abs(z - v @ c.doc).max() / c.step.max(), 0.51)
+
+
+class QueryVectors(unittest.TestCase):
+    def test_a_query_is_a_unit_vector_and_a_slip_lands_near_it(self):
+        ramen, slip, tacos = (queryvec.encoder()(t) for t in ("spicy ramen", "spicy ramn", "fish tacos"))
+        self.assertEqual((ramen.shape, ramen.dtype), ((embedding.DIMS,), np.float32))
+        self.assertAlmostEqual(float(ramen @ ramen), 1, places=4)
+        self.assertGreater(ramen @ slip, ramen @ tacos)
+
+    def test_whatever_is_typed_has_one(self):
+        for text in ("", "?!", "\U0001f35c", "ß" * 200, "word " * 60, "ラーメン"):
+            self.assertTrue(np.isfinite(queryvec.encoder()(text)).all(), text)
 
 
 if __name__ == "__main__":

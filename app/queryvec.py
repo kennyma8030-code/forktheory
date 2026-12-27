@@ -36,7 +36,7 @@ from . import arrays
 log = logging.getLogger("uvicorn.error")
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "search_encoder.bin")
-KEPT = 2048                       # vectors remembered, 4 kB each
+KEPT = 512                        # vectors remembered, 4 kB each
 _WORD = re.compile(r"[^\W_]+(?:'[^\W_]+)*|[$&+%]")
 
 

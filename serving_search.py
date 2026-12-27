@@ -294,8 +294,6 @@ def make_city(conn, sub, w, facts):
     m_place = np.full(len(w), -1, np.int32)
     m_place[at >= 0] = order[at[at >= 0]]
     f = _find(facts.id, w["id"])
-    if (f < 0).any():
-        raise RuntimeError(f"{int((f < 0).sum())} mentions of {sub} were not read")
     said = Said([p["key"] for p in places], m_place, w["person"], w["comment"], w["at"],
                 facts.status[f], facts.knock[f])
     vocab = {**_vocab(conn, sub, w, f, facts), "extra": search.extra_rows(conn, sub, said)}
@@ -589,6 +587,8 @@ def _build(conn, say, full):
         new = facts.new(w["id"])
         if len(new):
             _learn(conn, facts, new)
+            # Scored by the last refresh and deleted since.
+            w = w[np.isin(w["id"], facts.id)]
         say(f"  search: {len(new):,} new of {len(w):,} mentions read ({time.time() - began:.1f}s)")
         for i, sub in enumerate(cities):
             serve, vocab, *want[sub] = make_city(conn, sub, w[w["city"] == i], facts)

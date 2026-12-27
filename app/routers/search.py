@@ -1,8 +1,8 @@
 """Search: the vocabulary the browser matches against, and the query itself.
 
 The work is in app/search.py. Neither route takes a connection through
-get_conn: a search waits on an embedding provider and sometimes a model, and
-must hold no database connection while it does.
+get_conn: most of a search needs none, and one that waits on a model must
+hold none while it does.
 """
 
 from typing import Annotated, Literal
@@ -15,11 +15,6 @@ from ..city import Sub
 from ..models import Mention, SearchResponse
 
 router = APIRouter()
-
-
-def _encode(out):
-    """An answer as it is sent, checked against the shape it is promised in."""
-    return SearchResponse.model_validate(out).model_dump_json().encode()
 
 
 @router.get("/api/search/vocabulary", summary="Words search understands without a model")
@@ -70,7 +65,10 @@ def query(
         raise HTTPException(status_code=429, headers=ratelimit.retry_after(wait),
                             detail="Too many searches in a short time. "
                                    f"Try again {ratelimit.in_words(wait)}.")
-    return Response(search.answer(sub, q.strip(), mode, limit, who, _encode), media_type="application/json")
+    # Checked against the shape it is promised in and written out in one go:
+    # FastAPI's own way takes three times as long over sixty comments.
+    out = SearchResponse.model_validate(search.run(sub, q.strip(), mode, limit, who))
+    return Response(out.model_dump_json(), media_type="application/json")
 
 
 @router.get("/api/search/comments", response_model=list[Mention],

@@ -523,7 +523,6 @@ def forget():
     under a running process."""
     _VOCAB.clear()
     _RETRIEVED.clear()
-    _ANSWERS.clear()
     searchpack.forget()
     _parses.clear()
     _misses.clear()
@@ -814,11 +813,12 @@ NO_DATA_WORDS = {"price": "prices", "hours": "opening hours",
                  "diet": "allergies or dietary needs"}
 
 # How long one retrieval is kept and shared: the fast and full passes of one
-# search often ask for the same thing. Derived and short-lived, like the
-# ledger's rankings (queries.LEDGER_CACHE). Whole answers are kept longer
-# (_ANSWERS).
+# search often ask for the same thing, and so do the many people typing "date
+# night". Derived and short-lived, like the ledger's rankings
+# (queries.LEDGER_CACHE), and because it holds comments: one found deleted
+# must lose its link soon. About 100 kB each.                            TUNE
 RETRIEVED_TTL = 60.0
-RETRIEVED_ENTRIES = 32
+RETRIEVED_ENTRIES = 64
 # How long a request waits for another's retrieval of the same thing: the
 # longest that can take on the live tables, one statement run to its timeout,
 # a wait for a connection and a little for the small statements after it. A
@@ -1176,38 +1176,6 @@ def run(sub, query, mode, limit, caller=None):
     _log(sub, normalize(query), mode, parsed.source, out["parse"], len(out["items"]),
          int((time.monotonic() - started) * 1000))
     return out
-
-
-# --- answers ready to send ---------------------------------------------------
-
-# The searches people repeat, as the bytes that were sent: the second person
-# to type "date night" gets the first one's answer. Under the version of the
-# city's data, so a refresh starts afresh, and for ANSWERS_TTL at most, because
-# a comment deleted since must lose its link and "open now" must stay now.
-# About 15 kB each.
-ANSWERS_TTL = 300.0
-ANSWERS_ENTRIES = 512
-_ANSWERS = RankCache(ANSWERS_TTL, ANSWERS_ENTRIES, 0)      # peek and put only, so nobody waits
-
-
-def answer(sub, query, mode, limit, caller, encode):
-    """run() as bytes, by encode(its result)."""
-    city = searchpack.current(sub)
-    key = (sub, city.version if city else None, " ".join(query.split()), mode, limit)
-    kept = _ANSWERS.peek(key)
-    if kept is not None:
-        data, line = kept
-        if line is not None:
-            _log(*line, 0)
-        return data
-    out = run(sub, query, mode, limit, caller)
-    data = encode(out)
-    # Not kept: what a moment later may be answered better.
-    if city is not None and out["source"] != "fallback" and not out["unread"]:
-        line = None if out["needs_model"] else (sub, normalize(query), mode, out["source"], out["parse"],
-                                                len(out["items"]))
-        _ANSWERS.put(key, (data, line))
-    return data
 
 
 # --- the log -----------------------------------------------------------------

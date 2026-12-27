@@ -613,7 +613,7 @@ def _load(conn, sub, version, pause):
             write(join_at, join(serve, runs, codec, pause))
     joined = _open(join_at) if runs else None
     city = City(sub, version, serve, runs, joined, vocab_at)
-    city.files |= {serve_at, vocab_at, join_at, *runs_at}
+    city.files |= {serve_at, vocab_at, *runs_at, *([join_at] if runs else [])}
     return city
 
 
@@ -693,6 +693,7 @@ def sync(conn, pause=0.0, helper=False, only=None):
         if stale and helper:
             _prepare(versions)
         for sub in stale:
+            city = None
             try:
                 city = _load(conn, sub, versions[sub], pause)
                 for fn in _listeners:
@@ -702,7 +703,9 @@ def sync(conn, pause=0.0, helper=False, only=None):
                 if conn.closed:
                     raise
                 conn.rollback()
-                _discard(sub)
+                city = None
+            if city is None:
+                _discard(sub)               # after the exception is gone, which still held its files
             else:
                 if sub not in _cities and sub != subreddits.HOME:
                     _rest(city)
