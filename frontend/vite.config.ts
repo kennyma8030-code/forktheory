@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
+import { early, packed } from "./plugins.js";
 
 // In dev, Vite serves the app and forwards API calls to uvicorn on :8000.
 // In production FastAPI serves frontend/dist itself, so no proxy is involved.
@@ -7,9 +8,10 @@ import react from "@vitejs/plugin-react";
 //   API_PROXY=http://localhost:8010 npm run dev -- --port 5180
 export default defineConfig(({ mode }) => {
   // An empty prefix reads every variable, the shell's included, not only VITE_ ones.
-  const API = loadEnv(mode, ".", "").API_PROXY || "http://localhost:8000";
+  const env = loadEnv(mode, ".", "");
+  const API = env.API_PROXY || "http://localhost:8000";
   return {
-    plugins: [react()],
+    plugins: [react(), early(env.VITE_API_BASE ?? ""), packed()],
     server: {
       proxy: {
         // changeOrigin is off so uvicorn sees the Host the browser used. The
@@ -27,6 +29,8 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: "dist",
       emptyOutDir: true,
+      // The map alone is a megabyte, in a file of its own that the list does not wait for.
+      chunkSizeWarningLimit: 1200,
     },
   };
 });

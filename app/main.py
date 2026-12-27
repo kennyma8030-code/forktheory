@@ -1,13 +1,14 @@
 """The FastAPI application.
 
     uvicorn app.main:app --reload          local
-    uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 2   Railway
+    uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1   Railway
 
-One uvicorn worker is one OS process, each with its own connection pool, so
-`--workers N` means N * DB_POOL_MAX connections against Postgres. At this
-traffic the bottleneck is the database, not the server: two workers is plenty,
-and the thing that actually made the board fast was materializing
-entity_leaderboard, not adding processes.
+One uvicorn worker is one OS process, with its own connection pool and its own
+copy of every city's lists (app/lists.py). One is enough: 200 visitors at once
+use a fraction of a processor, since most answers are kept or worked out in a
+few milliseconds, and a second one takes as much memory again and made nobody's
+wait shorter. What one process must not have is a call that keeps the
+interpreter for long, in Python or in C: everyone else waits exactly that long.
 
 Endpoints are sync `def` throughout. Starlette runs them in its anyio
 threadpool and psycopg2 releases the GIL inside libpq, so requests genuinely
@@ -24,17 +25,17 @@ import psycopg2
 import psycopg2.errors
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
-from fastapi.staticfiles import StaticFiles
 
 import db as pipeline_db
 
 from . import auth, lists, memory, ratelimit, ready, searchpack
 from .db import PoolTimeout, close_pool, open_pool
+from .pages import Pages
 from .routers import auth as auth_routes
 from .routers import admin, extraction, feed, ledger, me, password, public, restaurants, search
 from .routers import ask as ask_routes
+from .wire import Wire
 
 # Before the first request starts the first thread (app/memory.py).
 memory.keep_small()
@@ -94,25 +95,25 @@ app = FastAPI(
 )
 
 # The middleware added last is the outermost, so a request meets CORS, then
-# gzip, then the sign-in gate, then the read limit, then the routes. The gate
-# is inside CORS on purpose: CORS answers a preflight itself, which carries no
+# Wire, then the sign-in gate, then the read limit, then Ready, then the
+# routes. The gate is inside CORS on purpose: CORS answers a preflight itself, which carries no
 # cookie and so could never pass the gate, and it puts its headers on the
 # gate's 401, which a page on another origin could not otherwise read. With
 # its variables unset the gate passes everything through (app/auth.py). The
 # read limit is inside the gate so that only requests let in are counted
-# (app/ratelimit.py). Answers kept ready are sent from inside both of those,
-# and compressed already, so gzip passes them on (app/ready.py).
+# (app/ratelimit.py). Wire, which finishes what a route says (app/wire.py), is
+# outside both: nothing it says is said before the gate has let the request
+# in, and a caller's place is free again before the download starts. Ready,
+# which holds the lists' answers finished (app/ready.py), is inside both, so
+# that being kept is never a way past either.
 app.add_middleware(ready.Ready)
 app.add_middleware(ratelimit.ReadLimit)
 app.add_middleware(auth.SignInGate)
+app.add_middleware(Wire)
 
 # Wide open by default because the API is read-only and public; the admin
 # router has its own token. Narrow it with CORS_ORIGINS when a real frontend
 # gets a domain.
-# /api/names ships every restaurant to the browser; its repeated keys gzip
-# to a fraction of their size. Small responses are left alone.
-app.add_middleware(GZipMiddleware, minimum_size=1024)
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o for o in os.environ.get("CORS_ORIGINS", "*").split(",") if o],
@@ -173,7 +174,7 @@ app.include_router(me.router)
 app.include_router(admin.router)
 
 # Registered LAST and at the root, so it only catches paths no API route
-# claimed. html=True serves index.html at /. The React build (cd frontend &&
+# claimed; Pages serves index.html at /. The React build (cd frontend &&
 # npm run build) is the only UI, and it is not committed, so a deploy has to
 # build it (frontend/README.md, "Deploy").
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -199,7 +200,7 @@ def serve_frontend(app: FastAPI, directory: str) -> bool:
     of local work behind the Vite dev server, which never builds one.
     """
     if os.path.isdir(directory):
-        app.mount("/", StaticFiles(directory=directory, html=True), name="frontend")
+        app.mount("/", Pages(directory), name="frontend")
         return True
     log.warning(FRONTEND_MISSING)
 

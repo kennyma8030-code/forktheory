@@ -3,6 +3,11 @@ import type {
 } from "./types";
 import type { Filters } from "../state/filters";
 import { HOME, currentCity, withCity } from "../state/city";
+import { look, type Look } from "../lib/keep";
+import {
+  ASK_STATUS, CITIES, FACETS, HOODS, ME, NAMES, boardPinsPath, boardsPath, ledgerEntityPath, ledgerPath, ledgerPinsPath,
+  restaurantPath, searchPath, similarPath, type BoardFilters,
+} from "../lib/paths";
 import { Departure, clearTrip, isSignInRefusal, sendToSignIn, SIGN_IN_NEEDED, SIGN_IN_STUCK } from "../lib/signin";
 import { asEvent, sseSplit } from "../lib/ask";
 import { patiently } from "../lib/patience";
@@ -90,7 +95,11 @@ export const UNREADABLE = "The server's answer could not be read.";
 // since its refusals are the reader's to know about.
 async function request<T>(path: string, init: RequestInit, city: string): Promise<T> {
   const go = () => fetch(BASE + withCity(path, city), { ...init, headers: { Accept: "application/json", ...init.headers } });
-  const res = init.method === "POST" ? await go() : await patiently(go, init.signal);
+  return answered<T>(init.method === "POST" ? await go() : await patiently(go, init.signal));
+}
+
+/** What a response says, or why it says nothing. */
+async function answered<T>(res: Response): Promise<T> {
   if (res.status === 401) {
     const body: unknown = await res.clone().json().catch(() => null);
     if (isSignInRefusal(res.status, body)) return signIn(body);
@@ -121,6 +130,66 @@ async function send<T>(method: "PUT" | "DELETE", path: string, body?: unknown, c
 
 const get = <T,>(path: string, signal?: AbortSignal, city: string = currentCity()) => request<T>(path, { signal }, city);
 
+/** Is handed an answer from an earlier visit, to draw until the read it was
+ *  given to resolves with today's. Not called where there is none. */
+export type Show<T> = (kept: T) => void;
+
+/** What the page asked for before this file had arrived (src/early.ts), once. */
+function early(url: string): Look | undefined {
+  const had = window.__early?.get(url);
+  window.__early?.delete(url);
+  return had;
+}
+
+/**
+ * A read whose last answer is worth showing while it is asked again
+ * (lib/keep.ts): the lists, a restaurant, the filters, the names. Where
+ * nothing has changed since, it resolves to the very object `show` was
+ * given, so that nothing is drawn twice.
+ *
+ * Not for what is one reader's own, nor for what is live.
+ */
+async function reread<T>(path: string, signal?: AbortSignal, city: string = currentCity(), show?: Show<T>): Promise<T> {
+  const url = withCity(path, city);
+  const init: RequestInit = { signal, headers: { Accept: "application/json" } };
+  // The early one was sent under nobody's signal, so its caller only stops waiting for it.
+  const looked = early(url) ?? look(BASE + url, init);
+  const text = await until(looked.kept, signal);
+  let kept: { value: T } | null = null;
+  if (text !== null) {
+    try {
+      kept = { value: JSON.parse(text) as T };
+      show?.(kept.value);
+    } catch {
+      /* cut off when it was stored: there is nothing to show */
+    }
+  }
+  let first: Promise<Response> | null = until(looked.now, signal);
+  const go = () => {
+    const res = first ?? fetch(BASE + url, { ...init, cache: "no-cache" });
+    first = null;
+    return res;
+  };
+  try {
+    const res = await patiently(go, signal);
+    if (!res.ok || !kept) return await answered<T>(res);
+    // The same bytes are the same answer.
+    const now = await res.text();
+    if (now === text) return kept.value;
+    try {
+      return JSON.parse(now) as T;
+    } catch {
+      throw new ApiError(UNREADABLE, res.status, true);
+    }
+  } catch (e) {
+    // A server that is busy or out of reach does not take away what is on
+    // screen. One that says the thing is not there does.
+    const gone = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429;
+    if (kept && !gone && !signal?.aborted) return kept.value;
+    throw e;
+  }
+}
+
 // This tab's name to the server, so a question asked again supersedes the
 // one still running from here (app/routers/ask.py Running) without touching
 // another tab's, or another reader's behind the same address.
@@ -140,28 +209,6 @@ const ASK_SESSION: string = (() => {
 const FIXTURE: string = import.meta.env.DEV ? import.meta.env.VITE_ASK_FIXTURE ?? "" : "";
 const ASK_FIXTURE = import.meta.env.DEV && (FIXTURE === "1" || FIXTURE === "off");
 
-/** What every list takes alike, a rating board or the ledger. */
-function narrowTo(p: URLSearchParams, f: Pick<Filters, "price" | "openNow" | "goods">): void {
-  if (f.price) p.set("price", f.price);
-  if (f.openNow) p.set("open_now", "true");
-  f.goods.forEach((n) => p.append("good", n));
-}
-
-export function ledgerParams(f: Filters, limit = 50, offset = 0): string {
-  const p = new URLSearchParams({
-    algo: f.algo, category: f.category, window: String(f.window), limit: String(limit),
-  });
-  if (offset) p.set("offset", String(offset));
-  if (f.topic) p.set("topic", f.topic);
-  if (f.cuisine) p.set("cuisine", f.cuisine);
-  if (f.borough) p.set("borough", f.borough);
-  if (f.hood) p.set("hood", f.hood);
-  narrowTo(p, f);
-  f.needs.forEach((n) => p.append("need", n));
-  f.flaws.forEach((n) => p.append("flaw", n));
-  return p.toString();
-}
-
 // The rating views are built by the worker; until they exist the API says 503.
 const REBUILDING = "Ratings are being rebuilt. Try again in a minute.";
 const calmly = <T,>(p: Promise<T>) =>
@@ -179,8 +226,8 @@ const key = (k: string) => encodeURIComponent(k);
 const TTL = 5 * 60_000;
 // A shared first page of a ranking lives only this long. The list's later
 // pages are fetched fresh as the reader scrolls, so an old first page would
-// sit above newer ones in one list; a minute is how long the server itself
-// keeps a ranking (app/rankcache.py), so this serves nothing it would not.
+// sit above newer ones in one list. Asking again costs a trip and, where
+// nothing has changed, no download (lib/keep.ts).
 const PAGE_TTL = 60_000;
 interface Entry {
   at: number;
@@ -188,17 +235,35 @@ interface Entry {
   value: Promise<unknown>;
   /** Set once the request has answered, so a reader can take it without waiting a tick. */
   settled?: { value: unknown };
+  /** The answer from an earlier visit, while the request is under way. */
+  kept?: { value: unknown };
+  /** Who else is waiting, to be handed that. */
+  shows: Set<Show<never>>;
 }
 const memo = new Map<string, Entry>();
 
-function cached<T>(what: string, load: () => Promise<T>, city: string = currentCity(), ttl = TTL): Promise<T> {
+function cached<T>(
+  what: string, load: (show: Show<T>) => Promise<T>, city: string = currentCity(), ttl = TTL, show?: Show<T>,
+): Promise<T> {
   // A key names a place only within its city.
   const id = `${city}|${what}`;
   const hit = memo.get(id);
-  if (hit && Date.now() - hit.at < hit.ttl) return hit.value as Promise<T>;
-  const value = load();
-  const entry: Entry = { at: Date.now(), ttl, value };
+  if (hit && Date.now() - hit.at < hit.ttl) {
+    if (show && !hit.settled) {
+      if (hit.kept) show(hit.kept.value as T);
+      else hit.shows.add(show as Show<never>);
+    }
+    return hit.value as Promise<T>;
+  }
+  const shows = new Set<Show<never>>(show ? [show as Show<never>] : []);
+  const entry: Entry = { at: Date.now(), ttl, shows, value: Promise.resolve() };
   memo.set(id, entry);
+  const value = load((kept) => {
+    entry.kept = { value: kept };
+    shows.forEach((s) => (s as Show<T>)(kept));
+    shows.clear();
+  });
+  entry.value = value;
   value.then(
     (v) => void (entry.settled = { value: v }),
     () => void (memo.get(id) === entry && memo.delete(id)), // never cache a failure
@@ -231,6 +296,9 @@ function until<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
   });
 }
 
+/** `show`, silent once its caller has stopped waiting. */
+const heard = <T,>(show?: Show<T>, signal?: AbortSignal): Show<T> | undefined => show && ((kept) => void (signal?.aborted || show(kept)));
+
 const pageId = (path: string) => `page|${path}`;
 
 /** The answer to a shared first page if it is already here, else undefined. */
@@ -244,31 +312,6 @@ export function forgetPage(path: string, city: string = currentCity()): void {
   memo.delete(`${city}|${pageId(path)}`);
 }
 
-/** `bbox` is the map's area the list is kept to (lib/zone.ts boxParam), or
- *  empty for the whole city. Last, so the paths without one are as they were. */
-export const ledgerPath = (f: Filters, limit = 50, offset = 0, bbox = "") =>
-  `/api/ledger?${ledgerParams(f, limit, offset)}${bbox ? `&bbox=${encodeURIComponent(bbox)}` : ""}`;
-
-/** What a rating board can be narrowed by. */
-export type BoardFilters = Pick<Filters, "cuisine" | "borough" | "hood" | "price" | "openNow" | "goods" | "needs">;
-export const NO_BOARD_FILTERS: BoardFilters = { cuisine: "", borough: "", hood: "", price: "", openNow: false, goods: [], needs: [] };
-
-function narrow(p: URLSearchParams, f: BoardFilters): void {
-  if (f.cuisine) p.set("cuisine", f.cuisine);
-  if (f.borough) p.set("borough", f.borough);
-  if (f.hood) p.set("hood", f.hood);
-  narrowTo(p, f);
-  f.needs.forEach((n) => p.append("need", n));
-}
-
-export function boardsPath(board: BoardId, window: WindowDays, f: BoardFilters, limit = 50, offset = 0, bbox = ""): string {
-  const p = new URLSearchParams({ board, window: String(window), limit: String(limit) });
-  if (offset) p.set("offset", String(offset));
-  narrow(p, f);
-  if (bbox) p.set("bbox", bbox);
-  return `/api/boards?${p}`;
-}
-
 /** A comment list's ordering as query parameters. The order and the
  *  extraction are sent only when asked for, so a reader's request is the
  *  one it always was. */
@@ -276,43 +319,48 @@ const commentQuery = (q: CommentQuery) =>
   `sort=${q.sort}` + (q.order ? `&order=${q.order}` : "") + (q.extraction ? "&extraction=true" : "") +
   (q.q ? `&q=${encodeURIComponent(q.q)}` : "");
 
+export const mentionsPath = (entityKey: string, q: CommentQuery, offset: number, limit: number) =>
+  `/api/restaurants/${key(entityKey)}/mentions?${commentQuery(q)}&limit=${limit}&offset=${offset}`;
+
+/**
+ * Reads `paths` into the browser's cache, for a reader who looks about to ask
+ * for them. Whoever does ask within the minute is answered from there
+ * (lib/keep.ts), and one who asks sooner waits for this same request.
+ */
+export async function readAhead(paths: string[], city: string = currentCity()): Promise<void> {
+  const init: RequestInit = { headers: { Accept: "application/json" }, priority: "low" };
+  await Promise.all(paths.map((p) => look(BASE + withCity(p, city), init).now.then((r) => r.text()).catch(() => {})));
+}
+
 export const api = {
   /** `share` is for an unfiltered first page only; see "A city's first page of ranking, shared".
    *  `bbox` keeps the list to an area of the map (ledgerPath). */
-  ledger: (f: Filters, signal?: AbortSignal, limit = 50, city?: string, offset = 0, share = false, bbox = "") => {
+  ledger: (f: Filters, signal?: AbortSignal, limit = 50, city?: string, offset = 0, share = false, bbox = "", show?: Show<LedgerResponse>) => {
     const path = ledgerPath(f, limit, offset, bbox);
-    if (!share) return get<LedgerResponse>(path, signal, city);
+    // A first page is worth showing from before. The ones after it are read under it, and have to match it.
+    if (!share) return offset ? get<LedgerResponse>(path, signal, city) : reread<LedgerResponse>(path, signal, city, show);
     const c = city ?? currentCity();
-    return until(cached(pageId(path), () => get<LedgerResponse>(path, undefined, c), c, PAGE_TTL), signal);
+    return until(cached<LedgerResponse>(pageId(path), (s) => reread(path, undefined, c, s), c, PAGE_TTL, heard(show, signal)), signal);
   },
   /** Restaurants ranked by the rating. The window only sets the counts beside each row. */
   boards: (
     board: BoardId, window: WindowDays, f: BoardFilters, signal?: AbortSignal, limit = 50, city?: string,
-    offset = 0, share = false, bbox = "",
+    offset = 0, share = false, bbox = "", show?: Show<BoardResponse>,
   ) => {
     const path = boardsPath(board, window, f, limit, offset, bbox);
-    if (!share) return calmly(get<BoardResponse>(path, signal, city));
+    if (!share) return calmly(offset ? get<BoardResponse>(path, signal, city) : reread<BoardResponse>(path, signal, city, show));
     const c = city ?? currentCity();
-    return until(cached(pageId(path), () => calmly(get<BoardResponse>(path, undefined, c)), c, PAGE_TTL), signal);
+    return until(cached<BoardResponse>(pageId(path), (s) => calmly(reread(path, undefined, c, s)), c, PAGE_TTL, heard(show, signal)), signal);
   },
   /** Where the first places of a ledger list are, for the map: the list
    *  under the same filters, far past the page the panel has read. */
-  ledgerPins: (f: Filters, signal?: AbortSignal, bbox = "") => {
-    const p = new URLSearchParams(ledgerParams(f));
-    p.delete("limit");
-    // Kept to the map area the list is, numbered within it (ledgerPath).
-    if (bbox) p.set("bbox", bbox);
+  ledgerPins: (f: Filters, signal?: AbortSignal, bbox = "", show?: Show<PinRow[]>) =>
     // A 503 here is the API's "busy, try again" (a ranking it waited too
     // long for), said as calmly as the boards' (useRanking asks again).
-    return calmly(get<PinRow[]>(`/api/ledger/pins?${p}`, signal));
-  },
+    calmly(reread<PinRow[]>(ledgerPinsPath(f, bbox), signal, undefined, show)),
   /** The same for a rating board. */
-  boardPins: (board: BoardId, f: BoardFilters, signal?: AbortSignal, bbox = "") => {
-    const p = new URLSearchParams({ board });
-    narrow(p, f);
-    if (bbox) p.set("bbox", bbox);
-    return calmly(get<PinRow[]>(`/api/boards/pins?${p}`, signal));
-  },
+  boardPins: (board: BoardId, f: BoardFilters, signal?: AbortSignal, bbox = "", show?: Show<PinRow[]>) =>
+    calmly(reread<PinRow[]>(boardPinsPath(board, f, bbox), signal, undefined, show)),
   /** A city's best-liked few, for the card beside its name on the landing
    *  page. Rated places only: the card prints a percentage for each, and the
    *  board also holds places with too few opinions for one, which can come
@@ -330,23 +378,18 @@ export const api = {
       signal,
     )),
   /** One restaurant as a ledger row for this window, ranked or not. */
-  ledgerEntity: (entityKey: string, window: WindowDays, topic = "") =>
-    cached(`le|${entityKey}|${window}|${topic}`, () =>
-      get<LedgerItem>(
-        `/api/ledger/entity?key=${key(entityKey)}&window=${window}` +
-          (topic ? `&topic=${encodeURIComponent(topic)}` : ""),
-      )),
-  /** Every searchable name of one city, as compact rows; see lib/search.ts.
-   *  `v` is the row format: /api/names is browser-cached for 5 minutes, so a
-   *  format change must change the URL or a stale copy is parsed as the new shape. */
-  names: (city: string) => cached("names", () => get<NameRow[]>("/api/names?v=3", undefined, city), city),
+  ledgerEntity: (entityKey: string, window: WindowDays, topic = "", show?: Show<LedgerItem>) =>
+    cached<LedgerItem>(`le|${entityKey}|${window}|${topic}`, (s) =>
+      reread(ledgerEntityPath(entityKey, window, topic), undefined, undefined, s), undefined, TTL, show),
+  /** Every searchable name of one city, as compact rows; see lib/search.ts. */
+  names: (city: string, show?: Show<NameRow[]>) => cached<NameRow[]>("names", (s) => reread(NAMES, undefined, city, s), city, TTL, show),
   /** The words search knows without a model; see lib/terms.ts. */
-  searchVocabulary: (city: string) =>
-    cached("vocab", () => get<SearchVocabulary>("/api/search/vocabulary", undefined, city), city),
+  searchVocabulary: (city: string, show?: Show<SearchVocabulary>) =>
+    cached<SearchVocabulary>("vocab", (s) => reread("/api/search/vocabulary", undefined, city, s), city, TTL, show),
   /** Places for a typed query. fast never waits on a model; full may, the
    *  first time anyone asks that query. */
-  search: (q: string, mode: "fast" | "full", signal?: AbortSignal) =>
-    get<SearchResponse>(`/api/search/query?q=${encodeURIComponent(q)}&mode=${mode}`, signal),
+  search: (q: string, mode: "fast" | "full", signal?: AbortSignal, show?: Show<SearchResponse>) =>
+    reread<SearchResponse>(searchPath(q, mode), signal, undefined, show),
   /** The comments a search result counts beyond the ones it came with, by
    *  the mention ids it named (at most lib/results.ts COMMENTS_PAGE a call). */
   searchComments: (ids: number[], signal?: AbortSignal) =>
@@ -429,18 +472,18 @@ export const api = {
    *  shown only when it says so. Asked once for the whole site. */
   askStatus: () => {
     if (ASK_FIXTURE) return import("../dev/askFixture").then((f) => f.fakeStatus(FIXTURE));
-    return cached("ask-status", () => get<AskStatus>("/api/ask/status", undefined, HOME), HOME, 60 * 60_000);
+    return cached<AskStatus>("ask-status", () => reread(ASK_STATUS, undefined, HOME), HOME, 60 * 60_000);
   },
-  facets: (signal?: AbortSignal) => get<Facets>("/api/facets?places=true", signal),
+  facets: (signal?: AbortSignal, show?: Show<Facets>) => reread<Facets>(FACETS, signal, undefined, show),
   /** The neighborhoods a list can be kept to, under their boroughs. */
-  hoods: (signal?: AbortSignal) => get<HoodGroup[]>("/api/neighborhoods", signal),
+  hoods: (signal?: AbortSignal, show?: Show<HoodGroup[]>) => reread<HoodGroup[]>(HOODS, signal, undefined, show),
   /** The cities that have a board, New York first. */
-  cities: (signal?: AbortSignal) => get<City[]>("/api/cities", signal),
-  restaurant: (entityKey: string) =>
-    cached(`r|${entityKey}`, () => get<RestaurantDetail>(`/api/restaurants/${key(entityKey)}?workings=false`)),
+  cities: (signal?: AbortSignal, show?: Show<City[]>) => reread<City[]>(CITIES, signal, HOME, show),
+  restaurant: (entityKey: string, show?: Show<RestaurantDetail>) =>
+    cached<RestaurantDetail>(`r|${entityKey}`, (s) => reread(restaurantPath(entityKey), undefined, undefined, s), undefined, TTL, show),
   /** The places people describe the same way, best first; none for many. */
-  similar: (entityKey: string) =>
-    cached(`sim|${entityKey}`, () => get<SimilarPlace[]>(`/api/restaurants/${key(entityKey)}/similar`)),
+  similar: (entityKey: string, show?: Show<SimilarPlace[]>) =>
+    cached<SimilarPlace[]>(`sim|${entityKey}`, (s) => reread(similarPath(entityKey), undefined, undefined, s), undefined, TTL, show),
   /** The comments that put one of them beside it. */
   similarSaid: (entityKey: string, match: string) =>
     cached(`sim|${entityKey}|${match}`, () => get<SimilarSaid>(`/api/restaurants/${key(entityKey)}/similar/${key(match)}`)),
@@ -452,13 +495,13 @@ export const api = {
    *  get() adds the page's city, which picks the thread prompt whose rows are shown. */
   extraction: (itemId: string) =>
     cached(`x|${itemId}`, () => get<Extraction>(`/api/extractions/${key(itemId)}`)),
-  mentions: (entityKey: string, q: CommentQuery, offset: number, limit = 50, signal?: AbortSignal) =>
-    get<Page<Mention>>(
-      `/api/restaurants/${key(entityKey)}/mentions?${commentQuery(q)}&limit=${limit}&offset=${offset}`,
-      signal,
+  mentions: (entityKey: string, q: CommentQuery, offset: number, limit = 50, signal?: AbortSignal, show?: Show<Page<Mention>>) =>
+    reread<Page<Mention>>(
+      mentionsPath(entityKey, q, offset, limit),
+      signal, undefined, offset ? undefined : show,
     ),
   /** Who is signed in, and whether the site has sign-in at all. */
-  me: (signal?: AbortSignal) => get<Me>("/api/me", signal, HOME),
+  me: () => reread<Me>(ME, undefined, HOME),
   account: (signal?: AbortSignal) => get<Account>("/api/me/account", signal, HOME),
   /** The places the reader keeps in one city; empty for nobody. Never memoized. */
   myPlaces: (city: string, signal?: AbortSignal) => get<MyPlace[]>("/api/me/places", signal, city),
@@ -468,11 +511,11 @@ export const api = {
   /** Deletes the account and everything kept for it, and signs out. */
   forgetMe: () => send<null>("DELETE", "/api/me", undefined, HOME),
   /** One city's posts and comments, newest first. Not memoized: it is live. */
-  feed: (o: { q?: string; placesOnly?: boolean; limit?: number; before?: string }, signal?: AbortSignal, city?: string) => {
+  feed: (o: { q?: string; placesOnly?: boolean; limit?: number; before?: string }, signal?: AbortSignal, city?: string, show?: Show<Feed>) => {
     const p = new URLSearchParams({ limit: String(o.limit ?? 30) });
     if (o.q) p.set("q", o.q);
     if (o.placesOnly) p.set("places_only", "true");
     if (o.before) p.set("before", o.before);
-    return get<Feed>(`/api/feed?${p}`, signal, city);
+    return o.before ? get<Feed>(`/api/feed?${p}`, signal, city) : reread<Feed>(`/api/feed?${p}`, signal, city, show);
   },
 };

@@ -336,6 +336,7 @@ def names(
     request: Request,
     sub: Sub,
     min_mentions: Annotated[int, Query(ge=1, le=1000)] = 2,
+    v: Annotated[Optional[int], Query(ge=0, le=99, description="The row format the caller was written for")] = None,
 ):
     """Every restaurant of one city with at least `min_mentions`, for matching in the browser.
 

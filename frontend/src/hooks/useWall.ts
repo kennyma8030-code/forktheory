@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { NO_BOARD_FILTERS, api } from "../api/client";
+import { api } from "../api/client";
 import type { LedgerItem } from "../api/types";
+import { NO_BOARD_FILTERS } from "../lib/paths";
 import { sortOf } from "../lib/sorts";
 import { wallPlaces, wallPool, wallQuotes, type WallCard } from "../lib/wall";
 import { HOME } from "../state/city";

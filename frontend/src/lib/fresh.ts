@@ -17,7 +17,12 @@ export interface FetchState<T> {
   /** Whether `data` is the answer for the key asked about right now. */
   current: boolean;
   error: string | null;
+  /** Nothing to show for the key asked about yet, and it is on its way. */
   loading: boolean;
+  /** `data` is the answer from an earlier visit (lib/keep.ts) and today's is
+   *  on its way. It is shown as any answer is; only what builds on it, such
+   *  as a list's next page, has to wait. */
+  refreshing: boolean;
 }
 
 /** useFetch's internal state. */
@@ -28,6 +33,7 @@ export interface FetchInner<T> {
   dataKey: string | null;
   error: string | null;
   loading: boolean;
+  refreshing?: boolean;
 }
 
 /** What useFetch reports for `key`, given its state. Between a key change
@@ -41,5 +47,6 @@ export function fetchView<T>(s: FetchInner<T>, key: string | null): FetchState<T
     current: key !== null && s.dataKey === key,
     error: asked ? s.error : null,
     loading: key !== null && (!asked || s.loading),
+    refreshing: key !== null && asked && s.refreshing === true,
   };
 }

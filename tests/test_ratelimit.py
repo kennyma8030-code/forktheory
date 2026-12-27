@@ -329,6 +329,7 @@ class Middleware(unittest.TestCase):
 class InTheRealApp(unittest.TestCase):
     def test_it_sits_just_inside_the_gate(self):
         order = [m.cls for m in main.app.user_middleware]      # outermost first
+        # Outside the kept answers (app/ready.py): those count towards the limit too.
         self.assertEqual(order[-3:], [auth.SignInGate, ratelimit.ReadLimit, ready.Ready])
 
 

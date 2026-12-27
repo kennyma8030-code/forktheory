@@ -18,12 +18,12 @@ import { useFetch } from "./useFetch";
 export function useSearch(city: string, query: string | null) {
   const [tries, setTries] = useState(0);
   const retry = useCallback(() => setTries((n) => n + 1), []);
-  const fast = useFetch<SearchResponse>(query ? `${city}|fast|${query}|${tries}` : null, (signal) => api.search(query as string, "fast", signal));
+  const fast = useFetch<SearchResponse>(query ? `${city}|fast|${query}|${tries}` : null, (signal, show) => api.search(query as string, "fast", signal, show));
   // useFetch keeps the last answer while the next loads; only the answer to
   // this query may be shown under it.
   const quick = fast.current ? fast.data : null;
   const wantFull = quick?.needs_model === true;
-  const full = useFetch<SearchResponse>(wantFull ? `${city}|full|${query}` : null, (signal) => api.search(query as string, "full", signal));
+  const full = useFetch<SearchResponse>(wantFull ? `${city}|full|${query}` : null, (signal, show) => api.search(query as string, "full", signal, show));
   return {
     data: (full.current ? full.data : null) ?? quick,
     loading: fast.loading,
