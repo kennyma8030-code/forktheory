@@ -816,7 +816,7 @@ def _rest_those_unused():
     lately they were."""
     now, room, tired = time.monotonic(), WARM, []
     for city in sorted(_cities.values(), key=lambda c: -c.used):
-        if city.sub == subreddits.HOME or city.used <= city.rested:
+        if city.sub == subreddits.HOME or city.used < city.rested:
             continue
         room -= sum(os.path.getsize(p) for p in city.files if p in _files)
         if now - city.used >= IDLE or room < 0:
