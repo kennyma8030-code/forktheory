@@ -1,33 +1,34 @@
 #!/usr/bin/env bash
-# What a CI machine needs before it can run the tests, all fetched at once,
-# because each part mostly waits for the network: packages, Bun, and WORKERS
+# What a CI machine needs before it can run the tests: packages, Bun, and WORKERS
 # Postgres servers on the ports from 5440 up. Every pytest process gets a server
 # of its own (tests/pgtest.py), kept in memory: nothing in them is worth a disk.
 #
-# This ends without waiting for the servers. pytest takes as long to read the
-# tests, and then waits for them itself (tests/conftest.py). What went wrong
-# with them is in servers.log.
+# All of it is fetched at once, because each part mostly waits for the network,
+# and this ends as soon as the packages are there. pytest reads the tests
+# meanwhile and then waits for the rest itself (tests/conftest.py). What went
+# wrong with the rest is in background.log.
 set -euo pipefail
 WORKERS=${WORKERS:-4}
-IMAGE=pgvector/pgvector:pg18 # Postgres 18 is what production runs
+# The machine comes with Postgres 18, which is what production runs. Starting
+# that takes a third of the time a container's image takes to arrive.
+PG=/usr/lib/postgresql/18/bin
+DATA=/dev/shm/pg
 
 servers() {
-  docker pull --quiet "$IMAGE"
+  vector="sudo apt-get install -qq --no-install-recommends postgresql-18-pgvector"
+  $vector || { sudo apt-get update -qq && $vector; }
+  # The order of words in production's language, not of bytes.
+  locale -a | grep -qi '^en_US.utf-\?8$' || sudo locale-gen en_US.UTF-8
+  echo "pgvector after ${SECONDS}s"
+  "$PG/initdb" --pgdata "${DATA}0" --username postgres --auth trust --encoding UTF8 \
+    --locale en_US.UTF-8 --no-sync --no-instructions
+  echo "create database nyceatstest" | "$PG/postgres" --single -D "${DATA}0" postgres
+  for ((w = 1; w < WORKERS; w++)); do cp -r "${DATA}0" "$DATA$w"; done
   for ((w = 0; w < WORKERS; w++)); do
-    docker run --detach --name "pg$w" --network host --tmpfs /var/lib/postgresql \
-      --env POSTGRES_DB=nyceatstest --env POSTGRES_HOST_AUTH_METHOD=trust \
-      "$IMAGE" -c port=$((5440 + w)) -c listen_addresses=127.0.0.1 \
-      -c fsync=off -c synchronous_commit=off -c full_page_writes=off &
+    "$PG/pg_ctl" start --no-wait --pgdata "$DATA$w" --log "server$w.log" --options "-p $((5440 + w)) \
+      -c unix_socket_directories= -c fsync=off -c synchronous_commit=off -c full_page_writes=off"
   done
-  wait
   echo "servers started after ${SECONDS}s"
-}
-
-packages() {
-  python -m pip install --quiet --disable-pip-version-check uv
-  # Compiled here on every processor, not by each pytest process for itself.
-  python -m uv pip install --system --quiet --compile-bytecode -r requirements-dev.txt
-  echo "packages after ${SECONDS}s"
 }
 
 bun() {
@@ -35,8 +36,9 @@ bun() {
   echo "Bun after ${SECONDS}s"
 }
 
-servers > servers.log 2>&1 &
-packages & packages=$!
-bun & bun=$!
-wait $packages
-wait $bun
+(servers & bun & wait) > background.log 2>&1 &
+
+python -m pip install --quiet --disable-pip-version-check uv
+# Compiled here on every processor, not by each pytest process for itself.
+python -m uv pip install --system --quiet --compile-bytecode -r requirements-dev.txt
+echo "packages after ${SECONDS}s"

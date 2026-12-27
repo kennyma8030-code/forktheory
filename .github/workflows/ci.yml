@@ -80,7 +80,7 @@ jobs:
     name: python (${{ matrix.shard }} of 8)
     needs: seen
     if: ${{ !cancelled() && !needs.seen.outputs.run }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04 # comes with Postgres 18 (ops/ci_setup.sh)
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -107,6 +107,6 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}/8
         run: python -m pytest tests -n "$WORKERS" --dist loadscope --no-loadscope-reorder -ra --durations=10
-      - name: What the test servers said
+      - name: What the test servers and Bun said
         if: failure()
-        run: cat servers.log; docker ps --all; docker logs pg0 | tail -50
+        run: tail -n 60 background.log server*.log

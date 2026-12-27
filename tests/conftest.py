@@ -10,6 +10,7 @@ green check.
 import functools
 import json
 import os
+import subprocess
 import sys
 import time
 
@@ -46,8 +47,9 @@ def pytest_configure(config):
 
 
 def pytest_collection_finish(session):
-    """CI's servers start while the tests are read, so they are waited for only
-    here. Where the tests run in several processes each asks for its own."""
+    """CI's servers start and Bun arrives while the tests are read, so they are
+    waited for only here. Where the tests run in several processes each asks
+    for its own server."""
     if os.environ.get("REQUIRE_DB_TESTS") != "1":
         return
     end = time.monotonic() + 60
@@ -64,6 +66,19 @@ def pytest_collection_finish(session):
             raise pytest.UsageError("REQUIRE_DB_TESTS=1 but the test server has no pgvector")
     finally:
         conn.close()
+    bun = os.environ.get("BUN")
+    if bun and any(i.path.name == "test_pipeline_alerts.py" for i in session.items):
+        while not _runs(bun):
+            if time.monotonic() > end:
+                raise pytest.UsageError(f"BUN={bun} does not run")
+            time.sleep(0.2)
+
+
+def _runs(program):
+    try:
+        return subprocess.run([program, "--version"], capture_output=True).returncode == 0
+    except OSError:
+        return False
 
 
 # SHARD=2/8 runs the second of eight parts, which CI does on a machine each.
