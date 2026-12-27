@@ -243,7 +243,9 @@ create table entity_leaderboard (
   closed               boolean,
   location_count       int,
   constraint entity_leaderboard_pk primary key (subreddit, entity_key)
-);
+  -- Every refresh rewrites a whole city's rows and clears up after itself
+  -- (refresh._vacuum); autovacuum would do the same once more on top.
+) with (autovacuum_vacuum_scale_factor = 2, autovacuum_analyze_scale_factor = 2);
 create index entity_leaderboard_mentions_idx
   on entity_leaderboard(subreddit, raw_mentions desc nulls last);
 
@@ -627,18 +629,20 @@ order by r.subreddit, r.entity_key, x.category, r.person, r.created_utc desc, r.
 -- scored. Reads only their own mentions: every key above starts with the
 -- place, so the test on it reaches the index under the view.
 create function score_voices(p_city text, p_places text[]) returns bigint language plpgsql as $$
-declare n bigint := 0; t timestamptz := scoring_now();
+declare
+  n bigint := 0;
+  -- Where the window starts now, and where it did. Looked up first, so that
+  -- the days between are a few pages of the index on created_utc.
+  now_from timestamptz := scoring_now() - make_interval(days => (select window_days from rating_params));
+  was_from timestamptz := (select k.as_of - make_interval(days => p.window_days)
+                           from scoring_clock k cross join rating_params p where k.subreddit = p_city);
 begin
   if p_places is not null then
     p_places := array(
       select unnest(p_places)
       union
-      select w.entity_key
-      from mention_weights w cross join rating_params p
-      join scoring_clock k on k.subreddit = p_city
-      where w.subreddit = p_city
-        and w.created_utc >  k.as_of - make_interval(days => p.window_days)
-        and w.created_utc <= t       - make_interval(days => p.window_days));
+      select w.entity_key from mention_weights w
+      where w.subreddit = p_city and w.created_utc > was_from and w.created_utc <= now_from);
   end if;
   drop table if exists pg_temp.fresh;
   create temp table fresh on commit drop as select * from place_voices_now
