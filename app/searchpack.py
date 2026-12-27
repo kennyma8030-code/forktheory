@@ -628,7 +628,7 @@ def trouble():
     out = [_unseen] if _unseen else []
     if _missing:
         out.append("search answers by words, from the views, for " + ", ".join(f"r/{s}" for s in _missing))
-    return out + [f"search: {why}" for _, why in sorted(_behind.items())]
+    return out + [f"search: {why}" for _, why in sorted(dict(_behind).items())]
 
 
 def current(sub):
@@ -904,7 +904,9 @@ def _see(conn):
                         (sub,))
             there = {k for k, in cur.fetchall()}
             a = _cities[sub].a
-            gone.setdefault(sub, set()).update(k for k in _texts(a["place_key"], a["place_key_at"]) if k not in there)
+            if there:                       # an empty board is one that is being made, not one without places
+                gone.setdefault(sub, set()).update(
+                    k for k in _texts(a["place_key"], a["place_key_at"]) if k not in there)
     conn.commit()
     for sub in sorted(behind.keys() - _behind.keys()):
         log.warning("search: %s", behind[sub])
