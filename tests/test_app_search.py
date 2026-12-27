@@ -1439,6 +1439,19 @@ class Loading(FromPacks, SearchCase):
             self.assertEqual(self.keys(self.get("cash only")), before)
 
 
+class Mark(unittest.TestCase):
+    """The note that says for which packs the files are made."""
+
+    def test_it_is_read_back_and_a_new_pack_replaces_it(self):
+        with tempfile.TemporaryDirectory() as at, mock.patch.object(searchpack, "DIR", at), \
+                mock.patch.object(searchpack.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+            for i in range(20):                             # its checksum is seldom plain text
+                version = {subreddits.HOME: (f"serve{i}", "vocab", ())}
+                searchpack._prepare(version)
+                searchpack._prepare(version)                # a second process: nothing left to do
+                self.assertEqual(run.call_count, i + 1)
+
+
 class Semantic(FromPacks, SearchCase):
     """The retrieval itself, on real vectors. Needs pgvector."""
 
@@ -1527,10 +1540,10 @@ class Semantic(FromPacks, SearchCase):
         self.assertEqual(self.keys(body), ["cellos", "katzs"])
 
     def test_a_short_list_is_filled_from_as_far_again_and_no_further(self):
-        # abc is nearest (.92), cellos next (.90), katzs last (.89).
+        # By their codes abc is at .518, cellos .016 behind it and katzs .021.
         for shown, expected in ((1, ["abc"]), (9, ["abc", "cellos"])):
             search._RETRIEVED.clear()
-            with mock.patch.multiple(searchpack, BAND=0.012, SHOWN=shown):
+            with mock.patch.multiple(searchpack, BAND=0.009, SHOWN=shown):
                 self.assertEqual(self.keys(self.get("cash only")), expected)
 
     def test_a_filter_alone_ranks_by_who_praises_it_as_that(self):

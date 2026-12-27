@@ -307,7 +307,9 @@ class City:
         best = np.full(len(places), -np.inf)
         np.maximum.at(best, which, score)
         if np.count_nonzero(best >= floor) < SHOWN and len(best) > 1:
-            floor = max(floor - BAND, np.sort(best)[-min(SHOWN, len(best))])
+            # Never higher than it was: where every place is inside the band
+            # already, all of their comments in it still count.
+            floor = min(floor, max(floor - BAND, np.sort(best)[-min(SHOWN, len(best))]))
         if len(says):
             score = score + SAID * np.isin(m, says)
         keep = np.flatnonzero(score >= floor)
