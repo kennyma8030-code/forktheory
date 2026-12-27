@@ -18,6 +18,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 import psycopg2
+import psycopg2.extensions
 
 from fakes import ROOT  # noqa: F401  (puts the repo root on sys.path)
 import apptest
@@ -1332,6 +1333,26 @@ class EndpointFromPacks(FromPacks, Endpoint):
         self.assertEqual(dict(self.q("select subreddit, distrusted from serving_cities where area = 'search'")),
                          {subreddits.HOME: False, "austinfood": False})
 
+    def test_a_build_and_a_reader_never_wait_for_one_another(self):
+        # A site that reads the packs in a transaction it leaves open...
+        other = pgtest.connect()
+        self.addCleanup(other.close)
+        searchpack._versions(other)
+        self.assertEqual(other.get_transaction_status(), psycopg2.extensions.TRANSACTION_STATUS_IDLE)
+        with other.cursor() as cur:
+            cur.execute("select count(*) from search_codes, search_packs")
+        # ...does not stop a build, which changes no table that is as it should be.
+        with self.conn.cursor() as cur:
+            cur.execute("set lock_timeout = '1s'")
+        self.addCleanup(self.q, "set lock_timeout = 0; select 1")
+        serving_search.build(self.conn, verbose=False, full=True)
+        # And the site holds nothing while another process makes the files.
+        search.forget()
+        state = []
+        with mock.patch.object(searchpack, "_prepare", lambda _: state.append(self.conn.get_transaction_status())):
+            self.assertEqual(searchpack.sync(self.conn, helper=True), [subreddits.HOME])
+        self.assertEqual(state, [psycopg2.extensions.TRANSACTION_STATUS_IDLE])
+
     def test_two_builds_are_kept_apart_and_the_second_does_not_wait_for_ever(self):
         other = pgtest.connect()
         self.addCleanup(other.close)
@@ -1383,6 +1404,75 @@ class Watching(SearchCase):
         threading.Timer(0.1, lambda: (searchpack.put(city), coming.set())).start()
         self.assertIs(searchpack.current("austinfood"), city)
         self.assertIsNone(searchpack.current("denverfood"))
+
+
+class FromARefreshToAnAnswer(FromPacks, SearchCase):
+    """The whole way, as on the site: comments come in, the poller's refresh
+    scores and packs them, the watching thread has a process of its own fetch
+    the packs, and the app answers from them. Each step has tests of its own;
+    what went wrong was between two of them, and only from the second change
+    on, so several are made here."""
+
+    def setUp(self):
+        super().setUp()
+        search.forget()
+        for p in (mock.patch.dict(os.environ, {"DATABASE_URL": pgtest.URL, "SEARCH_PACK_DIR": searchpack.DIR}),
+                  mock.patch.object(searchpack, "CHECK", .1),
+                  mock.patch.object(search, "REQUESTS", search.Window([(100_000, 60)]))):
+            p.start()
+            self.addCleanup(p.stop)
+        self.runs, run = [], searchpack.subprocess.run
+
+        def noted(*args, **kw):
+            done = run(*args, **kw)
+            self.runs.append((args[0][3:], done.returncode, done.stderr))
+            return done
+        p = mock.patch.object(searchpack.subprocess, "run", noted)
+        p.start()
+        self.addCleanup(p.stop)
+
+        def stopped():
+            searchpack.stop()
+            searchpack._thread.join(60)
+        self.addCleanup(stopped)
+        searchpack.start(pgtest.connect, wait=60)
+
+    def until(self, right, what):
+        end = time.monotonic() + 60
+        while True:
+            body = self.get("cash only")            # every one is an answer, whatever goes on
+            found = {i["entity_key"]: i["people"] for i in body["items"]}
+            if right(found):
+                return found
+            self.assertLess(time.monotonic(), end, f"{what}: still {found}")
+            time.sleep(.05)
+
+    def test_every_change_arrives(self):
+        self.until(lambda f: f == {"abc": 1, "cellos": 1, "katzs": 1}, "the start")
+        with self.assertNoLogs("uvicorn.error", "WARNING"):
+            for n in range(1, 5):
+                self.add(f"t1_h{n}", f"v{n}", "cellos", '["cash only"]')
+                apptest.refresh_board(self.conn)
+                self.until(lambda f: f.get("cellos") == 1 + n, f"change {n}")
+            self.add("t1_h9", "v9", "newplace", '["cash only"]')
+            apptest.refresh_board(self.conn)
+            self.until(lambda f: f.get("newplace") == 1, "a new place")
+            self.q("insert into excluded_entities (subreddit, entity_key) values (%s, 'newplace') returning 1", subreddits.HOME)
+            self.addCleanup(self.q, "delete from excluded_entities where entity_key = 'newplace' returning 1")
+            self.until(lambda f: "newplace" not in f, "an exclusion")
+        self.assertEqual(searchpack.trouble(), [])
+        # By the process that is there for it, once for the start and for each change.
+        self.assertGreaterEqual(len(self.runs), 6)
+        self.assertEqual({(tuple(subs), code) for subs, code, _ in self.runs}, {((subreddits.HOME,), 0)}, self.runs)
+
+    def test_the_change_arrives_whatever_happens_to_the_process_that_fetches(self):
+        self.until(lambda f: len(f) == 3, "the start")
+        with mock.patch.object(searchpack, "_prepare", side_effect=UnicodeDecodeError("ascii", b"x", 0, 1, "y")), \
+                self.assertLogs("uvicorn.error", "WARNING") as said:
+            self.add("t1_i1", "v1", "cellos", '["cash only"]')
+            apptest.refresh_board(self.conn)
+            self.until(lambda f: f.get("cellos") == 2, "without the helper")
+        self.assertIn("made in the web process: UnicodeDecodeError", said.output[0])
 
 
 def _axes(n):

@@ -841,6 +841,10 @@ have the processor. New York stays in memory. Another city gives its memory
 back after five minutes, and its files' sooner past `SEARCH_WARM_MB` (150) of
 them. The files are made by a process beside it, one city after another
 (`app/searchprep.py`), which needs 180 MB while it runs.
+A change of the scores is in the answers some twenty-five seconds after its
+city is packed. The thread that waits for that process has no transaction
+open: a build that alters a table would wait for it, and the process for the
+build.
 
 **Places that left the site** are not shown from the next look on, whenever
 the next refresh is: `excluded_entities` is read with the versions. A pack
