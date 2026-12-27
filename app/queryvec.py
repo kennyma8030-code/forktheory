@@ -5,7 +5,7 @@ comparable with them as that model would have put it. Asking it takes a call
 to another company: half a second usually, four at worst, and sometimes no
 answer. So a small network was taught, on some seven hundred thousand things
 people could type, to give the large one's answer (eval/searchpack/student.py).
-It reads the words and their letters, and runs here in about ten milliseconds.
+It reads the words and their letters, and runs here in two or three milliseconds.
 
 How good it is was measured where it matters, on the judged queries of
 eval/search: its lists are as good as the large model's within what those
@@ -22,6 +22,7 @@ search data as plain numbers, which both web processes map and share.
 
 import hashlib
 import logging
+import math
 import os
 import re
 import threading
@@ -78,7 +79,9 @@ class Encoder:
             # A short word was filled up with row 0 when the network was
             # taught, so row 0 is part of what it learned.
             x[i] += ((w["g"][g] * w["g_scale"][g][:, None]).sum(0)
-                     + (PIECES - len(g)) * w["g_scale"][0] * w["g"][0]) / np.sqrt(len(g))
+                     + (PIECES - len(g)) * w["g_scale"][0] * w["g"][0]) / math.sqrt(len(g))
+        # Everything stays float32 (math.sqrt, not numpy's, whose result is a
+        # float64 that spreads): in float64 this took five times as long.
         x = x @ w["up.weight"].T + w["up.bias"] + w["pos"][:len(ws)]
         for n in range(self.layers):
             x = self._layer(x, f"b.{n}.")
@@ -92,7 +95,7 @@ class Encoder:
         w, (n, d), h = self.w, x.shape, self.heads
         qkv = _norm(x, w[at + "n1.weight"], w[at + "n1.bias"]) @ w[at + "qkv.weight"].T + w[at + "qkv.bias"]
         q, k, v = qkv.reshape(n, 3, h, d // h).transpose(1, 2, 0, 3)
-        a = q @ k.transpose(0, 2, 1) / np.sqrt(d // h)
+        a = q @ k.transpose(0, 2, 1) / math.sqrt(d // h)
         a = np.exp(a - a.max(-1, keepdims=True))
         y = (a / a.sum(-1, keepdims=True) @ v).transpose(1, 0, 2).reshape(n, d)
         x = x + y @ w[at + "o.weight"].T + w[at + "o.bias"]
