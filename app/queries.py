@@ -2588,10 +2588,13 @@ def search_evidence(conn, sub, mention_ids, fetch_all):
     """, (sub, list(mention_ids)))
 
 
-def mentions_by_id(conn, mention_ids, fetch_all):
+def mentions_by_id(conn, mention_ids, fetch_all, ms):
     """These mentions in models.Mention's shape, each found by its key. For a
-    caller that knows already which place and city each one counts for."""
+    caller that knows already which place and city each one counts for. Gives
+    up after `ms`: the limit goes with the statement, in one trip, and ends
+    with it."""
     return fetch_all(conn, f"""
+        select set_config('statement_timeout', '{int(ms)}', true);
         select {MENTION_COLUMNS}
         from mentions m
         join comments c on c.id = m.comment_id

@@ -783,6 +783,7 @@ most, and answered with the network's own vector if that is late.
 | the large model's vector for every query | 0.721 |
 | vectors in full instead of codes | the same within 0.003 (measured apart) |
 | words only (no encoder, or a city without codes) | 0.579 |
+| words from the live tables (no packs yet), which takes seconds | 0.534 |
 
 The network was not shown a judged query. On the held-out queries that share
 their content words with none of its lessons it does as well as the large
@@ -793,7 +794,8 @@ other half, with the held-out scores in view beside them.
 - no codes for a city, or no encoder: its words are matched in dishes,
   descriptors and thread titles (`semantic: text`);
 - no packs, or tables not there yet: the same from the live tables, slower;
-- the database is down: places and counts are right, without comments;
+- the database is down, or takes more than 1.2 seconds over the comments:
+  places and counts are right, without comments;
 - a file is damaged: it is deleted and fetched again.
 
 **A new codec** (another fit, other sizes) has another version and its codes

@@ -1066,6 +1066,21 @@ class EndpointFromPacks(FromPacks, Endpoint):
         search._RETRIEVED.clear()
         self.assertIsNone(self.get("cash only")["items"][2]["comments"][0]["permalink"])
 
+    def test_a_slow_database_costs_the_comments_and_not_the_answer(self):
+        other = pgtest.connect()
+        self.addCleanup(other.close)
+        with other.cursor() as cur:
+            cur.execute("lock table threads in access exclusive mode")
+        with mock.patch.object(search, "EVIDENCE_WAIT", .2), self.assertLogs("uvicorn.error", "WARNING"):
+            began = time.monotonic()
+            body = self.get("cash only")
+            self.assertLess(time.monotonic() - began, 3)
+        self.assertEqual(self.keys(body), ["abc", "cellos", "katzs"])
+        self.assertEqual([i["comments"] for i in body["items"]], [[], [], []])
+        self.assertIn("could not be read", " ".join(body["notes"]))
+        other.rollback()
+        self.assertTrue(self.get("cash only")["items"][0]["comments"])
+
     def test_a_refresh_is_picked_up_and_the_old_files_go(self):
         before = searchpack.current(subreddits.HOME)
         self.assertEqual(searchpack.sync(self.conn), [])

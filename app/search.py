@@ -989,13 +989,22 @@ def _look(city, want, vector):
 ALIKE = 15
 
 
-def _evidence(city, places):
+# How long an answer waits for the text of its comments, a free connection
+# included: two milliseconds as a rule. On a database that was rebuilding all
+# it had, fifty visitors waited seven seconds for them, with the places long
+# since known. Those are shown without comments then, and say so.
+EVIDENCE_WAIT = 1.2
+
+
+def _evidence(city, places, wait=None):
     """{mention id: its comment} for {mention id: place}. Read when shown and
     not packed, so that a comment deleted since has lost its link."""
     if not places:
         return {}
-    with connection() as conn:
-        rows = queries.mentions_by_id(conn, list(places), fetch_all)
+    wait = EVIDENCE_WAIT if wait is None else wait
+    until = time.monotonic() + wait
+    with connection(timeout=wait) as conn:
+        rows = queries.mentions_by_id(conn, list(places), fetch_all, max(100, (until - time.monotonic()) * 1000))
     return {r["mention_id"]: {"entity_key": city.keys[places[r["mention_id"]]], **r} for r in rows}
 
 
@@ -1189,7 +1198,7 @@ def matched_comments(sub, entity_key, words, need, offset, limit):
         if place is None:
             return []
         ids = city.page(words, need, place, offset, limit)
-        rows = _evidence(city, dict.fromkeys(ids, place))
+        rows = _evidence(city, dict.fromkeys(ids, place), STATEMENT_TIMEOUT_MS / 1000)
         return [rows[m] for m in ids if m in rows]
     with connection() as conn:
         ids = [r["mention_id"] for r in queries.text_match_ids(
@@ -1203,7 +1212,7 @@ def comments(sub, mention_ids):
     load, in the order asked for. Only the city's own mentions answer,
     whatever ids are sent."""
     city = searchpack.current(sub)
-    rows = _evidence(city, city.place_of(mention_ids)) if city is not None else {}
+    rows = _evidence(city, city.place_of(mention_ids), STATEMENT_TIMEOUT_MS / 1000) if city is not None else {}
     left = [m for m in mention_ids if m not in rows]
     if left:
         # Named by an answer from before the last refresh, perhaps.
