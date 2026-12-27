@@ -52,7 +52,7 @@ DAY = 86_400
 # Everything a list leaves out: chains, closed places, and what is not on the board.
 _OPEN = FLAGS["chain"] | FLAGS["closed"] | FLAGS["listed"]
 # The columns of list_packs an unpacked city is made of.
-COLUMNS = ("built_at", "scored_to", "keys_json", "names_json", "cuisines_json", "areas_json", "flags", "mentions",
+COLUMNS = ("built_at", "keys_json", "names_json", "cuisines_json", "areas_json", "flags", "mentions",
            "authors", "aspects", "time_counts", "times", "rating", "lb", "last_voice", "categories", "category_lb",
            "lines_json", "facets_json", "aliases_json", "said_json")
 _RATING = len(RATING_INTS)
@@ -72,9 +72,14 @@ def _numbers(kind, data):
     return out
 
 
-def ids(data):
-    """The set of numbers in a column of packed int4s."""
-    return set(_numbers("i", data or b""))
+def spoken(rows, text):
+    """The ids of the mentions whose words hold `text`, in lower case, from
+    rows of list_places: a line of `words` a mention, `ids` whose it is."""
+    found = set()
+    for r in rows:
+        whose = _numbers("i", r["ids"])
+        found.update(whose[n] for n, line in enumerate(r["words"].split("\n")) if text in line)
+    return found
 
 
 def _coded(text):
@@ -94,7 +99,7 @@ class Topics:
         self.titles = json.loads(row["titles_json"])
 
     def under(self, city, topic, said):
-        """The city's mentions under `topic`, for City.under: made in a thread
+        """The city's mentions under `topic`, for City.only: made in a thread
         titled with it, or one of `said`, the ids of the mentions whose words
         hold it, or of a place the city files under it."""
         text = topic.lower()
@@ -138,7 +143,6 @@ class City:
     def __init__(self, sub, row):
         self.sub = sub
         self.version = row["built_at"]
-        self.scored_to = row["scored_to"]
         self.keys = json.loads(row["keys_json"])
         n = len(self.keys)
         while len(_NUMBERS) < n:
@@ -314,17 +318,24 @@ class City:
         return out
 
     def under(self, which):
-        """This city as if only some of its mentions had been made: `which`
-        are their positions in `times`, in order. What a topic narrows is
-        what is counted (queries.TOPIC_WHERE), so everything above works on
-        what this returns as it does on the whole."""
-        some = copy.copy(self)
-        some.times = array("i", [self.times[at] for at in which])
-        some.starts, at = array("i", [0]), 0
+        """`times` and `starts` of only some of the mentions: `which` are their
+        positions in `times`, in order."""
+        times = array("i", [self.times[at] for at in which])
+        starts, at = array("i", [0]), 0
         for end in memoryview(self.starts)[1:]:
             at = bisect_left(which, end, at)
-            some.starts.append(at)
-        return some
+            starts.append(at)
+        return times, starts
+
+    def only(self, some):
+        """This city as if only `some` of its mentions had been made, which
+        under() gave. What a topic narrows is what is counted
+        (queries.TOPIC_WHERE), so everything above works on what this returns
+        as it does on the whole. Apart from under(), so that who keeps a
+        topic's mentions keeps two arrays and not the city with them."""
+        one = copy.copy(self)
+        one.times, one.starts = some
+        return one
 
     # --------------------------------------------------------- the rankings
     def ledger_order(self, category, counts):

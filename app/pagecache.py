@@ -29,7 +29,7 @@ import time
 
 import psycopg2
 
-from .db import PoolTimeout, connection, fetch_all, fetch_value
+from .db import PoolTimeout, connection, fetch_all
 from .rankcache import RankCache
 from .ready import Answer
 
@@ -70,14 +70,6 @@ def _read_version():
             return found or None
     except psycopg2.errors.UndefinedTable:
         return None
-
-
-def deletions(conn):
-    """How often comments were found deleted, for the keeper of the feeds'
-    first pages (app/lists.py). None without the table."""
-    if not fetch_value(conn, "select to_regclass('place_version') is not null", default=False):
-        return None
-    return fetch_value(conn, "select version from place_version")
 
 
 def version(sub):

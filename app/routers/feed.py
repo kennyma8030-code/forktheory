@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from .. import feeds, lists, pagecache
 from ..city import Sub
+from ..db import connection
 from ..models import Feed
 from .ledger import said
 
@@ -56,7 +57,12 @@ def feed(
         if held:
             return held.response(request.headers)
 
+    def read(conn):
+        return feeds.read(conn, sub, q, places_only, before, after, limit)
     # The pages below the first are the same for everyone who scrolls that far.
-    return pagecache.serve(request, ("feed", sub, places_only, before, limit),
-                           lambda conn: feeds.read(conn, sub, q, places_only, before, after, limit),
-                           keep=q is None and before is not None)
+    # Kept with the places' pages and not with the lists, because they too show
+    # comments, and those are dropped when one is found deleted.
+    if q is None and before:
+        return pagecache.serve(request, ("feed", sub, before, places_only, limit), read)
+    with connection() as conn:
+        return read(conn)

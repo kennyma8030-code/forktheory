@@ -24,9 +24,6 @@ create table if not exists list_packs (
   -- other. Change what a column means and change both.
   format        int not null,
   built_at      timestamptz not null,
-  -- facets_version when it was built (app/queries.py): the newest mention
-  -- the scoring layer had weighed.
-  scored_to     bigint,
   -- The places, in the database's own order of entity_key, which is what
   -- ties are broken by: a place's position here is its tie-breaker. The
   -- board's, and the ones left off it (excluded_entities), because those
@@ -71,77 +68,124 @@ create table if not exists topic_packs (
   titles_json  text not null         -- in lower case
 );
 
--- What a mention says that the lists need and the scoring views do not
--- carry: the place it was put in, and which of queries.GOODS its tags match. A mention does not change once written, so each is read once, when
--- it is new, and not two gigabytes of them at every refresh. A row whose
--- mention is gone is harmless: it is only read through mention_weights.
-create table if not exists mention_notes (
-  mention_id bigint primary key,
-  hint       text,
-  goods      int not null default 0   -- bit n: the nth of GOODS
-);
-
--- The words of a mention a topic is looked for in: its descriptors and its
--- dishes as they are written in JSON, in lower case, a line each. Read with
--- the notes, and in a table apart because a refresh has no use for them.
--- Trigrams, because a topic may be any part of a word. The rows lie in the
--- order of their ids, so a block range index finds the newest.
-create table if not exists mention_words (
-  mention_id bigint not null,
-  words      text not null
-);
-create index if not exists mention_words_id_idx on mention_words using brin (mention_id) with (pages_per_range = 32);
-create index if not exists mention_words_trgm_idx on mention_words using gin (words gin_trgm_ops);
-
-create table if not exists mention_notes_state (
-  one      boolean primary key default true check (one),
-  rule     text not null,             -- what the notes were read by; another rule reads them all again
-  read_to  bigint not null            -- the highest mentions.id read
+-- What a place's mentions say that the lists need and the scoring tables do
+-- not carry, a row a place: reading it from `mentions` again would be two
+-- gigabytes a refresh. Lists and not a row a mention, because a row costs
+-- more than what most of them hold.
+create table if not exists list_places (
+  subreddit  text   not null,
+  entity_key text   not null,        -- resolved, as in mention_weights
+  -- Which mentions the row was read from: a hash of their ids, and the highest.
+  sig        bigint not null,
+  read_to    bigint not null,
+  -- The words a topic is looked for in: descriptors and dishes as they are
+  -- written in JSON, in lower case, a line a mention, and whose each line is
+  -- (int4). JSON writes a line break as \n, so none is inside a line.
+  words      text   not null,
+  ids        bytea  not null,
+  hints      jsonb  not null,        -- {neighborhood: how many of them name it}
+  -- The mentions whose tags match one of queries.GOODS, and which: bit n is
+  -- the nth of them. Whether enough people did is asked at every refresh,
+  -- because whose voice counts moves with the rating's window.
+  good_ids   int[]  not null,
+  good_bits  int[]  not null,
+  primary key (subreddit, entity_key)
 );
 
 
--- Bring mention_notes and mention_words up to the newest mention.
-create or replace function lists_read_notes() returns void language plpgsql as $$
+-- Bring list_places up to date for one city. A mention is written once, so
+-- its id is enough to tell which places have others than their row was read
+-- from. Where the old ones are all still there only the new are read: the
+-- busiest places are in every refresh, and their thousands of mentions lie all
+-- over the table. A mention edited by hand is not seen: raise `build` then, and
+-- also when a row would come out differently from the same mentions.
+create or replace function lists_read_places(p_city text) returns void language plpgsql as $$
 declare
+  build  constant bigint := 1;
   -- queries.GOODS, which the query that answers without these tables uses;
   -- tests/test_app_lists.py holds the two to each other.
   drinks constant text := 'cocktail|wine bar|natural wine|\mbeers?\M|happy hour|speakeasy|day drinking|^((cheap|good|great|quick|after|pre|post)[ -]?(\w+ )?)?drinks?$';
   dates  constant text := '\mdate[ -](night|spot|place)|^(first |good |great )?date$|romantic|anniversary|special occasion|celebrat|birthday';
-  read_by constant text := md5('1' || drinks || dates);
-  since bigint; upto bigint;
+  few    bigint[];
 begin
-  -- One at a time: the poller and an extraction both refresh.
-  perform pg_advisory_xact_lock(hashtext('lists_read_notes'));
-  select coalesce(max(id), 0) into upto from mentions;
-  select s.read_to into since from mention_notes_state s where s.rule = read_by;
-  if since = upto then return; end if;
-  if since is null then
-    truncate mention_notes, mention_words;
-    since := -1;
-  else
-    -- Ids are handed out before their rows are committed, so a slow writer's
-    -- can appear behind ones already read. An extraction commits far fewer
-    -- than this at once.
-    since := since - 20000;
-  end if;
-  insert into mention_notes (mention_id, hint, goods)
-  select m.id, m.neighborhood_hint, coalesce(g.goods, 0)
-  from mentions m
-  left join lateral (
-    select case when bool_or(x.tag ~* drinks) then 1 else 0 end | case when bool_or(x.tag ~* dates) then 2 else 0 end as goods
-    from jsonb_array_elements_text(case when jsonb_typeof(m.tags) = 'array' then m.tags else '[]'::jsonb end) x(tag)
-  ) g on m.tags is not null
-  where m.id > since and m.id <= upto and (m.neighborhood_hint is not null or g.goods > 0)
-  on conflict (mention_id) do update set hint = excluded.hint, goods = excluded.goods
-  where (mention_notes.hint, mention_notes.goods) is distinct from (excluded.hint, excluded.goods);
-  delete from mention_words where mention_id > since;
-  insert into mention_words (mention_id, words)
-  select id, lower(coalesce(nullif(descriptors::text, '[]'), '') || E'\n' || coalesce(nullif(dishes::text, '[]'), ''))
-  from mentions
-  where id > since and id <= upto and (descriptors::text <> '[]' or dishes::text <> '[]')
-  order by id;
-  insert into mention_notes_state (one, rule, read_to) values (true, read_by, upto)
-  on conflict (one) do update set rule = excluded.rule, read_to = excluded.read_to;
+  drop table if exists pg_temp.list_todo, pg_temp.list_whose, pg_temp.list_read;
+  -- since: what a row can be added to from, 0 for one to be made afresh.
+  create temp table list_todo on commit drop as
+  select w.entity_key, bit_xor(hashint8extended(w.mention_id, build)) as sig, max(w.mention_id) as read_to,
+         case when bit_xor(hashint8extended(w.mention_id, build)) filter (where w.mention_id <= p.read_to) = p.sig
+              then p.read_to else 0 end as since
+  from mention_weights w
+  left join list_places p on p.subreddit = p_city and p.entity_key = w.entity_key
+  where w.subreddit = p_city
+  group by w.entity_key, p.sig, p.read_to
+  having bit_xor(hashint8extended(w.mention_id, build)) is distinct from p.sig;
+  delete from list_places p
+  where p.subreddit = p_city
+    and not exists (select 1 from mention_weights w where w.subreddit = p_city and w.entity_key = p.entity_key);
+  if not exists (select 1 from list_todo) then return; end if;
+  analyze list_todo;
+
+  create temp table list_whose on commit drop as
+  select w.mention_id, w.entity_key
+  from mention_weights w join list_todo d on d.entity_key = w.entity_key
+  where w.subreddit = p_city and w.mention_id > d.since;
+  create temp table list_read (mention_id bigint, words text, hint text, goods int) on commit drop;
+  -- A few at a time and in the order of their ids, which is the order they
+  -- lie in: a city's mentions were read in runs, so this goes over its own
+  -- part of the table once, and never over the others'.
+  for few in
+    select array_agg(x.mention_id) from (
+      select mention_id, (row_number() over (order by mention_id) - 1) / 10000 as part from list_whose) x
+    group by x.part order by x.part
+  loop
+    insert into list_read
+    select m.id,
+           case when m.descriptors::text <> '[]' or m.dishes::text <> '[]'
+                then lower(coalesce(nullif(m.descriptors::text, '[]'), '') || chr(31)
+                           || coalesce(nullif(m.dishes::text, '[]'), '')) end,
+           m.neighborhood_hint, coalesce(g.goods, 0)
+    from mentions m
+    left join lateral (
+      select case when bool_or(x.tag ~* drinks) then 1 else 0 end | case when bool_or(x.tag ~* dates) then 2 else 0 end as goods
+      from jsonb_array_elements_text(case when jsonb_typeof(m.tags) = 'array' then m.tags else '[]'::jsonb end) x(tag)
+    ) g on m.tags is not null
+    where m.id = any(few);
+  end loop;
+  analyze list_whose, list_read;
+
+  insert into list_places as p (subreddit, entity_key, sig, read_to, words, ids, hints, good_ids, good_bits)
+  select p_city, d.entity_key, d.sig, d.read_to,
+         concat_ws(E'\n', nullif(o.words, ''), r.words), coalesce(o.ids, ''::bytea) || coalesce(r.ids, ''::bytea),
+         coalesce(h.hints, '{}'),
+         coalesce(o.good_ids, '{}') || coalesce(r.good_ids, '{}'), coalesce(o.good_bits, '{}') || coalesce(r.good_bits, '{}')
+  from list_todo d
+  left join list_places o on d.since > 0 and o.subreddit = p_city and o.entity_key = d.entity_key
+  left join (
+    select w.entity_key,
+           string_agg(r.words, E'\n' order by r.mention_id)                                        as words,
+           string_agg(int4send(r.mention_id::int), ''::bytea order by r.mention_id)
+             filter (where r.words is not null)                                                    as ids,
+           array_agg(r.mention_id::int order by r.mention_id) filter (where r.goods > 0)            as good_ids,
+           array_agg(r.goods order by r.mention_id) filter (where r.goods > 0)                      as good_bits
+    from list_whose w join list_read r on r.mention_id = w.mention_id
+    group by 1) r on r.entity_key = d.entity_key
+  left join (
+    select x.entity_key, jsonb_object_agg(x.hint, x.n) as hints
+    from (select y.entity_key, y.hint, sum(y.n) as n
+          from (select w.entity_key, r.hint, 1 as n
+                from list_whose w join list_read r on r.mention_id = w.mention_id where r.hint is not null
+                union all
+                select o.entity_key, k.key, k.value::int
+                from list_todo t
+                join list_places o on o.subreddit = p_city and o.entity_key = t.entity_key
+                cross join lateral jsonb_each_text(o.hints) k
+                where t.since > 0) y
+          group by 1, 2) x
+    group by 1) h on h.entity_key = d.entity_key
+  order by d.entity_key
+  on conflict (subreddit, entity_key) do update set
+    sig = excluded.sig, read_to = excluded.read_to, words = excluded.words, ids = excluded.ids,
+    hints = excluded.hints, good_ids = excluded.good_ids, good_bits = excluded.good_bits;
 end $$;
 
 
@@ -150,7 +194,7 @@ end $$;
 -- replaced in one transaction, so the site never sees half a refresh.
 create or replace function serving_lists(p_city text, p_places text[]) returns bigint language plpgsql as $$
 begin
-  perform lists_read_notes();
+  perform lists_read_places(p_city);
   -- A city that lost its board has nothing to list.
   delete from list_packs p where not exists (select 1 from entity_leaderboard l where l.subreddit = p.subreddit);
   delete from topic_packs t where not exists (select 1 from list_packs p where p.subreddit = t.subreddit);
@@ -162,10 +206,11 @@ begin
     -- As queries.good_for: enough different people (queries.GOOD_PEOPLE), none
     -- of them counted for speaking against it.
     select r.entity_key, g.bit
-    from mention_notes n
-    join rating_mentions r on r.mention_id = n.mention_id
-    join unnest('{1,2}'::int[]) g(bit) on n.goods & g.bit > 0
-    where n.goods > 0 and r.subreddit = p_city and r.voice is distinct from 'neg'
+    from list_places n
+    cross join lateral unnest(n.good_ids, n.good_bits) t(id, goods)
+    join rating_mentions r on r.mention_id = t.id and r.subreddit = p_city
+    join unnest('{1,2}'::int[]) g(bit) on t.goods & g.bit > 0
+    where n.subreddit = p_city and n.good_ids <> '{}' and r.voice is distinct from 'neg'
     group by 1, 2
     having count(distinct r.person) >= 2
   ), goods as (
@@ -228,10 +273,10 @@ begin
          coalesce(string_agg(s.thread_of, ''::bytea order by p.i), ''::bytea)   as thread_of
   from pack_places p left join per_place s on s.i = p.i;
 
-  insert into list_packs (subreddit, format, built_at, scored_to, keys_json, names_json, cuisines_json, areas_json,
+  insert into list_packs (subreddit, format, built_at, keys_json, names_json, cuisines_json, areas_json,
                           flags, mentions, authors, aspects, time_counts, times, rating, lb, last_voice,
                           categories, category_lb, lines_json, facets_json, aliases_json, said_json)
-  select p_city, 1, now(), (select max(mention_id) from mention_weights), p.keys_json, p.names_json,
+  select p_city, 1, now(), p.keys_json, p.names_json,
          (with coded as (select value, (row_number() over (order by value) - 1)::int as n
                          from (select distinct cuisine as value from pack_places where cuisine is not null) v)
           select json_build_object('values', coalesce((select json_agg(value order by n) from coded), '[]'),
@@ -266,13 +311,11 @@ begin
             group by 1) x), '{}'),
          -- As queries.top_neighborhoods, for every place at once.
          coalesce((select json_object_agg(x.i, x.hint)::text from (
-            select distinct on (l.i) l.i, n.hint
-            from mention_notes n
-            join mention_weights w on w.mention_id = n.mention_id
-            join pack_places l on l.entity_key = w.entity_key
-            where n.hint is not null and w.subreddit = p_city
-            group by l.i, n.hint
-            order by l.i, count(*) desc, n.hint) x), '{}')
+            select distinct on (l.i) l.i, h.key as hint
+            from list_places n join pack_places l on l.entity_key = n.entity_key
+            cross join lateral jsonb_each_text(n.hints) h
+            where n.subreddit = p_city and n.hints <> '{}'
+            order by l.i, h.value::int desc, h.key) x), '{}')
   from (
     select json_agg(entity_key order by i)::text    as keys_json,
            json_agg(official_name order by i)::text as names_json,
@@ -303,7 +346,7 @@ begin
     where r.subreddit = p_city
   ) c
   on conflict (subreddit) do update set
-    format = excluded.format, built_at = excluded.built_at, scored_to = excluded.scored_to,
+    format = excluded.format, built_at = excluded.built_at,
     keys_json = excluded.keys_json, names_json = excluded.names_json,
     cuisines_json = excluded.cuisines_json, areas_json = excluded.areas_json, flags = excluded.flags,
     mentions = excluded.mentions, authors = excluded.authors, aspects = excluded.aspects,
