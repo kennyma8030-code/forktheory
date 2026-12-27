@@ -57,6 +57,8 @@ class MemoryCase(AppCase):
                        where id in (select mention_id from rating_mentions where entity_key = 'beta')""")
         # The first build has read these mentions, and one is read only once.
         cur.execute("delete from mention_notes_state")
+        # So has the places' (serving_places.sql), which knows a mention by its id.
+        cur.execute("delete from place_pages")
         # Reddit's times are whole seconds, and a pack holds them so.
         cur.execute("update comments set created_utc = date_trunc('second', created_utc)")
         cls.conn.commit()

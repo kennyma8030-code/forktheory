@@ -688,6 +688,44 @@ A dims change past 1,024 also needs a new column type, since the columns are
 
 ---
 
+## Decided — a place's page
+
+What one restaurant's page reads is laid out by place in two tables
+(`serving_places.sql`), because the evidence is laid out by when it was
+written: Katz's 3,900 mentions lie all over two tables of a gigabyte or more,
+and opening a page cold read thousands of blocks to show twenty comments.
+
+They are a **cache**, brought up to date after the scores by the contract in
+`serving.py`:
+
+- **`place_pages`**, one row per place on a board: its mentions as four lists
+  (id, time, upvotes, and what the page filters by packed into one number), its
+  dish names, and its descriptors and neighborhoods already counted. A page of
+  comments in any order is picked from that row.
+- **`place_texts`**, the comments of places with 100 mentions or more, for the
+  search inside a place's comments, which has to look at every one.
+
+Only places whose mentions or upvotes changed are rewritten.
+
+- **What is shown of a comment is read live**, from `comments`, whatever the
+  lists say. So a permalink goes the moment `was_deleted_later` is set.
+- **What waits for the next refresh:** a new comment joins the page together
+  with the number on the card that counts it. Upvotes order the list as they
+  were at the last refresh, and a comment deleted since still counts in the
+  total until then.
+- **Without the tables** (not built yet, or a place newer than they are) every
+  page is answered from the scoring views and the raw tables as before, slower
+  and the same (`tests/test_serving_places.py` compares the two).
+
+Each web worker also keeps the pages it answered lately (`app/pagecache.py`),
+under the version of the data they came from: the city's number in
+`data_version`, which moves after a refresh, and `place_version`, which
+`db.settle_items` moves when it finds something deleted. The version is read
+again every 3 seconds, so a kept page can link to a deleted comment for
+that long at most. A summary or a looked-up phone number can be 5 minutes old.
+
+---
+
 ## Decided — place summaries
 
 GitHub issue #2 and its Decisions (2026-11-03) comment. Built in
