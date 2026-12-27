@@ -17,9 +17,7 @@ inside libpq -- so the threads genuinely overlap instead of queueing. An
 and every other request sharing the process.
 
 More threads than connections means a burst can have more requests than
-connections. psycopg2's pool does not wait for one to come back: getconn
-raises PoolError the moment all of them are out, which turned every burst
-into a run of 500s. So checkout goes through a semaphore sized to the pool,
+connections. So checkout goes through a semaphore sized to the pool,
 and a request waits up to POOL_TIMEOUT for a free connection before it is
 told 503 (PoolTimeout), which a client can retry.
 
@@ -42,15 +40,14 @@ from contextlib import contextmanager
 import psycopg2
 import psycopg2.extensions
 from psycopg2.extras import RealDictCursor
-from psycopg2.pool import ThreadedConnectionPool
 
 import db as pipeline_db          # DATABASE_URL + the .env loader already live there
 
 log = logging.getLogger("uvicorn.error")
 
 POOL_MAX = int(os.environ.get("DB_POOL_MAX", "20"))
-# psycopg2's pool keeps at most POOL_MIN connections idle and CLOSES every
-# other one as it comes back, so a minimum of 1 meant nearly every concurrent
+# The pool keeps at most POOL_MIN connections idle and CLOSES every other one
+# as it comes back, so a minimum of 1 meant nearly every concurrent
 # request paid a fresh TCP + TLS + backend fork -- the cost this module exists
 # to avoid. Defaulting it to the maximum keeps them all warm. The price is
 # opening POOL_MAX connections per worker at boot (20 of the database's
@@ -166,8 +163,9 @@ class _Watch:
 
     def _run(self):
         idle = 0
+        beat = threading.Event()        # never set: a sleep that is nobody else's
         while True:
-            time.sleep(self.EVERY)
+            beat.wait(self.EVERY)
             with self._lock:
                 for conn in self._out:
                     if _cut(conn):
@@ -179,6 +177,62 @@ class _Watch:
 
 
 WATCH = _Watch()
+
+
+class _Pool:
+    """The connections there are. psycopg2's own pool makes a new one while it
+    holds its lock, so on a database that hangs every request waited for the
+    attempts of all before it, one after the other: over a minute. Here each
+    waits for its own. How many there may be is for the slots to say
+    (connection)."""
+
+    def __init__(self, minconn, dsn, **kwargs):
+        self.minconn, self._dsn, self._kwargs = minconn, dsn, kwargs
+        self._lock = threading.Lock()
+        self._pool, self._used, self._closed = [], set(), False
+        for _ in range(minconn):
+            self._pool.append(self._new())
+
+    def _new(self):
+        return psycopg2.connect(self._dsn, **self._kwargs)
+
+    def getconn(self):
+        with self._lock:
+            conn = self._pool.pop() if self._pool else None
+            if conn is not None:
+                self._used.add(conn)
+        if conn is None:
+            conn = self._new()
+            with self._lock:
+                self._used.add(conn)
+        return conn
+
+    def putconn(self, conn, close=False):
+        """Back among the idle ones, up to `minconn` of them. One in the
+        middle of a transaction is taken out of it first."""
+        if not (close or conn.closed):
+            status = conn.info.transaction_status
+            if status == psycopg2.extensions.TRANSACTION_STATUS_UNKNOWN:
+                close = True
+            elif status != psycopg2.extensions.TRANSACTION_STATUS_IDLE:
+                conn.rollback()
+        with self._lock:
+            self._used.discard(conn)
+            keep = not (close or conn.closed or self._closed) and len(self._pool) < self.minconn
+            if keep:
+                self._pool.append(conn)
+        if not keep:
+            conn.close()
+
+    def closeall(self):
+        with self._lock:
+            self._closed = True
+            every, self._pool, self._used = [*self._pool, *self._used], [], set()
+        for conn in every:
+            try:
+                conn.close()
+            except psycopg2.Error:
+                pass
 
 
 @contextmanager
@@ -234,8 +288,8 @@ def open_pool():
                     "DATABASE_URL is not set (add it to .env, or set it in Railway)")
             # Keepalives as in pipeline db.connect: a proxy in front of
             # Railway's Postgres can drop an idle connection silently.
-            _pool = ThreadedConnectionPool(
-                POOL_MIN, POOL_MAX, pipeline_db.DATABASE_URL,
+            _pool = _Pool(
+                POOL_MIN, pipeline_db.DATABASE_URL,
                 connection_factory=_Conn, options=_options(),
                 keepalives=1, keepalives_idle=30, keepalives_interval=10,
                 keepalives_count=3, connect_timeout=CONNECT_TIMEOUT)
@@ -246,6 +300,7 @@ def open_pool():
 def close_pool():
     global _pool, _slots
     KEEPER.close()
+    SILENCE.heard()
     with _lock:
         if _pool is not None:
             _pool.closeall()
@@ -299,8 +354,38 @@ def _checkout(pool):
     return pool.getconn()
 
 
+class _Silence:
+    """Whether the database has just been found not to answer. The next
+    requests are then told at once instead of each finding out for itself,
+    seconds later: all but one every AGAIN seconds, which finds out for all."""
+
+    AGAIN = 2.0
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._next = None
+
+    def heard(self):
+        self._next = None
+
+    def noted(self):
+        self._next = time.monotonic() + self.AGAIN
+
+    def check(self):
+        if self._next is None:
+            return
+        with self._lock:
+            if self._next is not None:
+                if time.monotonic() < self._next:
+                    raise PoolTimeout("the database does not answer")
+                self.noted()
+
+
+SILENCE = _Silence()
+
+
 @contextmanager
-def connection(timeout=None):
+def connection(timeout=None, patience=None):
     """Check a connection out of the pool and always put it back.
 
     autocommit is on: every read endpoint is a single statement, and leaving
@@ -310,29 +395,39 @@ def connection(timeout=None):
 
     `timeout` is how long to wait for a free connection, POOL_TIMEOUT when
     not given. Ask's tools pass the time their call has left, which can be
-    shorter.
+    shorter. `patience` is how long one statement may go unanswered, for a
+    caller that can do without.
     """
-    with _place(), _connection(POOL_TIMEOUT if timeout is None else max(0.0, timeout)) as conn:
+    with _place(), _connection(POOL_TIMEOUT if timeout is None else max(0.0, timeout),
+                              PATIENCE if patience is None else patience) as conn:
         yield conn
 
 
 @contextmanager
-def _connection(wait):
+def _connection(wait, patience):
+    SILENCE.check()
     pool = open_pool()
     slots = _slots
     if not slots.acquire(timeout=wait):
         raise PoolTimeout(f"no database connection free within {wait:g}s")
     try:
+        began = time.monotonic()
         conn = _checkout(pool)
-    except Exception:
+    except Exception as e:
         slots.release()
+        if isinstance(e, PoolTimeout) or time.monotonic() - began >= CONNECT_TIMEOUT - 0.5:
+            SILENCE.noted()
         raise
     try:
+        conn.patience = patience
         with WATCH(conn):
             conn.autocommit = True
             yield conn
+        SILENCE.heard()
     except Exception as e:
         if conn.cut and isinstance(e, psycopg2.Error):
+            if conn.patience >= PATIENCE:       # a hurried caller's word is not enough
+                SILENCE.noted()
             # One name for it, whatever libpq makes of a socket shut under it.
             raise PoolTimeout("the database does not answer") from e
         # Under autocommit a failed statement leaves the session usable, but

@@ -189,7 +189,8 @@ class Silent(AppCase):
         self.addCleanup(appdb.close_pool)
         for what in (mock.patch.object(pipeline_db, "DATABASE_URL", self.line.url), mock.patch.object(appdb, "POOL_MIN", 1),
                      mock.patch.object(appdb, "PATIENCE", 1.0), mock.patch.object(appdb, "PING_PATIENCE", 0.6),
-                     mock.patch.object(appdb, "CONNECT_TIMEOUT", 2)):
+                     mock.patch.object(appdb, "CONNECT_TIMEOUT", 2),
+                     mock.patch.object(appdb.SILENCE, "AGAIN", 0.3)):
             what.start()
             self.addCleanup(what.stop)
 
@@ -209,7 +210,10 @@ class Silent(AppCase):
                     appdb.fetch_value(conn, "select 1")
         self.assertLess(self.took(ask), 4)
         self.assertEqual(in_use(), 0)
+        # Who comes next is told at once, and need not find out alone.
+        self.assertLess(self.took(ask), 0.2)
         self.line.silent.clear()
+        time.sleep(0.5)
         for _ in range(appdb.POOL_MAX + 1):         # not one slot is missing
             with appdb.connection() as conn:
                 self.assertEqual(appdb.fetch_value(conn, "select 1"), 1)
@@ -236,6 +240,7 @@ class Silent(AppCase):
                     pass
         with mock.patch.object(appdb, "PING_AFTER", 0):
             self.assertLess(self.took(ask), 3)      # the one that was idle
+        time.sleep(0.5)
         self.assertLess(self.took(ask), 5)          # and a new one
 
     def test_the_health_check_answers_within_two_seconds(self):
