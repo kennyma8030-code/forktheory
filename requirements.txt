@@ -5,3 +5,5 @@ requests>=2.31
 # Version 2 reports a dropped stream as another error, which anthropic_v6.call()
 # would charge to the budget even when nothing had been billed.
 anthropic>=1.15,<2
+# Search compares a query with every comment of a city (app/searchpack.py).
+numpy>=2.0

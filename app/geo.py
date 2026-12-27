@@ -101,3 +101,8 @@ def inside(sub, box):
     west, south, east, north = box
     return frozenset(key for key, rows in _LOCATIONS.get(sub, {}).items()
                      if rows and south <= rows[0][0] <= north and west <= rows[0][1] <= east)
+
+
+def pins(sub):
+    """{entity_key: [(lat, lng), ...]} for a whole city, the pinned one first."""
+    return {key: [(row[0], row[1]) for row in rows] for key, rows in _LOCATIONS.get(sub, {}).items() if rows}
