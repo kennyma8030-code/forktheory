@@ -2,15 +2,14 @@
 
 The query it runs is written by a model that reads Reddit comments, so most
 of this file is hostile input: every class of statement the tool must refuse,
-the lexer tricks that would smuggle a second statement past a naive check,
-and the saved-set binding that must never let a name become SQL.
+and the lexer tricks that would smuggle a second statement past a naive check.
 
-The first classes need no database: the text check, the set binding, the
-reply's caps and the error messages, plus run() end to end against a fake
-connection that records what would be sent. The last class applies the real
-DDL to the throwaway test database and connects as the restricted role, so
-it checks what the database itself refuses. It needs TEST_DATABASE_URL
-(tests/pgtest.py) and a superuser there, since it creates the role.
+The first classes need no database: the text check, the reply's caps and the
+error messages, plus run() end to end against a fake connection that records
+what would be sent. The last class applies the real DDL to the throwaway test
+database and connects as the restricted role, so it checks what the database
+itself refuses. It needs TEST_DATABASE_URL (tests/pgtest.py) and a superuser
+there, since it creates the role.
 """
 
 import os
@@ -32,25 +31,12 @@ DDL = os.path.join(ROOT, "ask_views_schema.sql")
 ROLE_DDL = os.path.join(ROOT, "ask_role_schema.sql")
 
 
-class RS:
-    def __init__(self, name, columns, rows, about="a set"):
-        self.name, self.columns, self.rows, self.about = name, columns, rows, about
-
-
 class Ctx:
     """The loop's per-request session, as the contract describes it."""
 
-    def __init__(self, sub="FoodNYC", seconds=8.0, sets=None):
+    def __init__(self, sub="FoodNYC", seconds=8.0):
         self.sub = sub
         self.deadline = time.monotonic() + seconds
-        self.sets = dict(sets or {})
-        self.saved = []
-
-    def save_set(self, columns, rows, about):
-        name = f"s{len(self.sets) + 1}"
-        self.sets[name] = RS(name, columns, rows, about)
-        self.saved.append(self.sets[name])
-        return name
 
 
 # ---------------------------------------------------------------------------
@@ -83,7 +69,7 @@ class Accepts(unittest.TestCase):
         "select count(*) filter (where voice = 'pos') from place_voices",
         "select date_trunc('year', posted_at) as y, count(*) from mentions group by 1 order by 1",
         "select current_setting('ask.sub')",
-        "select comment_id from s1 join mentions using (comment_id)",
+        "select comment_id from comments join mentions using (comment_id)",
         "select 1 fetch first 1 rows only",
         "select 'café' as naïve",
         "select 1 as x², '٣' as y",
@@ -92,7 +78,7 @@ class Accepts(unittest.TestCase):
         "select pg_typeof(1), pg_size_pretty(10::bigint)",
         "select json_value('{\"a\": 1}', '$.a' returning int)",
         "select m.pg_like_column from (select 1 as x) m",
-        "select setval_count from s1",
+        "select setval_count from mentions",
     ]
 
     def test_accepted(self):
@@ -260,73 +246,11 @@ class Refuses(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# Saved sets.
-# ---------------------------------------------------------------------------
-
-ALL_TYPES = [("comment_id", "text"), ("n4", "int4"), ("n8", "int8"), ("sim", "float8"),
-             ("ok", "bool"), ("at", "timestamptz"), ("tags", "text[]")]
-WHEN = datetime(2026, 11, 30, 15, 9, 18, tzinfo=timezone.utc)
-ROWS = [("t1_a", 1, 2 ** 40, 0.5, True, WHEN, ["omakase", "a,b", None, '{"x"}', "[1]"]),
-        ("t1_b'); drop table comments; --", None, None, None, None, None, None),
-        ("t1_c", 3, 4, float("nan"), False, "2026-01-01T00:00:00Z", [])]
-
-
-class SetBinding(unittest.TestCase):
-    def test_every_type_binds_as_params(self):
-        text, params = tool.set_ctes([RS("s1", ALL_TYPES, ROWS)])
-        self.assertTrue(text.startswith('with "s1"("comment_id", "n4", "n8", "sim", "ok", "at", "tags") as'))
-        for t in ("text[]", "int4[]", "int8[]", "float8[]", "bool[]", "timestamptz[]"):
-            self.assertIn(f"%s::{t}", text)
-        self.assertEqual(text.count("%s"), len(ALL_TYPES))
-        self.assertEqual(len(params), len(ALL_TYPES))
-        # Values never reach the text: the hostile id is only a parameter.
-        self.assertNotIn("drop table", text)
-        self.assertEqual(params[0][1], "t1_b'); drop table comments; --")
-        # text[] goes as JSON so unnest cannot flatten an array of arrays.
-        self.assertEqual(params[6][0], '["omakase", "a,b", null, "{\\"x\\"}", "[1]"]')
-        self.assertIsNone(params[6][1])
-        self.assertEqual(params[6][2], "[]")
-        self.assertIn("jsonb_array_elements_text", text)
-        self.assertEqual(params[5][0], WHEN)
-
-    def test_names_cannot_inject(self):
-        for name in ('s1"; drop table x; --', "S1", "1s", "s 1", "comments", "mentions"):
-            with self.subTest(name=name), self.assertRaises(ValueError):
-                tool.set_ctes([RS(name, [("comment_id", "text")], [])])
-        for col in ('a") as (select 1); --', "A", "a b", "", 5):
-            with self.subTest(col=col), self.assertRaises(ValueError):
-                tool.set_ctes([RS("s1", [(col, "text")], [])])
-
-    def test_types_from_a_fixed_list(self):
-        with self.assertRaises(ValueError):
-            tool.set_ctes([RS("s1", [("a", "text); drop table x; --")], [])])
-        with self.assertRaises(ValueError):
-            tool.set_ctes([RS("s1", [("a", "jsonb")], [])])
-        text, _ = tool.set_ctes([RS("s1", [("a", "INTEGER"), ("b", "double precision")], [(1, 2.0)])])
-        self.assertIn("%s::int4[]", text)
-        self.assertIn("%s::float8[]", text)
-
-    def test_bad_values_name_the_set(self):
-        with self.assertRaisesRegex(ValueError, "s1.*n4"):
-            tool.set_ctes([RS("s1", [("n4", "int4")], [("abc",)])])
-        with self.assertRaisesRegex(ValueError, "wrong width"):
-            tool.set_ctes([RS("s1", [("a", "text"), ("b", "text")], [("x",)])])
-
-    def test_only_referenced_sets_are_bound(self):
-        sets = {"s1": RS("s1", [("a", "text")], []), "s2": RS("s2", [("a", "text")], []),
-                "s10": RS("s10", [("a", "text")], [])}
-        _, toks = tool.check('select * from s2 join "s10" using (a)')
-        self.assertEqual([rs.name for rs in tool.referenced_sets(sets, toks)], ["s2", "s10"])
-        self.assertEqual(tool.set_ctes([]), ("", []))
-
-    def test_rows_capped_at_contract_limit(self):
-        _, params = tool.set_ctes([RS("s1", [("a", "int8")], [(i,) for i in range(6000)])])
-        self.assertEqual(len(params[0]), tool.SAVE_ROWS)
-
-
-# ---------------------------------------------------------------------------
 # The reply.
 # ---------------------------------------------------------------------------
+
+WHEN = datetime(2026, 11, 30, 15, 9, 18, tzinfo=timezone.utc)
+
 
 class Shape(unittest.TestCase):
     def test_rows_as_arrays_with_types(self):
@@ -413,7 +337,7 @@ class Shape(unittest.TestCase):
 class Errors(unittest.TestCase):
     def test_timeout_says_narrow(self):
         msg = tool.error_message("57014", "canceling statement due to statement timeout", None, None,
-                                 "select 1", 0, [])
+                                 "select 1", 0)
         self.assertIn("ran out of time", msg)
         self.assertIn("Narrow", msg)
 
@@ -423,43 +347,42 @@ class Errors(unittest.TestCase):
         pos = len(head) + sql.index("bodyy") + 1
         msg = tool.error_message("42703", 'column "bodyy" does not exist',
                                  'Perhaps you meant to reference the column "c.body".', str(pos), sql,
-                                 len(head), [])
+                                 len(head))
         self.assertIn('column "bodyy" does not exist', msg)
         self.assertIn("Hint: Perhaps", msg)
         self.assertIn(">>>bodyy from comments", msg)
 
-    def test_unknown_relation_lists_views_and_sets(self):
-        msg = tool.error_message("42P01", 'relation "s9" does not exist', None, None, "", 0, ["s1", "s2"])
-        self.assertIn("Saved sets: s1, s2", msg)
+    def test_unknown_relation_lists_the_views(self):
+        msg = tool.error_message("42P01", 'relation "s9" does not exist', None, None, "", 0)
         self.assertIn("mentions", msg)
 
     def test_missing_curated_view_is_not_the_models_fault(self):
         self.assertIsNone(tool.error_message("42P01", 'relation "mentions" does not exist', None, None,
-                                             "", 0, []))
+                                             "", 0))
 
     def test_data_values_redacted(self):
         msg = tool.error_message("22P02", 'invalid input syntax for type integer: "Katz\'s secret"',
-                                 "a hint quoting 'data'", None, "", 0, [])
+                                 "a hint quoting 'data'", None, "", 0)
         self.assertIn("invalid input syntax for type integer", msg)
         self.assertNotIn("Katz", msg)
         self.assertNotIn("Hint", msg)
         # Naming errors keep their quotes: they are the model's own names.
-        msg = tool.error_message("42703", 'column "bodyy" does not exist', None, None, "", 0, [])
+        msg = tool.error_message("42703", 'column "bodyy" does not exist', None, None, "", 0)
         self.assertIn('"bodyy"', msg)
 
     def test_data_modifying_with_and_locking_explained(self):
         self.assertIn("only reads", tool.error_message(
             "0A000", "WITH clause containing a data-modifying statement must be at the top level",
-            None, None, "", 0, []))
+            None, None, "", 0))
         self.assertIn("FOR UPDATE", tool.error_message(
-            "25006", "cannot execute SELECT FOR UPDATE in a read-only transaction", None, None, "", 0, []))
+            "25006", "cannot execute SELECT FOR UPDATE in a read-only transaction", None, None, "", 0))
 
     def test_internal_names_cleaned(self):
         msg = tool.error_message("42883", "operator does not exist: public.halfvec = text", None, None,
-                                 "", 0, [])
+                                 "", 0)
         self.assertNotIn("public.", msg)
         self.assertIn("Only the views", tool.error_message("42501", "permission denied for table "
-                                                            "extraction_key", None, None, "", 0, []))
+                                                            "extraction_key", None, None, "", 0))
 
 
 class DocMatchesDDL(unittest.TestCase):
@@ -647,14 +570,6 @@ class RunFake(unittest.TestCase):
         self.assertGreaterEqual(conn.rolled_back, 1)
         self.assertIn("ms", reply)
 
-    def test_with_query_after_set_cte(self):
-        ctx = Ctx(sets={"s1": RS("s1", ALL_TYPES, ROWS)})
-        _, conn = self.go({"sql": "with x as (select comment_id from s1) select count(*) from x"}, ctx=ctx,
-                          description=(Col("count", 20),), rows=[(3,)])
-        probe = conn.sent[1]
-        self.assertRegex(probe, r'(?s)^set local statement_timeout = \d+;\nwith "s1"\(.*\) as \(select .* '
-                                r'from unnest\(.*\)\)\nselect \* from \(\nwith x as')
-
     def test_long_text_cut_by_the_server(self):
         _, conn = self.go({"sql": "select body from comments", "max_cell": 40},
                           description=(Col("body", 25), Col("tags", 1009), Col("j", 3802), Col("n", 1700),
@@ -743,41 +658,13 @@ class RunFake(unittest.TestCase):
 
     def test_bad_arguments(self):
         for args in ({}, {"sql": 5}, {"sql": "select 1", "max_rows": "ten"},
-                     {"sql": "select 1", "save": ""}, "select 1"):
+                     "select 1"):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 self.go(args)
 
-    def test_save(self):
-        ctx = Ctx()
-        reply, _ = self.go({"sql": "select comment_id, n from x", "save": "recent ids", "max_rows": 1},
-                           ctx=ctx, description=(Col("comment_id", 25), Col("n", 1700)),
-                           rows=[("t1_a", "1.5"), ("t1_b", None)])
-        self.assertEqual(reply["saved_set"], "s1")
-        self.assertEqual(reply["saved_rows"], 2)
-        self.assertEqual(reply["row_count"], 1)
-        rs = ctx.saved[0]
-        self.assertEqual(rs.columns, [("comment_id", "text"), ("n", "float8")])
-        self.assertEqual(rs.rows, [("t1_a", 1.5), ("t1_b", None)])
-        self.assertEqual(rs.about, "recent ids")
-
-    def test_set_data_sent_once_probe_binds_empty_arrays(self):
-        ctx = Ctx(sets={"s1": RS("s1", ALL_TYPES, ROWS)})
-        _, conn = self.go({"sql": "select comment_id from s1"}, ctx=ctx,
-                          description=(Col("comment_id", 25),), rows=[("t1_a",)])
-        sent = "\n".join(conn.sent)
-        self.assertEqual(sent.count("t1_a"), 1)
-        probe, declare = conn.sent[1], conn.sent[2]
-        self.assertNotIn("t1_a", probe)
-        self.assertIn("[]::text[]", probe)
-        self.assertIn("[]::timestamptz[]", probe)
-        self.assertIn("t1_a", declare)
-
     def test_multidimensional_array_refused_not_flattened(self):
-        ctx = Ctx()
         with self.assertRaisesRegex(ValueError, "multi-dimensional.*jsonb_agg"):
-            self.go({"sql": "select a from x", "save": "arrays"}, ctx=ctx,
-                    description=(Col("a", 1007),), rows=[(None, True)])
-        self.assertEqual(ctx.saved, [])
+            self.go({"sql": "select a from x"}, description=(Col("a", 1007),), rows=[(None, True)])
         reply, conn = self.go({"sql": "select a from x"}, description=(Col("a", 1007),),
                               rows=[([1, 2], False)])
         self.assertEqual(reply["rows"], [[[1, 2]]])
@@ -856,13 +743,13 @@ class RunFake(unittest.TestCase):
                 tool._connect("postgresql://x", time.monotonic() + 5)
         conn.close.assert_called_once()
 
-    def test_save_refused_for_unnamed_columns(self):
-        ctx = Ctx()
-        reply, _ = self.go({"sql": "select count(*), count(*) from x", "save": "counts"}, ctx=ctx,
-                           description=(Col("count", 20), Col("count", 20)), rows=[(1, 1)])
-        self.assertNotIn("saved_set", reply)
-        self.assertIn("Not saved", reply["notes"][-1])
-        self.assertEqual(ctx.saved, [])
+    def test_only_the_models_query_and_the_caps_reach_the_cursor(self):
+        """However large the caps are asked to be, they are the tool's own:
+        no argument lifts the row limit or the size of a cell."""
+        _, conn = self.go({"sql": "select body from comments", "max_rows": 10 ** 6, "max_cell": 10 ** 6,
+                           "max_chars": 10 ** 9, "save": "everything"}, description=(Col("body", 25),))
+        self.assertIn(f"limit {tool.MAX_ROWS + 1}", conn.sent[2])
+        self.assertIn(f"left(q.c0::text, {tool.MAX_CELL + 1})", conn.sent[2])
 
 
 # ---------------------------------------------------------------------------
@@ -966,28 +853,6 @@ class AskDatabase(AppCase):
         rows = self.ask("select entity_key, count(distinct person) as people from mentions "
                         "group by 1 order by 1")["rows"]
         self.assertIn(["katzs", 2], rows)
-
-    def test_sets_of_every_type_with_a_with_query(self):
-        ctx = Ctx(sets={"s1": RS("s1", ALL_TYPES, ROWS)})
-        reply = self.ask("with x as (select * from s1) select comment_id, n4, n8, sim, ok, at, tags, "
-                         "cardinality(tags) as k from x order by comment_id", ctx)
-        a, b, c = reply["rows"]
-        self.assertEqual(a, ["t1_a", 1, 2 ** 40, 0.5, True, "2026-11-30T15:09:18Z",
-                             ["omakase", "a,b", None, '{"x"}', "[1]"], 5])
-        self.assertEqual(b, ["t1_b'); drop table comments; --", None, None, None, None, None, None, None])
-        self.assertEqual(c[:6], ["t1_c", 3, 4, "nan", False, "2026-01-01T00:00:00Z"])
-        self.assertEqual(c[6:], [[], 0])
-        ctx.sets["s2"] = RS("s2", [("comment_id", "text")], [("t1_c1",), ("t1_la",)])
-        joined = self.ask("select m.entity_key from s2 join mentions m using (comment_id)", ctx)
-        self.assertEqual(joined["rows"], [["cellos"]])
-
-    def test_save_then_query(self):
-        ctx = Ctx()
-        reply = self.ask("select comment_id, person from comments order by comment_id", ctx,
-                         save="every comment", max_rows=2)
-        self.assertEqual((reply["saved_set"], reply["saved_rows"], reply["row_count"]), ("s1", 8, 2))
-        again = self.ask("select count(distinct person) as people from s1", ctx)
-        self.assertEqual(again["rows"], [[8]])
 
     def test_caps(self):
         reply = self.ask("select g as n, repeat('x', 1000) as body from generate_series(1, 2000) g",

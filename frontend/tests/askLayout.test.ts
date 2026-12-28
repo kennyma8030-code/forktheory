@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NO_PROGRESS } from "../src/lib/ask.ts";
-import { afterStop, layAnswer, looks, looksNow, unplaced, type Part } from "../src/lib/askLayout.ts";
+import { afterStop, layAnswer, lookLabel, looks, looksNow, unplaced, type Part } from "../src/lib/askLayout.ts";
 import { glue, inline, parseAnswer, type Inline } from "../src/lib/askMarkup.ts";
 
 const words = (xs: Inline[]): string => xs.map((x) => (x.t === "text" ? x.s : x.t === "bold" ? words(x.kids) : x.t === "place" ? `<${x.key}>` : `[${x.id}]`)).join("");
@@ -32,14 +32,38 @@ test("what is named without a card is known, once", () => {
   assert.deepEqual(unplaced(lay("Of those, **[p:a]** or [p:b], then [p:a].\n\n[p:c] is good.")), ["a", "b"]);
 });
 
-test("each kind of lookup is said once: done if any of them worked", () => {
-  const steps = [{ tool: "search", error: false }, { tool: "sql", error: true }, { tool: "sql", error: false }, { tool: "read", error: true }, { tool: "scan", error: false }];
-  assert.deepEqual(looks(steps).map((l) => `${l.label}, ${l.state}`), ["Searching comments, done", "Counting, done", "Reading in full, failed", "Checking places, done"]);
+test("a lookup says in plain words what it is after", () => {
+  const names: Record<string, string> = { "katzs delicatessen": "Katz's Delicatessen" };
+  const say = (tool: string, args: Record<string, unknown>) => lookLabel({ tool, args }, (k) => names[k] ?? k);
+  assert.equal(say("find", { query: "quiet  birthday dinner", limit: 8 }), "Looking for places: quiet birthday dinner");
+  assert.equal(say("find", { cuisine: ["Thai"], area: ["Astoria"] }), "Looking for places: Thai, Astoria");
+  assert.equal(say("find", { places: ["katzs delicatessen"], check: ["quiet"] }), "Checking Katz's Delicatessen");
+  assert.equal(say("find", {}), "Looking for places");
+  assert.equal(say("place", { places: ["katzs delicatessen", "Russ"] }), "Checking Katz's Delicatessen, Russ");
+  assert.equal(say("comments", { about: ["tipping"], words: ["no tip"] }), "Reading comments on tipping, no tip");
+  assert.equal(say("comments", { place: "katzs delicatessen" }), "Reading comments on Katz's Delicatessen");
+  assert.equal(say("comments", { place: "katzs delicatessen", about: ["the line"] }), "Reading comments on Katz's Delicatessen: the line");
+  assert.equal(say("comments", { ids: ["t1_a"] }), "Reading comments in full");
+  assert.equal(say("sql", { sql: "select 1" }), "Counting");
+  // Without the names of the city yet, a key is written as a name is.
+  assert.equal(lookLabel({ tool: "place", args: { places: ["thai diner"] } }), "Checking Thai Diner");
+  // A long question is cut at a word; what is not of its type is left out.
+  assert.equal(say("find", { query: "where should I take my parents for a birthday dinner that is not too loud" }), "Looking for places: where should I take my parents for a birthday dinner that…");
+  assert.equal(say("place", { places: [3, null] }), "Checking places");
+  // A tool of an older answer still kept in the tab.
+  assert.equal(lookLabel({ tool: "scan", args: null as never }), "Looking further");
+});
+
+test("lookups that read the same are said once: done if any of them worked", () => {
+  const step = (tool: string, error: boolean, args: Record<string, unknown> = {}) => ({ tool, args, error });
+  const steps = [step("find", false, { query: "ramen" }), step("sql", true), step("sql", false), step("place", true, { places: ["a"] }), step("find", false, { query: "udon" })];
+  assert.deepEqual(looks(steps).map((l) => `${l.label}, ${l.state}`), ["Looking for places: ramen, done", "Counting, done", "Checking A, failed", "Looking for places: udon, done"]);
 });
 
 test("while an answer is coming, what is happening now is last", () => {
   const now = (p: Partial<typeof NO_PROGRESS>) => looksNow({ ...NO_PROGRESS, ...p }).map((l) => `${l.label}, ${l.state}`);
+  const ramen = { tool: "find", args: { query: "ramen" } };
   assert.deepEqual(looksNow(undefined).map((l) => l.label), ["Thinking"]);
-  assert.deepEqual(now({ looking: ["search", "sql"] }), ["Searching comments, now", "Counting, now"]);
-  assert.deepEqual(now({ steps: [{ tool: "search", args: {}, ms: 1, summary: "", error: false }], text: "Go" }), ["Searching comments, done", "Writing, now"]);
+  assert.deepEqual(now({ looking: [ramen, { tool: "sql", args: {} }] }), ["Looking for places: ramen, now", "Counting, now"]);
+  assert.deepEqual(now({ steps: [{ ...ramen, ms: 1, summary: "", error: false }], text: "Go" }), ["Looking for places: ramen, done", "Writing, now"]);
 });

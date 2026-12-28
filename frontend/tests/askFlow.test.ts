@@ -1,14 +1,14 @@
 // The flow view's pure parts (src/lib/askFlow.ts): number formats, the
-// timeline's maths, SQL broken into lines, sets tied to the calls that made
-// them, and each tool's request in words. Run with `npm test`.
+// timeline's maths, SQL broken into lines, and a call's request in words. Run
+// with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AskTrace, AskTraceCall, AskTraceTurn } from "../src/api/types.ts";
 import {
-  asTrace, axisOf, barOf, callAnchor, callLabel, callName, cellText, isCount, otherArgs, clip, facts, fmtInt, fmtMs, fmtTick, fmtUsd, formatSql, MIN_BAR, objectsTable, overlap, placeRequest, prettyJson,
-  outcomeWords, readRequest, replySet, searchFilters, searchGrouping, searchQueries, setLinks, sqlResult, STATUS_WORDS, stoppedWords, tableOf, ticks, timeline,
-  toldModel, toolSpan, usersOf,
+  asTrace, axisOf, barOf, callAnchor, callName, cellText, facts, fmtInt, fmtMs, fmtTick, fmtUsd, formatSql, isCount, MIN_BAR, otherArgs, outcomeWords,
+  overlap, prettyJson, sqlResult, STATUS_WORDS, stoppedWords, tableOf, ticks, timeline, toldModel, toolSpan, waveName,
 } from "../src/lib/askFlow.ts";
+import { clip } from "../src/lib/format.ts";
 
 const turnAt = (at: number, ms: number, extra: Partial<AskTraceTurn> = {}): AskTraceTurn => ({
   at, ms, stop: "tool_use", tokens: { input: 100, cache_read: 900, cache_write: 0, output: 50, thinking: null }, usd: 0.001,
@@ -16,7 +16,7 @@ const turnAt = (at: number, ms: number, extra: Partial<AskTraceTurn> = {}): AskT
 });
 
 const callOf = (c: Partial<AskTraceCall> & Pick<AskTraceCall, "id" | "tool">): AskTraceCall => ({
-  args: {}, at: 0, ms: 0, status: "ok", summary: null, chars: 0, saved: [], uses: [], ...c,
+  args: {}, at: 0, ms: 0, status: "ok", summary: null, chars: 0, ...c,
 });
 
 function traceOf(waves: AskTrace["waves"], ms = 10_000): AskTrace {
@@ -115,6 +115,22 @@ test("the timeline has a model row then a row per call, in each wave", () => {
   assert.equal(toolSpan(t.waves[1]), 0);
 });
 
+test("the first look has a name of its own, and no model row", () => {
+  const t = asTrace({
+    version: 1, totals: { ms: 4000 },
+    waves: [
+      { n: 0, model: null, calls: [{ id: "first_0", tool: "find", status: "ok", at: 5, ms: 100, reply: "1. [p:a] A" }] },
+      { n: 1, model: { at: 110, ms: 3890 }, calls: [] },
+    ],
+  });
+  assert.ok(t);
+  assert.deepEqual(t.waves.map((w) => [w.n, w.model === null]), [[0, true], [1, false]]);
+  assert.equal(t.waves[0].calls[0].reply, "1. [p:a] A");
+  const tl = timeline(t);
+  assert.equal(tl.axis, 4000);
+  assert.deepEqual(tl.waves.map((w) => [waveName(w.n), ...w.rows.map((r) => r.label)]), [["First look", "find"], ["Wave 1", "Model"]]);
+});
+
 test("axis marks are round and start at zero", () => {
   assert.deepEqual(ticks(23_310), [0, 5000, 10_000, 15_000, 20_000]);
   assert.deepEqual(ticks(900), [0, 200, 400, 600, 800]);
@@ -144,82 +160,31 @@ test("quoted text, names that contain a clause word and the model's own layout a
   assert.equal(formatSql("  select   a,\t b   from t  "), "select a, b\nfrom t");
 });
 
-// ---- Sets from call to call ----
-
-test("a set a call uses links to the call that saved it, and back", () => {
-  const search = callOf({ id: "toolu_1", tool: "search", saved: [{ name: "s1", rows: 412 }] });
-  const sql = callOf({ id: "toolu_2", tool: "sql", uses: [{ name: "s1", by: "toolu_1" }] });
-  const orphan = callOf({ id: "toolu_3", tool: "sql", uses: [{ name: "s9", by: "toolu_x" }] });
-  const t = traceOf([{ n: 1, model: turnAt(0, 1), calls: [search] }, { n: 2, model: turnAt(2, 1), calls: [sql, orphan] }]);
-  assert.deepEqual(setLinks(t, sql), [{ name: "s1", by: "toolu_1", tool: "search", wave: 1, rows: 412 }]);
-  assert.deepEqual(setLinks(t, orphan), [{ name: "s9", by: "toolu_x", tool: null, wave: null, rows: null }]);
-  assert.deepEqual(setLinks(t, search), []);
-  assert.deepEqual(usersOf(t, "s1").map((x) => [x.call.id, x.wave]), [["toolu_2", 2]]);
-  // Two calls of one tool in a wave are told apart by their place in it.
-  assert.equal(callLabel(t, "toolu_1"), "search in wave 1");
-  assert.equal(callLabel(t, "toolu_3"), "sql 2 in wave 2");
-  assert.equal(callName(t, "toolu_3"), "sql 2");
-  assert.equal(callName(t, "toolu_1"), "search");
-  // A set whose maker the trace does not know is still named.
-  const lost = callOf({ id: "toolu_4", tool: "sql", uses: [{ name: "s5", by: null }] });
-  assert.deepEqual(setLinks(traceOf([{ n: 1, model: turnAt(0, 1), calls: [lost] }]), lost),
-    [{ name: "s5", by: null, tool: null, wave: null, rows: null }]);
-  assert.deepEqual(timeline(t).waves[1].rows.map((r) => r.label), ["Model", "sql 1", "sql 2"]);
+test("two calls of one tool in a wave are told apart by their place in it", () => {
+  const t = traceOf([{ n: 1, model: turnAt(0, 1), calls: [callOf({ id: "a", tool: "find" }), callOf({ id: "b", tool: "sql" }), callOf({ id: "c", tool: "sql" })] }]);
+  assert.deepEqual(["a", "b", "c"].map((id) => callName(t, id)), ["find", "sql 1", "sql 2"]);
+  assert.deepEqual(timeline(t).waves[0].rows.map((r) => r.label), ["Model", "find", "sql 1", "sql 2"]);
   assert.equal(callAnchor("toolu_01:a/b"), "ask-flow-toolu_01_a_b");
 });
 
 // ---- Each tool in words ----
 
-test("search's queries come from its reply, with the words from the arguments where the reply dropped them", () => {
-  const c = callOf({
-    id: "a", tool: "search", args: { queries: ["date night"], keywords: ["omakase"] },
-    reply: { set: { name: "s1", rows: 10, truncated: false }, queries: [{ id: "m1", type: "meaning", status: "ok", comments: 7 }, { id: "k1", type: "keyword", q: "omakase", status: "capped", comments: 150, capped: true }] },
-  });
-  assert.deepEqual(searchQueries(c), [
-    { id: "m1", kind: "meaning", text: "date night", hits: 7, inSet: 7, status: "ok", note: null },
-    { id: "k1", kind: "keyword", text: "omakase", hits: 150, inSet: 150, status: "capped", note: "capped" },
-  ]);
-  // A call that failed has only its arguments.
-  const failed = callOf({ id: "b", tool: "search", status: "error", args: { thread_queries: ["best bagel"] } });
-  assert.deepEqual(searchQueries(failed), [{ id: "t1", kind: "thread", text: "best bagel", hits: null, inSet: null, status: "not run", note: null }]);
-  // A cut set says only what each query has in it.
-  const cut = callOf({ id: "c", tool: "search", reply: { set: { name: "s2", truncated: true }, queries: [{ id: "m1", type: "meaning", q: "x", status: "ok", comments: 9000, in_set: 5000 }] } });
-  assert.equal(searchQueries(cut)[0].inSet, 5000);
-});
-
-test("search's filters and grouping in plain words", () => {
-  assert.deepEqual(searchFilters({ months: 36, firsthand: true, min_upvotes: 1, cuisine: ["Thai", "Lao"], within_set: "s1", stances: ["praise"] }),
-    ["the last 36 months", "at least 1 upvote", "cuisine: Thai, Lao", "stances: praise", "first-hand only", "within s1"]);
-  assert.deepEqual(searchFilters({}), []);
-  assert.equal(searchGrouping({ group_by: "restaurant", sort: "people", limit: 8 }), "Grouped by restaurant, sorted by people, 8 shown");
-  assert.equal(searchGrouping({}), "Not grouped");
-});
-
-test("sql's reply as a table, with what was cut and saved", () => {
-  const r = sqlResult({ columns: [["n", "int8"], ["name", "text"]], rows: [[1, "a"]], row_count: 1, more_rows: true, cells_trimmed: 2, notes: ["More rows exist"], saved_set: "s3", saved_rows: 40 });
+test("sql's reply as a table, with what was cut", () => {
+  const r = sqlResult({ columns: [["n", "int8"], ["name", "text"]], rows: [[1, "a"]], row_count: 1, more_rows: true, cells_trimmed: 2, notes: ["More rows exist"] });
   assert.deepEqual(r.table, { columns: ["n", "name"], rows: [[1, "a"]] });
   assert.equal(r.rowCount, 1);
   assert.equal(r.more, true);
   assert.equal(r.trimmed, 2);
-  assert.deepEqual(r.saved, { name: "s3", rows: 40, columns: [], truncated: false });
   assert.equal(sqlResult(undefined).table, null);
 });
 
-test("place and read requests in words", () => {
-  assert.deepEqual(placeRequest({ places: ["katzs", "russ"], include: ["rating"], comments: { stances: ["knock"] }, max_chars: 4000 }),
-    ["Places: katzs, russ", "Sections: rating", "Comments: stances: knock", "max chars: 4000"]);
-  assert.deepEqual(readRequest({ ids: ["t1_a", "t1_b", "t3_c"], parents: true }), ["Read 2 comments and 1 thread: t1_a, t1_b, t3_c", "parents: true"]);
+test("a request in words", () => {
+  assert.deepEqual(otherArgs({ places: ["katzs", "russ"], about: ["noise level"], quotes: 3, threads_only: true }, []),
+    ["places: katzs, russ", "about: noise level", "quotes: 3", "threads only: true"]);
 });
 
-test("tidy views: like objects as a table, a set named, cells as text", () => {
-  assert.deepEqual(objectsTable([{ id: "a", n: 1 }, { id: "b", extra: true }]), { columns: ["id", "n", "extra"], rows: [["a", 1, undefined], ["b", undefined, true]] });
-  assert.equal(objectsTable([{ a: 1 }, 2]), null);
-  assert.equal(objectsTable([{ basics: { name: "x" } }]), null);              // nested: shown item by item
-  assert.deepEqual(objectsTable([{ ids: ["t1_a", "t1_b"] }]), { columns: ["ids"], rows: [[["t1_a", "t1_b"]]] });
-  assert.equal(objectsTable([]), null);
+test("columns and rows as a table, and cells as text", () => {
   assert.deepEqual(tableOf({ columns: ["a"], rows: [[1], [2]] }), { columns: ["a"], rows: [[1], [2]] });
-  assert.deepEqual(replySet({ set: { name: "s4", rows: 9, places: ["x"], columns: ["comment_id text"], truncated_at: 5000 } }),
-    { name: "s4", rows: 9, columns: ["comment_id text"], truncated: true });
   assert.equal(cellText(null), "null");
   assert.equal(cellText(["m1", "k1"]), "m1, k1");
   assert.equal(cellText({ pct_pos: 0.9 }), '{"pct_pos":0.9}');
@@ -260,19 +225,17 @@ test("long text is clipped at a word", () => {
 test("a trace with missing or odd fields reads with every field of its type", () => {
   const t = asTrace({
     version: 1, totals: { ms: "slow", tokens: null }, citations: { removed: [{ kind: "comment", id: "t1_x", why: "not_shown" }, 7] },
-    waves: [{ model: null, calls: [{ tool: "sql", args: null, status: "weird", saved: "s1", uses: [{ name: "s1" }], reply: [1, 2] }, "junk"] }],
+    waves: [{ model: null, calls: [{ tool: "sql", args: null, status: "weird", reply: [1, 2] }, "junk"] }],
   });
   assert.ok(t);
   assert.equal(t.totals.ms, 0);
   assert.deepEqual(t.totals.tokens, { input: 0, cache_read: 0, cache_write: 0, output: 0, thinking: null });
   assert.equal(t.waves[0].n, 1);
-  assert.equal(t.waves[0].model.text, "");
+  assert.equal(t.waves[0].model?.text, "");
   const [c] = t.waves[0].calls;
   assert.equal(c.id, "call-0");
   assert.equal(c.args, null);
   assert.equal(c.status, "error");
-  assert.deepEqual(c.saved, []);
-  assert.deepEqual(c.uses, [{ name: "s1", by: null }]);
   assert.deepEqual(c.reply, [1, 2]);
   assert.deepEqual(t.citations.removed, [{ kind: "comment", id: "t1_x", why: "not_shown" }]);
   assert.deepEqual(t.limits, { result_ceiling: null, reply_cap: null, total_cap: null });
@@ -282,11 +245,7 @@ test("a trace with missing or odd fields reads with every field of its type", ()
 
 test("arguments that are not an object are said, never read as fields", () => {
   for (const args of [null, 3, "select 1", ["a"]]) {
-    assert.deepEqual(placeRequest(args), [`Arguments: ${JSON.stringify(args)}, not an object`]);
-    assert.deepEqual(readRequest(args), [`Arguments: ${JSON.stringify(args)}, not an object`]);
-    assert.deepEqual(searchFilters(args), []);
-    assert.equal(searchGrouping(args), "Not grouped");
-    assert.deepEqual(searchQueries(callOf({ id: "a", tool: "search", args, status: "error" })), []);
+    assert.deepEqual(otherArgs(args, []), [`Arguments: ${JSON.stringify(args)}, not an object`]);
   }
   assert.deepEqual(otherArgs(undefined, []), []);
   assert.deepEqual(otherArgs({ sql: "x", max_rows: 5 }, ["sql"]), ["max rows: 5"]);

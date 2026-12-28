@@ -41,12 +41,9 @@ can reach set_config (layer 3), so it cannot change city by accident; on
 purpose it would have to get past that check, and every city's data is
 public on the site anyway.
 
-Saved result sets (ctx.sets) are sent as arrays, one per column, and
-unnested in a WITH placed in front of the query, so they are never written
-to the database and a set's name or columns never reach the SQL unquoted.
-psycopg2 always interpolates parameters into the text (it has no server-side
-binding), so the data goes in once, with the DECLARE; the probe that reads
-the result's shape first binds empty arrays of the same types.
+The query runs twice: first with LIMIT 0, which reads the result's column
+names and types and no row, then in the cursor, whose columns are cut to size
+by what the first told.
 """
 
 import json
@@ -84,34 +81,28 @@ ARRAY_CAP = 50                 # elements kept per array cell
 MAX_COLUMNS = 60
 DECIMALS = 6                   # places a fractional number is rounded to
 NUMERIC_CHARS = 64             # a numeric's text longer than this is shown cut
-SAVE_ROWS = 5_000              # the most rows a set holds (ctx contract)
-SAVE_CELL = 2_000              # a saved text cell longer than this refuses the save
-SAVE_BUDGET = 4_000_000        # serialized characters fetched for a save before giving up
 FETCH_BUDGET = 1_000_000       # characters one FETCH may bring back, at most
 
 SUB_RE = re.compile(r"^[A-Za-z0-9_]{2,40}$")
-NAME_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
 BUSY = ("The database is busy with other Ask queries right now. Try this query again in a "
         "moment, or use another tool.")
 OUT_OF_TIME = ("The query ran out of time and was stopped. Narrow it: start from entity_key, "
-               "comment_id, thread_id or a saved set (indexed), bound posted_at, aggregate less, "
-               "or use the search tool to find comments by meaning or words.")
+               "comment_id or thread_id (indexed), bound posted_at, or use find for counts and "
+               "orders of places and comments for words.")
 
 
 TOOL = {
     "name": "sql",
     "description": (
-        "Run one read-only PostgreSQL SELECT over this city's data, described below. Use it when "
-        "the other tools do not fit: unusual groupings, comparisons, trends over time, "
-        "arithmetic, and above all shaping the result sets other tools saved (\"group s1 by "
-        "entity_key, count distinct person, join places\"). One statement: SELECT, WITH or "
-        "VALUES, no writes, no system catalogs, a few seconds at most. The reply has columns "
-        "with types, rows as arrays, row_count, more_rows, how many long cells were trimmed "
-        "(to max_cell characters, marked with an ellipsis; read full comments with the read "
-        "tool), notes on anything cut and how to get it, and ms. Fractional numbers are "
-        "rounded to 6 decimal places; integers are exact. Pass save with a short description "
-        "to also keep the rows (up to 5,000) as a new set you can query again.\n\n"
+        "Run one read-only PostgreSQL SELECT over this city's data, described below. The tool for "
+        "what the others do not count: unusual groupings, months or years side by side, one "
+        "person's verdicts, comments of a place that match a pattern, arithmetic. Not for finding "
+        "places or ranking them by one number, which find does faster. One statement: SELECT, WITH "
+        "or VALUES, no writes, no system catalogs. The reply has columns with types, rows as "
+        "arrays, row_count, more_rows, how many long cells were trimmed (to max_cell characters) "
+        "and notes on anything cut. Select comment_id with whatever you mean to quote: only ids "
+        "a reply showed can be cited.\n\n"
         + schema_doc.SCHEMA_TEXT),
     "input_schema": {
         "type": "object",
@@ -125,10 +116,6 @@ TOOL = {
                           "description": f"Size of the reply in characters, default {DEFAULT_CHARS}."},
             "max_cell": {"type": "integer", "minimum": MIN_CELL, "maximum": MAX_CELL,
                          "description": f"Characters kept per text cell, default {DEFAULT_CELL}."},
-            "save": {"type": "string",
-                     "description": "If given, one short sentence saying what the rows are: the full "
-                                    "result (up to 5,000 rows) is also saved as a new set. Every "
-                                    "column needs a distinct lower-case name (use AS)."},
         },
         "required": ["sql"],
     },
@@ -341,118 +328,11 @@ def check(sql):
                              "settings, sessions, files or sequences) or runs SQL from text.")
         if nxt == ("punct", ".") and (word in DENIED_SCHEMAS or word.startswith("pg_temp")):
             raise ValueError(f"{text}.… is outside the views this tool reads: use the views "
-                             "in the tool description and saved sets, unqualified.")
+                             "in the tool description, unqualified.")
         if word.startswith("pg_") and nxt != ("punct", "(") and prev != ("punct", "."):
             raise ValueError(f"{text} names a system catalog, which this tool does not read "
                              "(an alias must not start with pg_ either).")
     return sql, toks
-
-
-# ---------------------------------------------------------------------------
-# Saved sets, bound as arrays.
-# ---------------------------------------------------------------------------
-
-TYPE_ALIASES = {
-    "text": "text", "varchar": "text", "character varying": "text",
-    "int4": "int4", "integer": "int4", "int": "int4",
-    "int8": "int8", "bigint": "int8",
-    "float8": "float8", "double precision": "float8", "float": "float8",
-    "bool": "bool", "boolean": "bool",
-    "timestamptz": "timestamptz", "timestamp with time zone": "timestamptz",
-    "text[]": "text[]", "_text": "text[]",
-}
-
-
-def quote_ident(name):
-    return '"' + name.replace('"', '""') + '"'
-
-
-def _coerce(value, kind, set_name, column):
-    """A set's value in the Python type psycopg2 sends as `kind`. The rows
-    come from other tools, not the model, but a wrong one should name the
-    set rather than surface as a database error."""
-    if value is None:
-        return None
-    try:
-        if kind == "text":
-            return value if isinstance(value, str) else str(value)
-        if kind in ("int4", "int8"):
-            if isinstance(value, float) and not value.is_integer():
-                raise ValueError
-            return int(value)
-        if kind == "float8":
-            return float(value)
-        if kind == "bool":
-            return bool(value)
-        if kind == "timestamptz":
-            if isinstance(value, datetime):
-                return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-            if isinstance(value, date):
-                return datetime(value.year, value.month, value.day, tzinfo=timezone.utc)
-            return str(value)
-        if kind == "text[]":
-            if isinstance(value, (list, tuple)):
-                # As JSON: unnest would flatten an array of arrays into one.
-                return json.dumps([None if v is None else str(v) for v in value])
-            raise ValueError
-    except (TypeError, ValueError):
-        pass
-    raise ValueError(f"Saved set {set_name} cannot be read here: column {column} holds a value "
-                     f"that is not {kind}.")
-
-
-def referenced_sets(sets, toks):
-    """The saved sets the query names, in the order they were saved. Only
-    those are bound: a set the query does not use would only cost bytes."""
-    names = {t[1].lower() for t in toks if t[0] in ("ident", "qident")}
-    return [rs for key, rs in (sets or {}).items() if str(getattr(rs, "name", key)).lower() in names]
-
-
-def set_ctes(sets, empty=False):
-    """(text, params) for a WITH clause binding each set as a relation, or
-    ("", []) for none. The text has %s placeholders for psycopg2; names are
-    validated and quoted, types come from a fixed list, values are params.
-    With `empty`, every array is empty: the same relations and types with no
-    rows, for the probe that only reads the result's shape."""
-    parts, params = [], []
-    for rs in sets:
-        name = str(rs.name)
-        if not NAME_RE.match(name) or name in schema_doc.VIEW_NAMES:
-            raise ValueError(f"Saved set {name!r} has a name this tool cannot bind.")
-        columns = list(rs.columns)
-        if not columns:
-            raise ValueError(f"Saved set {name} has no columns.")
-        kinds = []
-        for col, typ in columns:
-            if not isinstance(col, str) or not NAME_RE.match(col):
-                raise ValueError(f"Saved set {name} has a column name this tool cannot use: {col!r}.")
-            kind = TYPE_ALIASES.get(str(typ).strip().lower())
-            if kind is None:
-                raise ValueError(f"Saved set {name} column {col} has type {typ}, which this tool "
-                                 "cannot bind.")
-            kinds.append(kind)
-        arrays = [[] for _ in columns]
-        for row in list(rs.rows)[:SAVE_ROWS]:
-            if len(row) != len(columns):
-                raise ValueError(f"Saved set {name} has a row of the wrong width.")
-            for k, value in enumerate(row):
-                arrays[k].append(_coerce(value, kinds[k], name, columns[k][0]))
-        args, outs = [], []
-        for k in range(len(columns)):
-            args.append(f"%s::{kinds[k] if kinds[k] == 'text[]' else kinds[k] + '[]'}")
-            params.append([] if empty else arrays[k])
-            if kinds[k] == "text[]":
-                outs.append(f"case when u.c{k} is null then null else array(select x.e from "
-                            f"jsonb_array_elements_text(u.c{k}::jsonb) with ordinality as x(e, n) "
-                            f"order by x.n) end")
-            else:
-                outs.append(f"u.c{k}")
-        aliases = ", ".join(f"c{k}" for k in range(len(columns)))
-        parts.append(f"{quote_ident(name)}({', '.join(quote_ident(c) for c, _ in columns)}) as "
-                     f"(select {', '.join(outs)} from unnest({', '.join(args)}) as u({aliases}))")
-    if not parts:
-        return "", []
-    return "with " + ",\n     ".join(parts) + "\n", params
 
 
 # ---------------------------------------------------------------------------
@@ -468,15 +348,6 @@ NUMERIC = 1700
 TEXT_ARRAYS = {1009: "text[]", 1015: "varchar[]"}
 FIXED_ARRAYS = {1000: "bool[]", 1005: "int2[]", 1007: "int4[]", 1016: "int8[]", 1021: "float4[]",
                 1022: "float8[]", 1182: "date[]", 1115: "timestamp[]", 1185: "timestamptz[]"}
-
-# How each reported type is saved, if it can be.
-SAVE_TYPES = {"bool": "bool", "int2": "int4", "int4": "int4", "oid": "int8", "int8": "int8",
-              "float4": "float8", "float8": "float8", "numeric": "float8",
-              "timestamptz": "timestamptz", "timestamp": "timestamptz", "date": "text",
-              "text": "text", "varchar": "text", "bpchar": "text", "name": "text",
-              "char": "text", "json": "text", "jsonb": "text",
-              "text[]": "text[]", "varchar[]": "text[]"}
-
 
 def column_plan(description, cell_cap):
     """For each result column: (reported type, server-side expression over
@@ -599,7 +470,7 @@ def display_row(row, kinds, max_cell):
     return out, cut
 
 
-def shape(names, kinds, rows, max_rows, max_chars, max_cell, saving=False):
+def shape(names, kinds, rows, max_rows, max_chars, max_cell):
     """The reply: columns with types, rows as arrays, and what was cut.
 
     `rows` are as fetched, which is either every row the query had, or
@@ -640,12 +511,11 @@ def shape(names, kinds, rows, max_rows, max_chars, max_cell, saving=False):
         reply["notes"].append(
             f"More rows exist beyond these {n}: "
             + (f"raise max_rows (up to {MAX_ROWS}), " if max_rows < MAX_ROWS else "")
-            + ("page with LIMIT/OFFSET, or aggregate." if saving else
-               "page with LIMIT/OFFSET, aggregate, or pass save to keep the whole result as a set."))
+            + "page with LIMIT/OFFSET, or aggregate.")
     if trimmed:
         reply["notes"].append(f"{trimmed} long cells were trimmed to max_cell={max_cell} "
-                              "characters (ending in …): raise max_cell, or read a full comment "
-                              "with the read tool.")
+                              "characters (ending in …): raise max_cell, or read a comment "
+                              "in full by its id with the comments tool.")
     reply["more_rows"] = n < len(rows)
     return reply
 
@@ -666,7 +536,7 @@ def _redact(message):
     return re.sub(r"'[^']*'", "'…'", re.sub(r'"[^"]*"', '"…"', message))
 
 
-def error_message(pgcode, primary, hint, position, sql, offset, set_names):
+def error_message(pgcode, primary, hint, position, sql, offset):
     """The ValueError text for a database error on the model's query, or
     None when it is not the model's to fix (the views are missing).
 
@@ -684,8 +554,7 @@ def error_message(pgcode, primary, hint, position, sql, offset, set_names):
     if pgcode == "55P03":
         return "The views are being rebuilt by a data refresh. Try again in a minute."
     if pgcode == "42501":
-        return ("Only the views listed in the tool description and saved sets can be read, "
-                "with ordinary functions.")
+        return "Only the views listed in the tool description can be read, with ordinary functions."
     if pgcode == "25006":
         return "This tool only reads: no writes, and no FOR UPDATE or FOR SHARE."
     if pgcode == "0A000" and "data-modifying" in (primary or ""):
@@ -701,9 +570,7 @@ def error_message(pgcode, primary, hint, position, sql, offset, set_names):
         missing = re.search(r'relation "(?:ask\.)?([^"]+)" does not exist', message)
         if missing and missing.group(1) in schema_doc.VIEW_NAMES:
             return None
-        message += (". Views: " + ", ".join(schema_doc.VIEW_NAMES)
-                    + (". Saved sets: " + ", ".join(set_names) if set_names else ". No saved sets yet")
-                    + ".")
+        message += ". Views: " + ", ".join(schema_doc.VIEW_NAMES) + "."
     text = f"SQL error: {message}"
     if hint:
         text += f" Hint: {hint.strip()[:200]}"
@@ -756,7 +623,7 @@ def _config_fault(text):
                                    "does not exist", "permission denied", "pg_hba.conf"))
 
 
-def _raise_sql_error(exc, sql, offset, set_names):
+def _raise_sql_error(exc, sql, offset):
     """Raise the model-facing error for a failure of a statement carrying
     the model's SQL."""
     code = getattr(exc, "pgcode", None)
@@ -768,7 +635,7 @@ def _raise_sql_error(exc, sql, offset, set_names):
     text = error_message(code, getattr(diag, "message_primary", None) or _first_line(exc),
                          getattr(diag, "message_hint", None),
                          getattr(diag, "statement_position", None),
-                         sql, offset, set_names)
+                         sql, offset)
     if text is None:
         raise ToolUnavailable("the ask views are missing: apply ask_views_schema.sql "
                               "(scoring.sql or resolve.sql was re-applied after it)") from exc
@@ -876,14 +743,14 @@ def _setup(cur, sub, stop):
                               "(see ask_role_schema.sql); refusing to run model SQL as this one")
 
 
-def _execute(cur, text, sql, offset, set_names):
+def _execute(cur, text, sql, offset):
     """One round trip carrying the model's SQL; a database error becomes the
     model's ValueError (or a RuntimeError when the views are missing or the
     connection failed)."""
     try:
         cur.execute(text)
     except psycopg2.Error as exc:
-        _raise_sql_error(exc, sql, offset, set_names)
+        _raise_sql_error(exc, sql, offset)
 
 
 # ---------------------------------------------------------------------------
@@ -907,23 +774,11 @@ def run(ctx, args):
     max_rows = _int_arg(args, "max_rows", DEFAULT_ROWS, 1, MAX_ROWS)
     max_chars = _int_arg(args, "max_chars", DEFAULT_CHARS, MIN_CHARS, MAX_CHARS)
     max_cell = _int_arg(args, "max_cell", DEFAULT_CELL, MIN_CELL, MAX_CELL)
-    about = args.get("save")
-    if about is not None:
-        if not isinstance(about, str) or not about.strip():
-            raise ValueError("save must be one short sentence saying what the rows are.")
-        about = about.strip()[:300]
-    sql, toks = check(args.get("sql"))
+    sql, _ = check(args.get("sql"))
 
     sub = getattr(ctx, "sub", None)
     if not isinstance(sub, str) or not SUB_RE.match(sub):
         raise RuntimeError(f"ctx.sub is not a subreddit name: {sub!r}")
-    # One read of ctx.sets, a snapshot the loop takes under its lock: other
-    # calls of this round may be saving sets meanwhile.
-    saved = dict(getattr(ctx, "sets", None) or {})
-    sets = referenced_sets(saved, toks)
-    set_names = [str(getattr(rs, "name", "")) for rs in saved.values()]
-    cte_text, cte_params = set_ctes(sets)
-    probe_text, probe_params = set_ctes(sets, empty=True)
 
     url = os.environ.get(DATABASE_URL_ENV)
     if not url:
@@ -933,22 +788,15 @@ def run(ctx, args):
         raise ValueError("Too little time is left in this round to run a query; answer with what "
                          "you have, or run it next round.")
 
-    # The sets the query binds are what this call reads, for the trace's
-    # data flow (the loop's Call.note_read; a test's plain ctx has none).
-    noted = getattr(ctx, "note_read", None)
-    if callable(noted) and sets:
-        noted([str(getattr(rs, "name", "")) for rs in sets])
     conn = _connect(url, stop)
     try:
         cur = conn.cursor()
         _setup(cur, sub, stop)
-        probe_cte = cur.mogrify(probe_text, probe_params).decode() if probe_text else ""
-        cte = cur.mogrify(cte_text, cte_params).decode() if cte_text else ""
 
         # The shape first: column names and types, with nothing executed
-        # (LIMIT 0 stops before the first row is read) and the sets empty.
-        head = f"set local statement_timeout = {_remaining_ms(stop)};\n{probe_cte}select * from (\n"
-        _execute(cur, head + sql + "\n) as q limit 0", sql, len(head), set_names)
+        # (LIMIT 0 stops before the first row is read).
+        head = f"set local statement_timeout = {_remaining_ms(stop)};\nselect * from (\n"
+        _execute(cur, head + sql + "\n) as q limit 0", sql, len(head))
         description = cur.description or ()
         if not description:
             raise ValueError("The query returns no columns.")
@@ -957,17 +805,15 @@ def run(ctx, args):
                              f"{MAX_COLUMNS}.")
         names = [d.name for d in description]
 
-        cell_cap = (max(max_cell, SAVE_CELL) if about else max_cell) + 1
-        plan = column_plan(description, cell_cap)
+        plan = column_plan(description, max_cell + 1)
         kinds = [p[0] for p in plan]
         flags = [(k, p[3]) for k, p in enumerate(plan) if p[3]]
-        target = SAVE_ROWS if about else max_rows
         aliases = ", ".join(f"c{k}" for k in range(len(plan)))
         select = ", ".join([p[1] for p in plan] + [f for _, f in flags])
         declare = (f"set local statement_timeout = {_remaining_ms(stop)};\n"
-                   f"declare ask_q no scroll cursor for {cte}select {select} from (\n")
-        _execute(cur, declare + sql + f"\n) as q({aliases}) limit {target + 1}",
-                 sql, len(declare), set_names)
+                   f"declare ask_q no scroll cursor for select {select} from (\n")
+        _execute(cur, declare + sql + f"\n) as q({aliases}) limit {max_rows + 1}",
+                 sql, len(declare))
 
         # Fetched in batches until every row is in (the cursor runs dry),
         # max_rows + 1 are (one is known to be beyond), or the rows' size
@@ -975,14 +821,13 @@ def run(ctx, args):
         # batch is sized so it cannot bring back much more than
         # FETCH_BUDGET characters, and each FETCH gets only the time left.
         per_row = sum(p[2] for p in plan) + 4 * len(plan)
-        budget = SAVE_BUDGET if about else max_chars
-        batch = max(1, min(500, FETCH_BUDGET // per_row, max(10, budget // per_row + 1)))
+        batch = max(1, min(500, FETCH_BUDGET // per_row, max(10, max_chars // per_row + 1)))
         width = len(plan)
-        rows, size, over_budget = [], 0, False
-        while len(rows) < target + 1:
-            want = min(batch, target + 1 - len(rows))
+        rows, size = [], 0
+        while len(rows) < max_rows + 1:
+            want = min(batch, max_rows + 1 - len(rows))
             _execute(cur, f"set local statement_timeout = {_remaining_ms(stop)};"
-                          f" fetch forward {want} from ask_q", sql, 0, set_names)
+                          f" fetch forward {want} from ask_q", sql, 0)
             got = cur.fetchall()
             for row in got:
                 for j, (k, _) in enumerate(flags):
@@ -993,69 +838,19 @@ def run(ctx, args):
                             "json_agg to build it, or to_jsonb(column) to convert it.")
                 data = row[:width]
                 rows.append(data)
-                size += _size(display_row(data, kinds, SAVE_CELL if about else max_cell)[0]) + 2
+                size += _size(display_row(data, kinds, max_cell)[0]) + 2
             if len(got) < want:
                 break                                  # the cursor ran dry: every row is in
-            if size > budget:
-                over_budget = True
+            if size > max_chars:
                 break
     except psycopg2.Error as exc:
         # Only what did not carry the model's SQL gets here (_execute maps
-        # its own): the per-call settings, building the set literals, a
-        # connection that died between statements.
+        # its own): the per-call settings, a connection that died between
+        # statements.
         raise _infrastructure_error(exc) from exc
     finally:
         _close(conn)
 
-    reply = shape(names, kinds, rows, max_rows, max_chars, max_cell, saving=bool(about))
-    if about:
-        _save(ctx, reply, names, kinds, rows, over_budget, about)
+    reply = shape(names, kinds, rows, max_rows, max_chars, max_cell)
     reply["ms"] = int((time.monotonic() - started) * 1000)
     return reply
-
-
-def _save(ctx, reply, names, kinds, rows, over_budget, about):
-    """Keep the full result as a set, if every column can be one, and say in
-    the reply which set it became or why it could not."""
-    def refuse(why):
-        reply["notes"].append(f"Not saved: {why}")
-
-    if over_budget:
-        return refuse("the result is too large to save; save ids and numbers, not long text.")
-    if len(set(names)) != len(names) or not all(NAME_RE.match(n) for n in names):
-        return refuse("every column needs a distinct lower-case name; add AS to each.")
-    types = [SAVE_TYPES.get(k) for k in kinds]
-    if None in types:
-        bad = [n for n, t in zip(names, types) if t is None]
-        return refuse(f"columns {', '.join(bad)} have a type a set cannot hold; cast them to text.")
-    out = []
-    for row in rows[:SAVE_ROWS]:
-        values = []
-        for value, typ in zip(row, types):
-            if value is None:
-                pass
-            elif typ == "text":
-                if not isinstance(value, str):
-                    value = value.isoformat() if isinstance(value, date) else str(value)
-                if len(value) > SAVE_CELL:
-                    return refuse(f"a text cell is over {SAVE_CELL:,} characters; save ids and "
-                                  "read the text with the read tool.")
-            elif typ == "text[]":
-                if len(value) > ARRAY_CAP or any(v is not None and len(v) > SAVE_CELL for v in value):
-                    return refuse(f"an array cell has over {ARRAY_CAP} items or a long item.")
-            elif typ == "float8":
-                if isinstance(value, str):
-                    if len(value) > NUMERIC_CHARS:
-                        return refuse("a number is too long to save exactly; cast it to text.")
-                    value = float(Decimal(value))
-                else:
-                    value = float(value)
-            elif typ == "timestamptz" and value.tzinfo is None:
-                value = value.replace(tzinfo=timezone.utc)
-            values.append(value)
-        out.append(tuple(values))
-    name = ctx.save_set(list(zip(names, types)), out, about)
-    reply["saved_set"] = name
-    reply["saved_rows"] = len(out)
-    if len(rows) > SAVE_ROWS:
-        reply["notes"].append(f"Saved the first {SAVE_ROWS:,} rows as {name}; the query had more.")

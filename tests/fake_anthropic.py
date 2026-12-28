@@ -17,6 +17,7 @@ for Ask's loop.
 import datetime as dt
 import itertools
 import json
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
@@ -74,7 +75,7 @@ def error(status, kind, msg="nope"):
 
 # -- tool use (Ask's loop): a scripted conversation of tool calls and answers
 
-ASK_MODEL = "claude-sonnet-5-5"
+ASK_MODEL = "claude-sonnet-5-6"
 ASK_USAGE = {"input_tokens": 300, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 5000,
              "output_tokens": 400}
 _ids = itertools.count(1)
@@ -99,21 +100,24 @@ def turn(*blocks, stop=None, usage=None, model=ASK_MODEL):
 
 
 def tool_results(params):
-    """The tool_result blocks of the request's last user message, in order,
-    each as {"tool_use_id", "content", "is_error"} with JSON content parsed."""
+    """The replies of the last round as the request hands them over: text in
+    the reader's own message, "<name>, asked: arguments, reply, </name>"
+    (loop._hand_over). In order, each as {"tool", "asked", "content",
+    "is_error"} with JSON content parsed."""
     users = [m for m in params["messages"] if m["role"] == "user"]
     content = users[-1]["content"] if users else []
+    texts = [b["text"] for b in content if ">\nasked: " in b["text"]] if isinstance(content, list) else []
     out = []
-    for b in content if isinstance(content, list) else []:
-        if b.get("type") != "tool_result":
-            continue
-        body = b.get("content")
+    for name, failed, asked, body in HANDED.findall(texts[-1]) if texts else []:
         try:
             body = json.loads(body)
-        except (TypeError, ValueError):
+        except ValueError:
             pass
-        out.append({"tool_use_id": b["tool_use_id"], "content": body, "is_error": bool(b.get("is_error"))})
+        out.append({"tool": name, "asked": json.loads(asked), "content": body, "is_error": bool(failed)})
     return out
+
+
+HANDED = re.compile(r"^<(\w+)( failed)?>\nasked: ([^\n]*)\n(.*?)\n</\1>$", re.M | re.S)
 
 
 class Script:
@@ -303,7 +307,8 @@ class FakeAnthropic:
 
         self.server = Server(("127.0.0.1", 0), H)
         self.base_url = f"http://127.0.0.1:{self.server.server_port}"
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        # A short poll: leaving waits for one, and most tests start a server each.
+        threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
         return self
 
     def __exit__(self, *exc):

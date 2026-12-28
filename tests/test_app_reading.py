@@ -171,6 +171,13 @@ class Reading(unittest.TestCase):
         for q in ("italian west vlg", "italian w village", "italian west vilage"):
             self.assertIn(("area", "West Village"), named(read(q).include), q)
 
+    def test_a_common_word_is_no_slip_for_a_street(self):
+        """"Which places in chicago have lines" names no Chicago Ave."""
+        with mock.patch.dict(LX.areas, {"chicago ave": "chicago ave"}):
+            said = "places in chicago have lines".split()
+            self.assertEqual(reading._area_slips(said, LX), (said, []))
+            self.assertEqual(reading._area_slips("thai chicago avr".split(), LX), (["thai", "chicago", "ave"], [("avr", "ave")]))
+
     def test_what_a_name_among_other_words_is_there_for(self):
         for q in ("ippudo is always packed, what else", "a sibling of ippudo", "ippudo but i can sit down", "next best thing after ippudo",
                   "is there an ippudo in astoria", "ippudo is my favorite. more like it"):

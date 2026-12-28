@@ -9,14 +9,16 @@
 .turn + .turn { padding-top: 28px; border-top: 1px solid var(--rim) }
 .asked { font-size: 20px; line-height: 27px; text-wrap: balance; overflow-wrap: anywhere }
 
-/* ---- What was looked up: a tick for each kind, and a dot for what is under way ---- */
+/* ---- What was looked up: a tick for each, and a dot for what is under way ---- */
 .steps {
   width: calc(100% + 16px); margin: 10px -8px 0; padding: 4px 8px; border: 0; border-radius: 10px; background: none; color: var(--muted);
   display: flex; align-items: flex-start; gap: 8px; font-size: 13px; font-weight: 500; line-height: 20px; letter-spacing: .002em; text-align: left; transition: background-color var(--move), color var(--move);
 }
 .steps:not(:disabled):hover { background: var(--wash); color: var(--ink) }
 .steps-l { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 10px }
-.step { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; animation: rise .36s var(--out) backwards }
+.step { max-width: 100%; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; animation: rise .36s var(--out) backwards }
+.step > span { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.step > :first-child { flex: none }
 .step.done svg.i { color: var(--pos) }
 .step.failed svg.i { color: var(--off) }
 .step-now { width: 13px; height: 13px; display: flex; align-items: center; justify-content: center }

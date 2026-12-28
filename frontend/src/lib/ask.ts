@@ -2,7 +2,7 @@
 // what a failure says, when the keyword results offer to ask instead, and
 // how a cited comment becomes the site's own comment card. Pure, so they
 // are tested on their own (frontend/tests/ask.test.ts).
-import type { AskCitation, AskEvent, AskMessage, AskResponse, AskStep, Mention, SearchResponse } from "../api/types";
+import type { AskCitation, AskEvent, AskLookup, AskMessage, AskResponse, AskStep, Mention, SearchResponse } from "../api/types";
 import { capwords } from "./format.ts";
 
 /** One question and what became of it. idle is a question on screen that
@@ -38,8 +38,8 @@ export interface AskProgress {
   text: string;
   /** Lookups that have come back, in order. */
   steps: AskStep[];
-  /** The tools of the lookups running now. */
-  looking: string[];
+  /** The lookups running now. */
+  looking: AskLookup[];
 }
 
 export const NO_PROGRESS: AskProgress = { round: 0, text: "", steps: [], looking: [] };
@@ -49,9 +49,11 @@ export const NO_PROGRESS: AskProgress = { round: 0, text: "", steps: [], looking
 export function progressWith(p: AskProgress, e: AskEvent): AskProgress {
   if (e.type === "round") return { ...p, round: e.n, text: "", looking: [] };
   if (e.type === "text") return { ...p, text: p.text + e.text };
-  if (e.type === "tools") return { ...p, text: "", looking: e.calls.map((c) => c.tool) };
+  if (e.type === "tools") return { ...p, text: "", looking: e.calls };
   return { ...p, steps: [...p.steps, ...e.steps], looking: [] };
 }
+
+const isArgs = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 const isStep = (s: unknown): s is AskStep => {
   const x = s as AskStep | null;
@@ -66,7 +68,7 @@ export function asEvent(v: unknown): AskEvent | null {
   if (e.type === "round" && typeof e.n === "number") return { type: "round", n: e.n };
   if (e.type === "text" && typeof e.text === "string") return { type: "text", text: e.text };
   if (e.type === "tools" && Array.isArray(e.calls)) {
-    return { type: "tools", calls: e.calls.filter((c) => c && typeof c.tool === "string").map((c) => ({ tool: c.tool as string })) };
+    return { type: "tools", calls: e.calls.filter((c) => c && typeof c.tool === "string").map((c) => ({ tool: c.tool as string, args: isArgs(c.args) ? c.args : {} })) };
   }
   if (e.type === "steps" && Array.isArray(e.steps)) return { type: "steps", steps: e.steps.filter(isStep) };
   return null;
@@ -93,11 +95,23 @@ export function sseSplit(buffer: string): { events: unknown[]; rest: string } {
   return { events, rest };
 }
 
-/** The words of an answer still being written, fit to draw: a marker or a
- *  bold that has begun and not yet closed is held back until it has, so the
- *  reader never watches "[c:t1_ab" being typed. */
+/** A link the model wrote where it should have cited, said in words: what the
+ *  server does to the finished answer (loop.unlink), so that nothing jumps
+ *  when it arrives. */
+function unlink(text: string): string {
+  return text.replace(/\[(?![cp]:)([^[\]\n]+)\]\(([^()\n]*)\)/g, (_, words: string, link: string) => {
+    const to = link.trim();
+    if (/^(?:c:)?t1_[0-9a-z]+(?:\s*,\s*(?:c:)?t1_[0-9a-z]+)*$/.test(to)) return `${words} [c:${to.replace(/c:/g, "")}]`;
+    if (to.startsWith("p:")) return `[${to}]`;
+    return /^(?:(?:https?:\/\/)?(?:www\.|old\.)?reddit\.com|#|$)/i.test(to) ? words : `${words} (${to})`;
+  });
+}
+
+/** The words of an answer still being written, fit to draw: a marker, a link
+ *  or a bold that has begun and not yet closed is held back until it has, so
+ *  the reader never watches "[c:t1_ab" being typed. */
 export function draftText(text: string): string {
-  let t = text.replace(/\[[^\]\n]*$/, "");
+  let t = unlink(text).replace(/\[[^\]\n]*(?:\]\([^()\n]*)?$/, "");
   const stars = t.match(/\*\*/g)?.length ?? 0;
   if (stars % 2) t = t.slice(0, t.lastIndexOf("**"));
   return t.replace(/\*$/, "");

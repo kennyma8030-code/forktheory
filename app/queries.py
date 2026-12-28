@@ -2146,7 +2146,7 @@ assert set(VOICE_SOURCES) == set(VOICE_FILTERS), "VOICE_SOURCES out of step with
 # CASE of rating_mentions in scoring.sql, in the same order (an avoid is
 # negative whatever else it says, a bare recommendation is not an opinion,
 # only a stated level is positive, negative or neutral). A copy, because SQL
-# in scoring.sql cannot be imported; tests/test_ask_place_read.py holds the
+# in scoring.sql cannot be imported; tests/test_app_rating.py holds the
 # two to one reading. Conditions over a mention `m`; callers pick a key.
 SAID = {
     "negative": "(coalesce(m.avoid, false) or (m.opinion = 'stated' and m.overall_level < 0))",

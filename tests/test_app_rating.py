@@ -191,6 +191,16 @@ class Rating(AppCase):
     def setUp(self):
         queries.forget_rating_ready()
 
+    def test_said_reads_a_mention_as_the_rating_does(self):
+        """queries.SAID restates scoring.sql's `said`, which cannot be
+        imported: the two have to agree on every mention the rating weighed."""
+        rows = self.q(f"""select r.said, {queries.SAID_SQL}
+                          from rating_mentions r join mentions m on m.id = r.mention_id""")
+        names = {"pos": "positive", "neg": "negative", "neutral": "neutral", "endorse": "recommendation", None: None}
+        self.assertLessEqual({"pos", "neg", "neutral", "endorse"}, {said for said, _ in rows})
+        for said, ours in rows:
+            self.assertEqual(ours, names[said])
+
     def test_counts(self):
         r = self.client.get("/api/restaurants/alpha").json()["rating"]
         self.assertEqual((r["pos"], r["neg"], r["neutral"], r["superlative"],

@@ -26,10 +26,9 @@ log = logging.getLogger("uvicorn.error")
 
 # The tools, in the order their definitions are sent. The order is part of
 # the cached prompt prefix, so it never changes from request to request.
-MODULES = ("search", "place", "read", "sql", "scan")
-# Ask is off without these; sql is the general fallback and may be absent,
-# and scan is a check the others can stand in for, slowly.
-REQUIRED = ("search", "place", "read")
+MODULES = ("find", "place", "comments", "sql")
+# Ask is off without these; sql is the general fallback and may be absent.
+REQUIRED = ("find", "place", "comments")
 REQUIRED_KEYS = ("name", "description", "input_schema")
 
 
@@ -39,16 +38,6 @@ class ToolUnavailable(RuntimeError):
     offering it for the rest of the request. Any other RuntimeError from a
     tool is taken as passing (a dropped connection, an unmapped driver
     error): an error the model may retry once."""
-
-
-class SearchUnavailable(Exception):
-    """Search was asked for meaning or thread queries and the embedding
-    provider would not embed them: it timed out, failed, or refused the key
-    or the account. The question ends here with one generic sentence
-    (loop.SEARCH_DOWN); the model is not told and asked to answer around it,
-    because an answer from keywords alone is silently worse than none. Not
-    a RuntimeError, so no tool's passing-fault handling can catch it. The
-    message is the real reason, for the log and the trace only."""
 
 
 class Registry:

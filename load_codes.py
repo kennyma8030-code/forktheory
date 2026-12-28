@@ -55,15 +55,16 @@ def _hashes(conn, ids):
         ([i.decode() for i in ids[a:a + 50_000]],))], np.int64)
 
 
-def load(conn, folder, sub, say=print):
-    """Code and store what the city's pack counts and has no code of. Returns
-    how many comments that was."""
-    want, codec, began = serving_search._comments(conn, sub), searchcodec.codec(), time.time()
+def load(conn, folder, sub, say=print, part="serve"):
+    """Code and store what one of the city's packs counts and has no code of:
+    "serve" is what the search box reads, "against" the comments that knock a
+    place, for Ask. Returns how many comments that was."""
+    want, codec, began = serving_search._comments(conn, sub, part), searchcodec.codec(), time.time()
     if want is None:
         raise SystemExit(f"{sub} has no pack yet: run serving_search.py first")
     ids, vectors = _open(folder, sub)
     hashes = _hashes(conn, ids)
-    todo = np.flatnonzero(np.isin(hashes, want[0]) & ~np.isin(hashes, serving_search.coded(conn, sub, codec)))
+    todo = np.flatnonzero(np.isin(hashes, want[0]) & ~np.isin(hashes, serving_search.coded(conn, sub, codec, part)))
     todo = todo[np.unique(hashes[todo], return_index=True)[1]]
     todo.sort()
     for a in range(0, len(todo), BLOCK):
@@ -74,8 +75,8 @@ def load(conn, folder, sub, say=print):
             if not (np.abs(np.linalg.norm(v, axis=1) - 1) < .01).all():
                 raise SystemExit(f"{sub}: a vector near row {rows[b]} is not of unit length")
             codes.append(codec.encode(v))
-        serving_search._append(conn, sub, codec, hashes[rows], np.vstack(codes))
-        say(f"  {sub}: {min(a + BLOCK, len(todo)):,} of {len(todo):,} ({time.time() - began:.0f}s)")
+        serving_search._append(conn, sub, codec, hashes[rows], np.vstack(codes), part)
+        say(f"  {sub} {part}: {min(a + BLOCK, len(todo)):,} of {len(todo):,} ({time.time() - began:.0f}s)")
     return len(todo)
 
 
@@ -90,14 +91,14 @@ def main():
     subs = subreddits.parse(args.only, there) if args.only else [s for s in there if s != subreddits.HOME]
     conn = db.connect()
     if args.status:
-        for sub in subs:
-            want = serving_search._comments(conn, sub)
-            print(f"  {sub}: {len(_open(args.folder, sub)[0]):,} vectors, "
+        for sub, part in ((s, p) for s in subs for p in serving_search.PARTS):
+            want = serving_search._comments(conn, sub, part)
+            print(f"  {sub} {part}: {len(_open(args.folder, sub)[0]):,} vectors, "
                   f"{'no pack' if want is None else format(len(want[0]), ',') + ' comments count'}, "
-                  f"{len(serving_search.coded(conn, sub, searchcodec.codec())):,} have a code")
+                  f"{len(serving_search.coded(conn, sub, searchcodec.codec(), part)):,} have a code")
         return
-    for sub in subs:
-        print(f"  {sub}: {load(conn, args.folder, sub):,} comments coded", flush=True)
+    for sub, part in ((s, p) for s in subs for p in serving_search.PARTS):
+        print(f"  {sub} {part}: {load(conn, args.folder, sub, part=part):,} comments coded", flush=True)
 
 
 if __name__ == "__main__":

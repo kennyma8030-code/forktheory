@@ -1,9 +1,10 @@
 // How an Ask answer is laid out: which of its paragraphs and list items are
 // about one restaurant, and so are drawn as its card, and what is said of the
 // lookups behind it. Pure, so it is tested on its own (frontend/tests).
-import type { AskStep } from "../api/types";
+import type { AskLookup, AskStep } from "../api/types";
 import type { AskProgress } from "./ask.ts";
 import type { Block, Inline } from "./askMarkup.ts";
+import { capwords, clip } from "./format.ts";
 
 /** One stretch of an answer, in order. `item` is a list item that is about no
  *  one restaurant. A pick's words leave out its name where the card over
@@ -76,31 +77,57 @@ export interface Look {
   state: "now" | "done" | "failed";
 }
 
-const KIND: Record<string, [string, string]> = {
-  search: ["search", "Searching comments"], place: ["place", "Checking places"], scan: ["place", "Checking places"],
-  read: ["read", "Reading in full"], sql: ["sql", "Counting"],
-};
-const kindOf = (tool: string): [string, string] => KIND[tool] ?? [tool, "Looking further"];
+/** The longest a lookup's own words run in its line. */
+const SAID = 60;
 
-/** The kinds of lookup an answer took, each once and in the order it first
- *  came: under way, done, or failed every time it was tried. */
-export function looks(steps: Pick<AskStep, "tool" | "error">[], looking: string[] = []): Look[] {
+const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const texts = (v: unknown): string[] => (Array.isArray(v) ? v : [v]).map(text).filter(Boolean);
+
+/** What a lookup is after, in plain words from what it was asked with. A
+ *  place is given by key or by name; `nameOf` says how the site writes it.
+ *  The model sends any JSON, so an argument of another type is left out. */
+export function lookLabel({ tool, args: given }: AskLookup, nameOf: (key: string) => string = capwords): string {
+  // An old answer kept in the tab, or a call the model wrote badly, may have none.
+  const args = given ?? {};
+  const said = (before: string, words: string, bare: string) => (words ? `${before} ${clip(words.replace(/\s+/g, " "), SAID).head}` : bare);
+  const places = texts(args.places).map(nameOf).join(", ");
+  switch (tool) {
+    case "find":
+      // With places it checks those for something, and looks for no others.
+      if (places) return said("Checking", places, "");
+      return said("Looking for places:", text(args.query) || [...texts(args.cuisine), ...texts(args.area), ...texts(args.check)].join(", "), "Looking for places");
+    case "place":
+      return said("Checking", places, "Checking places");
+    case "comments": {
+      const about = [...texts(args.about), ...texts(args.words)].join(", "), place = text(args.place) && nameOf(text(args.place));
+      return said("Reading comments on", about && place ? `${place}: ${about}` : about || place, texts(args.ids).length ? "Reading comments in full" : "Reading comments");
+    }
+    case "sql":
+      return "Counting";
+    default:
+      return "Looking further";
+  }
+}
+
+/** The lookups an answer took, those that read the same said once, in the
+ *  order they first came: under way, done, or failed every time it was tried. */
+export function looks(steps: (AskLookup & Pick<AskStep, "error">)[], looking: AskLookup[] = [], nameOf?: (key: string) => string): Look[] {
   const out = new Map<string, Look>();
   for (const s of steps) {
-    const [id, label] = kindOf(s.tool), had = out.get(id);
-    out.set(id, { id, label, state: s.error && had?.state !== "done" ? "failed" : "done" });
+    const label = lookLabel(s, nameOf), had = out.get(label);
+    out.set(label, { id: label, label, state: s.error && had?.state !== "done" ? "failed" : "done" });
   }
-  for (const tool of looking) {
-    const [id, label] = kindOf(tool);
-    out.set(id, { id, label, state: "now" });
+  for (const l of looking) {
+    const label = lookLabel(l, nameOf);
+    out.set(label, { id: label, label, state: "now" });
   }
   return [...out.values()];
 }
 
 /** The same while an answer is still coming: whatever the model is doing
  *  between lookups is the last of them. */
-export function looksNow(p: AskProgress | undefined): Look[] {
-  const seen = looks(p?.steps ?? [], p?.looking);
+export function looksNow(p: AskProgress | undefined, nameOf?: (key: string) => string): Look[] {
+  const seen = looks(p?.steps ?? [], p?.looking, nameOf);
   if (p?.looking.length) return seen;
   return [...seen, { id: "self", label: p?.text ? "Writing" : "Thinking", state: "now" }];
 }

@@ -1,8 +1,7 @@
 // The rules behind ?dev=1's flow view of one Ask (components/ask/AskFlow.tsx):
 // how numbers are written, where a bar sits on the timeline, how an SQL
-// query is broken into lines, which earlier call made a set a call uses, and
-// each tool's request in plain words. Pure, so they are tested on their own
-// (frontend/tests/askFlow.test.ts).
+// query is broken into lines, and a call's request in plain words. Pure, so
+// they are tested on their own (frontend/tests/askFlow.test.ts).
 import type { AskCallStatus, AskTokens, AskTrace, AskTraceCall, AskTraceTurn, AskTraceWave } from "../api/types";
 
 // ---- Reading a trace safely ----
@@ -38,8 +37,6 @@ function asCall(c: Record<string, unknown>, i: number): AskTraceCall {
     id: typeof c.id === "string" && c.id ? c.id : `call-${i}`,
     tool: typeof c.tool === "string" && c.tool ? c.tool : "unknown",
     args: c.args, at: n0(c.at), ms: n0(c.ms), status, summary: sOrNull(c.summary), chars: nOrNull(c.chars),
-    saved: listOf(c.saved).filter((s) => typeof s.name === "string").map((s) => ({ name: s.name as string, rows: nOrNull(s.rows) })),
-    uses: listOf(c.uses).filter((u) => typeof u.name === "string").map((u) => ({ name: u.name as string, by: sOrNull(u.by) })),
   };
   if (typeof c.message === "string") out.message = c.message;
   if (c.cut_for_model === true) out.cut_for_model = true;
@@ -73,7 +70,9 @@ export function asTrace(v: unknown): AskTrace | null {
       effort: sOrNull(s.effort), thinking: sOrNull(s.thinking), outcome: sOrNull(s.outcome), stopped: sOrNull(s.stopped),
       daily_cap: sOrNull(s.daily_cap),
     },
-    waves: listOf(t.waves).map((w, k) => ({ n: n0(w.n) || k + 1, model: asTurn(w.model), calls: listOf(w.calls).map((x) => asCall(x, i++)) })),
+    waves: listOf(t.waves).map((w, k) => ({
+      n: nOrNull(w.n) ?? k + 1, model: w.n === 0 ? null : asTurn(w.model), calls: listOf(w.calls).map((x) => asCall(x, i++)),
+    })),
     citations: { kept: refs(c.kept).map(({ kind, id }) => ({ kind, id })), removed: refs(c.removed), lookup_failed: c.lookup_failed === true },
     notes: Array.isArray(t.notes) ? t.notes.map(String) : [],
     left_out: listOf(t.left_out).map((x) => ({ tool: String(x.tool ?? ""), why: String(x.why ?? "") })),
@@ -175,7 +174,7 @@ export function facts(t: AskTrace): Fact[] {
   const cached = pct(k.cache_read, input);
   return [
     { label: "Time", value: fmtMs(s.ms), sub: `model ${fmtMs(s.model_ms)}, tools ${fmtMs(s.tool_ms)}` },
-    { label: "Cost", value: fmtUsd(s.usd), sub: s.embedding_usd > 0 ? `${fmtUsd(s.embedding_usd)} of it by tools (embedding, scan)` : "" },
+    { label: "Cost", value: fmtUsd(s.usd), sub: s.embedding_usd > 0 ? `${fmtUsd(s.embedding_usd)} of it by tools (embedding)` : "" },
     { label: "Rounds", value: fmtInt(s.rounds), sub: s.model ? `${s.model}${s.effort ? `, ${s.effort}` : ""}` : "" },
     { label: "Tool calls", value: fmtInt(s.tool_calls), sub: s.failed_calls ? `${fmtInt(s.failed_calls)} did not succeed` : "" },
     {
@@ -209,7 +208,7 @@ export const MIN_BAR = 0.6;
 export function axisOf(t: AskTrace): number {
   let end = t.totals.ms || 0;
   for (const w of t.waves) {
-    end = Math.max(end, w.model.at + w.model.ms);
+    if (w.model) end = Math.max(end, w.model.at + w.model.ms);
     for (const c of w.calls) end = Math.max(end, c.at + c.ms);
   }
   return Math.max(1, end);
@@ -255,6 +254,10 @@ export interface Timeline {
   waves: { n: number; rows: TimelineRow[] }[];
 }
 
+/** What a wave is called: the lookups made before the first model turn are
+ *  the server's own, and no wave of the model's. */
+export const waveName = (n: number) => (n === 0 ? "First look" : `Wave ${n}`);
+
 /** One row per model turn and per tool call, grouped by wave, on one axis. */
 export function timeline(t: AskTrace): Timeline {
   const axis = axisOf(t);
@@ -264,10 +267,10 @@ export function timeline(t: AskTrace): Timeline {
     waves: t.waves.map((w) => ({
       n: w.n,
       rows: [
-        {
+        ...(w.model ? [{
           key: `m${w.n}`, kind: "model" as const, label: w.model.final ? "Model, final" : "Model", at: w.model.at,
           ms: w.model.ms, usd: w.model.usd, status: null, callId: null, bar: barOf(w.model.at, w.model.ms, axis),
-        },
+        }] : []),
         ...w.calls.map((c) => ({
           key: c.id, kind: "tool" as const, label: callName(t, c.id), at: c.at, ms: c.ms, usd: null, status: c.status,
           callId: c.id, bar: barOf(c.at, c.ms, axis),
@@ -347,21 +350,10 @@ export function formatSql(sql: string): string {
   return out;
 }
 
-// ---- Data flowing from call to call ----
+// ---- Naming a call ----
 
 /** The element id a call's detail is drawn under, to scroll to it. */
 export const callAnchor = (id: string) => `ask-flow-${id.replace(/[^A-Za-z0-9_-]/g, "_")}`;
-
-export interface Located {
-  call: AskTraceCall;
-  wave: number;
-}
-
-export function callsById(t: AskTrace): Map<string, Located> {
-  const m = new Map<string, Located>();
-  for (const w of t.waves) for (const c of w.calls) m.set(c.id, { call: c, wave: w.n });
-  return m;
-}
 
 /** A call's short name: its tool, and its place among the wave's calls of
  *  that tool when there are two or more ("sql 2"). */
@@ -375,143 +367,15 @@ export function callName(t: AskTrace, id: string): string {
   return id;
 }
 
-/** How a link names a call: its short name and its wave ("sql 2 in wave 2"). */
-export function callLabel(t: AskTrace, id: string): string {
-  const w = t.waves.find((x) => x.calls.some((c) => c.id === id));
-  return w ? `${callName(t, id)} in wave ${w.n}` : id;
-}
-
-/** A set a call reads, with the earlier call that saved it. */
-export interface SetLink {
-  name: string;
-  /** The id of the call that saved it, when the trace knows it. */
-  by: string | null;
-  tool: string | null;
-  wave: number | null;
-  rows: number | null;
-}
-
-/** The sets `call` uses, each tied to the call that made it. A maker the
- *  trace does not hold (it should) is still named, without a place to go. */
-export function setLinks(t: AskTrace, call: AskTraceCall): SetLink[] {
-  const all = callsById(t);
-  return (call.uses ?? []).map((u) => {
-    const maker = u.by ? all.get(u.by) : undefined;
-    const saved = maker?.call.saved.find((s) => s.name === u.name);
-    return { name: u.name, by: u.by, tool: maker?.call.tool ?? null, wave: maker?.wave ?? null, rows: saved?.rows ?? null };
-  });
-}
-
-/** The later calls that use the set `name`, in order. */
-export function usersOf(t: AskTrace, name: string): Located[] {
-  const out: Located[] = [];
-  for (const w of t.waves) for (const c of w.calls) if ((c.uses ?? []).some((u) => u.name === name)) out.push({ call: c, wave: w.n });
-  return out;
-}
-
 // ---- Each tool's request and reply ----
 
 /** Whether a value is a plain object (not an array, not null). */
 export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-/** A call's arguments as an object: the model sends any JSON value, and
- *  one that is not an object has no fields to read. */
-const fields = (v: unknown): Record<string, unknown> => (isObj(v) ? v : {});
-const str = (v: unknown) => (typeof v === "string" ? v : null);
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
-export interface QueryLine {
-  id: string;
-  kind: string;
-  text: string;
-  hits: number | null;
-  inSet: number | null;
-  status: string;
-  note: string | null;
-}
-
-const KINDS: [string, string, string][] = [["queries", "meaning", "m"], ["keywords", "keyword", "k"], ["thread_queries", "thread", "t"]];
-
-/** search's queries, one line each: the kind, the words, what each found
- *  and how much of it is in the saved set. From the reply where there is
- *  one; from the arguments alone, counts unknown, where the call failed. */
-export function searchQueries(call: AskTraceCall): QueryLine[] {
-  const args = fields(call.args);
-  const texts = new Map<string, [string, string]>();
-  for (const [field, kind, prefix] of KINDS) strings(args[field]).forEach((q, i) => texts.set(`${prefix}${i + 1}`, [kind, q]));
-  const reply = isObj(call.reply) ? call.reply : null;
-  const lines = reply && Array.isArray(reply.queries) ? reply.queries.filter(isObj) : null;
-  if (!lines) {
-    return [...texts].map(([id, [kind, text]]) => ({ id, kind, text, hits: null, inSet: null, status: call.status === "ok" ? "" : "not run", note: null }));
-  }
-  const set = isObj(reply!.set) ? reply!.set : null;
-  const whole = set ? set.truncated !== true : true;
-  return lines.map((q) => {
-    const id = str(q.id) ?? "";
-    const known = texts.get(id);
-    const hits = num(q.comments);
-    return {
-      id,
-      kind: str(q.type) ?? known?.[0] ?? "",
-      text: str(q.q) ?? known?.[1] ?? "",
-      hits,
-      inSet: num(q.in_set) ?? (whole ? hits : null),
-      status: str(q.status) ?? "",
-      note: str(q.why) ?? (q.capped === true ? "capped" : null),
-    };
-  });
-}
-
 const humanize = (k: string) => k.replace(/_/g, " ");
 const listWords = (v: unknown) => (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(", ") : String(v));
-
-/** search's filters, each in plain words. */
-export function searchFilters(given: unknown): string[] {
-  const args = fields(given);
-  const out: string[] = [];
-  if (num(args.months) !== null) out.push(`the last ${plural(num(args.months)!, "month")}`);
-  if (str(args.since)) out.push(`since ${args.since}`);
-  if (str(args.until)) out.push(`until ${args.until}`);
-  if (num(args.min_upvotes) !== null) out.push(`at least ${plural(num(args.min_upvotes)!, "upvote")}`);
-  for (const k of ["area", "cuisine", "restaurants"]) if (args[k] !== undefined && args[k] !== null) out.push(`${humanize(k)}: ${listWords(args[k])}`);
-  if (Array.isArray(args.stances)) out.push(`stances: ${listWords(args.stances)}`);
-  if (args.firsthand === true) out.push("first-hand only");
-  if (str(args.within_set)) out.push(`within ${args.within_set}`);
-  return out;
-}
-
-/** How search was asked to group and page its preview, in words. */
-export function searchGrouping(given: unknown): string {
-  const args = fields(given);
-  const parts: string[] = [];
-  const by = str(args.group_by);
-  parts.push(by && by !== "none" ? `grouped by ${by}` : "not grouped");
-  if (str(args.sort)) parts.push(`sorted by ${args.sort}`);
-  if (num(args.min_people) !== null) parts.push(`at least ${plural(num(args.min_people)!, "person", "people")}`);
-  if (num(args.limit) !== null) parts.push(`${fmtInt(num(args.limit)!)} shown`);
-  if (num(args.offset)) parts.push(`from ${fmtInt(num(args.offset)!)}`);
-  if (num(args.per_query) !== null) parts.push(`${fmtInt(num(args.per_query)!)} per query`);
-  const first = parts[0];
-  return first[0].toUpperCase() + first.slice(1) + (parts.length > 1 ? `, ${parts.slice(1).join(", ")}` : "");
-}
-
-export interface SavedSet {
-  name: string;
-  rows: number | null;
-  columns: string[];
-  truncated: boolean;
-}
-
-/** The set a search or place reply says it saved. */
-export function replySet(reply: unknown): SavedSet | null {
-  if (!isObj(reply)) return null;
-  const s = reply.set;
-  if (isObj(s) && str(s.name)) {
-    return { name: s.name as string, rows: num(s.rows), columns: strings(s.columns), truncated: s.truncated === true || s.truncated_at !== undefined };
-  }
-  if (str(reply.saved_set)) return { name: reply.saved_set as string, rows: num(reply.saved_rows), columns: [], truncated: false };
-  return null;
-}
 
 export interface Table {
   columns: string[];
@@ -525,21 +389,6 @@ export function tableOf(v: unknown): Table | null {
   const columns = v.columns.map((c) => (Array.isArray(c) ? String(c[0]) : isObj(c) ? String(c.name ?? "") : String(c)));
   const rows = v.rows.map((r) => (Array.isArray(r) ? r : isObj(r) ? columns.map((c) => r[c]) : [r]));
   return { columns, rows };
-}
-
-const flat = (x: unknown) => x === null || typeof x !== "object" || (Array.isArray(x) && x.every((y) => y === null || typeof y !== "object"));
-
-/** A list of like, flat objects as a table, its columns in first-seen
- *  order. Null unless every item is an object whose values are plain (or
- *  lists of plain values) and they have at most `most` keys between them:
- *  past that, the items one by one read better than a table of JSON. */
-export function objectsTable(v: unknown, most = 10): Table | null {
-  if (!Array.isArray(v) || !v.length || !v.every(isObj)) return null;
-  if (!(v as Record<string, unknown>[]).every((o) => Object.values(o).every(flat))) return null;
-  const columns: string[] = [];
-  for (const o of v as Record<string, unknown>[]) for (const k of Object.keys(o)) if (!columns.includes(k)) columns.push(k);
-  if (columns.length > most) return null;
-  return { columns, rows: (v as Record<string, unknown>[]).map((o) => columns.map((c) => o[c])) };
 }
 
 // The names of fields that count things. Only these get thousands
@@ -564,7 +413,7 @@ export function cellText(v: unknown, column?: string): string {
 
 /** sql's reply as what the reader needs: the table, how many rows, and what
  *  was cut on the way to the model. */
-export function sqlResult(reply: unknown): { table: Table | null; rowCount: number | null; more: boolean; trimmed: number; notes: string[]; saved: SavedSet | null } {
+export function sqlResult(reply: unknown): { table: Table | null; rowCount: number | null; more: boolean; trimmed: number; notes: string[] } {
   const r = isObj(reply) ? reply : {};
   return {
     table: tableOf(r),
@@ -572,38 +421,16 @@ export function sqlResult(reply: unknown): { table: Table | null; rowCount: numb
     more: r.more_rows === true,
     trimmed: num(r.cells_trimmed) ?? 0,
     notes: strings(r.notes),
-    saved: replySet(r),
   };
 }
 
-/** The other arguments of a call, as "name: value" in plain words, leaving
- *  out the ones the view already shows. */
+/** A call's arguments, as "name: value" in plain words, leaving out the ones
+ *  the view already shows. */
 export function otherArgs(given: unknown, shown: string[]): string[] {
   if (!isObj(given)) return given === undefined ? [] : [`Arguments: ${JSON.stringify(given)}, not an object`];
   return Object.entries(given)
     .filter(([k]) => !shown.includes(k))
     .map(([k, v]) => `${humanize(k)}: ${isObj(v) ? JSON.stringify(v) : listWords(v)}`);
-}
-
-/** place's request in words: which places, which sections, which comments. */
-export function placeRequest(given: unknown): string[] {
-  if (!isObj(given)) return otherArgs(given, []);
-  const args = given;
-  const out = [`Places: ${listWords(args.places ?? [])}`];
-  if (Array.isArray(args.include)) out.push(`Sections: ${listWords(args.include)}`);
-  if (isObj(args.comments)) out.push(`Comments: ${otherArgs(args.comments, []).join("; ") || "the defaults"}`);
-  return out.concat(otherArgs(args, ["places", "include", "comments"]));
-}
-
-/** read's request in words: how many of which ids, and how. */
-export function readRequest(given: unknown): string[] {
-  if (!isObj(given)) return otherArgs(given, []);
-  const args = given;
-  const ids = strings(args.ids);
-  const comments = ids.filter((i) => i.startsWith("t1_")).length;
-  const threads = ids.filter((i) => i.startsWith("t3_")).length;
-  const what = [comments && plural(comments, "comment"), threads && plural(threads, "thread")].filter(Boolean).join(" and ");
-  return [`Read ${what || plural(ids.length, "id")}: ${ids.join(", ")}`, ...otherArgs(args, ["ids"])];
 }
 
 /** JSON for reading: anything that fits in `width` characters on its line
@@ -620,14 +447,4 @@ export function prettyJson(v: unknown, width = 88, indent = ""): string {
   const entries = Object.entries(v as Record<string, unknown>);
   if (!entries.length) return "{}";
   return `{\n${entries.map(([k, x]) => `${inner}${JSON.stringify(k)}: ${prettyJson(x, width - k.length - 4, inner)}`).join(",\n")}\n${indent}}`;
-}
-
-// ---- Text ----
-
-/** The first `n` characters of `text`, ended at a word, and whether more. */
-export function clip(text: string, n: number): { head: string; more: boolean } {
-  if (text.length <= n) return { head: text, more: false };
-  const cut = text.slice(0, n);
-  const space = cut.lastIndexOf(" ");
-  return { head: (space > n * 0.7 ? cut.slice(0, space) : cut).trimEnd() + "…", more: true };
 }

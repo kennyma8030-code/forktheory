@@ -382,24 +382,28 @@ test("server-sent events are split whole, and the unfinished one kept", () => {
 
 test("only events this build knows are taken", () => {
   assert.deepEqual(asEvent({ type: "round", n: 2 }), { type: "round", n: 2 });
-  assert.deepEqual(asEvent({ type: "tools", calls: [{ tool: "scan", args: { places: ["a"] } }, { nope: 1 }] }), { type: "tools", calls: [{ tool: "scan" }] });
-  const step = { tool: "search", args: {}, ms: 5, summary: "12 comments", error: false };
+  assert.deepEqual(asEvent({ type: "tools", calls: [{ tool: "place", args: { places: ["a"] } }, { tool: "sql", args: null }, { nope: 1 }] }),
+    { type: "tools", calls: [{ tool: "place", args: { places: ["a"] } }, { tool: "sql", args: {} }] });
+  const step = { tool: "find", args: {}, ms: 5, summary: "12 comments", error: false };
   assert.deepEqual(asEvent({ type: "steps", steps: [step, { tool: 1 }] }), { type: "steps", steps: [step] });
   for (const bad of [null, "text", { type: "text" }, { type: "round", n: "1" }, { type: "later" }, { type: "done", reply: {} }]) assert.equal(asEvent(bad), null);
 });
 
 test("progress follows the events, and a preamble is not the answer", () => {
-  const step = { tool: "search", args: {}, ms: 5, summary: "12 comments", error: false };
+  const step = { tool: "find", args: {}, ms: 5, summary: "12 comments", error: false };
   let p = NO_PROGRESS;
   for (const e of [
-    { type: "round", n: 1 }, { type: "text", text: "Let me look." }, { type: "tools", calls: [{ tool: "search" }, { tool: "scan" }] },
+    { type: "round", n: 1 }, { type: "text", text: "Let me look." }, { type: "tools", calls: [{ tool: "find", args: { query: "pastrami" } }, { tool: "sql", args: {} }] },
   ] as const) p = progressWith(p, e);
-  assert.deepEqual(p, { round: 1, text: "", steps: [], looking: ["search", "scan"] });
+  assert.deepEqual(p, { round: 1, text: "", steps: [], looking: [{ tool: "find", args: { query: "pastrami" } }, { tool: "sql", args: {} }] });
   p = progressWith(p, { type: "steps", steps: [step] });
   assert.deepEqual(p, { round: 1, text: "", steps: [step], looking: [] });
   p = progressWith(progressWith(p, { type: "round", n: 2 }), { type: "text", text: "Katz's " });
   p = progressWith(p, { type: "text", text: "is it." });
   assert.deepEqual(p, { round: 2, text: "Katz's is it.", steps: [step], looking: [] });
+  // The first look comes before any round.
+  const first = progressWith(NO_PROGRESS, { type: "tools", calls: [{ tool: "find", args: {} }] });
+  assert.deepEqual(progressWith(first, { type: "steps", steps: [step] }), { round: 0, text: "", steps: [step], looking: [] });
   assert.deepEqual(NO_PROGRESS, { round: 0, text: "", steps: [], looking: [] });
 });
 
@@ -409,6 +413,11 @@ test("a draft never shows a marker or a bold half written", () => {
   assert.equal(draftText("It is **very good** and **chea"), "It is **very good** and ");
   assert.equal(draftText("It is *"), "It is ");
   assert.equal(draftText("Done [c:t1_a]."), "Done [c:t1_a].");
+  // A link in place of a citation reads as the server will leave it.
+  assert.equal(draftText("They [sold in May](c:t1_a), so"), "They sold in May [c:t1_a], so");
+  assert.equal(draftText("They [sold in May](c:t1"), "They ");
+  assert.equal(draftText("See [the thread](https://www.reddit.com) or [the site](https://a.com)"), "See the thread or the site (https://a.com)");
+  assert.equal(draftText("Go to [p:thai diner] (May 2026)"), "Go to [p:thai diner] (May 2026)");
   // What is drawn from it: the place by name, the unchecked citation gone.
   const kids = resolve(inline(draftText("Go to [p:thai diner] [c:t1_a], then")), () => false);
   assert.deepEqual(kids.map((k) => k.t), ["text", "place", "text"]);

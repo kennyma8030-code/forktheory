@@ -678,8 +678,10 @@ def _area_slips(pieces, lx):
                     or lx.vocab.names.get(lx.name_key(phrase))):
                 continue
             near = [a for a in lx.areas if a[0] == phrase[0] and a.count(" ") == size - 1 and distance(phrase, a, 1) == 1]
-            if len(near) == 1:
-                fixed += [(a, b) for a, b in zip(run, near[0].split()) if a != b]
+            wrong = [(a, b) for a, b in zip(run, near[0].split()) if a != b] if len(near) == 1 else []
+            # "Which places in chicago have lines" names no Chicago Ave.
+            if wrong and not any(a in CHATTER for a, _ in wrong):
+                fixed += wrong
                 out[i:i + size] = near[0].split()
     return out, fixed
 
@@ -1585,13 +1587,8 @@ def _text(out, units, lx):
 BEHIND = {"America/New_York": 5, "America/Toronto": 5, "America/Chicago": 6, "America/Denver": 7, "America/Los_Angeles": 8}
 
 
-def clock(zone, utc=None):
-    """(weekday, "HH:MM") now in one of the cities, or None for another zone.
-    SEARCH_NOW ("4,20:00") fixes it, for scoring against judged answers."""
-    fixed = os.environ.get("SEARCH_NOW")
-    if fixed:
-        day, at = fixed.split(",")
-        return int(day), at
+def local(zone, utc=None):
+    """The date and time in one of the cities, or None for another zone."""
     if zone not in BEHIND:
         return None
     utc = utc or datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
@@ -1603,4 +1600,15 @@ def clock(zone, utc=None):
     end = november + datetime.timedelta(days=(6 - november.weekday()) % 7)
     if start <= local < end:
         local += datetime.timedelta(hours=1)
-    return local.weekday(), local.strftime("%H:%M")
+    return local
+
+
+def clock(zone, utc=None):
+    """(weekday, "HH:MM") now in one of the cities, or None for another zone.
+    SEARCH_NOW ("4,20:00") fixes it, for scoring against judged answers."""
+    fixed = os.environ.get("SEARCH_NOW")
+    if fixed:
+        day, at = fixed.split(",")
+        return int(day), at
+    now = local(zone, utc)
+    return None if now is None else (now.weekday(), now.strftime("%H:%M"))

@@ -1362,7 +1362,7 @@ class EndpointFromPacks(FromPacks, Endpoint):
                 redirect_stderr(io.StringIO()):
             apptest.build_views(self.conn)
         self.assertEqual(self.q("select version from search_packs where subreddit = %s and part = 'serve'", subreddits.HOME), old)
-        self.assertEqual(len(self.q("select 1 from search_packs where subreddit = 'austinfood'")), 2)
+        self.assertEqual(len(self.q("select 1 from search_packs where subreddit = 'austinfood'")), len(("serve", "vocab", "against")))
         state = dict(self.q("select subreddit, distrusted from serving_cities where area = 'search'"))
         self.assertEqual(state, {subreddits.HOME: True, "austinfood": False})
         # Tried again, by whoever builds next, though no score has moved.
@@ -1535,12 +1535,17 @@ class Loading(FromPacks, SearchCase):
             np.save(os.path.join(at, "comments.npy"), vectors)
             np.save(os.path.join(at, "comments_ids.npy"), np.array([i.encode() for i in ids]))
             quiet = lambda s: None
-            want = len(serving_search._comments(self.conn, subreddits.HOME)[0])
+            want = {part: len(serving_search._comments(self.conn, subreddits.HOME, part)[0]) for part in serving_search.PARTS}
+            self.assertEqual(want["against"], 1)                # t1_c9, that warns people off abc
             self.assertFalse(searchpack.current(subreddits.HOME).meaning)
-            self.assertEqual(load_codes.load(self.conn, folder, subreddits.HOME, quiet), want)
-            self.assertEqual(load_codes.load(self.conn, folder, subreddits.HOME, quiet), 0)
+            for part, n in want.items():
+                self.assertEqual(load_codes.load(self.conn, folder, subreddits.HOME, quiet, part=part), n)
+                self.assertEqual(load_codes.load(self.conn, folder, subreddits.HOME, quiet, part=part), 0)
+            self.assertEqual(dict(self.q("select codec, sum(n)::int from search_codes group by 1")),
+                             {searchcodec.codec().version + ending: want[part] for part, ending in serving_search.PARTS.items()})
             self.assertEqual(searchpack.sync(self.conn), [subreddits.HOME])
-            self.assertTrue(searchpack.current(subreddits.HOME).meaning)
+            city = searchpack.current(subreddits.HOME)
+            self.assertTrue(city.meaning and city.against.meaning)
             np.save(os.path.join(at, "comments.npy"), vectors * 2)
             self.q("delete from search_codes")
             self.assertRaises(SystemExit, load_codes.load, self.conn, folder, subreddits.HOME, quiet)
@@ -1573,7 +1578,7 @@ class Mark(unittest.TestCase):
         with tempfile.TemporaryDirectory() as at, mock.patch.object(searchpack, "DIR", at), \
                 mock.patch.object(searchpack.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
             for i in range(20):                             # its checksum is seldom plain text
-                version = {subreddits.HOME: (f"serve{i}", "vocab", ())}
+                version = {subreddits.HOME: (f"serve{i}", "vocab", (), "against", ())}
                 searchpack._prepare(version)
                 searchpack._prepare(version)                # a second process: nothing left to do
                 self.assertEqual(run.call_count, i + 1)
@@ -1640,6 +1645,38 @@ class Semantic(FromPacks, SearchCase):
         self.assertEqual(([c["comment_id"] for c in katzs["comments"]], katzs["total_people"]),
                          (["t1_c5"], 4))
         self.assertEqual(body["notes"], [])
+
+    def test_what_knocks_a_place_is_kept_apart_for_ask(self):
+        """A city of its own in the numbers of the first, so that the two can
+        be counted together: u1 praises cellos and knocks abc."""
+        city = searchpack.current(subreddits.HOME)
+        against, abc = city.against, city.index["abc"]
+        self.assertEqual((against.keys, against.a["m_place"].tolist()), (city.keys, [abc]))
+        self.assertNotIn(int(against.a["m_id"][0]), city.a["m_id"].tolist())
+        [praised] = self.q("select id from mentions where comment_id = 't1_c1'")
+        self.assertEqual(against.a["m_person"].tolist(), city.a["m_person"][city.a["m_id"] == praised[0]].tolist())
+        # Its comment is nearer the query than any that is searched.
+        ask = searchcodec.codec().ask(self.axes[0])
+        [knock] = against._similar(ask, against.j["comment_row"])
+        self.assertGreater(knock, city._similar(ask, np.sort(city.j["comment_row"])).max())
+
+    def test_complaints_of_another_version_of_the_city_are_left_out(self):
+        """The two halves are written one after the other, and a number of the
+        one means nothing in an older other."""
+        city = searchpack.current(subreddits.HOME)
+        a = {**city.against.a, "of": np.frombuffer(b"an older one", np.uint8)}
+        self.assertIsNone(searchpack._complaints(city, a, []))
+        # Without a code yet they are there, and nothing is near anything.
+        bare = searchpack._complaints(city, city.against.a, [])
+        self.assertFalse(bare.meaning)
+        self.assertIsNone(bare.j)
+
+    def test_a_city_packed_before_complaints_were_kept_still_answers(self):
+        self.q("delete from search_packs where part = 'against'")
+        self.addCleanup(self.fresh)
+        searchpack.sync(self.conn)
+        self.assertIsNone(searchpack.current(subreddits.HOME).against)
+        self.assertEqual(self.keys(self.get("cash only")), ["cellos", "abc", "katzs"])
 
     def test_one_person_with_much_to_say_is_one(self):
         for c in ("t1_g1", "t1_g2", "t1_g3"):

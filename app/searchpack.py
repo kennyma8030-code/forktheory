@@ -127,6 +127,7 @@ class City:
         self.starts = np.concatenate([[0], np.cumsum([r["fine"].shape[0] for r in self.runs])]).astype(np.int64)
         self.j = joined
         self.meaning = bool(self.runs) and joined is not None
+        self.against = None                 # the mentions that knock a place, for Ask: a City of their own
 
     # -- places
 
@@ -688,22 +689,26 @@ def forget():
 
 
 def _versions(conn):
-    """{sub: (serve version, vocab version, ((run, version), ...))}, from the
+    """{sub: (serve version, vocab version, ((run, version), ...), and the same
+    two of the mentions that knock a place)}, from the
     small columns: the packs themselves are stored beside the rows."""
     codec = searchcodec.codec().version
     with conn.cursor() as cur:
-        cur.execute("select subreddit, part, version from search_packs where format = %s and part in ('serve', 'vocab')",
+        cur.execute("select subreddit, part, version from search_packs where format = %s and part in ('serve', 'vocab', 'against')",
                     (FORMAT,))
         packs = {(sub, part): v for sub, part, v in cur.fetchall()}
         cur.execute("select subreddit, run, version from search_codes where codec = %s order by 1, 2", (codec,))
-        runs = {}
+        runs, knocks = {}, {}
         for sub, run, v in cur.fetchall():
             runs.setdefault(sub, []).append((run, v))
+        cur.execute("select subreddit, run, version from search_codes where codec = %s order by 1, 2", (codec + searchcodec.AGAINST,))
+        for sub, run, v in cur.fetchall():
+            knocks.setdefault(sub, []).append((run, v))
     # Nothing here stays in a transaction while files are made, for seconds or
     # minutes: what it has read it keeps locked against a build that alters the
     # tables, and the process that makes the files then waits behind that build.
     conn.commit()
-    return {sub: (v, packs[(sub, "vocab")], tuple(runs.get(sub, ())))
+    return {sub: (v, packs[(sub, "vocab")], tuple(runs.get(sub, ())), packs.get((sub, "against")), tuple(knocks.get(sub, ())))
             for (sub, part), v in packs.items() if part == "serve" and (sub, "vocab") in packs}
 
 
@@ -725,7 +730,7 @@ def _open(path):
 
 def _load(conn, sub, version, pause):
     """The City for one version, its files fetched and made where missing."""
-    serve_v, vocab_v, runs_v = version
+    serve_v, vocab_v, runs_v, against_v, knocks_v = version
     codec = searchcodec.codec()
     path = lambda name: os.path.join(DIR, f"{sub}.{name}")
 
@@ -740,16 +745,19 @@ def _load(conn, sub, version, pause):
     pack = "select data from search_packs where subreddit = %s and part = %s and format = %s and version = %s"
     serve_at, vocab_at = path(f"serve.{serve_v}"), path(f"vocab.{vocab_v}")
     runs_at = [path(f"codes.{codec.version}.{run}.{v}") for run, v in runs_v]
+    against_at = path(f"against.{against_v}") if against_v else None
+    knocks_at = [path(f"codes.{codec.version}{searchcodec.AGAINST}.{run}.{v}") for run, v in knocks_v] if against_v else []
     join_at = path(f"join2.{serve_v}.{zlib.crc32(repr((codec.version, runs_v)).encode()):08x}")
     with one_at_a_time(f"lock.{sub}"):
-        for at, part, v in ((serve_at, "serve", serve_v), (vocab_at, "vocab", vocab_v)):
-            if not _have(at):
+        for at, part, v in ((serve_at, "serve", serve_v), (vocab_at, "vocab", vocab_v), (against_at, "against", against_v)):
+            if at and not _have(at):
                 write(at, zlib.decompress(fetch(pack, (sub, part, FORMAT, v))[0]))
-        for at, (run, v) in zip(runs_at, runs_v):
+        for at, name, (run, v) in [(at, codec.version, r) for at, r in zip(runs_at, runs_v)] \
+                + [(at, codec.version + searchcodec.AGAINST, r) for at, r in zip(knocks_at, knocks_v)]:
             if not _have(at):
                 write(at, run_file(*fetch("""select ids, codes from search_codes
                                               where subreddit = %s and codec = %s and run = %s and version = %s""",
-                                           (sub, codec.version, run, v))))
+                                           (sub, name, run, v))))
                 time.sleep(pause)
         serve, runs = _open(serve_at), [_open(p) for p in runs_at]
         if runs and not _have(join_at):
@@ -757,7 +765,27 @@ def _load(conn, sub, version, pause):
     joined = _open(join_at) if runs else None
     city = City(sub, version, serve, runs, joined, vocab_at)
     city.files |= {serve_at, vocab_at, *runs_at, *([join_at] if runs else [])}
+    if against_at:
+        city.files |= {against_at, *knocks_at}
+        city.against = _complaints(city, _open(against_at), [_open(p) for p in knocks_at])
     return city
+
+
+def _complaints(city, a, runs):
+    """The mentions that knock a place as a City of their own, with the places
+    and the terms of the one they belong to. None where they were packed with
+    another version of it, for the moment between the two being written."""
+    if a["of"].tobytes().decode() != city.version[0]:
+        return None
+    n = len(a["comment"])
+    ids = np.concatenate([r["ids"] for r in runs] or [np.empty(0, np.int64)])
+    i = np.minimum(np.searchsorted(a["comment"], ids), max(n - 1, 0))
+    row_comment = np.where(a["comment"][i] == ids, i, n).astype(np.int32) if n else np.zeros(len(ids), np.int32)
+    comment_row = np.full(n + 1, -1, np.int32)
+    comment_row[row_comment] = np.arange(len(ids))
+    joined = {"row_comment": row_comment, "comment_row": comment_row[:-1],
+              "m_comment": np.repeat(np.arange(n, dtype=np.int32), np.diff(a["comment_at"]))}
+    return City(city.sub, city.version, {**city.a, **a}, runs, joined if runs else None)
 
 
 def vocab_rows(city, conn=None):

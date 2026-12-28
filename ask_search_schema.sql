@@ -1,4 +1,4 @@
--- Keyword search for Ask mode's `search` tool (app/ask/search.py).
+-- The indexes Ask's lookups need (app/ask/comments.py, app/ask/find.py).
 --
 -- Not applied by any boot or deploy. Apply by hand, once, when the owner
 -- says so, with psql in its default autocommit mode (CREATE INDEX
@@ -6,11 +6,7 @@
 --
 --   psql "$DATABASE_URL" -f ask_search_schema.sql
 --
--- Until it exists the tool still works: keyword queries run inside a narrow
--- scope (a list of restaurants or a saved set, at most 20,000 comments) and
--- say that a whole-city keyword search needs this index. The tool looks the
--- index up by name in pg_index and uses it only once it is valid, so the
--- build can run while the site serves.
+-- 1. The words of comments, for `comments` with `words`.
 --
 -- Why an index: without one, matching r/FoodNYC's 789k comments takes
 -- 13.7 s (measured 2026-12-03), past the app's 10 s statement timeout.
@@ -23,7 +19,7 @@
 -- checked 2026-12-03), and the `create extension` below is then a no-op.
 --
 -- The expression must stay exactly to_tsvector('english', body): the query
--- writes the same one (search.TS_CONFIG), and the planner only uses an
+-- writes the same one, and the planner only uses an
 -- expression index for an identical expression.
 --
 -- Serial, like the HNSW builds (embed.py index_statements): Railway's small
@@ -35,7 +31,7 @@
 -- (about 15 us each, so under a minute of CPU per pass, two passes).
 --
 -- A concurrent build that fails leaves an INVALID index that `if not
--- exists` then skips forever. The tool treats an invalid one as missing.
+-- exists` then skips forever.
 -- To retry, drop it first:
 --   drop index concurrently if exists comments_body_fts_idx;
 
@@ -49,3 +45,15 @@ create index concurrently if not exists comments_body_fts_idx
 
 -- Check it is valid (expect t):
 --   select indisvalid from pg_index where indexrelid = 'comments_body_fts_idx'::regclass;
+
+-- 2. The words of thread titles, for the threads that asked the same thing
+-- (comments.threads_about). It runs before every answer, so it has to be
+-- quick; 10 MB or so, built in seconds.
+create index concurrently if not exists threads_title_words_idx
+  on threads using gin (to_tsvector('english', title));
+
+-- 3. The mentions that say a place has got worse or better, for `find` in
+-- the order "declined". One mention in eighty has a trend, so this is about
+-- a megabyte, and without it the query reads the whole table.
+create index concurrently if not exists mentions_trend_idx
+  on mentions (trend, id) where trend is not null;

@@ -416,10 +416,10 @@ export const api = {
    *  happens (POST /api/ask?stream=true): the lookups, and the answer's words
    *  as they are written. What it resolves to is the checked answer, as
    *  `ask` gives it; a failure part way is thrown as the plain request's
-   *  would be. A server that answers whole (an older one, or the dev
-   *  fixture) is read whole, with no events. */
+   *  would be. An older server, which answers whole, is read whole, with no
+   *  events. */
   askStream: async (req: AskRequest, onEvent: (e: AskEvent) => void, signal?: AbortSignal, city?: string, trace = false): Promise<AskResponse> => {
-    if (ASK_FIXTURE) return import("../dev/askFixture").then((f) => f.fakeAsk(req, signal, trace));
+    if (ASK_FIXTURE) return import("../dev/askFixture").then((f) => f.fakeAsk(req, signal, trace, onEvent));
     const path = trace ? "/api/ask?stream=true&trace=true" : "/api/ask?stream=true";
     const res = await fetch(BASE + withCity(path, city ?? currentCity()), {
       method: "POST", signal, body: JSON.stringify(req),

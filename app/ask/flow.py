@@ -10,7 +10,9 @@ for reading top to bottom:
             why the loop stopped, whether the daily cap is shared
   waves     in order, each one model turn and the tool calls it asked for,
             every turn and call placed on the request's clock (`at`, ms
-            from the start) with its duration, so concurrent calls overlap
+            from the start) with its duration, so concurrent calls overlap.
+            Wave 0, when there is one, is the first look (loop._first_look):
+            lookups made before any model turn, so its `model` is null
   citations what the citation check kept and removed, and why
   notes     what the reader was told
   left_out  tools not offered on this server, and why
@@ -32,10 +34,11 @@ Size. A tool reply may be 30,000 characters and a request a dozen calls.
 Everything but the replies (arguments, the SQL text, the model's words) is
 kept whole; the replies share what is left of TOTAL_CAP, each cut to the
 same level (at most REPLY_CAP), with `reply_cut` saying what went and
-`reply_size` the true size. A cut reply keeps its PROTECTED parts (search's
-query lines, sql's columns, every tool's notes) and loses long texts first,
-then rows from the end of its largest lists, then, if it is still too big,
-everything but the protected parts.
+`reply_size` the true size. A reply in plain text (find, place, comments)
+keeps its beginning. One that is an object (sql) keeps its PROTECTED parts,
+its columns and notes above all, and loses long texts first, then rows from
+the end of its largest lists, then, if it is still too big, everything but
+the protected parts.
 """
 
 import datetime as dt
@@ -55,11 +58,9 @@ LONG_TEXT = 1_500
 PER_REPLY = 400
 SLACK = 2_000
 
-# Parts of a reply that are never shortened: search's query lines, filters
-# and set, sql's columns, every tool's notes and its list of what it left out.
-PROTECTED = ("queries", "columns", "notes", "set", "filters", "matched", "omitted", "not_resolved",
-             "missing", "comment_filters", "legend", "row_count", "more_rows", "cells_trimmed",
-             "saved_set", "saved_rows")
+# Parts of a reply that are never shortened: what sql says of its rows, which
+# means nothing once cut.
+PROTECTED = ("queries", "columns", "notes", "row_count", "more_rows", "cells_trimmed")
 
 # Why a tool is not offered here, for each tool that can be left out.
 LEFT_OUT_WHY = {
@@ -141,15 +142,18 @@ def _build(trace, notes):
                 made_by.setdefault(saved["name"], s.get("id"))
     replies = []
     waves = []
-    for c in calls:
-        n = c.get("round")
+    # The first look is round 0, which no model call asked for.
+    turns = [(c.get("round"), c) for c in calls]
+    if any(s.get("round") == 0 for s in steps):
+        turns.insert(0, (0, None))
+    for n, c in turns:
         wave_calls = []
         for s in (s for s in steps if s.get("round") == n):
             call = _call(s, made_by)
             if s.get("result") is not None:
                 replies.append((call, s["result"], _jsize(s["result"])))
             wave_calls.append(call)
-        waves.append({"n": n, "model": _turn(c, trace.get("model")), "calls": wave_calls})
+        waves.append({"n": n, "model": c and _turn(c, trace.get("model")), "calls": wave_calls})
 
     tokens = _tokens([c.get("usage") for c in calls])
     totals = {
@@ -307,6 +311,13 @@ def fit(value, cap):
     size = _jsize(value)
     if size <= cap:
         return value, []
+    if isinstance(value, str):
+        # A reply in plain lines (look.Reply) keeps its beginning. JSON writes
+        # a line break or a quote as two characters, hence the second cut.
+        kept = value[:cap]
+        while kept and _jsize(kept) > cap:
+            kept = kept[:len(kept) - (_jsize(kept) - cap) - 1]
+        return kept, [f"{len(kept):,} of {len(value):,} characters kept"]
     v = _copy(value)
     cuts = []
     clipped = _clip_texts(v, LONG_TEXT, top=True)

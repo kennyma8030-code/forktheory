@@ -82,7 +82,11 @@ def ask_url(base, sub, q, limit, timeout):
 
 def app_system(root, gold):
     sys.path.insert(0, os.path.abspath(root))
-    from app import search
+    import db
+    from app import search, searchpack
+    # As the server does it. Without the packs every query falls back to words
+    # over the live tables, which takes seconds and scores a third lower.
+    searchpack.start(db.connect, wait=90)
     fixed = json.load(open(os.path.join(HERE, "gold_parsed.json"), encoding="utf-8")) if gold else None
 
     def ask(rec, limit):

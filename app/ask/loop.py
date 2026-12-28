@@ -2,43 +2,54 @@
 
 One request is a manual tool-use loop on the Messages API:
 
-  1. The model is sent the conversation, the system prompt (app/ask/prompt.py)
-     and the tool definitions (app/ask/tools.py).
-  2. If it asks for tools, every call of that turn runs at once (a "round"),
-     and all the results go back together in one user message. Splitting
-     them across messages teaches the model to stop calling tools in
-     parallel.
-  3. Repeat until it answers, up to ASK_MAX_ROUNDS model calls. The last
+  1. The first look (app/ask/first.py): the lookups any answer to this
+     question would begin with, chosen by rules from its words and run
+     before the model is asked anything. They are steps of round 0, and what
+     they found stands above the reader's message.
+  2. The model is sent the conversation, the system prompt (app/ask/prompt.py)
+     and the tool definitions (app/ask/tools.py). Four questions in ten it
+     answers from the first look, in this one call.
+  3. If it asks for tools, every call of that turn runs at once (a "round"),
+     and the replies are added together under the reader's message
+     (_hand_over).
+  4. Repeat until it answers, up to ASK_MAX_ROUNDS model calls. The last
      allowed call, or one the spend cap or the clock forces early, is sent
      with tool_choice "none" and a one-line notice to answer now, so a
      request never ends on a tool call it cannot make.
-  4. Every [c:<comment_id>] and [p:<entity_key>] in the answer is checked:
-     it must be an id the model was shown in a tool result during this
+  5. Every [c:<comment_id>] and [p:<entity_key>] in the answer is checked:
+     it must be an id the model was shown in a tool's reply during this
      request, and it must exist in the city. A comment marker that fails is
      removed; a place marker that fails becomes the place's name as plain
      text, so the sentence keeps its subject. The reader is told either way.
 
-The loop never interprets tool output. Results go to the model as
-tool_result content and into the trace; the only thing read out of them is
-which ids they showed, to decide what may be cited.
+The loop never interprets tool output. A reply goes to the model as text and
+into the trace; the only thing taken from it is which ids it showed, to
+decide what may be cited. find, place and comments say which those are
+(look.Reply); sql returns columns and rows, and its ids are read out of
+those (harvest).
 
-Thinking and effort. Adaptive thinking at effort "high" by default
-(ASK_THINKING, ASK_EFFORT). At "medium" the eval (eval/ask) showed half the
-questions answered after a single round of tools, with the question's
-conditions never checked place by place; an Ask is a plan, a check of what
-came back against what was asked, and a synthesis that has to weigh people
-and cite them. "medium" or "low" is the lever if answers come back slower
-than people will wait, and the lower it is the likelier the model stops
-early. Thinking blocks are passed back unchanged with
-each assistant turn, as the API requires within a tool loop.
+Replies as text. They go back inside the reader's own message and not as
+tool_result blocks, because the model streams an answer as it writes it only
+in a turn that follows plain text (_hand_over has the measurement). So the
+model's own turns that asked for tools are never sent back, and with them go
+their thinking blocks: each call thinks afresh, over all that was found so
+far with what was asked beside it. The message only ever grows at its end.
+
+Thinking and effort. Adaptive thinking at effort "low" by default
+(ASK_THINKING, ASK_EFFORT). An earlier Ask ran at "high", because below it
+questions were answered with their conditions never checked place by place.
+Now the first look and the tools do that checking, each condition at each
+place. On 106 questions judged blind "low" did as well as "medium" (3.80 and
+3.78 of 4) in 9.5 seconds instead of 12, for a fifth less money.
 
 Caching. The request is ordered tools -> system -> messages. The static
 system block carries an explicit breakpoint, so the tool definitions (the
-sql tool's schema text is most of their size) and the prompt are written
+sql tool's schema text is a good part of them) and the prompt are written
 once and read from cache by every later round and every later request
 within five minutes. A top-level automatic breakpoint also caches the
 growing conversation, so round three reads rounds one and two from cache.
-The city and the date ride in a second system block after the breakpoint.
+The city, the date and the time there ride in a second system block after
+the breakpoint.
 
 Time. A request has ASK_SECONDS. Every call but a forced final one must
 leave FINAL_RESERVE seconds unused, so when a call or a round of tools runs
@@ -51,13 +62,6 @@ ASK_FALLBACKS=off: a category the API reroutes (cyber, frontier_llm) is
 retried on another model inside the same call; anything else comes back as
 stop_reason "refusal" and the reader is told the question was declined.
 A fallback answer is priced at the model that actually answered.
-
-Search down. When the search tool cannot embed the meaning or thread
-queries it was asked for (tools.SearchUnavailable: the provider timed out,
-failed or refused the key), the question ends there: the round's other
-calls are abandoned, no answer is written from what was found, and the
-reader gets SEARCH_DOWN with outcome "search_unavailable", the usage spent,
-and in a trace the call that failed and why.
 """
 
 import concurrent.futures
@@ -74,9 +78,11 @@ from dataclasses import dataclass, field
 
 import anthropic_v6
 
-from . import prompt, tools
+from . import first, prompt, tools
 from .common import pooled
-from .session import Abandoned, Session
+from .. import narrow, reading
+from .look import Reply
+from .session import Session
 
 log = logging.getLogger("uvicorn.error")
 
@@ -90,6 +96,8 @@ BASE_URL = None
 # response from a model that matches nothing here is priced at the dearest
 # rates, so spend is never under-counted.
 PRICES = {
+    "claude-sonnet-5-6": {"in": 2.00e-6, "out": 10.00e-6, "cache_write": 2.50e-6, "cache_read": 0.10e-6},
+    "claude-opus-5-6":   {"in": 4.00e-6, "out": 20.00e-6, "cache_write": 5.00e-6, "cache_read": 0.20e-6},
     "claude-sonnet-5-5": {"in": 2.00e-6, "out": 10.00e-6, "cache_write": 2.50e-6, "cache_read": 0.10e-6},
     "claude-sonnet-5":   {"in": 2.00e-6, "out": 10.00e-6, "cache_write": 2.50e-6, "cache_read": 0.20e-6},
     "claude-opus-5-5":   {"in": 4.00e-6, "out": 20.00e-6, "cache_write": 5.00e-6, "cache_read": 0.20e-6},
@@ -100,7 +108,7 @@ PRICES = {
 _DEAREST = {k: max(p[k] for p in PRICES.values()) for k in ("in", "out", "cache_write", "cache_read")}
 # Models that take a mid-conversation {"role": "system"} message. Elsewhere
 # the final notice goes as a text block after the tool results.
-MID_SYSTEM_MODELS = {"claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5", "claude-haiku-5-5"}
+MID_SYSTEM_MODELS = {"claude-sonnet-5-6", "claude-opus-5-6", "claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5", "claude-haiku-5-5"}
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 THINKING = ("adaptive", "between_tools")
@@ -128,8 +136,9 @@ WAVE_GRACE = 0.5
 # the output a call is assumed to write before any has been seen.
 CHARS_PER_TOKEN = 3.0
 ASSUMED_OUTPUT = 2000
-# A tool reply past this many characters is cut by the loop. Tools cap
-# themselves at 30,000 (the contract); this is the backstop.
+# A tool reply past this many characters is cut by the loop. The sql tool caps
+# itself at 30,000; the others have only the limits on what one call may ask
+# for, and most replies stay far below this.
 RESULT_CEILING = 32_000
 # Tool calls running at once in this process, across every Ask request. Each
 # takes its own short database connections, within Ask's share of the pool
@@ -194,7 +203,7 @@ def rates(model):
 @dataclass(frozen=True)
 class Settings:
     key: str = None
-    model: str = "claude-sonnet-5-5"
+    model: str = "claude-sonnet-5-6"
     max_rounds: int = 10
     max_usd: float = 0.25
     daily_usd: float = 5.0
@@ -202,7 +211,7 @@ class Settings:
     # A question is let in while they are under it, so it can end up to one
     # question's max_usd over.                                         TUNE
     caller_daily_usd: float = 1.0
-    effort: str = "high"
+    effort: str = "low"
     thinking: str = "adaptive"
     max_tokens: int = 8000
     seconds: float = 120.0
@@ -507,8 +516,7 @@ class Result:
     outcome: str = "failed"
     # Why the loop stopped asking: "finished" (the model wrote its answer),
     # one of FINAL_NOTES' reasons or "empty" (a final call was forced), or
-    # "no_answer" / "client_left" / "search_unavailable" when it ended
-    # without one.
+    # "no_answer" / "client_left" when it ended without one.
     stopped: str = ""
     daily_cap: str = "unknown"                      # shared | per_process
     tools_left_out: list = field(default_factory=list)  # unavailable here (dev traces only)
@@ -521,7 +529,10 @@ class Result:
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
     usd: float = 0.0
-    tool_usd: float = 0.0                           # of usd: what tools spent (embedding)
+    # Of usd, what tools spent outside the model. Nothing today, since every
+    # lookup runs in this process; it stays in the trace, whose readers
+    # (flow.py, older log rows) know a request's cost by its two parts.
+    tool_usd: float = 0.0
 
     def usage(self):
         return {"rounds": self.rounds,
@@ -530,8 +541,8 @@ class Result:
 
     def public(self):
         """`outcome` lets a client tell an answer from a question that ended
-        without one but still returned 200 with its usage: "refused", and
-        "search_unavailable", whose `answer` is only SEARCH_DOWN."""
+        without one but still returned 200 with its usage: "refused" and
+        "incomplete" (_partial)."""
         return {"answer": self.answer, "outcome": self.outcome, "citations": self.citations,
                 "places": self.places,
                 "steps": [_public_step(s) for s in self.steps],
@@ -637,13 +648,12 @@ def _params(settings, system, tool_defs, convo, final, brief=False):
 
     The lower effort is set on the request itself. It restarts the cache of
     the conversation for this one call (the tools and system prompt stay
-    cached), costing it the conversation at the uncached rate, which the
-    spend estimate already assumes. The per-message form of an effort change
-    would keep the cache, but it takes effect only after a user turn with new
-    input, and this call follows a turn of tool results, so it would not
-    apply here. Thinking itself stays on: Sonnet 5.5 refuses "disabled", and
-    "between_tools" cannot be switched on mid-conversation with a change of
-    effort."""
+    cached), costing it the conversation at the uncached rate: a few cents at
+    the end of a question that is out of time. The per-message form of an
+    effort change would keep the cache, but it takes effect only after a new
+    user turn, and here the last one has only grown. Thinking itself stays
+    on: Sonnet 5.5 refuses "disabled", and "between_tools" cannot be switched
+    on mid-conversation with a change of effort."""
     effort = settings.effort
     if brief and settings.thinking == "adaptive" and EFFORTS.index(effort) > 0:
         effort = "low"
@@ -673,8 +683,8 @@ def _is_id_name(name):
     """Whether a field (a dict key or an SQL column) holds ids. Tools name
     their fields freely, so this goes by the names the data itself uses
     (comments.id, thread_id, entity_key, mention ids) and their plurals.
-    A list of places under a qualified name (search's neighbourhood groups
-    show top_places) holds entity keys too."""
+    A list of places under a qualified name ("top_places") holds entity keys
+    too."""
     n = str(name).lower()
     return n in _ID_NAMES or n.endswith(("_id", "_ids", "_key", "_keys", "_places"))
 
@@ -697,10 +707,9 @@ def _column_names(columns):
     return out
 
 
-# Fields that pair a thread's id with its title (place's and read's
-# "thread": [id, title], search's "threads": [[id, similarity, title]]): only
-# a thread id is taken from them, so a title that is nothing but a comment
-# id does not make that comment citeable.
+# Fields a query may as well name for a thread's title as for its id: only a
+# thread id is taken from them, so a title that is nothing but a comment id
+# does not make that comment citeable.
 _THREAD_NAMES = {"thread", "threads"}
 _THREAD_ID = re.compile(r"t3_[0-9a-z]{1,20}")
 
@@ -724,9 +733,11 @@ class _Ordered(dict):
 
 
 def harvest(value, out, as_id=None):
-    """Add to `out` every id a tool result shows in an id position.
+    """Add to `out` every id a structured tool result shows in an id position.
+    (A reply in plain text brings its own list: look.Reply.)
 
-    Tools return different shapes, so a field is judged by its name. A
+    The sql tool returns whatever columns the model's query names, with JSON
+    in some of their cells, so a field is judged by its name. A
     string is an id when it sits under an id-named field (id, comment_id,
     entity_key, ids, places ...), in an id-named column of an SQL-shaped
     reply ({"columns": [...], "rows": [[...], ...]}), or when the whole
@@ -763,21 +774,15 @@ def harvest(value, out, as_id=None):
 # --------------------------------------------------------------- tools
 def summarize(result):
     """One line about a tool's reply, for the reader's list of steps."""
+    if isinstance(result, str):
+        n = len(set(re.findall(r"\[p:([^\[\]\n]{1,200})\]", result))), len(set(re.findall(r"\bt1_[0-9a-z]+", result)))
+        said = [_plural(x, w) for x, w in zip(n, ("place", "comment")) if x]
+        return " and ".join(said) if said else "nothing found"
     if isinstance(result, dict):
         for k in ("summary", "about", "note"):
             if isinstance(result.get(k), str) and result[k].strip():
                 return " ".join(result[k].split())[:200]
         parts = []
-        saved = result.get("set")
-        if isinstance(saved, dict):
-            # search's and place's replies name their set inside an object.
-            saved = saved.get("name")
-        saved = saved or result.get("saved_set")      # the sql tool's key
-        if isinstance(saved, str):
-            parts.append(f"saved {saved}")
-        matched = result.get("matched")
-        if isinstance(matched, dict):
-            parts += [f"{v} {k}" for k, v in matched.items() if isinstance(v, int)]
         if isinstance(result.get("row_count"), int):
             parts.append(f"{result['row_count']} rows")
         for k, v in result.items():
@@ -799,23 +804,11 @@ NOT_STARTED_BUSY = ("Not run: the server was busy with other lookups. Trying the
 NOT_STARTED_TIME = ("Not run: this round's time ran out before the call could start. Trying it "
                     "again is reasonable, or ask for fewer things at once.")
 OUT_OF_TIME = "Not run: this question is out of time. Answer with what you have."
-SEARCH_DOWN_STEP = "Search could not run."
-STOPPED_SEARCH_DOWN = "Stopped: search could not run, so the question ended."
-
-
-def _survivors(call):
-    """For a call stopped after it saved a set: the set is in the session
-    and usable, though its reply never came."""
-    if not call.saved:
-        return ""
-    names = ", ".join(call.saved)
-    return (f" Before it was stopped it saved {names}, which holds its full results: use "
-            f"{names} with the sql tool or within_set.")
 
 
 def _overran(seconds):
-    return (f"Stopped: it ran for more than {seconds:g} seconds. Narrow it (fewer queries, "
-            "tighter filters, a smaller limit) before trying again.")
+    return (f"Stopped: it ran for more than {seconds:g} seconds. Narrow it (fewer places or "
+            "conditions, tighter filters, a smaller limit) before trying again.")
 
 
 # Each distinct cause of a tool fault is logged at most once per this many
@@ -863,9 +856,8 @@ TRANSIENT_LIMIT = 2
 def _run_one(registry, ctx, name, call, args):
     """(status, value) for one call, on a worker thread. status is "ok",
     "error" (value is the message for the model), "unavailable" (value is
-    the tool), "busy" (no tool slot came free in time), "abandoned" (given
-    up on before it finished) or "search_down" (value is why search could
-    not run; the question ends)."""
+    the tool), "busy" (no tool slot came free in time) or "abandoned" (given
+    up on before it could start)."""
     call.waiting = True
     if not TOOL_SLOTS.acquire(timeout=max(0.0, call.deadline - time.monotonic())):
         return "busy", None
@@ -881,11 +873,6 @@ def _run_one(registry, ctx, name, call, args):
             return "error", "Tool input must be a JSON object."
         try:
             return "ok", module.run(call, args)
-        except Abandoned:
-            return "abandoned", None
-        except tools.SearchUnavailable as e:
-            # Not for the model: the round stops and the question ends (_round).
-            return "search_down", str(e)[:500] or "the embedding provider failed"
         except ValueError as e:
             return "error", str(e)[:1000] or "The tool could not use those arguments."
         except (NotImplementedError, RecursionError):
@@ -911,9 +898,9 @@ def _run_one(registry, ctx, name, call, args):
             return "error", GENERIC_FAILURE
     finally:
         # Released only here, when the call's thread is really done: an
-        # overrunning call is still using a database connection (or waiting
-        # on a provider), and releasing its slot early would let Ask hold
-        # more connections than TOOL_SLOTS promises the rest of the site.
+        # overrunning call is still using a database connection, and releasing
+        # its slot early would let Ask hold more connections than TOOL_SLOTS
+        # promises the rest of the site.
         TOOL_SLOTS.release()
         if ctx.finish(call):
             ABANDONED.add(-1)
@@ -926,60 +913,41 @@ def _timed(registry, ctx, name, call, args):
 
 
 def _round(settings, registry, ctx, calls, deadline, round_no):
-    """Run one turn's tool calls together; return (tool_result blocks,
-    steps, down). Results come back in the order the model asked for them.
+    """Run one turn's tool calls together; return (replies, steps), both in
+    the order the model asked for them. A reply is {"content": the text for
+    the model} with "is_error" when the call failed.
 
     Each step says how it ended (`status`): "ok"; "error", a message the
     model can act on; "unavailable", the tool cannot run here; "timed_out",
     it started and ran past the round's time; "not_started", it never got to
-    run; "search_unavailable", search could not embed its queries; "stopped",
-    given up on because of that. `message` is what the model was told for
-    any but "ok" (for the last two, why the call ended, which nobody tells
-    the model), `chars` the size of the reply it was sent, `saved` the sets
-    the call kept, `read` the sets it read (session.Call.note_read).
-
-    `down` is None, or why search could not run: then the round stops as
-    soon as that call returns, the calls still running are abandoned as a
-    round that ran out of time abandons them, and the question ends (ask)."""
-    blocks, steps = [], []
-    down = None
+    run. `message` is what the model was told for any but "ok", `chars` the
+    size of the reply it was sent."""
+    replies, steps = [], []
 
     def at(t):
         return max(0, int((t - ctx.started) * 1000))
 
-    def add(b, status, value, ms, start, call=None, text=None, result=None, cut=False):
+    def add(b, status, value, ms, start, text=None, result=None, cut=False):
         ok = status == "ok"
-        block = {"type": "tool_result", "tool_use_id": b.id, "content": text if ok else value}
+        reply = {"content": text if ok else value}
         if not ok:
-            block["is_error"] = True
-        blocks.append(block)
-        # The provider's own words for why search could not run are for the
-        # trace's message and the log, not the steps every reader is sent.
-        summary = (summarize(result) if ok else
-                   SEARCH_DOWN_STEP if status == "search_unavailable" else value[:200])
+            reply["is_error"] = True
+        replies.append(reply)
         step = {"round": round_no, "id": b.id, "tool": b.name, "args": b.input, "ms": ms,
-                "summary": summary, "error": not ok,
+                "summary": summarize(result) if ok else value[:200], "error": not ok,
                 "result": result, "status": status, "at": at(start),
-                "chars": len(text if ok else value)}
+                "chars": len(reply["content"])}
         if not ok:
             step["message"] = value
         if cut:
             step["cut"] = True                  # the model saw only the first RESULT_CEILING
-        if call is not None and call.saved:
-            sets = ctx.snapshot()
-            step["saved"] = [{"name": n, "rows": len(sets[n].rows) if n in sets else None}
-                             for n in call.saved]
-        if call is not None and call.read:
-            step["read"] = list(call.read)
-        if call is not None and call.usd:
-            step["usd"] = call.usd
         steps.append(step)
 
     if deadline - FINAL_RESERVE - time.monotonic() < 1.0:
         now = time.monotonic()
         for b in calls:
             add(b, "not_started", OUT_OF_TIME, 0, now)
-        return blocks, steps, down
+        return replies, steps
     wave_deadline = min(time.monotonic() + settings.tool_seconds, deadline - FINAL_RESERVE)
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=min(len(calls), settings.tool_workers),
                                                  thread_name_prefix="ask-tool")
@@ -989,17 +957,9 @@ def _round(settings, registry, ctx, calls, deadline, round_no):
         call = ctx.call(wave_deadline)
         jobs.append((b, call, pool.submit(_timed, registry, ctx, b.name, call, b.input)))
     try:
-        # One wait for the whole round, woken as calls finish only so that
-        # a search that cannot run ends the round at once.
-        pending = {f for _, _, f in jobs}
-        until = wave_deadline + WAVE_GRACE
-        while pending and down is None:
-            done, pending = concurrent.futures.wait(pending, timeout=max(0.0, until - time.monotonic()),
-                                                    return_when=concurrent.futures.FIRST_COMPLETED)
-            if not done:
-                break
-            down = next((r[1] for r in (f.result() for f in done if not f.cancelled())
-                         if r[0] == "search_down"), None)
+        # One wait for the whole round, not one after another.
+        concurrent.futures.wait([f for _, _, f in jobs],
+                                timeout=max(0.0, wave_deadline + WAVE_GRACE - time.monotonic()))
         for b, call, fut in jobs:
             ms = int((time.monotonic() - started) * 1000)
             start = started
@@ -1011,46 +971,88 @@ def _round(settings, registry, ctx, calls, deadline, round_no):
                     ABANDONED.add(1)
                 # Still waiting for a slot when the round ended: the server was busy.
                 status, value = ("busy" if call.waiting and not call.started else "abandoned", None)
-                if down is not None:
-                    status = "stopped"
             if status == "ok":
-                text = json.dumps(value, ensure_ascii=False, default=str)
+                text = value.text if isinstance(value, Reply) else json.dumps(value, ensure_ascii=False, default=str)
                 cut = len(text) > RESULT_CEILING
                 if cut:
                     text = (text[:RESULT_CEILING] + f"\n[The loop cut this reply at {RESULT_CEILING:,} "
-                            "characters; ask for less with the tool's limit or offset.]")
-                found = _Ordered()
-                harvest(value, found)
-                if cut:
-                    # Only what the model was shown: an id past the cut was never seen.
-                    found = [i for i in found if json.dumps(i, ensure_ascii=False) in text]
+                            "characters; ask for less at once.]")
+                if isinstance(value, Reply):
+                    # Only what the model was shown: an id past the cut was
+                    # never seen, and a short place key can stand in any text.
+                    found = [i for i in value.ids if not cut or f"[{i}]" in text or f"[p:{i}]" in text]
+                    value = text
+                else:
+                    found = _Ordered()
+                    harvest(value, found)
+                    if cut:
+                        found = [i for i in found if json.dumps(i, ensure_ascii=False) in text]
                 for i in found:
                     if i not in ctx.seen:
                         ctx.seen.add(i)
                         ctx.seen_order.append(i)
-                add(b, "ok", None, ms, start, call, text=text, result=value, cut=cut)
+                add(b, "ok", None, ms, start, text=text, result=value, cut=cut)
             elif status == "error":
-                add(b, "error", value, ms, start, call)
+                add(b, "error", value, ms, start)
             elif status == "unavailable":
                 ctx.disabled.add(value)
-                add(b, "unavailable", _unavailable(value), ms, start, call)
-            elif status == "search_down":
-                add(b, "search_unavailable", value, ms, start, call)
-            elif status == "stopped":
-                add(b, "stopped", STOPPED_SEARCH_DOWN, ms, start, call)
+                add(b, "unavailable", _unavailable(value), ms, start)
             elif status == "busy":
-                add(b, "not_started", NOT_STARTED_BUSY, ms, start, call)
+                add(b, "not_started", NOT_STARTED_BUSY, ms, start)
             elif call.started:
-                add(b, "timed_out", _overran(settings.tool_seconds) + _survivors(call), ms, start, call)
+                add(b, "timed_out", _overran(settings.tool_seconds), ms, start)
             else:
-                add(b, "not_started", NOT_STARTED_TIME, ms, start, call)
+                add(b, "not_started", NOT_STARTED_TIME, ms, start)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
-    return blocks, steps, down
+    return replies, steps
+
+
+def _first_look(settings, registry, ctx, convo, deadline, emit):
+    """The lookups an answer would begin with (app/ask/first.py), run before
+    the first model call and put above the question, which goes last. Their
+    steps are round 0. Never what fails a question: without them the model
+    starts from its tools."""
+    try:
+        if not all(registry.find(n) for n in ("find", "place", "comments")):
+            return []
+        plan = first.plan(ctx.sub, convo, ctx.today)
+        calls = [types.SimpleNamespace(id=f"first_{i}", name=n, input=a) for i, (n, a) in enumerate(plan)]
+        emit({"type": "tools", "calls": [{"tool": b.name, "args": b.input} for b in calls]})
+        replies, steps = _round(settings, registry, ctx, calls, deadline, 0)
+        text = first.shown([(s["tool"], r["content"]) for s, r in zip(steps, replies) if s["status"] == "ok"])
+        emit({"type": "steps", "steps": [_public_step(s) for s in steps]})
+        if text:
+            convo[-1] = {"role": "user", "content": [{"type": "text", "text": text},
+                                                     {"type": "text", "text": "The reader's message:\n" + convo[-1]["content"]}]}
+        return steps
+    except Exception:
+        log.exception("ask: the first look failed")
+        return []
 
 
 # --------------------------------------------------------------- citations
 MARK = re.compile(r"\[(c|p):([^\[\]\n]{1,300})\]")
+
+
+# "[they went in March](c:t1_ab)": now and then the model writes what it cites
+# as a link. The marker would not be seen as one, and the link leads nowhere.
+_LINK = re.compile(r"\[(?![cp]:)([^\[\]\n]+)\]\(([^()\n]*)\)")
+_REDDIT = re.compile(r"(?:https?://)?(?:www\.|old\.)?reddit\.com|#|$", re.I)
+
+
+def unlink(text):
+    """The text with each link said in words: a cited id becomes a marker after
+    them, a web address or a note stands in brackets, and a link to Reddit's
+    front page goes (lib/ask.ts does the same as the answer streams)."""
+    def plain(m):
+        words, to = m[1], m[2].strip()
+        if re.fullmatch(r"(?:c:)?t1_[0-9a-z]+(?:\s*,\s*(?:c:)?t1_[0-9a-z]+)*", to):
+            return f"{words} [c:{to.replace('c:', '')}]"
+        if to.startswith("p:"):
+            return f"[{to}]"
+        return words if _REDDIT.match(to) else f"{words} ({to})"
+    return _LINK.sub(plain, text)
 
 
 _GAP_AFTER = re.compile(r"(?:$|[\s.,;:!?)])")
@@ -1098,6 +1100,7 @@ def cite(answer, ctx, sub, store, report=None):
     that fails is replaced by the key as a plain name. If the lookup itself
     fails, the markers the model was shown are kept with empty details
     rather than stripped from a good answer for a moment's outage."""
+    answer = unlink(answer)
     marks = []
     for m in MARK.finditer(answer):
         # A place key may hold spaces and commas (never brackets), so it is
@@ -1218,11 +1221,6 @@ FINAL_NOTES = {
     "time": "Looking stopped early to stay within this question's time limit.",
 }
 REFUSED = "I can't help with that question."
-# What the reader is told when search could not embed its queries
-# (tools.SearchUnavailable). Generic on purpose: the reason is the
-# provider's, nothing the reader can act on but waiting, and it is in the
-# trace and the log.
-SEARCH_DOWN = "Search is having trouble right now. Please try again in a minute."
 OUT_OF_TIME_ANSWER = "Ask ran out of time before the model could write an answer. Try a narrower question."
 EMPTY_ANSWER = "The model did not write an answer. Try again."
 
@@ -1231,8 +1229,9 @@ def _estimate(settings, last_in, last_out, new_chars, max_out):
     """A conservative guess at the next call's cost. What the last call read
     is in the cache for the rest of this request (the cache outlives a
     question many times over), so it is priced as a cached read; what was
-    added since (the last reply and the new tool results) is priced as a
-    cache write, the dearest input rate; output is as much as the most any
+    added since is priced as a cache write, the dearest input rate: the new
+    lookups, and the last turn's output as well, though of that only what it
+    asked for is sent again; output is as much as the most any
     call wrote so far. Pricing all of it uncached, as this once did, put the
     guess at three to four times the real cost by the fifth round and
     stopped hard questions at half their cap."""
@@ -1246,12 +1245,38 @@ def _chars(value):
     return len(json.dumps(value, ensure_ascii=False, default=str))
 
 
+def _hand_over(convo, calls, replies):
+    """Put a round's replies under the reader's message, as the first look
+    is put above it, instead of answering the turn with tool_result blocks.
+    Returns how many characters that added.
+
+    After a tool result the 5.6 models may write a progress note where an
+    answer would stand, so the API holds all of a turn's text back until the
+    turn is over, and nothing in the request changes that (measured December
+    2026: the first word of an answer came with its last one, 3 to 6 seconds
+    late). A turn that follows plain text streams as it is written. What is
+    lost is the model's own thinking of the turn before; what it asked for
+    stands beside each reply. The message only ever grows at its end, so the
+    cache reads all that came before."""
+    last = next(m for m in reversed(convo) if m["role"] == "user")
+    if isinstance(last["content"], str):
+        last["content"] = [{"type": "text", "text": last["content"]}]
+    parts = []
+    for b, reply in zip(calls, replies):
+        asked = json.dumps(b.input, ensure_ascii=False, default=str)
+        failed = " failed" if reply.get("is_error") else ""
+        parts.append(f"<{b.name}{failed}>\nasked: {asked}\n{reply['content'].strip()}\n</{b.name}>")
+    text = prompt.ASKED + "\n\n" + "\n\n".join(parts) + "\n\n" + prompt.GO_ON
+    last["content"].append({"type": "text", "text": text})
+    return len(text)
+
+
 def _add_notice(convo, settings, reason):
-    """Tell the model to answer now, without editing anything a kept turn
-    depends on (the cache and the thinking blocks need an append-only
-    history). A second notice joins a first one that was sent only with a
-    reply that was thrown away."""
+    """Tell the model to answer now, without editing anything already sent
+    (the cache needs an append-only history). A second notice joins a first
+    one that was sent only with a reply that was thrown away."""
     notice = prompt.final_notice(reason)
+    order = notice[len(prompt.FINAL[reason]):]          # what every notice ends with
     last = convo[-1]
     if last["role"] == "system":
         last["content"] = prompt.FINAL[reason] + " " + last["content"]
@@ -1260,7 +1285,7 @@ def _add_notice(convo, settings, reason):
     elif settings.model in MID_SYSTEM_MODELS:
         convo.append({"role": "system", "content": notice})
     elif isinstance(last["content"], list):
-        if last["content"] and last["content"][-1].get("type") == "text":
+        if last["content"][-1]["text"].endswith(order):
             last["content"][-1]["text"] = prompt.FINAL[reason] + " " + last["content"][-1]["text"]
         else:
             last["content"].append({"type": "text", "text": notice})
@@ -1317,16 +1342,15 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
 
     A model call that fails after tools have run does not fail the request:
     the reply says no answer was written and keeps the steps and the places
-    found (_partial), since that work was paid for. A search that cannot
-    embed its queries is the exception: the Result's outcome is then
-    "search_unavailable" and its answer only SEARCH_DOWN.
+    found (_partial), since that work was paid for.
 
     `on_event`, when given, is told what happens as it happens, for a reader
     who is watching (routers/ask.py streams it): {"type": "round", "n"} as
     each model call starts; {"type": "text", "text"} for each piece of that
     call's words as the model writes them; {"type": "tools", "calls"} when
     the turn asked for tools instead of answering; {"type": "steps",
-    "steps"} when they are back. Text is provisional: a turn that goes on to
+    "steps"} when they are back. The first look's "tools" and "steps" come
+    before any "round". Text is provisional: a turn that goes on to
     call tools, or is thrown away, was not the answer, so a reader starts
     over at each "round"; and the answer as returned has had its citations
     checked, which the streamed words have not. Model calls are streamed
@@ -1357,11 +1381,14 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
 
     started = time.monotonic()
     deadline = started + settings.seconds
-    today = today or dt.datetime.now(dt.timezone.utc).date()
-    ctx = Session(sub=sub, deadline=deadline, started=started, model_key=settings.key)
+    # The city's own day: from seven in the evening New York's Sunday is a
+    # Monday in UTC, and "are they open today" was answered for the wrong day.
+    now = None if today else reading.local(narrow.ZONES[sub])
+    today = today or now.date()
+    ctx = Session(sub=sub, started=started, today=today)
     result = Result(model=settings.model, effort=settings.effort, thinking=settings.thinking,
                     tools_left_out=list(getattr(registry, "left_out", [])), notes=list(notes or []))
-    system = prompt.system(sub, today)
+    system = prompt.system(sub, today, now)
     tool_defs = registry.definitions()
     convo = [{"role": m["role"], "content": m["content"]} for m in messages]
     token = ledger.start(caller)
@@ -1369,17 +1396,6 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
     new_chars = _chars(system) + _chars(tool_defs) + _chars(convo)
     reason = None
     asked_again = False
-    counted = [0.0]
-
-    def tool_spend():
-        """Fold what the tools spent (search's embedding, ctx.spend) into
-        the request's dollars and the daily total."""
-        now = ctx.tool_usd
-        if now > counted[0]:
-            result.usd += now - counted[0]
-            result.tool_usd += now - counted[0]
-            counted[0] = now
-            ledger.update(token, result.usd)
 
     def emit(event):
         """Tell the watcher, whose trouble is never the question's."""
@@ -1398,6 +1414,9 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
 
     lost_once = False
     try:
+        still_wanted()
+        result.steps += _first_look(settings, registry, ctx, convo, deadline, emit)
+        new_chars = _chars(system) + _chars(tool_defs) + _chars(convo)
         while True:
             still_wanted()
             # The last call is one the cap or the clock leaves room for, or
@@ -1477,22 +1496,11 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
 
             if stop == "tool_use" and reason is None:
                 calls = [b for b in content if b.type == "tool_use"]
-                convo.append({"role": "assistant", "content": content})
                 emit({"type": "tools", "calls": [{"tool": b.name, "args": b.input} for b in calls]})
-                blocks, steps, down = _round(settings, registry, ctx, calls, deadline, result.rounds)
+                replies, steps = _round(settings, registry, ctx, calls, deadline, result.rounds)
                 result.steps += steps
                 emit({"type": "steps", "steps": [_public_step(s) for s in steps]})
-                tool_spend()
-                if down is not None:
-                    # No answer from what the other tools found: one written
-                    # without meaning search is worse than none, and the
-                    # reader is better told to ask again.
-                    log.warning("ask: search could not run, so the question ends: %s", down)
-                    result.answer, result.outcome = SEARCH_DOWN, "search_unavailable"
-                    result.stopped = "search_unavailable"
-                    break
-                convo.append({"role": "user", "content": blocks})
-                new_chars = _chars(blocks)
+                new_chars = _hand_over(convo, calls, replies)
                 continue
             if stop == "pause_turn" and result.rounds < settings.max_rounds:
                 # Only server tools pause, and Ask has none; resume as documented.
@@ -1534,9 +1542,9 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
             result.answer = text
             break
 
-        result.stopped = result.stopped or reason or "finished"
+        result.stopped = reason or "finished"
         still_wanted()
-        if result.outcome not in ("refused", "search_unavailable"):
+        if result.outcome != "refused":
             text, citations, places, notes = cite(result.answer, ctx, sub, store,
                                                   report=result.citation_check)
             result.answer, result.citations, result.places = text, citations, places
@@ -1563,7 +1571,6 @@ def ask(sub, messages, *, settings=None, registry=None, store=None, ledger=None,
         log.exception("ask: failed")
         raise
     finally:
-        tool_spend()
         result.ms = int((time.monotonic() - started) * 1000)
         result.daily_cap = {True: "shared", False: "per_process"}.get(ledger.shared, "unknown")
         logged = False

@@ -589,9 +589,13 @@ export interface AskStatus {
 }
 
 /** One tool call the model made on the way to the answer. */
-export interface AskStep {
+/** A lookup and what it was asked for: find, place, comments or sql. */
+export interface AskLookup {
   tool: string;
   args: Record<string, unknown>;
+}
+
+export interface AskStep extends AskLookup {
   ms: number;
   summary: string;
   error: boolean;
@@ -612,13 +616,14 @@ export type AskOutcome = "answered" | "cut_off" | "incomplete" | "refused" | "se
 /** What a question being answered says on the way (POST /api/ask?stream=true,
  *  one per `data:` line; lib/ask.ts asEvent checks the shape). `round`: a
  *  model call began, and any text shown so far was not the answer. `text`:
- *  that call's next words, not yet checked. `tools`: it asked for lookups
+ *  that call's next words, not yet checked. `tools`: lookups began, which the
+ *  server makes some of itself before the first round and a call asks for
  *  instead of answering. `steps`: they came back. The stream ends with the
  *  answer itself or a failure, which api.askStream returns or throws. */
 export type AskEvent =
   | { type: "round"; n: number }
   | { type: "text"; text: string }
-  | { type: "tools"; calls: { tool: string }[] }
+  | { type: "tools"; calls: AskLookup[] }
   | { type: "steps"; steps: AskStep[] };
 
 export interface AskResponse {
@@ -676,11 +681,6 @@ export interface AskTraceTurn {
   answered_by?: string;
 }
 
-export interface AskTraceSet {
-  name: string;
-  rows: number | null;
-}
-
 /** One tool call. */
 export interface AskTraceCall {
   id: string;
@@ -699,10 +699,8 @@ export interface AskTraceCall {
   cut_for_model?: boolean;
   /** Dollars spent outside the model (embedding). */
   usd?: number;
-  saved: AskTraceSet[];
-  /** Sets this call read, as the server saw it read them, and the call that saved each. */
-  uses: { name: string; by: string | null }[];
-  /** The tool's reply, shortened to the trace's cap when it was larger. */
+  /** The tool's reply, plain text from every tool but sql, shortened to the
+   *  trace's cap when it was larger. */
   reply?: unknown;
   reply_size?: number;
   /** What was shortened, as lines. */
@@ -710,8 +708,10 @@ export interface AskTraceCall {
 }
 
 export interface AskTraceWave {
+  /** From 1; 0 is the first look, made before the model was asked anything. */
   n: number;
-  model: AskTraceTurn;
+  /** Null for the first look alone. */
+  model: AskTraceTurn | null;
   calls: AskTraceCall[];
 }
 

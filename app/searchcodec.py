@@ -40,6 +40,9 @@ KEPT = WIDE + HALF + QUARTER
 SIGN_BYTES = 64
 FINE_BYTES = WIDE + HALF // 2 + QUARTER // 4
 CODE_BYTES = SIGN_BYTES + FINE_BYTES
+# Comments that knock a place are coded under the codec's name with this after it:
+# Ask reads them and the search box does not (serving_search._against).
+AGAINST = ".against"
 
 
 class Codec:

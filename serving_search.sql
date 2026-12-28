@@ -18,7 +18,8 @@
 -- serving_search.RUN comments. A comment's code never changes, so a full run
 -- is written once; new comments go to the last one. `codec` says what the
 -- codes mean, and codes of two codecs live side by side while a release moves
--- from one to the other. `ids` is an int8 per comment (hashtextextended of its
+-- from one to the other. The comments that knock their place have runs of their
+-- own under `<codec>.against`, which only Ask reads. `ids` is an int8 per comment (hashtextextended of its
 -- id), `codes` CODE_BYTES each in the same order.
 create table if not exists search_codes (
   subreddit text  not null,
@@ -32,7 +33,8 @@ create table if not exists search_codes (
 );
 
 -- One blob per city and part: `serve` is what a search looks things up in,
--- `vocab` the rows its vocabulary is made of, and `facts` (for every city
+-- `vocab` the rows its vocabulary is made of, `against` what `serve` leaves out
+-- (the mentions that knock their place, for Ask), and `facts` (for every city
 -- together, under '') what serving_search.py remembers of each mention, so
 -- that it reads a mention once and never again. `format` is the layout, so
 -- that two versions of the site can each find theirs. `source` is what the

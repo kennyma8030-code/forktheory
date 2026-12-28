@@ -764,24 +764,8 @@ the same way it killed the parallel refresh.
 A dims change past 1,024 also needs a new column type, since the columns are
 `halfvec(1024)`.
 
-**What Ask's search tool must do when it reads** (the search box no longer
-reads these tables, only their codes):
-- Say `where model = '<MODEL_KEY>'` as a literal, or the partial index is not
-  used.
-- `set hnsw.iterative_scan = relaxed_order` (pgvector 0.8+; production has
-  0.8.6). Otherwise a time window or the filters below empty out the 40
-  candidates HNSW returns, and results silently starve.
-- Filter at read time: mentions of `excluded_entities` (on the resolved key),
-  `is_negated` mentions, and `reference_only` once that column exists.
-- Suppress permalinks where `was_deleted_later` is set, like everywhere else.
-  This matters more here than on the board: vectors are kept when a comment
-  is later deleted (nothing in `embed.py` removes them, and the text they
-  were made from stays in `comments`), so a deleted comment can still be a
-  top search hit. Search must read `was_deleted_later` from `comments` for
-  every hit and return no permalink when it is set, as `app/queries.py`
-  does for the board's comment lists.
-- Embed the query with `embedding.embed_batch` and `embedding.format_query`.
-  It uses the same model, provider, instruction, cut and keep-alive session.
+**Who reads the tables.** `serving_search.py`, to make the codes that search
+and Ask compare with. Nothing uses the HNSW indexes any more.
 
 ---
 
@@ -852,6 +836,12 @@ tables that can be dropped and rebuilt (`serving_search.sql`):
 - `search_packs`: which mention is of which place, by whom, in whose words;
   the rows the vocabulary is made of; and what the builder remembers of each
   mention, so that it reads one only once.
+
+Each city has a second part of both, `against`: the mentions that knock their
+place, which a list of what to eat has no use for and leaves out. Only Ask
+reads it, because "how many people talk about Katz's" counts those who left
+unhappy, and an answer has to give both sides. Its codes stand under
+`<codec>.against`.
 
 For seven cities and 1.18 million comments that is 380 MB of codes and 62 MB
 of packs. Codes come from `comment_embeddings` for New York and for the other
@@ -924,7 +914,73 @@ other half, with the held-out scores in view beside them.
 **A new codec** (another fit, other sizes) has another version and its codes
 stand beside the old ones. Build New York's (`serving_search.py`), run
 `load_codes.py` for the rest, deploy, then
-`delete from search_codes where codec <> '<new version>'`.
+`delete from search_codes where codec not in ('<new version>', '<new version>.against')`.
+
+---
+
+## Decided — Ask
+
+A reader asks in a sentence and Claude answers from the comments
+(`app/ask/`, `POST /api/ask`). It is off where `ASK_ANTHROPIC_API_KEY` is not set.
+
+**The first look** (`first.py`). Most of the time of an answer is the model
+writing, and a first turn spent on asking for the obvious costs three seconds.
+So code reads the question with the search box's own reader and makes the
+lookups any answer would begin with: the places it names, the places that fit,
+the order it asks for ("gone downhill"), the threads that asked the same. They
+take a fifth of a second and stand above the question. About four in ten
+questions are then answered in one turn; for the rest the model asks for what
+is missing, several lookups at once.
+
+**Four tools**, each a view of the same arrays the search box uses, so that a
+lookup takes a tenth of a second:
+- `find`: which places, by any mix of filters, in any order, or grouped by
+  area, cuisine or dish. Every condition is looked up at every place by
+  itself, and "nobody found saying it" is an answer.
+- `place`: everything on places that are named.
+- `comments`: a subject, exact words, the most upvoted, or whole texts.
+- `sql`: one read-only query over `ask.*` views, as a role that can read
+  nothing else, for counts the others do not give.
+
+They reply in plain lines and not JSON, which is a third shorter.
+
+**What keeps an answer honest:**
+- Only a comment or place whose id was shown for this question can be cited.
+  The loop checks each marker and takes out the rest (`loop.cite`).
+- Counts are of people and not of comments, over those for and against.
+- Among the quotes on a condition one is from somebody who disagrees, where
+  there is one.
+- For every place that is shown, what the last two years say of it having
+  closed, moved or changed hands stands beside it, asked or not. The official
+  record is often a year late.
+- Of a comment on several places only the sentences on this one are quoted,
+  and a comment in a thread says which places it is about.
+- A short reply is shown with what it answers.
+- The day and hour are the city's own.
+
+**Streaming.** Claude Sonnet 5.6 holds back the text of a turn that follows a
+`tool_result` until the turn is over. So the results of its lookups go back as
+text in the reader's message (`loop._hand_over`), and the answer appears as it
+is written.
+
+**How it was judged.** By an exam of 198 questions over all seven cities, kept
+outside the repository because it quotes comments. 134 were for learning from
+and 64 were sealed and asked once, at the end. Judges who did not know which
+version wrote an answer marked it 0 to 4 and checked its claims in the
+database.
+
+| | Questions | Mark | Marked 3 or 4 | Time |
+|---|---|---|---|---|
+| Before, Sonnet 5.5 | 27 | 3.41 | 89% | 20.0 s |
+| Haiku 5.5 | 106 | 2.65 | 53% | 9.3 s |
+| Sonnet 5.6, low effort, last round | 106 | 3.75 | 96% | 9.2 s |
+| The same on 28 new kinds of question | 28 | 3.46 | 82% | 11.0 s |
+| The same on the sealed questions | 64 | 3.66 | 94% | 12.4 s |
+
+The sealed ones were asked while the test suite ran on the same machine, so
+their time is an upper bound. Medium effort was no better (3.78 against 3.80)
+and took 2.5 s longer. The commonest fault left is a pick that is given
+without a known problem of it.
 
 ---
 

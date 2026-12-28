@@ -54,3 +54,11 @@ const WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "E
 
 /** A small count as a word, for a heading: "Seven cities". */
 export const countWord = (n: number) => WORDS[n] ?? n.toLocaleString();
+
+/** The first `n` characters of `text`, ended at a word, and whether more. */
+export function clip(text: string, n: number): { head: string; more: boolean } {
+  if (text.length <= n) return { head: text, more: false };
+  const cut = text.slice(0, n);
+  const space = cut.lastIndexOf(" ");
+  return { head: (space > n * 0.7 ? cut.slice(0, space) : cut).trimEnd() + "…", more: true };
+}

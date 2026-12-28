@@ -313,9 +313,30 @@ def _line(text):
     return " ".join(text.split()) + "\n"
 
 
+def _against(w, f, m_place, m_person, facts, renumber, terms, of):
+    """The mentions that knock their place, as arrays of the same shape and in
+    the numbers of the serve pack `of`. The search box never reads them, since
+    a complaint recommends nothing. Ask does: "too loud, never again" is what
+    somebody who asks whether a place is quiet has to be told, and without
+    these every count of people was short by one in five."""
+    o = np.lexsort((w["id"], w["comment"]))
+    w, f, m_place, m_person = w[o], f[o], m_place[o], m_person[o]
+    comments, first, m_comment = np.unique(w["comment"], return_index=True, return_inverse=True)
+    m_term = renumber[facts.term[arrays.spans(facts.start, f)]]
+    m_of = np.repeat(np.arange(len(f)), facts.start[f + 1] - facts.start[f])
+    (t, m), _ = _distinct(m_term[m_term >= 0], m_of[m_term >= 0])
+    return arrays.pack({
+        "of": np.frombuffer(of.encode(), np.uint8),
+        "comment": comments, "comment_at": arrays.groups(m_comment, len(comments)),
+        "m_id": w["id"].astype(np.int32), "m_place": m_place, "m_person": m_person, "m_at": w["at"],
+        "term_m_at": arrays.groups(t, terms), "term_m": m.astype(np.int32),
+    }), (comments, w["id"][first])
+
+
 def make_city(conn, sub, w, facts):
-    """(serve pack, vocab pack, its comments' hashes, a mention id of each)
-    for one city. w is its part of _weights()."""
+    """(serve pack, vocab pack, against pack, (its comments' hashes, a mention
+    id of each) for serve and for against) of one city. w is its part of
+    _weights()."""
     places = _places(conn, sub)
     by_hash = np.array([p["hash"] for p in places], np.int64)
     order = np.argsort(by_hash).astype(np.int32)
@@ -332,12 +353,16 @@ def make_city(conn, sub, w, facts):
 
     # What a search may count: a mention of a place on the board that does not
     # knock it. In order of comment, since a search starts from comments.
-    ok = on & (facts.knock[f] == 0)
-    w, f, m_place = w[ok], f[ok], m_place[ok]
+    # People are numbered over both kinds, so that those who praise and those
+    # who knock can be counted together.
+    m_person = np.zeros(len(w), np.int32)
+    m_person[on] = np.unique(w["person"][on], return_inverse=True)[1]
+    ok, bad = on & (facts.knock[f] == 0), on & (facts.knock[f] != 0)
+    knocks = w[bad], f[bad], m_place[bad], m_person[bad]
+    w, f, m_place, m_person = w[ok], f[ok], m_place[ok], m_person[ok]
     o = np.lexsort((w["id"], w["comment"]))
-    w, f, m_place = w[o], f[o], m_place[o]
+    w, f, m_place, m_person = w[o], f[o], m_place[o], m_person[o]
     comments, first, m_comment = np.unique(w["comment"], return_index=True, return_inverse=True)
-    m_person = np.unique(w["person"], return_inverse=True)[1]
     threads, m_thread = np.unique(w["thread"], return_inverse=True)
     m_term = facts.term[arrays.spans(facts.start, f)]
     m_of = np.repeat(np.arange(len(f)), facts.start[f + 1] - facts.start[f])
@@ -368,7 +393,7 @@ def make_city(conn, sub, w, facts):
         "place_people": np.array([p["people"] for p in places], np.int32),
         "place_best": _best(w, m_place, len(places)),
         "comment": comments, "comment_at": arrays.groups(m_comment, len(comments)),
-        "m_id": w["id"].astype(np.int32), "m_place": m_place, "m_person": m_person.astype(np.int32),
+        "m_id": w["id"].astype(np.int32), "m_place": m_place, "m_person": m_person,
         "m_thread": m_thread.astype(np.int32), "m_up": w["up"], "m_at": w["at"],
         "title": titles, "title_at": titles_at,
         "term": words, "term_at": words_at, "term_dish": np.array([k == "dish" for _, k, _ in names], np.uint8),
@@ -380,7 +405,9 @@ def make_city(conn, sub, w, facts):
         **_index("phrase", [{search.fold(t)} for t in texts]),
         **_index("word", [{search.stem(x) for x in search.fold(t).split()} for t in texts]),
     }
-    return arrays.pack(serve), json.dumps(vocab, separators=(",", ":")).encode(), comments, w["id"][first]
+    serve = arrays.pack(serve)
+    against, complained = _against(*knocks, facts, renumber, len(names), _sha(serve))
+    return serve, json.dumps(vocab, separators=(",", ":")).encode(), against, (comments, w["id"][first]), complained
 
 
 def _index(name, said):
@@ -440,19 +467,25 @@ VECTORS = (("comment", ">i8"),
            ("vector", np.dtype([("dims", ">i2"), ("zero", ">i2"), ("v", ">f2", (embedding.DIMS,))])))
 
 
-def coded(conn, sub, codec):
+# What each pack's comments are coded under: the codec's name, and for those
+# that knock a name of their own beside it, so that no search reads them.
+PARTS = {"serve": "", "against": searchcodec.AGAINST}
+
+
+def coded(conn, sub, codec, part="serve"):
     """The hashes of the city's comments that have a code."""
     have = [np.frombuffer(r[0], "<i8") for r in db._read(
-        conn, "select ids from search_codes where subreddit = %s and codec = %s", (sub, codec.version))]
+        conn, "select ids from search_codes where subreddit = %s and codec = %s",
+        (sub, codec.version + PARTS[part]))]
     return np.concatenate(have) if have else np.empty(0, np.int64)
 
 
 def _codes(conn, want, codec):
     """{city: (hashes, codes)} of the comments that have a vector and no code
-    yet. want: {city: (hashes in order, a mention id of each)}."""
+    yet. want: {(city, part): (hashes in order, a mention id of each)}."""
     todo = {}
     for sub, (hashes, mentions) in want.items():
-        new = ~np.isin(hashes, coded(conn, sub, codec))
+        new = ~np.isin(hashes, coded(conn, sub[0], codec, sub[1]))
         if new.any() and _embedded(conn, mentions[new]):
             todo[sub] = (hashes[new], mentions[new])
     found = {sub: ([], []) for sub in todo}
@@ -490,11 +523,12 @@ def _embedded(conn, mentions):
                        where w.mention_id = any(%s) and e.model = %s)""", (some, embedding.MODEL_KEY))[0][0]
 
 
-def _append(conn, sub, codec, ids, codes):
+def _append(conn, sub, codec, ids, codes, part="serve"):
     """Add codes to the city's last run, and to new ones as it fills."""
+    name = codec.version + PARTS[part]
     with conn.cursor() as cur:
         cur.execute("""select run, n, ids, codes from search_codes where subreddit = %s and codec = %s
-                       order by run desc limit 1""", (sub, codec.version))
+                       order by run desc limit 1""", (sub, name))
         last, run = cur.fetchone(), 0
         if last:
             run = last[0] + (last[1] >= RUN)
@@ -508,7 +542,7 @@ def _append(conn, sub, codec, ids, codes):
                 values (%s, %s, %s, %s, %s, %s, %s)
                 on conflict (subreddit, codec, run) do update
                   set version = excluded.version, n = excluded.n, ids = excluded.ids, codes = excluded.codes
-            """, (sub, codec.version, run + a // RUN, _sha(i + c), len(ids[a:a + RUN]), i, c))
+            """, (sub, name, run + a // RUN, _sha(i + c), len(ids[a:a + RUN]), i, c))
             conn.commit()
 
 
@@ -595,9 +629,9 @@ def build(conn, verbose=True, full=False):
         memory.give_back()              # the poller lives on, and needs none of it
 
 
-def _comments(conn, sub):
+def _comments(conn, sub, part="serve"):
     """What make_city gave _codes for a city, from its stored pack. None without one."""
-    blob = load_pack(conn, sub, "serve")
+    blob = load_pack(conn, sub, part)
     if blob is None:
         return None
     a = arrays.unpack(blob)
@@ -618,7 +652,7 @@ def _build(conn, say, full):
         failed[sub] = e
         say(f"  search: {sub} not packed: {type(e).__name__}: {str(e).strip()[:200]}")
     if known and known[0][0] == source and not full:
-        want = {sub: _comments(conn, sub) for sub in cities}
+        want = {(sub, part): _comments(conn, sub, part) for sub in cities for part in PARTS}
     if not want or None in want.values():
         w = _weights(conn, cities)
         conn.commit()
@@ -631,24 +665,25 @@ def _build(conn, say, full):
         say(f"  search: {len(new):,} new of {len(w):,} mentions read ({time.time() - began:.1f}s)")
         for i, sub in enumerate(cities):
             try:
-                serve, vocab, *found = make_city(conn, sub, w[w["city"] == i], facts)
+                serve, vocab, against, *found = make_city(conn, sub, w[w["city"] == i], facts)
                 conn.commit()
             except Exception as e:
                 fails(sub, e)
-                want.pop(sub, None)
+                for part in PARTS:
+                    want.pop((sub, part), None)
                 continue
-            want[sub] = found
-            packs[sub] = (zlib.compress(vocab, 1), zlib.compress(serve, 1))
+            want.update({(sub, part): x for part, x in zip(PARTS, found)})
+            packs[sub] = tuple(zlib.compress(x, 1) for x in (vocab, serve, against))
     if _there(conn, "comment_embeddings"):
         try:
             fresh = _codes(conn, want, codec)
         except Exception as e:              # read for all of them at once
             fresh = {}
-            for sub in want:
+            for sub, _ in want:
                 fails(sub, e)
-        for sub, (ids, codes) in fresh.items():
+        for (sub, part), (ids, codes) in fresh.items():
             try:
-                _append(conn, sub, codec, ids, codes)
+                _append(conn, sub, codec, ids, codes, part)
             except Exception as e:
                 fails(sub, e)
                 continue
@@ -656,7 +691,7 @@ def _build(conn, say, full):
             say(f"  search: {len(ids):,} comments of {sub} coded ({time.time() - began:.1f}s)")
     for sub, made in packs.items():
         try:
-            for part, blob in zip(("vocab", "serve"), made):
+            for part, blob in zip(("vocab", "serve", "against"), made):
                 if _store(conn, sub, part, zlib.decompress(blob)):
                     changed.add(sub)
         except Exception as e:

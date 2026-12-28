@@ -78,9 +78,8 @@ class AskBody(BaseModel):
 
 class AskResponse(BaseModel):
     answer: str
-    # answered | cut_off | incomplete | refused | search_unavailable. The
-    # last is not an answer: `answer` is a generic sentence to show as a
-    # failure the reader may retry (app/ask/loop.py SEARCH_DOWN).
+    # answered | cut_off | incomplete | refused. The last two are not
+    # answers: what was found so far, and that the question was declined.
     outcome: str
     citations: dict
     places: dict
@@ -141,8 +140,7 @@ def ask(request: Request, sub: Sub, body: Annotated[AskBody, Body()],
     when Reddit deleted the comment) and `[p:<entity_key>]` place references
     (each in `places`). `steps` lists the tool calls made; `notes` says what
     the reader should know about how far to trust the answer. `outcome` says
-    how the question ended; "search_unavailable" means search could not run
-    and `answer` only says to try again in a minute.
+    how the question ended.
 
     With `trace=true` the body also carries `trace`: every model turn and
     tool call in order, with arguments, replies, timings and cost

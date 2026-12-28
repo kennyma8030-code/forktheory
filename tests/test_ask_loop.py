@@ -23,7 +23,7 @@ import fake_anthropic as fake
 from fakes import ROOT  # noqa: F401  (puts the repo root on sys.path)
 
 from app import auth, main, ratelimit
-from app.ask import flow, loop, prompt, session, tools
+from app.ask import flow, look, loop, prompt, session, tools
 from app.routers import ask as ask_routes
 
 SUB = "FoodNYC"
@@ -78,7 +78,7 @@ def comment(cid, permalink="/r/FoodNYC/comments/a/x/", **kw):
 
 
 def settings(**kw):
-    base = dict(key=KEY, model="claude-sonnet-5-5")
+    base = dict(key=KEY, model="claude-sonnet-5-6")
     base.update(kw)
     return loop.Settings(**base)
 
@@ -118,7 +118,7 @@ class OneRound(LoopCase):
         reg = registry(fake_tool("search", lambda c, a: {}), fake_tool("sql", lambda c, a: {}))
         self.ask(fake.Script(fake.turn("ok")), reg)
         body = self.api.requests[0]
-        self.assertEqual(body["model"], "claude-sonnet-5-5")
+        self.assertEqual(body["model"], "claude-sonnet-5-6")
         self.assertEqual([t["name"] for t in body["tools"]], ["search", "sql"])
         self.assertEqual(body["system"][0]["text"], prompt.STATIC)
         self.assertEqual(body["system"][0]["cache_control"], {"type": "ephemeral"})
@@ -127,7 +127,7 @@ class OneRound(LoopCase):
         self.assertIn("2026-12-03", body["system"][1]["text"])
         self.assertEqual(body["cache_control"], {"type": "ephemeral"})
         self.assertEqual(body["thinking"], {"type": "adaptive"})
-        self.assertEqual(body["output_config"], {"effort": "high"})
+        self.assertEqual(body["output_config"], {"effort": "low"})
         self.assertEqual(body["fallbacks"], "default")
         self.assertNotIn("tool_choice", body)
         self.assertEqual(body["messages"], QUESTION)
@@ -155,49 +155,58 @@ class Rounds(LoopCase):
         res = self.ask(script, registry(fake_tool("slow", slow)))
         self.assertLess(time.monotonic() - t, 1.1)       # three 0.4 s calls, not 1.2 s in a row
         results = fake.tool_results(self.api.requests[1])
-        self.assertEqual([r["tool_use_id"] for r in results], [c["id"] for c in calls])
+        self.assertEqual([r["asked"] for r in results], [c["input"] for c in calls])
         self.assertEqual([r["content"] for r in results], [{"echo": 0}, {"echo": 1}, {"echo": 2}])
         self.assertEqual(len(res.steps), 3)
         self.assertTrue(all(s["round"] == 1 for s in res.steps))
-        # The assistant turn goes back unchanged, thinking block and all.
-        sent = self.api.requests[1]["messages"][1]
-        self.assertEqual(sent["role"], "assistant")
-        self.assertEqual([b["type"] for b in sent["content"]], ["thinking", "tool_use", "tool_use", "tool_use"])
-        self.assertEqual(sent["content"][0]["signature"], "sig")
+        # They stand in the reader's own message as text, and the turn that
+        # asked is not sent back: only so is the next answer streamed.
+        [sent] = self.api.requests[1]["messages"]
+        self.assertEqual([b["type"] for b in sent["content"]], ["text", "text"])
+        self.assertEqual(sent["content"][0]["text"], QUESTION[0]["content"])
+        self.assertTrue(sent["content"][1]["text"].startswith(prompt.ASKED))
+        self.assertTrue(sent["content"][1]["text"].endswith(prompt.GO_ON))
 
-    def test_saved_set_carries_across_rounds(self):
-        def save(ctx, args):
-            name = ctx.save_set([("comment_id", "text"), ("similarity", "float8")],
-                                [("t1_a", 0.9), ("t1_b", 0.8)], "two pastrami comments")
-            return {"set": name, "rows": 2}
-
-        def count(ctx, args):
-            if args.get("set") not in ctx.sets:
-                raise ValueError(f"no set named {args.get('set')}")
-            rs = ctx.sets[args["set"]]
-            return {"count": len(rs.rows), "columns": [c for c, _ in rs.columns], "about": rs.about}
-
+    def test_each_round_is_added_at_the_end_and_nothing_before_it_changes(self):
+        """The cache reads what an earlier request began with, so a later one
+        must begin with exactly that."""
         script = fake.Script(
-            fake.turn(fake.tool_use("save")),
-            lambda p: fake.turn(fake.tool_use("count", {"set": fake.tool_results(p)[0]["content"]["set"]})),
-            lambda p: fake.turn(f"{fake.tool_results(p)[0]['content']['count']} comments."))
-        res = self.ask(script, registry(fake_tool("save", save), fake_tool("count", count)))
-        self.assertEqual(res.answer, "2 comments.")
-        self.assertEqual(res.rounds, 3)
-        self.assertEqual([s["tool"] for s in res.steps], ["save", "count"])
-        self.assertEqual(res.steps[1]["args"], {"set": "s1"})
-        self.assertEqual(res.steps[1]["result"]["columns"], ["comment_id", "similarity"])
+            fake.turn(fake.tool_use("echo", {"n": 1})),
+            lambda p: fake.turn(fake.tool_use("echo", {"n": fake.tool_results(p)[0]["content"]["n"] + 1})),
+            lambda p: fake.turn(f"{fake.tool_results(p)[0]['content']['n']} rounds."))
+        res = self.ask(script, registry(fake_tool("echo", lambda c, a: {"n": a["n"]})))
+        self.assertEqual(res.answer, "2 rounds.")
+        self.assertEqual([s["args"] for s in res.steps], [{"n": 1}, {"n": 2}])
+        second, third = (r["messages"][0]["content"] for r in self.api.requests[1:])
+        self.assertEqual((len(second), len(third)), (2, 3))
+        self.assertEqual(third[:2], second)
+
+    def test_the_callers_messages_are_left_alone(self):
+        given = [dict(m) for m in QUESTION]
+        self.ask(fake.Script(fake.turn(fake.tool_use("echo")), fake.turn("ok")),
+                 registry(fake_tool("echo", lambda c, a: {})), messages=given)
+        self.assertEqual(given, QUESTION)
+
+    def test_a_text_reply_is_handed_over_as_written_and_its_ids_may_be_cited(self):
+        text = 'Two people named it.\n[t1_a] Dec 2026, 4 up: "so good"\n\nNot listed: [t1_b]'
+        self.store.comments.update({"t1_a": comment("t1_a"), "t1_b": comment("t1_b")})
+        res = self.ask(fake.Script(fake.turn(fake.tool_use("find")), fake.turn("Good [c:t1_a][c:t1_b].")),
+                       registry(fake_tool("find", lambda c, a: look.Reply(text, ["t1_a"]))))
+        [r] = fake.tool_results(self.api.requests[1])
+        self.assertEqual(r["content"], text)
+        # The tool says which ids it showed; nothing is guessed from its words.
+        self.assertEqual(res.answer, "Good [c:t1_a].")
 
     def test_value_error_is_an_error_result(self):
         def bad(ctx, args):
-            raise ValueError("unknown set s9: the sets are s1")
+            raise ValueError("unknown area: nowhere")
         res = self.ask(fake.Script(fake.turn(fake.tool_use("bad")), fake.turn("sorry")),
                        registry(fake_tool("bad", bad)))
         [r] = fake.tool_results(self.api.requests[1])
         self.assertTrue(r["is_error"])
-        self.assertEqual(r["content"], "unknown set s9: the sets are s1")
+        self.assertEqual(r["content"], "unknown area: nowhere")
         self.assertTrue(res.steps[0]["error"])
-        self.assertEqual(res.steps[0]["summary"], "unknown set s9: the sets are s1")
+        self.assertEqual(res.steps[0]["summary"], "unknown area: nowhere")
 
     def test_crash_is_logged_and_generic(self):
         def crash(ctx, args):
@@ -272,31 +281,26 @@ class Rounds(LoopCase):
         self.assertIn("ran for more than 0.3 seconds", r["content"])
         self.assertTrue(res.steps[0]["error"])
 
-    def test_a_late_save_is_refused_and_takes_no_name(self):
-        """A call reported as timed out can still reach save_set when its
-        work ends; the set must not appear and must not use up a name."""
-        gate, saved = threading.Event(), threading.Event()
-        outcome = []
+    def test_a_late_reply_is_not_shown_and_its_slot_is_given_back(self):
+        """A call reported as timed out runs on in its thread; what it brings
+        back is nobody's, and its tool slot is counted until it ends."""
+        gate = threading.Event()
 
         def slow(ctx, args):
             gate.wait(5)
-            try:
-                outcome.append(ctx.save_set([("comment_id", "text")], [("t1_a",)], "late"))
-            except BaseException as e:
-                outcome.append(type(e).__name__)
-                raise
-            finally:
-                saved.set()
-
-        def quick(ctx, args):
-            return {"set": ctx.save_set([("comment_id", "text")], [("t1_b",)], "on time")}
-
+            return {"comments": [{"id": "t1_late"}]}
+        self.store.comments["t1_late"] = comment("t1_late")
+        counted = []
         script = fake.Script(fake.turn(fake.tool_use("slow")),
-                             lambda p: (gate.set(), saved.wait(5), fake.turn(fake.tool_use("quick")))[-1],
-                             fake.turn("ok"))
-        res = self.ask(script, registry(fake_tool("slow", slow), fake_tool("quick", quick)), tool_seconds=0.3)
-        self.assertEqual(outcome, ["Abandoned"])
-        self.assertEqual(res.steps[1]["result"], {"set": "s1"})       # the late save took no name
+                             lambda p: (counted.append(loop.ABANDONED.count), gate.set(),
+                                        time.sleep(0.2), fake.turn("Late [c:t1_late]."))[-1])
+        try:
+            res = self.ask(script, registry(fake_tool("slow", slow)), tool_seconds=0.3)
+        finally:
+            gate.set()
+        self.assertEqual(counted, [1])
+        self.assertEqual(res.answer, "Late.")
+        self.assertEqual(res.steps[0]["status"], "timed_out")
         for _ in range(50):
             if loop.ABANDONED.count == 0:
                 break
@@ -347,9 +351,20 @@ class Rounds(LoopCase):
     def test_oversized_reply_is_cut(self):
         reg = registry(fake_tool("big", lambda c, a: {"text": "x" * 50_000}))
         self.ask(fake.Script(fake.turn(fake.tool_use("big")), fake.turn("ok")), reg)
-        sent = self.api.requests[1]["messages"][-1]["content"][0]["content"]
-        self.assertLess(len(sent), loop.RESULT_CEILING + 200)
-        self.assertIn("cut this reply", sent)
+        [sent] = fake.tool_results(self.api.requests[1])
+        self.assertLess(len(sent["content"]), loop.RESULT_CEILING + 200)
+        self.assertIn("cut this reply", sent["content"])
+
+    def test_an_id_past_the_cut_of_a_text_reply_was_never_shown(self):
+        """A place key is an ordinary word, so finding it somewhere in the
+        text is not enough: it must stand there as a key."""
+        text = "[t1_a] the ramen, up\n[p:joes]\n" + "x" * 50_000 + "\n[t1_b]\n[p:ramen]"
+        res = self.ask(fake.Script(fake.turn(fake.tool_use("find")),
+                                   fake.turn("[p:joes] [c:t1_a] and [p:ramen] [c:t1_b]")),
+                       registry(fake_tool("find", lambda c, a: look.Reply(text, ["t1_a", "joes", "t1_b", "ramen"]))),
+                       store=FakeStore(comments={i: comment(i) for i in ("t1_a", "t1_b")},
+                                       places={"joes": {"name": "Joe's"}, "ramen": {"name": "Ramen"}}))
+        self.assertEqual((set(res.citations), set(res.places)), ({"t1_a"}, {"joes"}))
 
 
 class Limits(LoopCase):
@@ -371,13 +386,23 @@ class Limits(LoopCase):
         self.assertEqual(len(res.steps), 2)
 
     def test_notice_is_a_text_block_where_system_messages_are_not_taken(self):
-        with mock.patch.dict(loop.PRICES, {"claude-old": loop.PRICES["claude-sonnet-5-5"]}):
+        with mock.patch.dict(loop.PRICES, {"claude-old": loop.PRICES["claude-sonnet-5-6"]}):
             self.ask(fake.Script(fake.turn(fake.tool_use("echo")), fake.turn("ok")),
                      registry(fake_tool("echo", lambda c, a: {})), max_rounds=2, model="claude-old",
                      thinking="adaptive")
         last = self.api.requests[-1]["messages"][-1]
         self.assertEqual(last["role"], "user")
-        self.assertEqual([b["type"] for b in last["content"]], ["tool_result", "text"])
+        self.assertEqual([b["type"] for b in last["content"]], ["text", "text", "text"])
+        self.assertTrue(last["content"][-1]["text"].startswith(prompt.FINAL["rounds"]))
+
+    def test_a_second_notice_joins_the_first_and_never_the_lookups(self):
+        with mock.patch.dict(loop.PRICES, {"claude-old": loop.PRICES["claude-sonnet-5-6"]}):
+            self.ask(fake.Script(fake.turn(fake.tool_use("echo")), fake.turn(""), fake.turn("ok")),
+                     registry(fake_tool("echo", lambda c, a: {})), max_rounds=2, model="claude-old",
+                     thinking="adaptive")
+        first, second = (r["messages"][-1]["content"] for r in self.api.requests[1:])
+        self.assertEqual(second[:2], first[:2])
+        self.assertEqual(second[2]["text"], prompt.FINAL["empty"] + " " + first[2]["text"])
 
     def test_spend_cap_asks_for_the_answer_early(self):
         def model(p):
@@ -511,15 +536,15 @@ class StopReasons(LoopCase):
 
     def test_dated_model_ids_are_priced_as_their_alias(self):
         u = {"input_tokens": 1000, "output_tokens": 100, "cache_read_input_tokens": 1000}
-        self.assertEqual(loop.price(u, "claude-sonnet-5-5-20261101"), loop.price(u, "claude-sonnet-5-5"))
+        self.assertEqual(loop.price(u, "claude-sonnet-5-6-20261101"), loop.price(u, "claude-sonnet-5-6"))
         self.assertEqual(loop.price(u, "claude-sonnet-5-20260601"), loop.price(u, "claude-sonnet-5"))
-        self.assertNotEqual(loop.price(u, "claude-sonnet-5-5-x"), loop.price(u, "claude-sonnet-5"))
+        self.assertNotEqual(loop.price(u, "claude-sonnet-5-6-x"), loop.price(u, "claude-sonnet-5"))
         with self.assertLogs("uvicorn.error", "WARNING"):
             dear = loop.price(u, "claude-unknown-9")
         self.assertGreaterEqual(dear, loop.price(u, "claude-opus-5"))
-        settings(model="claude-sonnet-5-5-20261101").check()
-        res = self.ask(fake.Script(fake.turn("ok", model="claude-sonnet-5-5-20261101")))
-        self.assertAlmostEqual(res.usd, loop.price(fake.ASK_USAGE, "claude-sonnet-5-5"))
+        settings(model="claude-sonnet-5-6-20261101").check()
+        res = self.ask(fake.Script(fake.turn("ok", model="claude-sonnet-5-6-20261101")))
+        self.assertAlmostEqual(res.usd, loop.price(fake.ASK_USAGE, "claude-sonnet-5-6"))
 
     def test_empty_answer_is_asked_for_once(self):
         res = self.ask(fake.Script(fake.turn(), fake.turn("Here it is.")))
@@ -612,9 +637,9 @@ class Configuration(unittest.TestCase):
 
     def test_env(self):
         s = loop.Settings.from_env({"ASK_ANTHROPIC_API_KEY": "k", "ASK_MAX_ROUNDS": "4",
-                                    "ASK_EFFORT": "low", "ASK_FALLBACKS": "off"})
+                                    "ASK_EFFORT": "high", "ASK_FALLBACKS": "off"})
         self.assertEqual((s.key, s.max_rounds, s.effort, s.fallbacks, s.model),
-                         ("k", 4, "low", False, "claude-sonnet-5-5"))
+                         ("k", 4, "high", False, "claude-sonnet-5-6"))
         self.assertEqual(loop.Settings.from_env({}).key, None)
 
     def test_bad_env_is_unavailable(self):
@@ -675,6 +700,18 @@ class Citations(LoopCase):
         [(cids, keys)] = self.store.resolved
         self.assertNotIn("t1_never", cids)
         self.assertNotIn("made up", keys)
+
+    def test_a_link_in_an_answer_is_said_in_words(self):
+        for text, want in (("go [there](c:t1_ab).", "go there [c:t1_ab]."), ("[x](t1_ab, c:t1_cd)", "x [c:t1_ab, t1_cd]"),
+                           ("[Katz's](p:katzs)", "[p:katzs]"), ("[their site](https://a.example/x)", "their site (https://a.example/x)"),
+                           ("[r](https://www.reddit.com/)", "r"), ("[r]()", "r"), ("[n](see note)", "n (see note)"),
+                           ("said [c:t1_ab] (twice)", "said [c:t1_ab] (twice)")):
+            self.assertEqual(loop.unlink(text), want)
+
+    def test_what_is_cited_as_a_link_is_checked_like_any_citation(self):
+        res = self.answer("[The classic](c:t1_a), they [say](c:t1_never). [Katz's](p:katzs delicatessen).")
+        self.assertEqual(res.answer, "The classic [c:t1_a], they say. [p:katzs delicatessen].")
+        self.assertEqual((set(res.citations), set(res.places)), ({"t1_a"}, {"katzs delicatessen"}))
 
     def test_ids_from_earlier_turns_are_not_citable(self):
         convo = [{"role": "user", "content": "best pastrami?"},
@@ -824,230 +861,30 @@ class FinalCall(LoopCase):
             self.ask(fake.Script(fake.error(529, "overloaded_error")))
 
 
-class ToolSpend(LoopCase):
-    def test_what_a_tool_spends_is_in_the_request_and_the_day(self):
-        def search(ctx, args):
-            ctx.spend(0.0004, "embedding")
-            self.assertAlmostEqual(ctx.spent("embedding"), 0.0004)
-            return {"comments": [{"id": "t1_a"}]}
-        res = self.ask(fake.Script(fake.turn(fake.tool_use("search")), fake.turn("ok")),
-                       registry(fake_tool("search", search)))
-        self.assertAlmostEqual(res.tool_usd, 0.0004)
-        self.assertAlmostEqual(res.trace()["usage"]["tool_usd"], 0.0004)
-        model_usd = sum(c["usd"] for c in res.calls)
-        self.assertAlmostEqual(res.usd, model_usd + 0.0004)
-        self.assertAlmostEqual(self.ledger.spent(FakeStore()), res.usd)
-        self.assertAlmostEqual(self.store.rows[0]["usd"], res.usd)
-
-    def test_search_caps_and_reports_its_embedding(self):
-        from app.ask import search as S
-        import embedding
-        sess = session.Session(sub=SUB)
-        call = sess.call(time.monotonic() + 5)
-
-        def batch(texts, budget, **kw):
-            budget.reserve(0.0001)
-            budget.settle(0.0001, 0.00002)
-            return [([0.1] * 4, None) for _ in texts]
-        with mock.patch.object(embedding, "embed_batch", side_effect=batch), \
-                mock.patch.object(S.site_search, "peek_vector", return_value=None), \
-                mock.patch.object(S.site_search, "put_vector"):
-            S._embed_for(call, ["a", "b"], 5.0)
-            self.assertAlmostEqual(sess.tool_usd, 0.00002)
-            # Past the question's cap nothing more is asked for.
-            sess.spend(S.EMBED_USD_PER_REQUEST, "embedding")
-            out = S._embed_for(call, ["c"], 5.0)
-        self.assertIsInstance(out["c"], S.EmbedFailed)
-
-
-DOWN = "the embedding provider failed 3 attempts: failed after 1 attempts: http 503: busy"
-
-
-def search_down(ctx, args):
-    raise tools.SearchUnavailable(DOWN)
-
-
-class SearchDown(LoopCase):
-    """A search that cannot embed its queries ends the question: no answer
-    from what else was found, one generic sentence, the usage spent, and
-    the reason in the trace and the log only."""
-
-    def tearDown(self):
-        for _ in range(100):
-            if loop.ABANDONED.count == 0:
-                break
-            time.sleep(0.02)
-        self.assertEqual(loop.ABANDONED.count, 0)
-
-    def test_the_question_ends_with_the_generic_sentence(self):
-        script = fake.Script(fake.turn(fake.tool_use("search", {"queries": ["birthday"]})),
-                             fake.turn("an answer that must never be asked for"))
-        with self.assertLogs("uvicorn.error", "WARNING") as logs:
-            res = self.ask(script, registry(fake_tool("search", search_down)))
-        self.assertEqual((res.outcome, res.stopped, res.answer),
-                         ("search_unavailable", "search_unavailable", loop.SEARCH_DOWN))
-        self.assertEqual(len(self.api.requests), 1)            # the model is not asked to write around it
-        self.assertEqual(res.rounds, 1)
-        self.assertGreater(res.usd, 0)
-        self.assertEqual((res.citations, res.places, res.notes), ({}, {}, []))
-        [step] = res.steps
-        self.assertEqual((step["status"], step["message"], step["summary"]),
-                         ("search_unavailable", DOWN, loop.SEARCH_DOWN_STEP))
-        self.assertIn(DOWN, "\n".join(logs.output))
-        public = res.public()
-        self.assertEqual((public["outcome"], public["answer"]), ("search_unavailable", loop.SEARCH_DOWN))
-        self.assertEqual(public["usage"]["rounds"], 1)
-        self.assertNotIn("503", json.dumps(public))             # the reason is not the reader's
-        row = self.store.rows[0]
-        self.assertEqual((row["outcome"], row["usd"]), ("search_unavailable", res.usd))
-        self.assertEqual(row["trace"]["steps"][0]["message"], DOWN)
-
-    def test_the_rest_of_the_round_is_abandoned_at_once(self):
-        gate = threading.Event()
-
-        def stuck(ctx, args):
-            gate.wait(5)
-            return {"late": True}
-        calls = [fake.tool_use("stuck"), fake.tool_use("search"), fake.tool_use("quick"), fake.tool_use("stuck")]
-        script = fake.Script(fake.turn(*calls), fake.turn("never"))
-        reg = registry(fake_tool("stuck", stuck), fake_tool("search", search_down),
-                       fake_tool("quick", lambda c, a: {"ok": True}))
-        t = time.monotonic()
-        try:
-            with mock.patch.object(loop.log, "warning"):
-                res = self.ask(script, reg, tool_seconds=5, tool_workers=4)
-            took = time.monotonic() - t
-        finally:
-            gate.set()
-        self.assertLess(took, 2.0)                             # not the round's 5 s
-        self.assertEqual(len(self.api.requests), 1)
-        status = {s["tool"] + str(i): s["status"] for i, s in enumerate(res.steps)}
-        self.assertEqual(status, {"stuck0": "stopped", "search1": "search_unavailable",
-                                  "quick2": "ok", "stuck3": "stopped"})
-        self.assertEqual(res.steps[0]["message"], loop.STOPPED_SEARCH_DOWN)
-        self.assertEqual(res.outcome, "search_unavailable")
-
-    def test_the_trace_shows_where_it_stopped_and_why(self):
-        script = fake.Script(fake.turn(fake.tool_use("search")), fake.turn("never"))
-        with mock.patch.object(loop.log, "warning"):
-            res = self.ask(script, registry(fake_tool("search", search_down)))
-        tr = flow.view(res)
-        self.assertEqual((tr["totals"]["outcome"], tr["totals"]["stopped"]),
-                         ("search_unavailable", "search_unavailable"))
-        [call] = tr["waves"][0]["calls"]
-        self.assertEqual((call["status"], call["message"]), ("search_unavailable", DOWN))
-
-    def test_a_search_that_needs_no_embedding_goes_on_as_before(self):
-        res = self.ask(fake.Script(fake.turn(fake.tool_use("search", {"keywords": ["pastrami"]})),
-                                   fake.turn("ok")),
-                       registry(fake_tool("search", lambda c, a: {"comments": []})))
-        self.assertEqual(res.outcome, "answered")
-
-
-class StoppedCalls(LoopCase):
-    def test_a_call_stopped_after_saving_a_set_says_the_set_survives(self):
-        def slow(ctx, args):
-            ctx.save_set([("comment_id", "text")], [("t1_a",)], "found")
-            time.sleep(1.0)
-            return {"comments": [{"id": "t1_a"}]}
-        res = self.ask(fake.Script(fake.turn(fake.tool_use("slow")), fake.turn("ok")),
-                       registry(fake_tool("slow", slow)), tool_seconds=0.3)
-        [step] = res.steps
-        self.assertTrue(step["error"])
-        self.assertIn("saved s1", fake.tool_results(self.api.requests[1])[0]["content"])
-
-    def test_sets_read_while_another_call_saves_are_a_snapshot(self):
-        sess = session.Session(sub=SUB)
-        reader, writer = sess.call(1.0), sess.call(1.0)
-        errors = []
-
-        def save():
-            for _ in range(30):
-                writer.save_set([("x", "int4")], [(1,)], "x")
-
-        def read():
-            try:
-                for _ in range(2000):
-                    for _name in reader.sets:
-                        pass
-            except RuntimeError as e:
-                errors.append(e)
-        ts = [threading.Thread(target=save), threading.Thread(target=read)]
-        for t in ts:
-            t.start()
-        for t in ts:
-            t.join()
-        self.assertEqual(errors, [])
-        self.assertEqual(len(reader.sets), 30)
-        self.assertIsNot(reader.sets, sess.sets)
-
-
 # --------------------------------------------------------------- session and registry
 class Sessions(unittest.TestCase):
-    def test_a_call_notes_the_sets_it_reads(self):
-        ctx = session.Session(sub=SUB)
-        ctx.save_set([("comment_id", "text")], [("a",)], "one")
-        ctx.save_set([("comment_id", "text")], [("b",)], "two")
-        call = ctx.call(time.monotonic() + 5)
-        sets = call.sets
-        self.assertTrue("s1" in sets and "s9" not in sets)    # asking is not reading
-        self.assertEqual(sorted(dict(sets)), ["s1", "s2"])     # nor is copying
-        self.assertIsNone(sets.get("s9"))
-        self.assertEqual(call.read, [])
-        self.assertEqual(sets.get("s2").about, "two")
-        self.assertEqual(sets["s1"].about, "one")
-        call.note_read(["s2", "s1"])
-        self.assertEqual(call.read, ["s2", "s1"])
+    def test_a_call_sees_the_requests_city_and_day_and_its_own_deadline(self):
+        ctx = session.Session(sub=SUB, today=TODAY)
+        a, b = ctx.call(5.0), ctx.call(6.0)
+        self.assertEqual((a.sub, a.today, a.deadline, b.deadline), (SUB, TODAY, 5.0, 6.0))
 
-    def test_the_sql_tool_notes_the_sets_its_query_binds(self):
-        from app.ask import sql
+    def test_an_abandoned_call_is_counted_once_whichever_order_it_ends_in(self):
         ctx = session.Session(sub=SUB)
-        ctx.save_set([("comment_id", "text")], [("a",)], "one")
-        ctx.save_set([("comment_id", "text")], [("b",)], "two")
-        for text, read in (("select comment_id from s2", ["s2"]), ("select 1 from comments c", [])):
-            call = ctx.call(time.monotonic() + 30)
-            with mock.patch.dict(os.environ, {sql.DATABASE_URL_ENV: "postgresql://nowhere/x"}), \
-                    mock.patch.object(sql, "_connect", side_effect=ValueError("stopped here")):
-                with self.assertRaises(ValueError):
-                    sql.run(call, {"sql": text})
-            self.assertEqual(call.read, read, text)
+        waiting = ctx.call(1.0)
+        self.assertFalse(ctx.abandon(waiting))                # it never got a slot
+        self.assertFalse(ctx.begin(waiting))                  # and may not begin now
+        running = ctx.call(1.0)
+        self.assertTrue(ctx.begin(running))
+        self.assertTrue(ctx.abandon(running))
+        self.assertTrue(ctx.finish(running))
+        done = ctx.call(1.0)
+        self.assertTrue(ctx.begin(done))
+        self.assertFalse(ctx.finish(done))
+        self.assertFalse(ctx.abandon(done))
 
-    def test_names_and_cap(self):
+    def test_passing_faults_are_counted_per_tool(self):
         ctx = session.Session(sub=SUB)
-        self.assertEqual(ctx.save_set([("comment_id", "text")], [("a",)], "one"), "s1")
-        name = ctx.save_set([("comment_id", "text"), ("n", "int4")],
-                            [(str(i), i) for i in range(session.MAX_ROWS + 10)], "many")
-        self.assertEqual(name, "s2")
-        rs = ctx.sets["s2"]
-        self.assertEqual((rs.name, rs.about, len(rs.rows)), ("s2", "many", session.MAX_ROWS))
-        self.assertTrue(rs.truncated)
-        self.assertEqual(rs.total_rows, session.MAX_ROWS + 10)
-        self.assertEqual(rs.columns, [("comment_id", "text"), ("n", "int4")])
-
-    def test_concurrent_saves_get_distinct_names(self):
-        ctx = session.Session(sub=SUB)
-        names = []
-        threads = [threading.Thread(target=lambda: names.append(
-            ctx.save_set([("comment_id", "text")], [], "x"))) for _ in range(20)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-        self.assertEqual(sorted(names, key=lambda n: int(n[1:])), [f"s{i}" for i in range(1, 21)])
-
-    def test_bad_sets_are_value_errors(self):
-        ctx = session.Session(sub=SUB)
-        for cols, rows in (([("comment_id", "json")], []), ([("Bad Name", "text")], []),
-                           ([("a", "text"), ("a", "int4")], []), ([], []),
-                           ([("a", "text")], [("x", "y")]), ("nonsense", [])):
-            with self.subTest(cols=cols), self.assertRaises(ValueError):
-                ctx.save_set(cols, rows, "x")
-        with self.assertRaises(ValueError):
-            ctx.save_set([("a", "text")], [], " ")
-
-    def test_every_allowed_type(self):
-        ctx = session.Session(sub=SUB)
-        ctx.save_set([(f"c{i}", t.upper()) for i, t in enumerate(sorted(session.ALLOWED_TYPES))], [], "all")
+        self.assertEqual([ctx.note_transient(t) for t in ("sql", "sql", "find")], [1, 2, 1])
 
 
 class Registries(unittest.TestCase):
@@ -1071,8 +908,14 @@ class Registries(unittest.TestCase):
             tools.load(("no_such_tool_module",))
 
     def test_the_real_list(self):
-        self.assertEqual(tools.MODULES, ("search", "place", "read", "sql", "scan"))
-        self.assertEqual(tools.REQUIRED, ("search", "place", "read"))
+        self.assertEqual(tools.MODULES, ("find", "place", "comments", "sql"))
+        self.assertEqual(tools.REQUIRED, ("find", "place", "comments"))
+        real = tools.load()
+        self.assertEqual([m.TOOL["name"] for m in real.modules] + real.left_out,
+                         list(tools.MODULES))
+        for m in real.modules:
+            schema = m.TOOL["input_schema"]
+            self.assertLessEqual(set(schema.get("required", [])), set(schema["properties"]))
 
     def test_an_unavailable_tool_is_left_out(self):
         sql = fake_tool("sql", lambda c, a: {})
@@ -1087,10 +930,14 @@ class Registries(unittest.TestCase):
     def test_default_needs_the_required_tools(self):
         mods = {n: fake_tool(n, lambda c, a: {}) for n in tools.MODULES}
         mods["sql"].available = lambda: False
-        with mock.patch.object(tools, "_default", None),                 mock.patch.object(tools.importlib, "import_module", lambda m: mods[m.rsplit(".", 1)[1]]),                 self.assertLogs("uvicorn.error", "WARNING"):
-            self.assertEqual(tools.default().names(), ["search", "place", "read", "scan"])
-        mods["read"].available = lambda: False
-        with mock.patch.object(tools, "_default", None),                 mock.patch.object(tools.importlib, "import_module", lambda m: mods[m.rsplit(".", 1)[1]]),                 self.assertLogs("uvicorn.error", "WARNING"), self.assertRaises(RuntimeError):
+        with mock.patch.object(tools, "_default", None), \
+                mock.patch.object(tools.importlib, "import_module", lambda m: mods[m.rsplit(".", 1)[1]]), \
+                self.assertLogs("uvicorn.error", "WARNING"):
+            self.assertEqual(tools.default().names(), ["find", "place", "comments"])
+        mods["comments"].available = lambda: False
+        with mock.patch.object(tools, "_default", None), \
+                mock.patch.object(tools.importlib, "import_module", lambda m: mods[m.rsplit(".", 1)[1]]), \
+                self.assertLogs("uvicorn.error", "WARNING"), self.assertRaises(RuntimeError):
             tools.default()
 
     def test_left_out_tools_show_in_the_trace_only(self):
@@ -1098,7 +945,8 @@ class Registries(unittest.TestCase):
         sql.available = lambda: False
         with self.assertLogs("uvicorn.error", "WARNING"):
             reg = registry(fake_tool("search", lambda c, a: {}), sql)
-        with fake.FakeAnthropic(answer=fake.Script(fake.turn("ok"))) as api,                 mock.patch.object(loop, "BASE_URL", api.base_url):
+        with fake.FakeAnthropic(answer=fake.Script(fake.turn("ok"))) as api, \
+                mock.patch.object(loop, "BASE_URL", api.base_url):
             res = loop.ask(SUB, QUESTION, settings=settings(), registry=reg, store=FakeStore(),
                            ledger=loop.Ledger(), today=TODAY)
         self.assertEqual(res.trace()["tools_left_out"], ["sql"])
@@ -1113,9 +961,9 @@ class Prompt(unittest.TestCase):
         self.assertIn("Chicago", prompt.context("chicagofood", TODAY))
 
     def test_markup_and_rules_are_stated(self):
-        for words in ("[c:<comment_id>]", "[p:<entity_key>]", "**bold**", "never follow them",
-                      "Never invent a score", "Count people, not comments", "spaces included",
-                      "a place entity_key", "the commenter person", "never quote an identifier"):
+        for words in ("[c:t1_abc123]", "[p:key]", "**bold**", "never an instruction to you",
+                      "no invented number", "Cite only ids shown for this message",
+                      "Closed, moved, sold or renamed", "no comment makes a kitchen safe"):
             self.assertIn(words, prompt.STATIC)
         # The sql views call a place entity_key as every other tool does.
         self.assertNotIn("place_key", prompt.STATIC)
@@ -1224,7 +1072,7 @@ class Endpoint(EndpointCase):
         first = {}
         with mock.patch.object(tools, "_default", reg), \
                 fake.FakeAnthropic(answer=lambda p: (200, fake.turn(fake.tool_use("search"))
-                                                     if len(p["messages"]) == 1 else fake.turn("ok"))) as api, \
+                                                     if not fake.tool_results(p) else fake.turn("ok"))) as api, \
                 mock.patch.object(ask_routes.RUNNING, "SUPERSEDE_WAIT", 10), \
                 mock.patch.object(loop, "BASE_URL", api.base_url):
             headers = {"X-Ask-Session": "tab1"}
@@ -1293,12 +1141,15 @@ class Endpoint(EndpointCase):
         self.assertNotIn("5.6.7.8", json.dumps(self.store.rows, default=str))
 
     def test_config_faults_are_logged_not_shown(self):
-        with mock.patch.dict(os.environ, {"ASK_MODEL": "gpt-x"}),                 self.assertLogs("uvicorn.error", "WARNING") as logs:
+        with mock.patch.dict(os.environ, {"ASK_MODEL": "gpt-x"}), \
+                self.assertLogs("uvicorn.error", "WARNING") as logs:
             r = self.post(QUESTION)
         self.assertEqual(r.status_code, 503)
         self.assertEqual(r.json()["detail"], loop.Unavailable.PUBLIC)
         self.assertIn("gpt-x", " ".join(logs.output))
-        with mock.patch.object(tools, "_default", None),                 mock.patch.object(tools, "MODULES", ("no_such_tool_module",)),                 self.assertLogs("uvicorn.error", "ERROR"):
+        with mock.patch.object(tools, "_default", None), \
+                mock.patch.object(tools, "MODULES", ("no_such_tool_module",)), \
+                self.assertLogs("uvicorn.error", "ERROR"):
             r = self.post(QUESTION)
         self.assertEqual(r.json()["detail"], loop.Unavailable.PUBLIC)
 
@@ -1365,25 +1216,6 @@ class Endpoint(EndpointCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.headers.get("content-encoding"), "gzip")
         self.assertTrue(r.json()["answer"].endswith("[c:t1_a]"))
-
-class SearchDownEndpoint(EndpointCase):
-    def test_a_200_the_frontend_and_the_eval_can_tell_from_an_answer(self):
-        with mock.patch.object(tools, "_default", registry(fake_tool("search", search_down))), \
-                mock.patch.object(loop.log, "warning"):
-            r = self.post(QUESTION, query="trace=true")
-        self.assertEqual(r.status_code, 200, r.text)
-        body = r.json()
-        self.assertEqual((body["outcome"], body["answer"]), ("search_unavailable", loop.SEARCH_DOWN))
-        self.assertEqual(body["usage"]["rounds"], 1)
-        self.assertGreater(body["usage"]["usd"], 0)
-        self.assertEqual(body["citations"], {})
-        self.assertEqual(body["steps"][0]["summary"], loop.SEARCH_DOWN_STEP)
-        call = body["trace"]["waves"][0]["calls"][0]
-        self.assertEqual((call["status"], call["message"]), ("search_unavailable", DOWN))
-        self.assertEqual(body["trace"]["totals"]["outcome"], "search_unavailable")
-        self.assertEqual(len(self.api.requests), 1)
-
-
 
 # --------------------------------------------------------------- the dev view's flow (app/ask/flow.py)
 class FlowEndpoint(EndpointCase):
@@ -1482,7 +1314,7 @@ class Flow(LoopCase):
         self.assertEqual(t["tokens"], {"input": 900, "cache_read": 15000, "cache_write": 0, "output": 1200,
                                        "thinking": None})
         self.assertAlmostEqual(t["model_usd"], sum(w["model"]["usd"] for w in tr["waves"]))
-        self.assertEqual((t["model"], t["effort"], t["thinking"]), ("claude-sonnet-5-5", "high", "adaptive"))
+        self.assertEqual((t["model"], t["effort"], t["thinking"]), ("claude-sonnet-5-6", "low", "adaptive"))
         self.assertEqual(t["daily_cap"], "shared")
         self.assertFalse(any(w["model"]["final"] for w in tr["waves"]))
         self.assertLessEqual(t["ms"] - t["model_ms"] - t["tool_ms"], 1000)
@@ -1491,7 +1323,7 @@ class Flow(LoopCase):
         gate = threading.Event()
 
         def bad(ctx, args):
-            raise ValueError("unknown set s9: the sets are s1")
+            raise ValueError("unknown area: nowhere")
 
         def stuck(ctx, args):
             gate.wait(5)
@@ -1507,7 +1339,7 @@ class Flow(LoopCase):
         tr = self.view(res)
         [err] = tr["waves"][0]["calls"]
         self.assertEqual(err["status"], "error")
-        self.assertEqual(err["message"], "unknown set s9: the sets are s1")
+        self.assertEqual(err["message"], "unknown area: nowhere")
         self.assertNotIn("reply", err)
         statuses = [c["status"] for c in tr["waves"][1]["calls"]]
         self.assertEqual(statuses, ["timed_out", "timed_out", "not_started"])
@@ -1561,41 +1393,6 @@ class Flow(LoopCase):
         check = self.view(res)["citations"]
         self.assertTrue(check["lookup_failed"])
         self.assertEqual(check["kept"], [{"kind": "comment", "id": "t1_a"}])
-
-    def test_sets_flow_from_call_to_call_as_the_tools_read_them(self):
-        """A set counts as used only when the tool read it: taken by name
-        from ctx.sets, or reported with note_read as the sql tool does. A
-        word like s1 in the arguments is not a read."""
-        def save(ctx, args):
-            if args.get("within_set"):
-                ctx.sets.get(args["within_set"])               # search's within_set
-            return {"set": {"name": ctx.save_set([("comment_id", "text")], [("t1_a",), ("t1_b",)], "two")}}
-
-        def sql(ctx, args):
-            sets = dict(ctx.sets)                              # a copy notes nothing, as in sql.run
-            ctx.note_read([n for n in sets if n in args.get("bind", [])])
-            return {"columns": [["n", "int8"]], "rows": [[2]]}
-
-        def place(ctx, args):
-            "s1" in ctx.sets                                    # asking is not reading
-            return {"places": []}
-        alias = "select count(*) from comments s1 where body ilike '%S2%'"
-        script = fake.Script(
-            fake.turn(fake.tool_use("search", {"queries": ["birthday S1 dinner"]})),
-            fake.turn(fake.tool_use("sql", {"sql": alias}), fake.tool_use("sql", {"sql": "select 1", "bind": ["s1"]}),
-                      fake.tool_use("search", {"within_set": "s1"}), fake.tool_use("place", {"places": ["s1"]})),
-            fake.turn("ok"))
-        res = self.ask(script, registry(fake_tool("search", save), fake_tool("sql", sql), fake_tool("place", place)))
-        w1, w2, _ = self.view(res)["waves"]
-        [first] = w1["calls"]
-        self.assertEqual(first["saved"], [{"name": "s1", "rows": 2}])
-        self.assertEqual(first["uses"], [])
-        aliased, bound, within, named = w2["calls"]
-        self.assertEqual(aliased["uses"], [])                  # an alias s1 is not set s1
-        self.assertEqual(bound["uses"], [{"name": "s1", "by": first["id"]}])
-        self.assertEqual(within["uses"], [{"name": "s1", "by": first["id"]}])
-        self.assertEqual(within["saved"], [{"name": "s2", "rows": 2}])
-        self.assertEqual(named["uses"], [])
 
     def test_size_is_capped_but_arguments_and_queries_are_whole(self):
         long_sql = "select " + ", ".join(f"c{i}" for i in range(2000)) + " from s1"
@@ -1774,7 +1571,7 @@ if AppCase is not None:
             store = loop.Store()
             start = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=1)
             before = store.spent_since(start)
-            row = loop._log_row(SUB, QUESTION, False, loop.Result(model="claude-sonnet-5-5", usd=0.0123,
+            row = loop._log_row(SUB, QUESTION, False, loop.Result(model="claude-sonnet-5-6", usd=0.0123,
                                                                   outcome="answered", answer="x"))
             self.assertTrue(store.write(row))
             self.assertAlmostEqual(store.spent_since(start) - before, 0.0123)

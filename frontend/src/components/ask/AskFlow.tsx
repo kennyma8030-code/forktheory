@@ -1,18 +1,18 @@
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AskTrace, AskTraceCall, AskTraceTurn, AskTraceWave } from "../../api/types";
 import {
-  asTrace, callAnchor, callLabel, callName, cellText, clip, facts, finalWords, fmtInt, fmtMs, fmtTick, fmtUsd, formatSql, isCount, isObj,
-  objectsTable, otherArgs, placeRequest, plural, prettyJson, readRequest, removedWhy, replySet, searchFilters, searchGrouping, searchQueries,
-  setLinks, sqlResult, STATUS_WORDS, stopWords, tableOf, timeline, toldModel, tokenLine, toolSpan, usersOf, type Table,
+  asTrace, callAnchor, callName, cellText, facts, finalWords, fmtInt, fmtMs, fmtTick, fmtUsd, formatSql, isCount, isObj,
+  otherArgs, plural, prettyJson, removedWhy, sqlResult, STATUS_WORDS, stopWords, timeline, toldModel, tokenLine, toolSpan, waveName, type Table,
 } from "../../lib/askFlow";
+import { clip } from "../../lib/format";
 import { calm } from "../../lib/motion";
 import { Icon } from "../Icon";
 import "./AskFlow.css";
 
 /**
  * ?dev=1's view of how one answer was made, read top to bottom: the request
- * in six numbers, a timeline of every model turn and tool call, then each
- * wave in turn with its calls folded to a line, and what the citation check
+ * in six numbers, a timeline of every model turn and tool call, then the
+ * server's own first look and each wave in turn with its calls folded to a line, and what the citation check
  * did. Everything is drawn from elements: replies hold Reddit text, which is
  * never handed to the page as markup.
  *
@@ -65,7 +65,7 @@ function Flow({ trace }: { trace: AskTrace }) {
       <Summary trace={trace} />
       <TimelineView trace={trace} onJump={jump} />
       {trace.waves.map((w) => (
-        <WaveView key={w.n} trace={trace} wave={w} open={open} onToggle={toggle} onJump={jump} />
+        <WaveView key={w.n} trace={trace} wave={w} open={open} onToggle={toggle} />
       ))}
       <After trace={trace} />
     </div>
@@ -127,7 +127,7 @@ function TimelineView({ trace, onJump }: { trace: AskTrace; onJump: (id: string)
       </div>
       {t.waves.map((w) => (
         <div key={w.n} className="flow-tl-wave">
-          <p className="flow-tl-label">Wave {w.n}</p>
+          <p className="flow-tl-label">{waveName(w.n)}</p>
           {w.rows.map((r) => (
             <button
               key={r.key} type="button" className="flow-tl-row"
@@ -161,25 +161,22 @@ interface WaveProps {
   wave: AskTraceWave;
   open: Set<string>;
   onToggle: (id: string) => void;
-  onJump: (id: string) => void;
 }
 
-function WaveView({ trace, wave, open, onToggle, onJump }: WaveProps) {
+function WaveView({ trace, wave, open, onToggle }: WaveProps) {
   const span = toolSpan(wave);
+  const took = [wave.model && `model ${fmtMs(wave.model.ms)}`, wave.calls.length > 0 && `${plural(wave.calls.length, "tool call")} in ${fmtMs(span)}`];
   return (
-    <section className="flow-wave" id={`ask-flow-wave-${wave.n}`} aria-label={`Wave ${wave.n}`}>
+    <section className="flow-wave" id={`ask-flow-wave-${wave.n}`} aria-label={waveName(wave.n)}>
       <div className="flow-head">
-        <h4 className="flow-h">Wave {wave.n}</h4>
-        <span className="flow-quiet">
-          model {fmtMs(wave.model.ms)}
-          {wave.calls.length > 0 && `, ${plural(wave.calls.length, "tool call")} in ${fmtMs(span)}`}
-        </span>
+        <h4 className="flow-h">{waveName(wave.n)}</h4>
+        <span className="flow-quiet">{took.filter(Boolean).join(", ")}</span>
       </div>
-      <Turn turn={wave.model} />
+      {wave.model && <Turn turn={wave.model} />}
       {wave.calls.length > 0 && (
         <ol className="flow-calls">
           {wave.calls.map((c) => (
-            <CallView key={c.id} trace={trace} call={c} open={open.has(c.id)} onToggle={onToggle} onJump={onJump} />
+            <CallView key={c.id} trace={trace} call={c} open={open.has(c.id)} onToggle={onToggle} />
           ))}
         </ol>
       )}
@@ -220,7 +217,6 @@ interface CallProps {
   call: AskTraceCall;
   open: boolean;
   onToggle: (id: string) => void;
-  onJump: (id: string) => void;
 }
 
 /** The model's SQL, when the call is sql and its arguments hold it. */
@@ -233,11 +229,10 @@ function headline(c: AskTraceCall): string {
 }
 
 // Memoised: every prop is stable while this call's own state is unchanged
-// (the trace, the call, its open flag and the two callbacks), so opening
+// (the trace, the call, its open flag and the callback), so opening
 // another call does not draw this one, nor any table it has open, again.
-const CallView = memo(function CallView({ trace, call: c, open, onToggle, onJump }: CallProps) {
+const CallView = memo(function CallView({ trace, call: c, open, onToggle }: CallProps) {
   const bad = c.status !== "ok";
-  const uses = setLinks(trace, c);
   return (
     <li id={callAnchor(c.id)} className={bad ? "flow-call bad" : "flow-call"}>
       <button type="button" className="flow-call-head" aria-expanded={open} onClick={() => onToggle(c.id)}>
@@ -249,40 +244,6 @@ const CallView = memo(function CallView({ trace, call: c, open, onToggle, onJump
         <span className="flow-num">{fmtMs(c.ms)}</span>
         <Icon name="right" size={12} stroke={2.4} className="flow-chev" />
       </button>
-      {(uses.length > 0 || c.saved.length > 0) && (
-        <p className="flow-links">
-          {uses.map((u) => (
-            <span key={`u${u.name}`}>
-              Uses <b>{u.name}</b>
-              {u.tool && u.by && (
-                <>
-                  {" "}from{" "}
-                  <button type="button" className="flow-link" onClick={() => onJump(u.by!)}>{callLabel(trace, u.by)}</button>
-                </>
-              )}
-            </span>
-          ))}
-          {c.saved.map((s) => {
-            const users = usersOf(trace, s.name);
-            return (
-              <span key={`s${s.name}`}>
-                Saved <b>{s.name}</b>{s.rows !== null && `, ${plural(s.rows, "row")}`}
-                {users.length > 0 && (
-                  <>
-                    , used by{" "}
-                    {users.map((x, i) => (
-                      <span key={x.call.id}>
-                        {i > 0 && ", "}
-                        <button type="button" className="flow-link" onClick={() => onJump(x.call.id)}>{callLabel(trace, x.call.id)}</button>
-                      </span>
-                    ))}
-                  </>
-                )}
-              </span>
-            );
-          })}
-        </p>
-      )}
       {open && <CallDetail call={c} ceiling={trace.limits.result_ceiling} />}
     </li>
   );
@@ -300,11 +261,7 @@ function CallDetail({ call: c, ceiling }: { call: AskTraceCall; ceiling: number 
           <p>{c.message}</p>
         </div>
       )}
-      {c.tool === "search" ? <SearchDetail call={c} />
-        : c.tool === "sql" ? <SqlDetail call={c} />
-        : c.tool === "place" ? <Request lines={placeRequest(c.args)} reply={c.reply} />
-        : c.tool === "read" ? <Request lines={readRequest(c.args)} reply={c.reply} />
-        : <Request lines={[]} reply={c.reply} />}
+      {c.tool === "sql" ? <SqlDetail call={c} /> : <TextDetail call={c} />}
       <p className="flow-quiet">
         {c.chars !== null && toldModel(c.status) && `${fmtInt(c.chars)} characters sent to the model`}
         {c.cut_for_model && (ceiling ? `; cut at ${fmtInt(ceiling)} by the loop` : "; cut by the loop")}
@@ -327,67 +284,26 @@ function CallDetail({ call: c, ceiling }: { call: AskTraceCall; ceiling: number 
           <p className="flow-label">Arguments</p>
           <pre className="flow-code">{c.args === undefined ? "none" : prettyJson(c.args)}</pre>
           <p className="flow-label">Reply</p>
-          <pre className="flow-code">{c.reply === undefined ? "none" : prettyJson(c.reply)}</pre>
+          <pre className="flow-code">{c.reply === undefined ? "none" : typeof c.reply === "string" ? c.reply : prettyJson(c.reply)}</pre>
         </>
       )}
     </div>
   );
 }
 
-function SearchDetail({ call: c }: { call: AskTraceCall }) {
-  const reply = isObj(c.reply) ? c.reply : null;
-  const filters = searchFilters(c.args);
-  const set = replySet(reply);
-  const matched = reply && isObj(reply.matched) ? reply.matched : null;
-  const preview = reply && isObj(reply.preview) ? reply.preview : null;
-  const queries = useMemo<Table>(() => ({
-    columns: ["", "kind", "words", "hits", "in set", "status"],
-    rows: searchQueries(c).map((q) => [q.id, q.kind, q.text, q.hits, q.inSet, q.note ? `${q.status}, ${q.note}` : q.status]),
-  }), [c]);
-  const table = useMemo(() => tableOf(preview), [preview]);
-  const notes = reply && Array.isArray(reply.notes) ? reply.notes.filter((n): n is string => typeof n === "string") : [];
+/** find, place and comments: what was asked for, and the plain lines the model
+ *  read. A reply of any other shape is shown as the JSON it is. */
+function TextDetail({ call: c }: { call: AskTraceCall }) {
+  const lines = otherArgs(c.args, []);
   return (
     <>
-      {!isObj(c.args) && <Request lines={otherArgs(c.args, [])} reply={undefined} />}
-      <DataTable table={queries} />
-      <dl className="flow-kv">
-        <div className="flow-kv-row">
-          <dt>Filters</dt>
-          <dd>{filters.length ? filters.join("; ") : "none"}</dd>
-        </div>
-        <div className="flow-kv-row">
-          <dt>Preview</dt>
-          <dd>{searchGrouping(c.args)}</dd>
-        </div>
-        {matched && (
-          <div className="flow-kv-row">
-            <dt>Matched</dt>
-            <dd>
-              {plural(Number(matched.comments ?? 0), "comment")} from {plural(Number(matched.people ?? 0), "person", "people")} about{" "}
-              {plural(Number(matched.places ?? 0), "place")}
-            </dd>
-          </div>
-        )}
-        {set && (
-          <div className="flow-kv-row">
-            <dt>Saved</dt>
-            <dd>
-              <b>{set.name}</b>{set.rows !== null && `, ${plural(set.rows, "row")}`}{set.truncated && ", cut"}
-              {set.columns.length > 0 && <span className="flow-quiet">; columns {set.columns.map((x) => x.split(" ")[0]).join(", ")}</span>}
-            </dd>
-          </div>
-        )}
-      </dl>
-      {table && table.rows.length > 0 && (
-        <>
-          <p className="flow-label">
-            Preview: {plural(table.rows.length, "row")}
-            {typeof preview?.total === "number" && ` of ${fmtInt(preview.total)}`}
-          </p>
-          <DataTable table={table} />
-        </>
+      {lines.length > 0 && (
+        <ul className="flow-req">
+          {lines.map((l, i) => <li key={i}><LongText text={l} limit={240} /></li>)}
+        </ul>
       )}
-      <Notes notes={notes} />
+      {typeof c.reply === "string" ? <div className="flow-said"><LongText text={c.reply} limit={900} /></div>
+        : c.reply !== undefined && <pre className="flow-code">{prettyJson(c.reply)}</pre>}
     </>
   );
 }
@@ -406,81 +322,10 @@ function SqlDetail({ call: c }: { call: AskTraceCall }) {
             {r.rowCount !== null ? `${plural(r.rowCount, "row")} sent` : "Result"}
             {r.more && ", more not sent"}
             {r.trimmed > 0 && `, ${plural(r.trimmed, "long cell")} trimmed`}
-            {r.saved && `, saved as ${r.saved.name}${r.saved.rows !== null ? ` (${plural(r.saved.rows, "row")})` : ""}`}
           </p>
           {r.table && <DataTable table={r.table} />}
           <Notes notes={r.notes} />
         </>
-      )}
-    </>
-  );
-}
-
-function Request({ lines, reply }: { lines: string[]; reply: unknown }) {
-  return (
-    <>
-      {lines.length > 0 && (
-        <ul className="flow-req">
-          {lines.map((l, i) => <li key={i}><LongText text={l} limit={240} /></li>)}
-        </ul>
-      )}
-      {reply !== undefined && (
-        <div className="flow-reply">
-          <Value v={reply} depth={0} />
-        </div>
-      )}
-    </>
-  );
-}
-
-/** Any reply as tidy keys and values: objects as a list of fields, a list
- *  of like objects or an SQL-shaped part as a table, text clipped. Past a
- *  few levels it is compact JSON, which Raw shows whole. */
-function Value({ v, depth, name }: { v: unknown; depth: number; name?: string }): ReactNode {
-  if (v === null || v === undefined || typeof v !== "object") {
-    if (typeof v === "string") return <LongText text={v} limit={280} />;
-    return <span className={v === null || v === undefined ? "flow-null" : "flow-num"}>{cellText(v, name)}</span>;
-  }
-  if (depth >= 6) return <code className="flow-inline">{clip(JSON.stringify(v), 200).head}</code>;
-  if (Array.isArray(v)) {
-    if (!v.length) return <span className="flow-null">none</span>;
-    const t = objectsTable(v);
-    if (t) return <DataTable table={t} />;
-    if (v.every((x) => x === null || typeof x !== "object")) return <LongText text={cellText(v)} limit={280} />;
-    return (
-      <ol className="flow-items">
-        {v.map((x, i) => <li key={i}><Value v={x} depth={depth + 1} /></li>)}
-      </ol>
-    );
-  }
-  const table = tableOf(v);
-  const entries = Object.entries(v).filter(([k]) => !(table && (k === "columns" || k === "rows")));
-  if (depth === 0 && !table) {
-    // A reply's own parts are sections, named over their contents, so the
-    // contents keep the whole width.
-    return (
-      <div className="flow-sections">
-        {entries.map(([k, x]) => (
-          <Fragment key={k}>
-            <p className="flow-label">{k.replace(/_/g, " ")}</p>
-            <Value v={x} depth={depth + 1} name={k} />
-          </Fragment>
-        ))}
-      </div>
-    );
-  }
-  return (
-    <>
-      {table && <DataTable table={table} />}
-      {entries.length > 0 && (
-        <dl className="flow-kv">
-          {entries.map(([k, x]) => (
-            <div key={k} className="flow-kv-row">
-              <dt>{k.replace(/_/g, " ")}</dt>
-              <dd><Value v={x} depth={depth + 1} name={k} /></dd>
-            </div>
-          ))}
-        </dl>
       )}
     </>
   );

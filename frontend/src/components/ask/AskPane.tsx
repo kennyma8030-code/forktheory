@@ -187,6 +187,8 @@ interface TurnProps {
 function TurnView({ turn, room, can, off, dev, onAgain, ...rest }: TurnProps) {
   const waiting = turn.state === "waiting" ? turn : null;
   const reply = turn.state === "done" ? turn.reply : null;
+  // A lookup is asked for by a place's key; the reader is shown its name.
+  const nameOf = (key: string) => rest.names?.get(key)?.name ?? placeLabel(key);
   const draft = waiting?.progress?.text ? draftText(waiting.progress.text) : "";
   return (
     <section className="turn" aria-label={turn.question} style={room ? { minHeight: room } : undefined}>
@@ -194,7 +196,7 @@ function TurnView({ turn, room, can, off, dev, onAgain, ...rest }: TurnProps) {
       {(waiting || reply) && (
         <Steps
           // One that failed was asked again another way, which is the dev view's business.
-          looks={(waiting ? looksNow(waiting.progress) : looks(reply?.steps ?? [])).filter((l) => dev || l.state !== "failed")} started={waiting?.started}
+          looks={(waiting ? looksNow(waiting.progress, nameOf) : looks(reply?.steps ?? [], [], nameOf)).filter((l) => dev || l.state !== "failed")} started={waiting?.started}
           steps={(waiting?.progress?.steps ?? reply?.steps ?? []).filter((s) => dev || !s.error)} flow={dev && reply ? { trace: reply.trace, error: reply.trace_error } : null}
         />
       )}
@@ -227,7 +229,7 @@ function TurnView({ turn, room, can, off, dev, onAgain, ...rest }: TurnProps) {
   );
 }
 
-/** What is being looked up, a kind at a time, and once pressed what each
+/** What is being looked up, a line for each, and once pressed what each
  *  lookup found. `flow` is the dev view's whole account of the request. */
 function Steps({ looks: all, steps, started, flow }: { looks: Look[]; steps: AskResponse["steps"]; started?: number; flow: { trace?: unknown; error?: string } | null }) {
   const [open, setOpen] = useState(false);
@@ -249,7 +251,7 @@ function Steps({ looks: all, steps, started, flow }: { looks: Look[]; steps: Ask
           {all.map((l) => (
             <span key={l.id} className={`step ${l.state}`}>
               {l.state === "now" ? <i className="step-now" /> : <Icon name={l.state === "done" ? "check" : "close"} size={13} stroke={2.6} />}
-              {l.label}
+              <span>{l.label}</span>
             </span>
           ))}
           {secs !== null && secs > 2 && <span className="step-secs">{secs}s</span>}
