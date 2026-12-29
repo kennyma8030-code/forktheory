@@ -181,7 +181,7 @@ class Gated(unittest.TestCase):
         # not the same path with a slash after it.
         for path in ("/healthz/x", "/healthz/", "/password/", "/password/x", "/Password", "/passwords", "/authx", "/auth", "/auth/", "/auth/x", "/auth/login/",
                      "/auth/login/x", "/auth/logout/", "/auth/callback/", "/auth/Login",
-                     "/terms", "/terms.html/", "/Terms.html", "/contact", "/contact.html/x", "/pages", "/pages.css/"):
+                     "/terms", "/terms.html/", "/Terms.html", "/privacy", "/privacy.html/", "/contact", "/contact.html/x", "/pages", "/pages.css/"):
             self.assertEqual(self.client.get(path).status_code, 302, path)
 
     def test_a_request_that_looks_like_another_site_is_not_remembered(self):
@@ -778,7 +778,7 @@ class BehindTheSignInRoutes(unittest.TestCase):
         "/healthz%2f..%2findex.html", "/auth/login;/../../index.html", "/auth/login%00/../../index.html",
         "/auth/%252e%252e/index.html",
         "/password/../index.html", "/password/%2e%2e/assets/app.js", "/password%2f..%2findex.html",
-        "/terms.html/../index.html", "/contact.html/%2e%2e/assets/app.js", "/pages.css%2f..%2fsecret.js",
+        "/terms.html/../index.html", "/privacy.html/../index.html", "/contact.html/%2e%2e/assets/app.js", "/pages.css%2f..%2fsecret.js",
         # The API's side of the same question: an odd spelling under /api
         # or of the schema is refused one way or the other, never served.
         "/api/../index.html", "/api/%2e%2e/index.html", "/%61pi/ping", "/api%2fping", "/API/ping",
@@ -837,11 +837,11 @@ class BehindTheSignInRoutes(unittest.TestCase):
         body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
         return sent[0]["status"], body
 
-    def test_the_terms_and_the_contact_page_open_without_the_password(self):
-        # The four files are really in frontend/public, so that opening their
+    def test_the_terms_privacy_and_contact_pages_open_without_the_password(self):
+        # The five files are really in frontend/public, so that opening their
         # names opens those pages and not a name nothing answers to.
         public = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend", "public")
-        for name in ("terms.html", "contact.html", "pages.css", "pages.woff2"):
+        for name in ("terms.html", "privacy.html", "contact.html", "pages.css", "pages.woff2"):
             self.assertTrue(os.path.isfile(os.path.join(public, name)), name)
             with open(os.path.join(self._dist.name, name), "w") as f:
                 f.write("A PAGE FOR ANYONE")

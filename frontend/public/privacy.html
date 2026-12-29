@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy | forktheory</title>
+    <link rel="stylesheet" href="/pages.css" />
+    <script>
+      // The theme the reader chose in the app (src/lib/theme.ts), before anything is drawn.
+      try {
+        var kept = localStorage.getItem("theme");
+        if (kept === "day" || (kept === "system" && matchMedia("(prefers-color-scheme: light)").matches)) document.documentElement.dataset.theme = "day";
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <header>
+      <a class="name" href="/">fork<span>theory</span></a>
+      <nav aria-label="Pages">
+        <a href="/terms.html">Terms</a>
+        <a href="/privacy.html" aria-current="page">Privacy</a>
+        <a href="/contact.html">Contact</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Privacy</h1>
+      <p class="when">Last updated December 29, 2026</p>
+      <p>You can use forktheory without telling it who you are. There are no ads and no tracking or analytics services, and nothing about you is sold. This page says what is kept, why, and who else sees it.</p>
+
+      <h2>If you sign in</h2>
+      <p>Signing in is optional, and is done with Google. Google tells us your email address and the address of your profile picture, which stay in a cookie in your browser. Google also shares your name, which we do not keep. We never see your Google password.</p>
+      <p>When you first save a place, your email address goes into our database, with the places you save, whether you have been or want to go, the dates, your ratings and your notes. This is used to show you your own places. It is not shown to other visitors and never changes a restaurant's score. The person who runs forktheory can reach the database to keep the site working.</p>
+
+      <h2>What you search for</h2>
+      <p>We keep the words of a search with the city, the time and how it was answered, to make search better. That record is not tied to your account or IP address, but it holds the words as you typed them, so leave out anything private.</p>
+
+      <h2>Server logs</h2>
+      <p>Our host records each request: your IP address, your browser type, the page asked for and the time. Our own log of requests can include the words of a search. When you sign in, your email address is written to the log too. We use logs to fix problems and stop abuse. They are kept for up to 30 days.</p>
+
+      <h2>Cookies and your browser</h2>
+      <p>One cookie remembers that you gave the site's password and one that you signed in. Each lasts 7 days. Another lasts up to 10 minutes while you sign in. Your browser also remembers things like your theme, your settings and your recent searches. You can clear all of it in your browser.</p>
+
+      <h2>Who else is involved</h2>
+      <p>These services handle some information so that the site can work:</p>
+      <ul>
+        <li><b>Railway</b> hosts the site, its database and its logs, in the United States.</li>
+        <li><b>Google</b> handles sign-in, and your browser loads your profile picture from it.</li>
+        <li><b>OpenFreeMap</b> sends the map to your browser, so it sees your IP address and the area you look at.</li>
+        <li><b>OpenRouter and DeepInfra</b> are sent the words of some searches, such as long ones, to work out what they mean. We do not send them who you are.</li>
+      </ul>
+      <p>We may also share information if the law requires it.</p>
+
+      <h2>Reddit comments</h2>
+      <p>Scores come from public posts and comments on Reddit. We keep their text, the username, the date and the votes. AI services, including Anthropic, read the text to work out what it says about a restaurant. If you wrote one and want it removed, <a href="/contact.html">get in touch</a>.</p>
+
+      <h2>Seeing or deleting what is yours</h2>
+      <p>Your profile lets you download what is saved for you, or delete your account and everything in it. Deleting takes effect at once. Copies in our daily backups are gone within a week, and any log lines within 30 days. For anything else, <a href="/contact.html">get in touch</a>.</p>
+
+      <h2>Children</h2>
+      <p>forktheory is not meant for children under 13, and we do not knowingly keep information about them.</p>
+
+      <h2>Changes</h2>
+      <p>If what we keep or share changes, this page changes with it. The date at the top says when it last did.</p>
+    </main>
+  </body>
+</html>

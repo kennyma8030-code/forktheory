@@ -82,12 +82,12 @@ HEALTH_PATH = "/healthz"
 # signing in is for people who are already in. Google's redirect back to
 # /auth/callback is a top-level GET, which a SameSite=Lax cookie goes with.
 #
-# The terms and the contact page are open too, with the stylesheet and font
-# that only they and the password page use: Google asks for a terms link
-# anyone can open, and someone who wants a comment of theirs removed may not
+# The terms, privacy and contact pages are open too, with the stylesheet and
+# font that only they and the password page use: Google asks for terms and
+# privacy links anyone can open, and someone who wants a comment of theirs removed may not
 # have the password.
 OPEN_PATHS = frozenset({PASSWORD_PATH,
-                        "/terms.html", "/contact.html", "/pages.css", "/pages.woff2"})
+                        "/terms.html", "/privacy.html", "/contact.html", "/pages.css", "/pages.woff2"})
 
 NO_STORE = {"Cache-Control": "no-store"}
 

@@ -150,12 +150,13 @@ function SettingsPage({ themeChoice, onThemeChoice }: Pick<Props, "themeChoice" 
   );
 }
 
-/** The terms and how to get in touch: plain files (public/terms.html), which
+/** The terms, what is kept and how to get in touch: plain files (public/terms.html), which
  *  open without the app and without signing in. */
 function AboutPage() {
   return (
     <div className="sets">
       <a className="set-r" href="/terms.html"><Icon name="note" size={20} /><span>Terms of use</span><Icon name="right" size={18} /></a>
+      <a className="set-r" href="/privacy.html"><Icon name="shield" size={20} /><span>Privacy</span><Icon name="right" size={18} /></a>
       <a className="set-r" href="/contact.html"><Icon name="mail" size={20} /><span>Contact</span><Icon name="right" size={18} /></a>
     </div>
   );

@@ -1220,7 +1220,7 @@ believes is closed.
 - **The gate is a middleware in front of everything**: the API, the built
   page, `/docs`, `/redoc`, `/openapi.json` and the sign-in routes. Open
   without the password are only `/healthz`, which Railway's health check
-  calls with no cookie, `/password`, and the terms and contact pages. Exact
+  calls with no cookie, `/password`, and the terms, privacy and contact pages. Exact
   paths, not everything beneath them: the page is a static mount that
   resolves dot segments, so an open prefix would serve
   `/prefix/../index.html` to anyone.
@@ -1281,11 +1281,16 @@ believes is closed.
   it is rewritten to `private`, or a cache between the visitor and the app
   could hand the answer to someone without the password.
 
-- **The terms and the contact page are open on a closed site.** They are plain
-  files (`frontend/public/terms.html`, `contact.html`, and the stylesheet and
-  font they share with the password page), let through by their exact paths.
-  Google asks for a terms link anyone can open, and someone who wants their
-  comment removed may not have the password.
+- **The terms, privacy and contact pages are open on a closed site.** They are
+  plain files (`frontend/public/terms.html`, `privacy.html`, `contact.html`, and
+  the stylesheet and font they share with the password page), let through by
+  their exact paths. Google asks for terms and privacy links anyone can open,
+  and someone who wants their comment removed may not have the password.
+- **`privacy.html` states what the code does**, so a change to what is kept, for
+  how long or who it is sent to changes that page and its date too. Switching
+  Ask on is one: questions and answers are then kept (`ask_log`) and sent to
+  Anthropic, which the page does not say yet. So is a search key
+  (`SEARCH_ANTHROPIC_API_KEY`).
 
 - **`ALLOWED_EMAILS=*` is a public site with sign-in.** Anyone reads without
   signing in: the gate passes every request through, the `public` cache

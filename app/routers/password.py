@@ -46,7 +46,7 @@ try {{
 <body>
 <header>
 <a class="name" href="/">fork<span>theory</span></a>
-<nav aria-label="Pages"><a href="/terms.html">Terms</a><a href="/contact.html">Contact</a></nav>
+<nav aria-label="Pages"><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a><a href="/contact.html">Contact</a></nav>
 </header>
 <main>
 <h1>Enter the password</h1>
