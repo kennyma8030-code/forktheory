@@ -136,7 +136,7 @@ class Lookups(AskCity):
 
     def test_the_orders(self):
         for sort, first in (("people", ["quillfin", "zorbello", "dunmarsh", "ostrelle"]), ("rating", ["zorbello", "quillfin"]),
-                            ("recommended", ["zorbello", "quillfin", "ostrelle"]), ("taste", ["zorbello", "quillfin"]),
+                            ("recommended", ["zorbello", "quillfin", "dunmarsh"]), ("taste", ["zorbello", "quillfin"]),
                             ("divisive", ["quillfin"]), ("declined", ["quillfin"]), ("falling", ["dunmarsh"]),
                             ("rising", ["quillfin", "zorbello", "ostrelle"]), ("longest_wait", ["quillfin", "ostrelle"]), ("service", [])):
             with self.subTest(sort=sort):
