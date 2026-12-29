@@ -18,7 +18,7 @@
 /* Every panel is let into the ground: a shadow inside its top edge, light on its lip. */
 .col, .place, .mapwin, .full { position: absolute; top: var(--g); bottom: var(--g); box-shadow: var(--lip) }
 .col::after, .place::after, .mapwin::after, .full::after { content: ""; position: absolute; inset: 0; z-index: 8; border-radius: inherit; box-shadow: var(--in); pointer-events: none }
-.col { z-index: 3; left: var(--side-w); width: var(--list-w); border-radius: var(--r-outer) var(--r-inner) var(--r-inner) var(--r-outer); background: var(--sheet); overflow: hidden }
+.col { z-index: 3; display: flex; flex-direction: column; left: var(--side-w); width: var(--list-w); border-radius: var(--r-outer) var(--r-inner) var(--r-inner) var(--r-outer); background: var(--sheet); overflow: hidden }
 .place {
   z-index: 2; left: calc(var(--side-w) + var(--list-w) + var(--bar)); width: var(--place-w); border-radius: var(--r-inner); background: var(--sheet); overflow: hidden;
   visibility: hidden; opacity: 0; transform: translateX(-20px); transition: transform var(--slow), opacity .24s, visibility 0s .46s;
@@ -47,9 +47,6 @@
 .city-b:hover, .city-b[aria-expanded="true"] { background: var(--wash); color: var(--ink) }
 .city-b svg.i { color: var(--muted) }
 .city-s { display: none }
-.find { flex-shrink: 0; height: 40px; margin-bottom: 16px; padding: 0 12px; border: 1px solid var(--rim); border-radius: 12px; background: var(--card); color: var(--muted); display: flex; align-items: center; gap: 12px; font-size: 14px; transition: border-color var(--move), color var(--move), background-color var(--move) }
-.find svg.i { width: 20px }
-.find:hover { border-color: var(--rim-2); color: var(--ink) }
 .navs { position: relative; min-height: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; overflow: hidden auto; scrollbar-width: none }
 .navs::-webkit-scrollbar { display: none }
 .nav { position: relative; flex-shrink: 0; height: 40px; padding: 0 12px; border-radius: 12px; color: var(--ink-2); display: flex; align-items: center; gap: 12px; font-size: 14.5px; font-weight: 500; text-decoration: none; transition: color var(--move), background-color var(--move) }
@@ -86,8 +83,8 @@
 .icons .city-s { display: block }
 .icons .city-b svg.i { display: none }
 .icons .side-top .dd-menu { left: 0 }
-.icons :is(.find > span, .nav-w, .nav-head) { display: none }
-.icons .find, .icons .nav { padding: 0; justify-content: center }
+.icons :is(.nav-w, .nav-head) { display: none }
+.icons .nav { padding: 0; justify-content: center }
 .icons .navs { gap: 4px }
 .icons .side-foot { flex-direction: column-reverse; gap: 8px }
 .icons .side-foot .me { flex: none; width: 40px }
@@ -135,7 +132,6 @@
 .grab { display: none }
 .phone .grab { position: absolute; inset: 0 0 auto; z-index: 9; height: 18px; padding: 0; border: 0; background: none; display: block }
 .phone .grab::before { content: ""; position: absolute; left: 50%; top: 7px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--rim-2) }
-.phone .col .head { padding-top: 8px }
 .phone .col.tall { height: calc(100% - 58px - 64px) }
 @media (max-width: 720px) {
   .toast { bottom: 76px }

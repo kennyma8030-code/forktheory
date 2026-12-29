@@ -1,11 +1,11 @@
-// Ask mode's pure parts: the answer's markup, the question in the URL, the
-// offer to ask from a keyword search, what is sent and what a failure says.
+// Ask mode's pure parts: the answer's markup, the question in the URL,
+// what is sent and what a failure says.
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AskMessage, AskResponse, SearchResponse } from "../src/api/types.ts";
+import type { AskMessage, AskResponse } from "../src/api/types.ts";
 import {
-  arrival, asEvent, askNudge, citationMention, draftText, failureOf, isReply, loadTurns, MAX_MESSAGES, messagesFor, NO_PROGRESS, pastQuestions, placeLabel, progressWith, saveTurns, SEARCH_DOWN, sseSplit, storeKey, trimHistory, trimmedNote, turnFor, type Turn,
+  arrival, asEvent, citationMention, draftText, failureOf, isReply, loadTurns, MAX_MESSAGES, messagesFor, NO_PROGRESS, pastQuestions, placeLabel, progressWith, saveTurns, SEARCH_DOWN, sseSplit, storeKey, trimHistory, trimmedNote, turnFor, type Turn,
 } from "../src/lib/ask.ts";
 import { citationOrder, glue, inline, parseAnswer, resolve } from "../src/lib/askMarkup.ts";
 import { applyPatch, formatRoute, HOME_ROUTE, parseRoute, type Route } from "../src/state/route.ts";
@@ -147,28 +147,6 @@ test("a sort or a filter leaves the question, and a restaurant does not", () => 
   assert.equal(applyPatch(asked, { city: "FoodLosAngeles" }).ask, "");
   assert.equal(applyPatch(HOME_ROUTE, { city: "FoodLosAngeles", ask: "tacos?" }).ask, "tacos?");
   assert.equal(applyPatch(asked, { screen: "home" }).ask, "");
-});
-
-// ---- The offer to ask ----
-
-const answer = (n: number, hard = false) => ({
-  items: Array.from({ length: n }, () => ({})), parse: { hard },
-}) as unknown as SearchResponse;
-
-test("a question or a sentence is offered to Ask; a plain search is not", () => {
-  assert.equal(askNudge("omakase", answer(30)), null);
-  assert.equal(askNudge("Katz's Delicatessen", answer(1)), "few");
-  assert.equal(askNudge("date night", answer(40)), null);
-  assert.equal(askNudge("has Katz's gone downhill?", answer(30)), "question");
-  assert.equal(askNudge("where to take my parents", null), "question");
-  assert.equal(askNudge("which neighbourhood is best for dim sum", answer(12)), "question");
-  assert.equal(askNudge("good restaurants for celebrations with a big group of friends", answer(30)), "question");
-  assert.equal(askNudge("tasting menu", answer(30, true)), "question");
-  // Two words with a question word are still a search ("which wich").
-  assert.equal(askNudge("which wich", answer(5)), null);
-  // Before the answer is in, only the words can decide.
-  assert.equal(askNudge("pizza", null), null);
-  assert.equal(askNudge("   ", answer(0)), null);
 });
 
 // ---- What is sent, and what a failure says ----

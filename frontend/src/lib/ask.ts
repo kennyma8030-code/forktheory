@@ -1,8 +1,7 @@
 // The parts of Ask mode that are rules rather than drawing: what is sent,
-// what a failure says, when the keyword results offer to ask instead, and
-// how a cited comment becomes the site's own comment card. Pure, so they
+// what a failure says, and how a cited comment becomes the site's own comment card. Pure, so they
 // are tested on their own (frontend/tests/ask.test.ts).
-import type { AskCitation, AskEvent, AskLookup, AskMessage, AskResponse, AskStep, Mention, SearchResponse } from "../api/types";
+import type { AskCitation, AskEvent, AskLookup, AskMessage, AskResponse, AskStep, Mention } from "../api/types";
 import { capwords } from "./format.ts";
 
 /** One question and what became of it. idle is a question on screen that
@@ -185,31 +184,6 @@ export function failureOf(status: number, detail: string | null, unreadable = fa
     default:
       return { status, message: "Something went wrong while answering.", detail: said, retry: true };
   }
-}
-
-const QUESTION_WORDS = new Set([
-  "what", "whats", "what's", "where", "wheres", "where's", "which", "who", "whos", "how", "hows", "why", "when",
-  "is", "are", "was", "were", "has", "have", "does", "do", "did", "should", "can", "could", "would", "will",
-  "any", "anyone", "anybody", "recommend", "recommendations", "suggestions", "suggest", "help", "need", "looking",
-]);
-
-/**
- * Whether the keyword results offer "Ask this instead", and why: the query
- * reads as a question or a sentence, or the search found next to nothing.
- * The server's parse saying the query was "hard" (no single search could
- * answer it) counts as a question. Only an offer: the box never switches
- * by itself.
- */
-export function askNudge(query: string, data: SearchResponse | null): "question" | "few" | null {
-  const q = query.trim();
-  if (!q) return null;
-  if (data?.parse?.hard) return "question";
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  if (q.endsWith("?") && words.length >= 2) return "question";
-  if (words.length >= 3 && QUESTION_WORDS.has(words[0].replace(/[^a-z']/g, ""))) return "question";
-  if (words.length >= 7) return "question";
-  if (data && data.items.length <= 2) return "few";
-  return null;
 }
 
 /** Whether a reply is the shape the page can draw at all: a 200 with some

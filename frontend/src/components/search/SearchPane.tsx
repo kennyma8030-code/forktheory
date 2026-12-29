@@ -3,13 +3,14 @@ import type { SearchItem, SearchResponse } from "../../api/types";
 import { useNames } from "../../hooks/useNames";
 import { useReveal } from "../../hooks/useReveal";
 import type { SearchState } from "../../hooks/useSearch";
-import { askNudge } from "../../lib/ask";
+import { fold } from "../../lib/terms";
 import { capitalize, plural } from "../../lib/format";
 import { countedBy } from "../../lib/results";
 import { excerpt, whyTerms } from "../../lib/why";
 import { currentCity } from "../../state/city";
 import { CardSkeletons, PlaceCard } from "../city/PlaceCard";
 import { Icon } from "../Icon";
+import { Ways } from "./Ways";
 import { Count } from "../ui/Count";
 import { Food } from "../ui/Food";
 import { Glide } from "../ui/Glide";
@@ -24,17 +25,17 @@ interface Props {
   selected: string | null;
   onOpen: (key: string) => void;
   onClose: () => void;
-  /** Asks the same words as a question; absent while Ask is off. */
+  /** Has the same words answered instead; absent while Ask is off. */
   onAsk?: () => void;
 }
 
-/** How the query was read, when that is more than its own words: "quiet,
- *  Thai, not Midtown". Nothing where it came down to one thing, which the
- *  title already says. */
-function reading(data: SearchResponse): string {
+/** What the query was taken to mean beyond its own words, which stand in the
+ *  search bar just above: "quiet date spot" is also not loud. */
+function reading(query: string, data: SearchResponse): string {
   const { search_text, include, exclude } = data.parse;
-  const parts = [search_text, ...include.map((f) => f.value), ...exclude.map((f) => `not ${f.value}`)].filter(Boolean);
-  return parts.length > 1 || exclude.length ? parts.join(", ") : "";
+  const typed = new Set(fold(query).split(" "));
+  const said = (part: string) => fold(part).split(" ").every((w) => typed.has(w));
+  return [...[search_text, ...include.map((f) => f.value)].filter((p) => p && !said(p)), ...exclude.map((f) => `not ${f.value}`).filter((p) => !said(p))].join(", ");
 }
 
 /** One line on why a place is here: how many people the answer counts, and
@@ -58,7 +59,7 @@ function Why({ item, terms, counted }: { item: SearchItem; terms: string[]; coun
  * each. The comments the count counts open with the restaurant.
  */
 export function SearchPane({ query, search, hot, onHot, selected, onOpen, onClose, onAsk }: Props) {
-  const { data, loading, reading: closer, error, retry } = search;
+  const { data, reading: closer, error, retry } = search;
   const names = useNames(currentCity());
   const box = useRef<HTMLDivElement | null>(null);
   useReveal(box, selected);
@@ -77,27 +78,16 @@ export function SearchPane({ query, search, hot, onHot, selected, onOpen, onClos
     });
   }, [data, names, query]);
 
-  const read = data ? reading(data) : "";
-  // The words alone decide it until the answer is final (lib/ask.ts askNudge).
-  const nudge = onAsk ? askNudge(query, loading || closer ? null : data) : null;
+  const read = data ? reading(query, data) : "";
   const none = data !== null && data.items.length === 0 && !closer;
 
   const head = (
-    <>
-      <div className="head-top sought">
-        <h1 className="title">{capitalize(query)}</h1>
-        <div className="sought-end">
-          {data && !error && !none && <Count n={data.total} />}
-          <button type="button" className="icon-btn" aria-label="Clear search" data-tip="Clear search" onClick={onClose}><Icon name="close" size={18} /></button>
-        </div>
-      </div>
-      {(read || onAsk) && !none && !error && (
-        <div className="tools sought-tools">
-          {onAsk && <button type="button" className={nudge ? "chip on" : "chip"} onClick={onAsk}><Icon name="ask" size={15} /><span>Ask this</span></button>}
-          {read && <p className="meta">{capitalize(read)}</p>}
-        </div>
-      )}
-    </>
+    <div className="ways">
+      <h1 className="sr">{capitalize(query)}</h1>
+      {onAsk && <Ways value="places" onChange={onAsk} />}
+      {read && !none && !error && <p className="meta">{capitalize(read)}</p>}
+      {data && !error && !none && <Count n={data.total} />}
+    </div>
   );
 
   return (
@@ -114,7 +104,7 @@ export function SearchPane({ query, search, hot, onHot, selected, onOpen, onClos
           <h2>No match</h2>
           {data.notes.map((n) => <p key={n}>{n}</p>)}
           {onAsk
-            ? <button type="button" className="btn accent" onClick={onAsk}>Ask this</button>
+            ? <button type="button" className="btn accent" onClick={onAsk}>Get an answer</button>
             : <button type="button" className="btn" onClick={onClose}>Clear search</button>}
         </div>
       ) : (

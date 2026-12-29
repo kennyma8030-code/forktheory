@@ -1,10 +1,6 @@
 /* Ask, in the city's column (AskPane.tsx). An answer is the page's own text,
    not a bubble; what lifts off it are the restaurants it is about. */
 .talk { padding: 0 var(--edge) 16px }
-.ask-tools { margin-right: -9px; display: flex; align-items: center; gap: 4px }
-.ask-tools > .dd:last-child { margin-right: 1px }
-.ask-past { max-width: min(380px, calc(100vw - 48px)) }
-
 .turn { padding: 4px 0 28px; animation: rise .45s var(--out) backwards }
 .turn + .turn { padding-top: 28px; border-top: 1px solid var(--rim) }
 .asked { font-size: 20px; line-height: 27px; text-wrap: balance; overflow-wrap: anywhere }
@@ -80,21 +76,7 @@
 .turn-msg .turn-small { margin-top: -8px }
 .btn.re-ask { height: 34px; margin-top: 16px; padding: 0 13px 0 11px; border-color: var(--rim); border-radius: 17px; color: var(--ink-2); font-size: 13px }
 
-/* ---- Something to ask, and the field at the foot ---- */
-.tries { padding-top: 2px; display: flex; flex-direction: column; gap: 10px }
-.tries li { animation: card-in .5s calc(var(--i) * 45ms) var(--out) backwards }
-.try { width: 100%; padding: 14px 17px 15px 14px; border: 0; border-radius: var(--r-card); background: var(--card); box-shadow: var(--lift); display: flex; align-items: flex-start; gap: 14px; text-align: left; transition: background-color .2s }
-.try:hover { background: var(--card-up) }
-.try:hover .tile svg.food { transform: scale(1.08) rotate(-4deg) }
-.try > span:last-child { min-width: 0; display: flex; flex-direction: column; gap: 2px; color: var(--ink-2); font-size: 13.5px; line-height: 19px; text-wrap: pretty }
-.try b { color: var(--ink); font-size: 16px; font-weight: 650; line-height: 22px; letter-spacing: -.015em }
-.write { flex-shrink: 0; padding: 8px var(--edge) 20px; animation: rise .36s var(--out) }
-.write-in {
-  height: 54px; padding: 0 8px 0 18px; border: 1px solid var(--rim-2); border-radius: 18px; background: var(--card); box-shadow: var(--cast); display: flex; align-items: center; gap: 8px;
-  transition: border-color var(--move), box-shadow var(--move);
-}
-.write-in:focus-within { border-color: color-mix(in oklab, var(--accent-text) 60%, transparent); box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent-text) 12%, transparent) }
-.write-in input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: none; font-size: 16px }
+/* ---- What sends a question, and stops it (search/SearchBar.tsx) ---- */
 .send { flex-shrink: 0; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 12px; background: var(--well); color: var(--muted); display: flex; align-items: center; justify-content: center; transition: background-color var(--move), color var(--move), transform .3s var(--spring) }
 .send.on { background: var(--accent); color: var(--on-accent) }
 .send.on:hover { transform: scale(1.06) }
@@ -103,7 +85,4 @@
 
 @media (max-width: 1380px) {
   .steps { font-size: 12px }
-}
-@media (max-width: 720px) {
-  .write { padding-bottom: 12px }
 }

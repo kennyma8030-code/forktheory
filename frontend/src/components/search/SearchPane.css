@@ -1,10 +1,8 @@
-/* A search's answer in the city's column: its head, and why each card is
-   there. The cards are the ranking's own (city/City.css). */
-.head-top.sought { height: auto; min-height: 64px; padding: 12px 0 }
-.sought .title { min-width: 0; white-space: normal; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2 }
-.sought-end { flex-shrink: 0; margin-right: -9px; display: flex; align-items: center; gap: 8px }
-.sought-tools { flex-wrap: nowrap; animation: rise .28s var(--out) }
-.sought-tools .chip { flex-shrink: 0; padding: 0 14px 0 12px }
+/* What stands under the search bar over a search or an answer: which of the
+   two it is, and for a search how it was read and how many it found. */
+.ways { min-height: 52px; padding: 6px 0 2px; display: flex; align-items: center; gap: 12px }
+.ways .meta { flex: 1; min-width: 0 }
+.ways .count { margin-left: auto }
 .sought-note { padding: 0 var(--edge) 12px; color: var(--muted); font-size: 13px; font-weight: 500; line-height: 19px; text-wrap: pretty; animation: rise .28s var(--out) }
 /* How many people, at the head of the line that says why. Lifted over the
    card's button so that it can have a tip. */

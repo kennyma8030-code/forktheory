@@ -8,7 +8,7 @@ import { BRAND_NAME } from "./brand";
 import { ListPane } from "./components/city/ListPane";
 import { OwnPane } from "./components/city/OwnPane";
 import type { Scope } from "./components/Search";
-import { Palette } from "./components/search/Palette";
+import { SearchBar } from "./components/search/SearchBar";
 import { SearchPane } from "./components/search/SearchPane";
 import { MapWindow } from "./components/shell/MapWindow";
 import { PhoneBars, Sidebar } from "./components/shell/Sidebar";
@@ -16,7 +16,7 @@ import { RatePop } from "./components/ui/RatePop";
 import { Tips } from "./components/ui/Tip";
 import { Toaster } from "./components/ui/Toast";
 import { useAhead, usePlaceAhead } from "./hooks/useAhead";
-import { useAsk, useAskEnabled } from "./hooks/useAsk";
+import { sessionStore, useAsk, useAskEnabled } from "./hooks/useAsk";
 import { useCities } from "./hooks/useCities";
 import { useFacets, useHoods } from "./hooks/useFacets";
 import { useFetch } from "./hooks/useFetch";
@@ -30,6 +30,7 @@ import { useSearch } from "./hooks/useSearch";
 import { useTheme } from "./hooks/useTheme";
 import { useTrending } from "./hooks/useTrending";
 import { useViewport } from "./hooks/useViewport";
+import { pastQuestions } from "./lib/ask";
 import { cityView, pinBounds } from "./lib/cities";
 import { cuisineKind, cuisineLabel } from "./lib/cuisine";
 import { plural } from "./lib/format";
@@ -173,7 +174,7 @@ export default function App() {
   const searching = inCity && route.q !== "";
   const search = useSearch(route.city, searching ? route.q : null);
   const hits = (searching && search.data?.items) || NO_HITS;
-  // Trending and Ask take the list's place the same way. The map pins the
+  // Trending and an answer take the list's place the same way. The map pins the
   // places each names: an answer's latest. The conversation is held here, not
   // in the pane, which is taken down when the reader goes to look at the list
   // and should still be there when they come back (hooks/useAsk.ts). Ask shows
@@ -252,8 +253,9 @@ export default function App() {
   // ---- The frame (lib/layout.ts): the panels' widths, and what of the
   // window the map shows through. ----
   const layout = useMemo(() => cityLayout(view.width), [view.width]);
-  // A page with something to type at its foot wants the phone's whole height.
-  const tall = view.phone && asking;
+  // An answer, and the search bar's rows over a phone's keys, want its whole height.
+  const [finding, setFinding] = useState(false);
+  const tall = view.phone && (asking || finding);
   const sheet = tall ? view.height - TOPBAR - FOOT : sheetHeight(view.height, peek);
   const frameOf = useCallback((open: boolean): Edges => mapFrame(view.width, view.height, peek, open), [view.width, view.height, peek]);
 
@@ -442,22 +444,28 @@ export default function App() {
   }, [key, order, openPlace]);
   const steps = key !== null && order.length > 1 && order.includes(key);
 
-  // ---- The search, over whatever page it is called from ----
-  const [finding, setFinding] = useState(false);
-  const find = useCallback(() => setFinding(true), []);
-  const unfind = useCallback(() => setFinding(false), []);
+  // ---- The search bar, at the head of every page of a city ----
+  const answerIs = !asking ? "none" : ask.waiting ? "waiting" : answered ? "answered" : "open";
+  const leave = useCallback(() => go({ q: "", page: "", ask: "" }), [go]);
+  const askHere = useCallback((question: string) => askFrom(route.city, question), [askFrom, route.city]);
+  const toPast = useCallback((question: string) => go({ page: "ask", ask: question }), [go]);
+  const toPlace = useCallback((place: string) => go({ screen: "city", place }), [go]);
+  const toSearch = useCallback((q: string) => go({ screen: "city", q, place: null }), [go]);
+  // From a list to its answer: the one this tab has, or a new one.
+  const answerInstead = () => (pastQuestions(sessionStore(), route.city).includes(route.q) ? toPast(route.q) : askHere(route.q));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable], dialog");
-      if (e.key === "/" && !typing) {
+      const bar = document.getElementById("bar");
+      if (e.key === "/" && !typing && bar) {
         e.preventDefault();
-        setFinding(true);
-      } else if (e.key === "Escape" && !finding && key && !typing) closePlace();
+        bar.focus({ preventScroll: true });
+      } else if (e.key === "Escape" && key && !typing) closePlace();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [finding, key, closePlace]);
+  }, [key, closePlace]);
 
   useEffect(() => setHot(null), [route.city, route.sort, route.page, route.screen]);
 
@@ -482,7 +490,7 @@ export default function App() {
   // The map reads its colours against the average of what its pins score.
   const mapWidths = scored === "overall" ? widths : { ...widths, "--avg-overall": averages[`--avg-${scored}`] ?? 70 } as CSSProperties;
   const bars = {
-    route, go, cities: cities.data, cityName: scope.name, mine, mineView, askOn, onFind: find, theme, onTheme: flipTheme,
+    route, go, cities: cities.data, cityName: scope.name, mine, mineView, theme, onTheme: flipTheme,
   };
   const pane = { hot, onHot: setHot, selected: key, onOpen: openPlace };
 
@@ -504,19 +512,23 @@ export default function App() {
           <main className="full"><Profile cities={cities.data} onCities={cities.error ? cities.retry : undefined} page={route.profile} city={route.city} go={go} themeChoice={themeChoice} onThemeChoice={chooseTheme} /></main>
         ) : (
           <>
-            <main className={tall ? "col tall" : "col"} aria-label={scope.name}>
+            <main className={["col", tall ? "tall" : "", finding ? "finding" : ""].filter(Boolean).join(" ")} aria-label={scope.name}>
               {view.phone && !tall && (
                 <button type="button" className="grab" aria-expanded={!peek} aria-label={peek ? "Show the list" : "Show more of the map"} onClick={() => setPeek((p) => !p)} />
               )}
+              <SearchBar
+                key={`bar|${route.city}`} scope={scope} query={searching ? route.q : ""} answer={answerIs} open={finding} onOpenChange={setFinding}
+                onPlace={toPlace} onSearch={toSearch} onAsk={askOn ? askHere : undefined} onPast={toPast} onFollow={ask.follow} onStop={ask.stop} onLeave={leave}
+              />
               {trends ? (
                 <TrendingPane key={route.city} trending={trending} {...pane} />
               ) : asking ? (
                 <AskPane
-                  scope={scope} ask={ask} enabled={askOn} dev={route.dev} onAsk={(question) => askFrom(route.city, question)} onNew={() => go({ page: "ask", ask: "" })} onPast={(question) => go({ page: "ask", ask: question })}
+                  scope={scope} ask={ask} enabled={askOn} dev={route.dev} onPlaces={() => go({ q: route.ask, place: null })}
                   placeHref={(place) => formatRoute({ ...route, place }) || "/"} {...pane}
                 />
               ) : searching ? (
-                <SearchPane query={route.q} search={search} {...pane} onClose={() => go({ q: "" })} onAsk={askOn ? () => askFrom(route.city, route.q) : undefined} />
+                <SearchPane query={route.q} search={search} {...pane} onClose={leave} onAsk={askOn ? answerInstead : undefined} />
               ) : ownList && isOwnList(mineView) ? (
                 <OwnPane key={mineView} view={mineView} places={own} loaded={mine.city === route.city && mine.loaded} failed={mine.city === route.city && mine.failed} onRetry={readAgain} {...pane} />
               ) : (
@@ -541,13 +553,6 @@ export default function App() {
             />
           </>
         )}
-      </div>
-      {/* Its scores are coloured against this city's averages, as the panels' are. */}
-      <div style={averages as CSSProperties}>
-        <Palette
-          open={finding} onClose={unfind} scope={scope} onPlace={(place) => go({ screen: "city", place })} onSearch={(q) => go({ screen: "city", q, place: null })}
-          onAsk={askOn ? (question) => askFrom(route.city, question) : undefined}
-        />
       </div>
       <RatePop />
       <Tips />

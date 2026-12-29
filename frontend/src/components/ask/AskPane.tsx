@@ -1,21 +1,19 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { AskResponse, Mention } from "../../api/types";
-import { sessionStore, type AskState } from "../../hooks/useAsk";
+import type { AskState } from "../../hooks/useAsk";
 import { useNames, type Names } from "../../hooks/useNames";
 import { useReveal } from "../../hooks/useReveal";
-import { citationMention, draftText, pastQuestions, placeLabel, type Turn } from "../../lib/ask";
+import { citationMention, draftText, placeLabel, type Turn } from "../../lib/ask";
 import { afterStop, layAnswer, looks, looksNow, unplaced, type Look, type Part } from "../../lib/askLayout";
 import { citationOrder, glue, parseAnswer, resolve, type Glued, type Inline } from "../../lib/askMarkup";
 import { cuisineLabel } from "../../lib/cuisine";
-import type { FoodKind } from "../../lib/food";
 import { capitalize } from "../../lib/format";
 import { calm } from "../../lib/motion";
 import { Icon } from "../Icon";
 import type { Scope } from "../Search";
 import { CommentCard } from "../place/Comments";
-import { Dropdown, Option } from "../ui/Dropdown";
+import { Ways } from "../search/Ways";
 import { Facts } from "../ui/Facts";
-import { Food, Tile } from "../ui/Food";
 import { Pane } from "../ui/Pane";
 import { Score } from "../ui/Score";
 import { FlowPanel } from "./FlowPanel";
@@ -23,18 +21,14 @@ import "./Ask.css";
 
 interface Props {
   scope: Scope;
-  /** The conversation route.ask opened; no turns on a page nothing has been asked on yet. */
+  /** The conversation route.ask opened. */
   ask: AskState;
   /** Whether Ask is switched on; null until the server has said. */
   enabled: boolean | null;
   /** ?dev=1: how each answer was made, in full, under its steps. */
   dev: boolean;
-  /** Asks a first question: a new conversation. */
-  onAsk: (question: string) => void;
-  /** Leaves this conversation for an empty page. */
-  onNew: () => void;
-  /** Goes to a question this tab has the answer to, without asking it again. */
-  onPast?: (question: string) => void;
+  /** Lists the places for the first question instead. */
+  onPlaces: () => void;
   placeHref: (key: string) => string;
   hot: string | null;
   onHot: (key: string | null) => void;
@@ -42,128 +36,54 @@ interface Props {
   onOpen: (key: string) => void;
 }
 
-/** What to ask, for a reader who has nothing in mind: true of any city. */
-const TRIES: { food: FoodKind; name: string; question: string }[] = [
-  { food: "cake", name: "Birthday with my parents", question: "Where should I take my parents for a birthday dinner that isn't too loud?" },
-  { food: "soup", name: "Eating alone", question: "Where is it nice to eat dinner alone, at a counter or a bar?" },
-  { food: "bar", name: "Late, and not pizza", question: "What's open late that isn't pizza?" },
-  { food: "sandwich", name: "Worth the line", question: "Which places are really worth waiting in line for?" },
-];
-/** The longest question the server takes (app/routers/ask.py MAX_QUESTION). */
-const MAX_QUESTION = 1000;
-
 /**
  * Ask, in the city's column: a question, what is being looked up while it is
  * answered, and the answer, with the restaurants it is about as cards and
  * every claim's comment a press away under the words that lean on it. The
- * next question goes under the last. The conversation itself is App's
- * (hooks/useAsk.ts), so leaving for the list and coming back loses nothing.
+ * next question goes under the last. It is asked from the search bar over
+ * this (search/SearchBar.tsx), and the conversation is App's (hooks/useAsk.ts),
+ * so leaving for the list and coming back loses nothing.
  */
-export function AskPane({ scope, ask, enabled, dev, onAsk, onNew, onPast, placeHref, hot, onHot, selected, onOpen }: Props) {
-  const { turns, waiting, follow, again, stop } = ask;
+export function AskPane({ scope, ask, enabled, dev, onPlaces, placeHref, hot, onHot, selected, onOpen }: Props) {
+  const { turns, again } = ask;
   const names = useNames(scope.subreddit);
   const box = useRef<HTMLDivElement | null>(null);
   useReveal(box, selected);
-  const answered = turns.some((t) => t.state === "done");
 
   // Only a question the reader has just sent is scrolled to, so that its
   // answer arrives in sight. Coming back to a conversation leaves it alone.
-  const sent = useRef(false);
-  // The pane's height when a follow-up was sent. Its turn is at least as tall,
-  // or there would be nothing under it yet to scroll it up by.
+  const last = turns[turns.length - 1];
+  const started = last?.state === "waiting" ? last.started : 0;
+  const seen = useRef(started);
+  // The pane's height when it was sent. A follow-up is at least as tall, or
+  // there would be nothing under it yet to scroll it up by.
   const [room, setRoom] = useState(0);
   useEffect(() => {
-    if (!sent.current) return;
-    sent.current = false;
-    const all = box.current?.querySelectorAll<HTMLElement>(".turn"), turn = all?.[all.length - 1];
-    if (!turn || !box.current) return;
-    const top = turn.getBoundingClientRect().top - box.current.getBoundingClientRect().top + box.current.scrollTop;
-    box.current.scrollTo({ top: turns.length > 1 ? top : 0, behavior: calm() ? "auto" : "smooth" });
-  }, [turns]);
-  const send = (text: string) => {
-    sent.current = true;
-    // A follow-up needs an answer to follow.
-    if (answered) {
-      setRoom(box.current?.clientHeight ?? 0);
-      follow(text);
-    } else onAsk(text);
-  };
+    if (!started || seen.current === started) return;
+    seen.current = started;
+    setRoom(box.current?.clientHeight ?? 0);
+    // Once that height is on the page.
+    const frame = requestAnimationFrame(() => {
+      const el = box.current, all = el?.querySelectorAll<HTMLElement>(".turn"), turn = all?.[all.length - 1];
+      if (!el || !turn) return;
+      const top = turn.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+      el.scrollTo({ top: turns.length > 1 ? top : 0, behavior: calm() ? "auto" : "smooth" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [started]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const now = turns[0]?.question;
-  // Read again whenever an answer lands, which is when one is added.
-  const past = useMemo(() => pastQuestions(sessionStore(), scope.subreddit).filter((q) => q !== now), [scope.subreddit, now, answered]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const head = (
-    <div className="head-top">
-      <h1 className="title">Ask</h1>
-      <div className="ask-tools">
-        {onPast && past.length > 0 && (
-          <Dropdown label="Past questions" className="pick" align="right" menuClass="ask-past" button={<><Icon name="clock" size={16} /><span>Past questions</span><Icon name="down" size={14} /></>}>
-            {() => past.map((q) => <Option key={q} onPick={() => onPast(q)}>{q}</Option>)}
-          </Dropdown>
-        )}
-        {turns.length > 0 && enabled && (
-          <button type="button" className="icon-btn" aria-label="New question" data-tip="New question" onClick={onNew}><Icon name="plus" size={18} /></button>
-        )}
-      </div>
-    </div>
-  );
-
   return (
     <Pane
-      className="p-ask" label="Ask" head={head} box={box} scrollClass="talk"
-      foot={enabled ? <Write waiting={waiting} placeholder={answered ? "Ask a follow-up" : `Ask about food in ${scope.name}`} onSend={send} onStop={stop} /> : undefined}
+      className="p-ask" label="Answer" head={<div className="ways"><Ways value="answer" onChange={onPlaces} /></div>} box={box} scrollClass="talk"
     >
-      {turns.length > 0 ? turns.map((t, i) => (
+      {turns.map((t, i) => (
         <TurnView
           key={`${now}|${i}`} turn={t} room={i > 0 && i === turns.length - 1 ? room : 0} can={enabled === true && i === turns.length - 1} off={enabled === false} dev={dev} names={names}
           placeHref={placeHref} hot={hot} onHot={onHot} selected={selected} onOpen={onOpen} onAgain={again}
         />
-      )) : enabled ? (
-        <ul className="tries">
-          {TRIES.map((t, i) => (
-            <li key={t.name} style={{ "--i": i } as CSSProperties}>
-              <button type="button" className="try" onClick={() => send(t.question)}>
-                <Tile kind={t.food} size={36} />
-                <span><b>{t.name}</b><span>{t.question}</span></span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : enabled === false ? <Off /> : null}
+      ))}
     </Pane>
-  );
-}
-
-const Off = () => (
-  <div className="empty">
-    <Food kind="plate" size={56} />
-    <h2>Ask is off right now</h2>
-  </div>
-);
-
-/** The field at the foot. Its button sends, and while an answer is on its way stops it. */
-function Write({ waiting, placeholder, onSend, onStop }: { waiting: boolean; placeholder: string; onSend: (text: string) => void; onStop: () => void }) {
-  const [draft, setDraft] = useState("");
-  const text = draft.trim();
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (waiting || !text) return;
-    onSend(text);
-    setDraft("");
-  };
-  return (
-    <form className="write" onSubmit={submit}>
-      <label className="write-in">
-        <input
-          type="text" value={draft} placeholder={placeholder} aria-label={placeholder} autoComplete="off" enterKeyHint="send" maxLength={MAX_QUESTION}
-          onChange={(e) => setDraft(e.target.value)}
-        />
-        {waiting
-          ? <button key="stop" type="button" className="send stop" aria-label="Stop" data-tip="Stop" onClick={onStop}><span /></button>
-          : <button key="send" type="submit" className={text ? "send on" : "send"} aria-label="Ask" disabled={!text}><Icon name="up" size={18} stroke={2.4} /></button>}
-      </label>
-    </form>
   );
 }
 
@@ -196,7 +116,7 @@ function TurnView({ turn, room, can, off, dev, onAgain, ...rest }: TurnProps) {
       {(waiting || reply) && (
         <Steps
           // One that failed was asked again another way, which is the dev view's business.
-          looks={(waiting ? looksNow(waiting.progress, nameOf) : looks(reply?.steps ?? [], [], nameOf)).filter((l) => dev || l.state !== "failed")} started={waiting?.started}
+          looks={(waiting ? looksNow(waiting.progress, nameOf, turn.question) : looks(reply?.steps ?? [], [], nameOf, turn.question)).filter((l) => dev || l.state !== "failed")} started={waiting?.started}
           steps={(waiting?.progress?.steps ?? reply?.steps ?? []).filter((s) => dev || !s.error)} flow={dev && reply ? { trace: reply.trace, error: reply.trace_error } : null}
         />
       )}
@@ -208,7 +128,7 @@ function TurnView({ turn, room, can, off, dev, onAgain, ...rest }: TurnProps) {
       {turn.state === "idle" && (off
         ? <p className="turn-msg">Ask is off right now.</p>
         // Arrived at by a link or a reload. Every answer costs, so the reader asks for it.
-        : can && <div className="turn-msg"><button type="button" className="btn accent" onClick={onAgain}>Ask this</button></div>)}
+        : can && <div className="turn-msg"><button type="button" className="btn accent" onClick={onAgain}>Get an answer</button></div>)}
       {turn.state === "stopped" && (
         <div className="turn-msg"><p>Stopped</p>{can && <button type="button" className="btn" onClick={onAgain}>Ask again</button>}</div>
       )}

@@ -116,7 +116,8 @@ export function parseRoute(search: string): Route {
   const win = Number(p.get("window"));
   const ask = (p.get("ask") ?? "").trim();
   const q = ask ? "" : (p.get("q") ?? "").trim();
-  const page: PageId = ask ? "ask" : q ? "" : p.get("page") === "trending" ? "trending" : p.get("page") === "ask" ? "ask" : "";
+  // Ask had a page of its own once, with nothing asked on it: that link opens the list.
+  const page: PageId = ask ? "ask" : q ? "" : p.get("page") === "trending" ? "trending" : "";
   const hood = (p.get("hood") ?? "").trim();
   return settle({
     screen: "city",
@@ -228,6 +229,8 @@ export function applyPatch(r: Route, patch: Partial<Route>): Route {
   // question, and a search, a question, a sort or a filter leaves the list.
   // Leaving out where they have been is a filter on the ranking, and
   // outlasts all of them.
+  // An answer needs its question: without one there is only the ranking.
+  if (next.page === "ask" && !next.ask) next = { ...next, page: "" };
   if (patch.mine !== undefined && isOwnList(next.mine)) next = { ...next, q: "", ask: "", page: "" };
   else if (isOwnList(next.mine) && (next.q !== "" || next.page !== "" || RANKING_KEYS.some((k) => patch[k] !== undefined))) next = { ...next, mine: "" };
   // A new sort has its own usual period, not the one chosen for the last.

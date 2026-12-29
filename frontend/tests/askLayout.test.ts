@@ -47,9 +47,13 @@ test("a lookup says in plain words what it is after", () => {
   assert.equal(say("sql", { sql: "select 1" }), "Counting");
   // Without the names of the city yet, a key is written as a name is.
   assert.equal(lookLabel({ tool: "place", args: { places: ["thai diner"] } }), "Checking Thai Diner");
-  // A long question is cut at a word; what is not of its type is left out.
-  assert.equal(say("find", { query: "where should I take my parents for a birthday dinner that is not too loud" }), "Looking for places: where should I take my parents for a birthday dinner that…");
+  // A long one is the reader's own question said back, so it is left out; what is not of its type is left out.
+  assert.equal(say("find", { query: "where should I take my parents for a birthday dinner that is not too loud" }), "Looking for places");
   assert.equal(say("place", { places: [3, null] }), "Checking places");
+  // The question as it was asked is not said again.
+  const again = (tool: string, args: Record<string, unknown>) => lookLabel({ tool, args }, (k) => names[k] ?? k, "Is Lucali worth it?");
+  assert.equal(again("find", { query: "is lucali worth it" }), "Looking for places");
+  assert.equal(again("comments", { about: ["is lucali worth it?"], place: "katzs delicatessen" }), "Reading comments on Katz's Delicatessen");
   // A tool of an older answer still kept in the tab.
   assert.equal(lookLabel({ tool: "scan", args: null as never }), "Looking further");
 });

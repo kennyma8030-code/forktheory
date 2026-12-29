@@ -25,7 +25,6 @@ test("a route survives the URL", () => {
     { ...nyc, sort: "wait", hood: "Greenwich Village", needs: ["value", "service"], mine: "hide" },
     { ...nyc, sort: "loved", price: "$$", openNow: true, goods: ["drinks", "date"] },
     { ...nyc, page: "trending", place: "raku" },
-    { ...nyc, page: "ask" },
     { ...nyc, page: "ask", ask: "where for a birthday?" },
     { ...nyc, mine: "been" },
     { ...HOME_ROUTE, screen: "profile", profile: "visited", city: "austinfood" },
@@ -140,11 +139,13 @@ test("a question is always on the Ask page, and leaving the page leaves the ques
   assert.deepEqual([asked.page, asked.ask, asked.q], ["ask", "where for a birthday", ""]);
   assert.equal(applyPatch(HOME_ROUTE, { city: "austinfood", ask: "tacos?" }).page, "ask");
   assert.equal(applyPatch(asked, { place: "raku" }).ask, asked.ask);
-  // Another page, or none, ends it; opening Ask again does not.
+  // Another page, or none, ends it, and so does taking the question away.
   assert.deepEqual(only(applyPatch(asked, { page: "trending" }), "page", "ask"), ["trending", ""]);
   assert.deepEqual(only(applyPatch(asked, { page: "" }), "page", "ask"), ["", ""]);
   assert.equal(applyPatch(asked, { page: "ask" }).ask, asked.ask);
-  assert.deepEqual(only(applyPatch(asked, { page: "ask", ask: "" }), "page", "ask"), ["ask", ""]);
+  assert.deepEqual(only(applyPatch(asked, { page: "ask", ask: "" }), "page", "ask"), ["", ""]);
+  // Ask once had a page of its own with nothing asked on it.
+  assert.equal(parseRoute("?page=ask").page, "");
 });
 
 test("a page belongs to a city: another city opens on its ranking, and the profile on none", () => {

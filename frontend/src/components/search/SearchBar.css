@@ -1,0 +1,52 @@
+/* The one search bar, at the head of the city's column (SearchBar.tsx). Its
+   middle is level with the site's name beside it. */
+.omni { position: relative; z-index: 7; flex-shrink: 0; padding: 9px var(--edge) 8px }
+.omni-in {
+  min-height: 46px; padding: 0 5px 0 14px; border: 1px solid var(--rim-2); border-radius: 15px; background: var(--card); box-shadow: var(--cast); cursor: text;
+  display: flex; align-items: flex-start; transition: border-color var(--move), box-shadow var(--move);
+}
+.omni-in:hover { border-color: color-mix(in oklab, var(--ink) 26%, transparent) }
+.omni-in:focus-within { border-color: color-mix(in oklab, var(--accent-text) 60%, transparent); box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent-text) 12%, transparent) }
+.omni-in > svg.i { flex-shrink: 0; margin: 12px 12px 0 0; color: var(--muted) }
+.omni-in textarea {
+  flex: 1; min-width: 0; height: 24px; margin: 10px 0; padding: 0; border: 0; background: none; outline: none; resize: none; overflow: hidden auto; scrollbar-width: none;
+  color: var(--ink); font: 500 16px/24px var(--body); transition: height .24s var(--out);
+}
+.omni-in textarea::-webkit-scrollbar { display: none }
+.omni-in textarea::placeholder { color: var(--muted); opacity: 1; white-space: nowrap }
+.omni-x { flex-shrink: 0; width: 34px; height: 34px; margin-top: 5px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background-color var(--move), color var(--move); animation: omni-in .28s var(--spring) }
+.omni-x:hover { background: var(--wash); color: var(--ink) }
+.omni .send { align-self: flex-end; width: 34px; height: 34px; margin: 0 0 5px 2px; border-radius: 11px; animation: omni-in .28s var(--spring) }
+@keyframes omni-in { from { opacity: 0; transform: scale(.6) } }
+
+/* The rows open under it and push the list down, which steps back. Their
+   words stand under the words typed, and their pictures under the magnifier. */
+.omni .fold { margin: 0 -10px }
+.omni-b { max-height: min(56vh, 470px); padding: 6px 0 4px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none }
+.omni-b::-webkit-scrollbar { display: none }
+.omni-b h3 { padding: 12px 12px 6px; color: var(--muted); font: 600 12.5px/18px var(--body); letter-spacing: 0 }
+.omni-r {
+  width: 100%; min-height: 48px; padding: 7px 14px 7px 12px; border: 0; border-radius: 14px; background: none; color: var(--ink); display: flex; align-items: center; gap: 13px; text-align: left;
+  transition: background-color .12s, box-shadow .12s; animation: rise .28s var(--out) backwards;
+}
+.omni-r[aria-selected="true"] { background: var(--card-up); box-shadow: inset 0 0 0 1px var(--rim) }
+.omni-i { flex-shrink: 0; width: 32px; height: 32px; color: var(--muted); display: flex; align-items: center; justify-content: center }
+.omni-n { min-width: 0; font-size: 15px; font-weight: 600; line-height: 21px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.long .omni-n { font-weight: 500; white-space: normal; text-wrap: pretty }
+.omni-m { flex: 1; min-width: 0; color: var(--muted); font-size: 13.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.long .omni-m { display: none }
+.omni-r .score { font-size: 15px }
+.omni-go { flex-shrink: 0; margin-left: auto; color: var(--muted); display: flex; opacity: 0; transform: translateX(-6px); transition: opacity .16s, transform .24s var(--out) }
+.omni-r[aria-selected="true"] .omni-go { opacity: 1; transform: none }
+.omni-note { padding: 14px 12px 6px; color: var(--muted); font-size: 14px; font-weight: 500 }
+.omni-wait { padding: 9px 12px }
+.omni-wait .skel { height: 30px; border-radius: 10px }
+
+.col .pane { transition: opacity .24s }
+.finding .pane { opacity: .3; pointer-events: none }
+
+@media (max-width: 720px) {
+  /* Clear of the sheet's handle. */
+  .omni { padding-top: 20px }
+  .omni-b { max-height: 46dvh }
+}

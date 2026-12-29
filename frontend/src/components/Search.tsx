@@ -41,7 +41,7 @@ const MAX_HITS = 6;
  * you type, in the browser (lib/search.ts), and listed under the box.
  * Anything else is a question for a city's comments: Enter on free text
  * opens the city on the places that answer it (/api/search/query). Inside a
- * city the search is the palette's (search/Palette.tsx).
+ * city the search is the palette's (search/SearchBar.tsx).
  *
  * Enter takes the highlighted row when the arrow keys have picked one, a
  * place when the text is exactly its name, and the search otherwise, so

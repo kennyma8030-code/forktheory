@@ -4,8 +4,10 @@
 .head { position: relative; z-index: 6; flex-shrink: 0; padding: 0 var(--edge) 14px }
 .head::after { content: ""; position: absolute; inset: auto var(--edge) 0; height: 1px; background: var(--rim); opacity: 0; transition: opacity var(--move) }
 .head.lift::after { opacity: 1 }
-.head-top { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px }
-.title { padding: 0; border: 0; background: none; color: var(--ink); display: inline-flex; align-items: center; gap: 6px; font-size: 24px; line-height: 32px; white-space: nowrap }
+/* In the city's column, under the search bar. */
+.col .pane { position: relative; inset: auto; flex: 1; min-height: 0 }
+.head-top { height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 16px }
+.title { padding: 0; border: 0; background: none; color: var(--ink); display: inline-flex; align-items: center; gap: 6px; font-size: 21px; line-height: 30px; white-space: nowrap }
 .title h1 { font-size: inherit; line-height: inherit }
 .title.ranks { margin-left: -10px; padding: 4px 8px 4px 10px; border-radius: 12px; transition: background-color var(--move) }
 .title.ranks:hover, .title.ranks[aria-expanded="true"] { background: var(--wash) }
@@ -58,7 +60,7 @@
 .tools-end { flex: 999 0 60px; height: 0 }
 .prices.dd-menu { min-width: 120px }
 /* On a phone the bar along the foot is the end of the room there is. */
-.phone .tools .dd-menu .dd-list { max-height: max(150px, calc(var(--sheet-h) - 275px)) }
+.phone .tools .dd-menu .dd-list { max-height: max(150px, calc(var(--sheet-h) - 330px)) }
 .dd-group { display: flex; flex-direction: column; gap: 2px }
 .told-chip { padding-right: 12px; animation: rise .28s var(--out) }
 .reset { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; opacity: 0; transform: scale(.6); pointer-events: none; transition: opacity var(--move), transform .3s var(--spring), background-color var(--move), color var(--move) }
@@ -115,7 +117,6 @@
 .list-end .skel { width: 80px; height: 6px }
 
 @media (max-width: 1380px) {
-  .title { font-size: 22px }
   .card { --pad: 15px }
   .card .who { margin-right: 8px }
   .card-head > .name-l { margin-right: 10px }

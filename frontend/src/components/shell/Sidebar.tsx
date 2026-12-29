@@ -18,9 +18,6 @@ interface Props {
   cityName: string;
   mine: Mine;
   mineView: MineView;
-  /** Whether Ask is switched on; its page is not offered until it is known to be. */
-  askOn: boolean | null;
-  onFind: () => void;
   theme: Theme;
   onTheme: () => void;
 }
@@ -34,14 +31,14 @@ interface Stop {
 
 const EXPLORE: Stop = { id: "explore", icon: "compass", label: "Explore", to: { page: "", q: "", ask: "", mine: "" } };
 const TRENDING: Stop = { id: "trending", icon: "trend", label: "Trending", to: { page: "trending" } };
-const ASK: Stop = { id: "ask", icon: "ask", label: "Ask", to: { page: "ask" } };
 const WISHLIST: Stop = { id: "want", icon: "wishlist", label: "Wishlist", to: { mine: "want" } };
 const VISITED: Stop = { id: "been", icon: "visited", label: "Visited", to: { mine: "been" } };
 
 /** Where the reader is, of the places the side bar goes. */
 function here(route: Route, mineView: MineView): string {
   if (route.screen === "profile") return "profile";
-  if (route.page) return route.page;
+  // An answer stands where the ranking would, as a search does.
+  if (route.page === "trending") return route.page;
   if (mineView === "been" || mineView === "want") return mineView;
   return "explore";
 }
@@ -86,11 +83,11 @@ function CityMenu({ route, go, cities, cityName }: Pick<Props, "route" | "go" | 
 
 /**
  * The side bar, the same on every page of a city and on the reader's own:
- * the city, the search, the pages, and the reader's lists. The mark behind
+ * the city, the pages, and the reader's lists. The mark behind
  * the page that is open slides to the next.
  */
 export function Sidebar(props: Props) {
-  const { route, go, cities, cityName, mine, askOn, onFind, theme, onTheme } = props;
+  const { route, go, cities, cityName, mine, theme, onTheme } = props;
   const stops = useStops(props);
   const nav = useRef<HTMLElement>(null);
   const [y, setY] = useState<number | null>(null);
@@ -98,7 +95,7 @@ export function Sidebar(props: Props) {
   useLayoutEffect(() => {
     const el = nav.current?.querySelector<HTMLElement>('[aria-current="page"]');
     setY(el ? el.offsetTop : null);
-  }, [stops.at, askOn, signedIn]);
+  }, [stops.at, signedIn]);
 
   const stop = (s: Stop) => (
     <a
@@ -117,12 +114,10 @@ export function Sidebar(props: Props) {
         </a>
         <CityMenu route={route} go={go} cities={cities} cityName={cityName} />
       </div>
-      <button type="button" className="find" onClick={onFind} aria-label="Search" aria-keyshortcuts="/"><Icon name="search" size={17} /><span>Search</span></button>
       <nav className="navs" aria-label="Main" ref={nav}>
         <span className={y === null ? "nav-on" : "nav-on on"} aria-hidden="true" style={y === null ? undefined : { transform: `translateY(${y}px)` }} />
         {stop(EXPLORE)}
         {stop(TRENDING)}
-        {askOn && stop(ASK)}
         {signedIn && <p className="nav-head">Your places</p>}
         {signedIn && stop(VISITED)}
         {signedIn && stop(WISHLIST)}
@@ -155,20 +150,19 @@ function Me({ route, go, mine, at }: Pick<Props, "route" | "go" | "mine"> & { at
   );
 }
 
-/** The same on a phone: the city and the search along the top, the pages
+/** The same on a phone: the city along the top, the pages
  *  along the foot, where a thumb is. */
 export function PhoneBars(props: Props) {
-  const { route, go, cities, cityName, mine, askOn, onFind, theme, onTheme } = props;
+  const { route, go, cities, cityName, mine, theme, onTheme } = props;
   const stops = useStops(props);
   const signedIn = !!mine.me?.email;
-  const foot = [EXPLORE, TRENDING, ...(askOn ? [ASK] : []), ...(signedIn ? [VISITED, WISHLIST] : [])];
+  const foot = [EXPLORE, TRENDING, ...(signedIn ? [VISITED, WISHLIST] : [])];
   return (
     <>
       <header className="top-bar">
         <a className="logo wordmark" href="/" aria-label="forktheory" onClick={(e) => follow(e, () => go({ screen: "home" }))}><Brand /></a>
         <CityMenu route={route} go={go} cities={cities} cityName={cityName} />
         <span className="top-end">
-          <button type="button" className="icon-btn" aria-label="Search" onClick={onFind}><Icon name="search" size={19} /></button>
           <ThemeButton theme={theme} onFlip={onTheme} />
           <Me route={route} go={go} mine={mine} at={stops.at} />
         </span>
