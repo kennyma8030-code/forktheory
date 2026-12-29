@@ -109,9 +109,10 @@ def seed(conn):
       pd        stated -1, past, trend declined        neg ("better before, now mid"); neg
       pa        stated +1 and taste +1, past, no trend nothing
       sp        avoid, past, no trend                  neg -- an avoid is a neg whatever its time; neg
-      AutoModerator endorse, c1 stated +1 'closed', old1 stated -1 400 days ago: nothing
-    rating: pos 15, neg 6, neutral 1, superlative 1
-    volume: recommenders 14 latest pos + e1..e3 + pe = 18, endorse 4; 25 people
+      old1      stated -1, 400 days ago                neg -- a voice counts however old; neg
+      AutoModerator endorse, c1 stated +1 'closed': nothing
+    rating: pos 15, neg 7, neutral 1, superlative 1
+    volume: recommenders 14 latest pos + e1..e3 + pe = 18, endorse 4; 26 people
     beta: three stated +1, not rankable.
     """
     # (author, minutes ago, key, opinion, overall, avoid, taste, wait, status,
@@ -204,9 +205,9 @@ class Rating(AppCase):
     def test_counts(self):
         r = self.client.get("/api/restaurants/alpha").json()["rating"]
         self.assertEqual((r["pos"], r["neg"], r["neutral"], r["superlative"],
-                          r["endorse"], r["recommenders"]), (15, 6, 1, 1, 4, 18))
-        self.assertAlmostEqual(r["pct_pos"], 15 / 21)
-        self.assertAlmostEqual(r["neg_share"], 6 / 21)
+                          r["endorse"], r["recommenders"]), (15, 7, 1, 1, 4, 18))
+        self.assertAlmostEqual(r["pct_pos"], 15 / 22)
+        self.assertAlmostEqual(r["neg_share"], 7 / 22)
         self.assertTrue(r["rankable"] and r["busy"])
         self.assertEqual(r["badge"], "consensus")      # the only rankable place
         self.assertLess(r["lb"], r["pct_pos"])
@@ -217,10 +218,27 @@ class Rating(AppCase):
         self.assertEqual((beta["pos"], beta["rankable"], beta["busy"], beta["badge"]),
                          (3, False, False, None))
 
+    def test_a_window_leaves_out_what_is_older(self):
+        """window_days is 0, for every voice there is; a number there still
+        counts only voices that recent. Rolled back, so no other test sees it."""
+        counted = "select count(*) from rating_mentions where entity_key = 'alpha' and person = 'old1'"
+        conn = apptest.pgtest.connect()
+        try:
+            with conn.cursor() as cur:
+                for days, n in ((0, 1), (365, 0), (401, 1)):
+                    cur.execute(f"""create or replace view rating_params as
+                                    select {days} as window_days, 1.28::float8 as z, 10 as min_rated, 8 as min_category_rated,
+                                           0.10::float8 as busy_pct, 0.50::float8 as share_pct, 0.85::float8 as gem_pct""")
+                    cur.execute(counted)
+                    self.assertEqual(cur.fetchone()[0], n, days)
+        finally:
+            conn.rollback()
+            conn.close()
+
     def test_boards(self):
         # Highest rated: every place with a stated opinion, by lb, so beta is
         # on it though not rankable, and its 3 for 3 (lb 0.65) is above
-        # alpha's 15 of 21 (lb 0.58).
+        # alpha's 15 of 22 (lb 0.55).
         top = self.client.get("/api/boards?board=top").json()
         self.assertEqual([i["entity_key"] for i in top["items"]], ["beta", "alpha"])
         self.assertEqual([i["rating"]["rankable"] for i in top["items"]], [False, True])
@@ -444,8 +462,8 @@ class Rating(AppCase):
         self.assertEqual({v: total(f"voice={v}") for v in
                           ("pos", "neg", "neutral", "opinions", "superlative",
                            "endorse", "recommenders", "all")},
-                         dict(pos=15, neg=6, neutral=1, opinions=21, superlative=1,
-                              endorse=4, recommenders=18, all=25))
+                         dict(pos=15, neg=7, neutral=1, opinions=22, superlative=1,
+                              endorse=4, recommenders=18, all=26))
         self.assertEqual(total("voice=pos&category=taste"), 10)
         self.assertEqual(total("voice=opinions&category=taste"), 11)
         self.assertEqual(self.client.get(
@@ -453,7 +471,7 @@ class Rating(AppCase):
         neg = self.client.get("/api/restaurants/alpha/voices?voice=neg").json()["items"]
         # Every neg carries a negative level, avoids included.
         self.assertTrue(all(m["level"] is not None and m["level"] < 0 for m in neg))
-        self.assertEqual({m["author"] for m in neg}, {"n1", "n2", "sk", "pd", "dt", "sp"})
+        self.assertEqual({m["author"] for m in neg}, {"n1", "n2", "sk", "pd", "dt", "sp", "old1"})
         # n1's comment was deleted from Reddit: still counted, never linked.
         self.assertIsNone(next(m for m in neg if m["author"] == "n1")["permalink"])
         recs = self.client.get("/api/restaurants/alpha/voices?voice=recommenders&limit=200").json()

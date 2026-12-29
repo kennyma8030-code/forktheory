@@ -202,7 +202,7 @@ class Lookups(AskCity):
     def test_one_place_in_full(self):
         text = self.text(place, places=["Zorbello"])
         for said in ("Zorbello: Italian, Queens by what people say, $$, 2 branches: 12 Larkspur Street; 9 Mill Lane",
-                     "15 people ever, 15 in the past year, 0 the year before", "93% positive (13 for, 1 against, past year)",
+                     "15 people ever, 15 in the past year, 0 the year before", "93% positive (13 for, 1 against, all time)",
                      "taste 100% of 9", "Phone: 555-0100", "Mon closed, Tue-Sat 17:00-23:00", "tell the reader to confirm",
                      "pasta 9 (9 praise, 0 knock)", "In the whole city 52 people named a place in the past year, 8 the year before"):
             self.assertIn(said, text)
@@ -291,7 +291,7 @@ class Lookups(AskCity):
 
     def test_the_rating_is_the_one_the_page_shows(self):
         [[pos, neg]] = self.q("select pos, neg from entity_rating where entity_key = 'quillfin'")
-        self.assertIn(f"{look.percent(pos, neg)} positive ({pos} for, {neg} against, past year)", self.text(place, places=["quillfin"]))
+        self.assertIn(f"{look.percent(pos, neg)} positive ({pos} for, {neg} against, all time)", self.text(place, places=["quillfin"]))
 
     # comments
 

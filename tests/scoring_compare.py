@@ -36,13 +36,15 @@ KEYS = {
 
 
 def oracle_sql(now, folder=os.path.join(HERE, "oracle_scoring")):
-    """The old files as one script that only creates, with now() at `now`."""
+    """The old files as one script that only creates, with now() at `now`, and
+    with the rating's window of today: all time, which they had a year for."""
     out = []
     for name in ("scoring.sql", "scoring_v2.sql", "resolve.sql"):
         with open(os.path.join(folder, name), encoding="utf-8") as f:
             sql = re.sub(r"--[^\n]*", "", f.read())
         sql = re.sub(r"do \$\$.*?end \$\$;", "", sql, flags=re.S)
         sql = re.sub(r"drop view if exists[^;]*;", "", sql)
+        sql = re.sub(r"\b365(\s+as window_days)", r"36500\1", sql)
         out.append(re.sub(r"\bnow\(\)", f"'{now}'::timestamptz", sql))
     return "\n".join(out)
 

@@ -19,6 +19,7 @@ from urllib.parse import urlparse, urlunparse
 import askcity
 import fake_anthropic as fake
 from fakes import ROOT  # noqa: F401  (puts the repo root on sys.path)
+import pgtest
 
 import subreddits
 from app import reading
@@ -125,7 +126,7 @@ class EndToEnd(askcity.AskCity):
             cur.execute("alter role nyceats_ask password 'ask-test-only'")
             cur.execute("update comments set was_deleted_later = true where id = 't1_q2'")
         cls.conn.commit()
-        u = urlparse(os.environ["TEST_DATABASE_URL"])
+        u = urlparse(pgtest.URL)
         cls.ask_url = urlunparse(u._replace(netloc=f"nyceats_ask:ask-test-only@{u.hostname}" + (f":{u.port}" if u.port else "")))
 
     def ask(self, script, messages=QUESTION):

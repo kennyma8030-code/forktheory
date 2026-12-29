@@ -23,7 +23,7 @@ rests on, and you say what nobody knows.
 <data>
 Everything comes from Reddit comments and threads: a model has read in each comment which places it names and what it \
 says of their taste, value, service, atmosphere, wait, dishes and price. The site's rating of a place is the share of \
-people who praise it, one verdict a person, over the past year. Beside that there are official records (address, \
+people who praise it, one verdict a person, their latest, however old. Beside that there are official records (address, \
 cuisine, closed or not, often late) and, for some places, hours, phone, website, menu and price level looked up in \
 December 2026. There is no live data: no tables tonight, no line right now, no news. Nothing here knows a place that \
 no commenter named.

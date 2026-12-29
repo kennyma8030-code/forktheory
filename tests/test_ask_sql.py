@@ -23,6 +23,7 @@ from urllib.parse import urlparse, urlunparse
 import psycopg2
 import psycopg2.errors
 
+import pgtest
 from fakes import ROOT
 from app.ask import schema_doc, tools
 from app.ask import sql as tool
@@ -785,7 +786,7 @@ class AskDatabase(AppCase):
                            values ('t1_la', 't3_la', 't3_la', 'la1', 'tacos', '/r/la/1/', %s, 1, true,
                                    'FoodLosAngeles')""", (NOW,))
         cls.conn.commit()
-        u = urlparse(os.environ.get("TEST_DATABASE_URL") or os.environ["EMBED_TEST_DATABASE_URL"])
+        u = urlparse(pgtest.URL)
         netloc = f"nyceats_ask:{TEST_PASSWORD}@{u.hostname}" + (f":{u.port}" if u.port else "")
         cls.ask_url = urlunparse(u._replace(netloc=netloc))
         cls._env = mock.patch.dict(os.environ, {tool.DATABASE_URL_ENV: cls.ask_url})
@@ -980,7 +981,7 @@ class AskDatabase(AppCase):
             self.q("alter extension plpgsql drop table ext_owned; drop table ext_owned; select 1")
 
     def test_superuser_url_refused(self):
-        with mock.patch.dict(os.environ, {tool.DATABASE_URL_ENV: os.environ.get("TEST_DATABASE_URL", "")}):
+        with mock.patch.dict(os.environ, {tool.DATABASE_URL_ENV: pgtest.URL}):
             with self.assertRaisesRegex(RuntimeError, "restricted role"):
                 self.ask("select 1 as a")
 

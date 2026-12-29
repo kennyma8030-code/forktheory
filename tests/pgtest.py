@@ -10,17 +10,34 @@ anything that is not localhost, the stale local copy on :5433, a database
 without "test" in its name, or DATABASE_URL itself. Without a URL every
 database test is skipped, and the run says so in its header and summary
 (tests/conftest.py).
+
+With `-n 4 --dist loadscope` the tests run in four processes, and each needs a
+server of its own: they drop the schema, and share the role `nyceats_ask`,
+which belongs to the server and not to a database. The first process uses the
+port in the URL and the others the ports after it, so start from one that keeps
+clear of :5433. ops/ci_setup.sh starts such a row of servers.
 """
 
 import os
 import unittest
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlunparse
 
 import psycopg2
 
 from fakes import ROOT
 
-URL = os.environ.get("TEST_DATABASE_URL") or os.environ.get("EMBED_TEST_DATABASE_URL")
+
+
+def _for_this_worker(url, worker=os.environ.get("PYTEST_XDIST_WORKER", "")):
+    """The URL with the port of this process's own server ("gw2": two further on)."""
+    if not url or not worker.startswith("gw"):
+        return url
+    u = urlparse(url)
+    host = u.netloc.removesuffix(f":{u.port}")
+    return urlunparse(u._replace(netloc=f"{host}:{(u.port or 5432) + int(worker[2:])}"))
+
+
+URL = _for_this_worker(os.environ.get("TEST_DATABASE_URL") or os.environ.get("EMBED_TEST_DATABASE_URL"))
 SKIP_REASON = ("database tests skipped: set TEST_DATABASE_URL to a throwaway local "
                "Postgres (with pgvector for the embedding tests)")
 

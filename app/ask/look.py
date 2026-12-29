@@ -479,13 +479,13 @@ def percent(pos, neg):
 
 
 def rated(f):
-    """The rating in words: people for and against over the past year."""
+    """The rating in words: people for and against, of all time."""
     pos, neg = f["pos"] or 0, f["neg"] or 0
     if pos + neg == 0:
-        return "no verdicts in the past year"
+        return "no verdicts"
     if not f["rankable"]:
-        return f"few verdicts in the past year ({pos} for, {neg} against)"
-    return f"{percent(pos, neg)} positive ({pos} for, {neg} against, past year)"
+        return f"few verdicts ({pos} for, {neg} against)"
+    return f"{percent(pos, neg)} positive ({pos} for, {neg} against, all time)"
 
 
 BADGES = {"consensus": "a consensus pick", "hidden_gem": "a hidden gem", "overhyped_mixed": "much recommended, but rated below the city's middle"}

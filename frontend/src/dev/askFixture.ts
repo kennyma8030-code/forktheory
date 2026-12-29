@@ -133,23 +133,23 @@ const FIND_REPLY = `Read as: matching 'celebration dinner parents'
 61 places pass; the first 4:
 
 1. [p:example chophouse] Example Chophouse: Steakhouse, West Village, over $60, 12 Sample St
-171 people ever, 64 in the past year, 58 the year before. Rating: 86% positive (43 for, 7 against, past year)
+171 people ever, 64 in the past year, 58 the year before. Rating: 86% positive (43 for, 7 against, all time)
 On "celebration dinner", noted by 23:
   [t1_pa811pu] Sep 2026, 148 up praise: Took my wife for our 10th at Example Chophouse. Dark, tiny, everyone in the room was celebrating something.
   [t1_pe4k8zz] Dec 2025, 4 up: Agree on the chophouse but you need to be online at 9am exactly 3 weeks out or forget it.
 
 2. [p:saltmarsh sample] Saltmarsh Sample: Seafood, Midtown, over $60, 34 Example Ave
-301 people ever, 88 in the past year, 91 the year before. Rating: 91% positive (62 for, 6 against, past year)
+301 people ever, 88 in the past year, 91 the year before. Rating: 91% positive (62 for, 6 against, all time)
 On "celebration dinner", noted by 17:
   [t1_pb22q9x] Jun 2026, 61 up praise: Saltmarsh Sample for my mom's 70th. They noticed the card we'd mentioned on the booking and brought a little candle with dessert
 
 3. [p:tamarind fixture] Tamarind Fixture: Indian, Lower East Side, under $60, 56 Fixture St
-140 people ever, 52 in the past year, 31 the year before. Rating: 88% positive (38 for, 5 against, past year)
+140 people ever, 52 in the past year, 31 the year before. Rating: 88% positive (38 for, 5 against, all time)
 On "celebration dinner", noted by 12:
   [t1_pd0r5nn] Oct 2026, 33 up praise: Tamarind Fixture for a group birthday was great. Loud, fun, order the goat and too many breads.
 
 4. [p:old placeholder grill] Old Placeholder Grill: Steakhouse, Williamsburg, over $60, 78 Placeholder Rd
-244 people ever, 49 in the past year, 70 the year before. Rating: 55% positive (24 for, 20 against, past year)
+244 people ever, 49 in the past year, 70 the year before. Rating: 55% positive (24 for, 20 against, all time)
 On "celebration dinner", noted by 9:
   [t1_pc7m3ka] Sep 2026, 9 up knock: Placeholder is coasting. Fine steak, rude service, cash-only nonsense.`;
 
@@ -162,14 +162,14 @@ People in these threads recommend: [p:example chophouse] (9), [p:tamarind fixtur
 
 const PLACE_REPLY = `[p:example chophouse] Example Chophouse: Steakhouse, West Village, over $60, 12 Sample St
 Talked about by 171 people ever, 64 in the past year, 58 the year before; last on 2026-11-02.
-Rating: 86% positive (43 for, 7 against, past year). 50 people recommend it. By category: taste 94% of 32, atmosphere 95% of 22. The site calls it a consensus pick.
+Rating: 86% positive (43 for, 7 against, all time). 50 people recommend it. By category: taste 94% of 32, atmosphere 95% of 22. The site calls it a consensus pick.
 Hours, phone and menu were not looked up for this place.
 On "reservations", noted by 14:
   [t1_pe4k8zz] Dec 2025, 4 up: Agree on the chophouse but you need to be online at 9am exactly 3 weeks out or forget it.
 
 [p:saltmarsh sample] Saltmarsh Sample: Seafood, Midtown, over $60, 34 Example Ave
 Talked about by 301 people ever, 88 in the past year, 91 the year before; last on 2026-10-14.
-Rating: 91% positive (62 for, 6 against, past year). 74 people recommend it.
+Rating: 91% positive (62 for, 6 against, all time). 74 people recommend it.
 Hours, phone and menu were not looked up for this place.
 On "reservations":
   nobody found speaking to it`;

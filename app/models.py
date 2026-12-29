@@ -260,7 +260,8 @@ class CategoryRating(BaseModel):
 class Rating(BaseModel):
     """How much the sub likes a place, apart from how many bring it up.
 
-    Counts are people over the window. pos, neg, neutral and superlative
+    Counts are people over the window, which is all time while window_days
+    is 0. pos, neg, neutral and superlative
     count each person's latest STATED opinion and make the rating; a bare
     endorse never changes it. recommenders, the volume axis, counts people
     whose latest word (stated or endorse) is a stated pos, or a bare endorse

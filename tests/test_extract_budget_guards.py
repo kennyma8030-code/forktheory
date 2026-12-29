@@ -11,6 +11,7 @@ one), with tests/fake_anthropic.py as the API, so nothing is ever billed.
 import datetime as dt
 import io
 import os
+import time
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
@@ -237,7 +238,11 @@ class Guards(TT.ThreadCase):
         self.assertTrue(X.try_lock(c))
         c.close()
         X.unlock(c)                                       # no InterfaceError
-        self.assertTrue(X.try_lock(self.conn))            # a dropped session let go of the lock
+        # A dropped session let go of the lock, once the server has noticed.
+        end = time.monotonic() + 5
+        while not (got := X.try_lock(self.conn)) and time.monotonic() < end:
+            time.sleep(0.01)
+        self.assertTrue(got)
         X.unlock(self.conn)
 
     def test_spend_on_record_counts_items_failed_chunks_lost_batches_and_batches_in_flight(self):

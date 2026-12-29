@@ -15,5 +15,13 @@ export const mapIsDrawn = (): void => tell();
 
 /** Resolves when it has been, or after `longest` ms without it. */
 export function whenDrawn(longest = LONGEST_MS): Promise<void> {
-  return Promise.race([drawn, new Promise<void>((resolve) => void setTimeout(resolve, longest))]);
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, longest);
+    // Cleared, because Node stays up for a timer nobody waits for any more:
+    // the tests took a minute longer for it.
+    void drawn.then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
 }

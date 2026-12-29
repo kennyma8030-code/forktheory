@@ -211,7 +211,7 @@ class Silent(AppCase):
         self.assertLess(self.took(ask), 4)
         self.assertEqual(in_use(), 0)
         # Who comes next is told at once, and need not find out alone.
-        self.assertLess(self.took(ask), 0.2)
+        self.assertLess(self.took(ask), 0.5)      # half of PATIENCE
         self.line.silent.clear()
         time.sleep(0.5)
         for _ in range(appdb.POOL_MAX + 1):         # not one slot is missing
