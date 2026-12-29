@@ -1287,10 +1287,9 @@ believes is closed.
   their exact paths. Google asks for terms and privacy links anyone can open,
   and someone who wants their comment removed may not have the password.
 - **`privacy.html` states what the code does**, so a change to what is kept, for
-  how long or who it is sent to changes that page and its date too. Switching
-  Ask on is one: questions and answers are then kept (`ask_log`) and sent to
-  Anthropic, which the page does not say yet. So is a search key
-  (`SEARCH_ANTHROPIC_API_KEY`).
+  how long or who it is sent to changes that page and its date too. It says that
+  Ask keeps questions and answers (`ask_log`) and sends them to Anthropic. A
+  search key (`SEARCH_ANTHROPIC_API_KEY`) would be the next such change.
 
 - **`ALLOWED_EMAILS=*` is a public site with sign-in.** Anyone reads without
   signing in: the gate passes every request through, the `public` cache
