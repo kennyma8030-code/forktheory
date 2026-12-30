@@ -20,7 +20,7 @@
   /* index.html repeats --ground and --ink for the first paint. */
   --ground: #282624;
   --sheet: #1B1918;
-  --card: #252322;
+  --card: #252322; --face-k: 58%;
   --card-up: #2A2826;
   --pick: #373432;
   --raise: #302E2C;          /* a menu, a pin's face: what stands over a panel */
@@ -85,9 +85,9 @@
   color-scheme: light;
   --ground: #F2EFE9;
   --sheet: #FEFDFB;
-  --card: #F7F5F2;
-  --card-up: #F5F2ED;
-  --pick: #F0EAE1;
+  --card: #F4F1EC; --card-on: var(--card-up); --face-k: 100%;
+  --card-up: #F1EDE6;
+  --pick: #ECE4D8;
   --raise: #FFFFFD;
   --well: #F3F0EA;
   --nav: #FFFFFF;
@@ -107,13 +107,13 @@
   --pos: #1F8F61;
   --neg: #C8432F;
   --dot-great: #0E8F3A; --dot-good: #6DB24A; --dot-fine: #E3B414; --dot-poor: #E77A1C; --dot-awful: #D2352B;
-  --word-k: 68%; --word-to: #000000;
+  --word-k: 66%; --word-to: #000000;
   --dot-off: rgba(21, 23, 26, .12);
 
   --lift: inset 0 1px 0 #FFF, inset 0 0 0 1px rgba(70, 54, 30, .07), 0 1px 0 rgba(70, 54, 30, .14), 0 2px 4px rgba(70, 54, 30, .05), 0 7px 14px -6px rgba(70, 54, 30, .16);
   --sheet-thin: rgba(255, 255, 255, .8);
-  --soft: #F7F5F1;
-  --soft-up: #F9F7F4;
+  --soft: #F4F1EC;           /* a card, a breath lighter than --ground */
+  --soft-up: #F6F4F0;
   --soft-lift: 0 0 1px rgba(70, 54, 30, .18), 0 6px 16px -8px rgba(70, 54, 30, .17);
   --soft-lift-up: 0 0 1px rgba(70, 54, 30, .22), 0 9px 20px -8px rgba(70, 54, 30, .23);
   --soft-line: rgba(52, 45, 32, .085);
@@ -145,8 +145,8 @@
 
   /* Cards on a panel inside the restaurant: a breath lighter than the panel,
      with no edge of their own. */
-  --face: color-mix(in oklab, var(--card) 58%, var(--sheet));
-  --face-on: var(--card);
+  --face: color-mix(in oklab, var(--card) var(--face-k), var(--sheet));
+  --face-on: var(--card-on, var(--card));
 
   /* One family for everything. Reading text is 400, quiet text 500, a name
      or a heading 650; nothing is ever set in italics. */
