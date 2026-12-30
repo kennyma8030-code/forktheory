@@ -71,24 +71,30 @@ a:hover { color: var(--ink) }
 }
 
 /* A percentage coloured by how good it is (lib/rating.ts quality), read
-   against the average, --q-avg: 30 points under it and worse is plain red
-   (40, for an average of 70), the average is amber, and 100 is green, with
-   a hue of its own for each percent between. So a 50 against an average of
+   against the average, --q-avg: 30 points under it and worse is the red
+   of an awful rating (40, for an average of 70), the average is the yellow
+   of a fine one, and 100 the green of a great one, with orange and a lighter
+   green on the way: a rating's own five colours (tokens.css --dot-*), each
+   percent a blend of the two it lies between. So a 50 against an average of
    70 is already nearly red, while a 50 for the wait, where a city averages
    about 30, is well on the green side. The average is
    the city's own (--avg-overall, set on the city's layer by App.tsx), or
    one category's where the element names it, and 70 where none is known.
-   After the components' own colours, so it wins; --q-l is the theme's
-   lightness. .q colours text, .q-bar fills a bar with the same colour, and
+   After the components' own colours, so it wins. .q colours text, mixed as a
+   rating's word is (ui.css .lvl), .q-bar fills a bar with the same colour, and
    .q-pin hands it to a map pin (map/map.css). */
 .q.q, .q-bar.q-bar, .pin.q-pin {
   --q-avg: var(--avg-overall, 70);
   --q-floor: max(0, var(--q-avg) - 30);
   --q-low: clamp(0, (var(--q) - var(--q-floor)) / (var(--q-avg) - var(--q-floor)), 1);
   --q-high: clamp(0, (var(--q) - var(--q-avg)) / (100 - var(--q-avg)), 1);
-  --q-color: hsl(calc(var(--q-low) * 48deg + var(--q-high) * 92deg) var(--q-s, 75%) var(--q-l, 56%));
+  --q-step: calc((var(--q-low) + var(--q-high)) * 2);
+  --q-color: color-mix(in oklab, var(--dot-great) calc(clamp(0, var(--q-step) - 3, 1) * 100%),
+    color-mix(in oklab, var(--dot-good) calc(clamp(0, var(--q-step) - 2, 1) * 100%),
+    color-mix(in oklab, var(--dot-fine) calc(clamp(0, var(--q-step) - 1, 1) * 100%),
+    color-mix(in oklab, var(--dot-poor) calc(clamp(0, var(--q-step), 1) * 100%), var(--dot-awful)))));
 }
-.q.q { color: var(--q-color) }
+.q.q { color: color-mix(in oklab, var(--q-color) var(--word-k), var(--word-to)) }
 .q-bar.q-bar { background: var(--q-color) }
 
 /* The fork-shaped k of the name (components/Brand.tsx): as tall as the

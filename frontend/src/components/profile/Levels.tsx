@@ -1,67 +1,99 @@
-import type { KeyboardEvent } from "react";
-import { LEVELS, levelDots } from "../../lib/mine";
-import { Smile } from "../ui/Smile";
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { LEVELS, levelLabel, levelStep } from "../../lib/mine";
+import { LevelWord } from "../ui/LevelWord";
 
-/** The arrow keys move along a row of answers, which the Tab key passes in
- *  one step. Moving does not choose: a rating is not changed on the way to
- *  another. */
-function walk(e: KeyboardEvent<HTMLElement>): void {
-  const by = ["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(e.key) ? -1 : 0;
-  if (!by) return;
-  e.preventDefault();
-  const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button")];
-  all[(all.indexOf(document.activeElement as HTMLElement) + by + all.length) % all.length]?.focus();
-}
+const LAST = LEVELS.length - 1;
+/** How far along the bar a step is, from 0 to 1. */
+const along = (step: number) => ({ "--at": step / LAST }) as CSSProperties;
 
 interface Props {
   label: string;
   level: number | null;
-  onPick: (level: number) => void;
+  /** `done` is false for a step taken with the arrow keys, which may not be
+   *  the last. A lesser rating is taken back with null. */
+  onPick: (level: number | null, done: boolean) => void;
+  /** One of the lesser ratings: a small bar with its word before it, which
+   *  can be taken back by pressing where it already stands. */
+  lesser?: boolean;
 }
 
-/** The one the Tab key stops at: the answer given, or the first. */
-const stop = (level: number | null, i: number) => (i === (level == null ? 0 : level + 2) ? 0 : -1);
+/**
+ * A bar that slides from Awful to Great, one step at a time. It follows the
+ * finger and answers when it is let go, so that sliding past a step does not
+ * choose it. Until it is answered it stands at the start with no colour.
+ */
+export function Slide({ label, level, onPick, lesser }: Props) {
+  const bar = useRef<HTMLSpanElement>(null);
+  // Where the finger has it, while it is held, and whether it has moved.
+  const [held, setHeld] = useState<number | null>(null);
+  const moved = useRef(false);
+  const now = held ?? level;
+  const step = now === null ? null : now - LEVELS[0].level;
 
-/** Five faces from Bad to Great, each with its word. */
-export function Faces({ label, level, onPick, size }: Props & { size: number }) {
-  return (
-    <div className="faces" role="radiogroup" aria-label={label} onKeyDown={walk}>
-      {LEVELS.map((l, i) => (
-        <button
-          key={l.level} type="button" role="radio" aria-checked={level === l.level} tabIndex={stop(level, i)}
-          className={levelDots(l.level)?.tone} onClick={() => onPick(l.level)}
-        >
-          <Smile level={l.level} size={size} />
-          <span>{l.label}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
+  const under = (e: PointerEvent): number => {
+    const r = bar.current!.getBoundingClientRect();
+    // The first and last steps are half the bar's thickness in from its ends.
+    const share = (e.clientX - r.left - r.height / 2) / (r.width - r.height);
+    return LEVELS[Math.max(0, Math.min(LAST, Math.round(share * LAST)))].level;
+  };
+  const onDown = (e: PointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    moved.current = false;
+    setHeld(under(e));
+  };
+  const onMove = (e: PointerEvent) => {
+    if (held === null) return;
+    const at = under(e);
+    if (at === held) return;
+    moved.current = true;
+    setHeld(at);
+  };
+  const onUp = () => {
+    if (held === null) return;
+    setHeld(null);
+    onPick(lesser && !moved.current && held === level ? null : held, true);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const to = e.key === "ArrowRight" || e.key === "ArrowUp" ? (step ?? -1) + 1
+      : e.key === "ArrowLeft" || e.key === "ArrowDown" ? (step ?? 1) - 1
+      : e.key === "Home" ? 0 : e.key === "End" ? LAST : null;
+    if (to !== null) {
+      e.preventDefault();
+      const next = Math.max(0, Math.min(LAST, to));
+      if (next !== step) onPick(LEVELS[next].level, false);
+    } else if (e.key === "Enter" && level !== null) {
+      e.preventDefault();
+      onPick(level, true);
+    } else if (lesser && (e.key === "Delete" || e.key === "Backspace")) {
+      e.preventDefault();
+      onPick(null, true);
+    }
+  };
 
-/** Five dots to press, filled as far as the answer. */
-export function DotPick({ label, level, onPick }: Props) {
-  const dots = levelDots(level);
   return (
-    <span className={`dot-pick ${dots?.tone ?? ""}`} role="radiogroup" aria-label={label} onKeyDown={walk}>
-      {LEVELS.map((l, i) => (
-        <button
-          key={l.level} type="button" role="radio" aria-checked={level === l.level} aria-label={l.label} tabIndex={stop(level, i)}
-          className={dots && i < dots.n ? "on" : undefined} onClick={() => onPick(l.level)}
-        >
-          <span />
-        </button>
-      ))}
+    <span
+      className={["slide", lesser ? "lesser" : "", levelStep(now)?.tone ?? "unset", held === null ? "" : "held"].filter(Boolean).join(" ")}
+      role="slider" tabIndex={0} aria-label={label} aria-valuemin={0} aria-valuemax={LEVELS.length} aria-valuenow={step === null ? 0 : step + 1}
+      aria-valuetext={levelLabel(now) ?? "Not rated"}
+      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => setHeld(null)} onKeyDown={onKey}
+    >
+      {lesser && now !== null && <LevelWord level={now} />}
+      <span className="lbar" ref={bar}>
+        {LEVELS.map((l, i) => <i key={l.level} className="lbar-step" style={along(i)} />)}
+        <span className="lbar-on" style={along(step ?? 0)}><i /></span>
+      </span>
+      {!lesser && (
+        <span className="slide-l" aria-hidden="true">
+          {LEVELS.map((l) => <span key={l.level} className={l.level === now ? "lvl" : undefined}>{l.label}</span>)}
+        </span>
+      )}
     </span>
   );
 }
 
-/** A lesser rating to look at: its five dots, empty where nothing was said. */
-export function Dots({ level }: { level: number | null }) {
-  const dots = levelDots(level);
-  return (
-    <svg className={`dots ${dots?.tone ?? ""}`} aria-hidden="true" width="58" height="10" viewBox="0 0 58 10">
-      {LEVELS.map((l, i) => <circle key={l.level} className={dots && i < dots.n ? "on" : undefined} cx={5 + i * 12} cy="5" r="4" />)}
-    </svg>
-  );
+/** A lesser rating to look at: the same bar, empty where nothing was said. */
+export function Bar({ level }: { level: number | null }) {
+  const at = levelStep(level);
+  return <span className={`lbar seen ${at?.tone ?? ""}`} aria-hidden="true">{at && <span className="lbar-on" style={along(at.n - 1)} />}</span>;
 }

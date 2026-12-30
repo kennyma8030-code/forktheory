@@ -28,7 +28,6 @@ import { useRestaurant } from "./hooks/useRestaurant";
 import { useRoute } from "./hooks/useRoute";
 import { useSearch } from "./hooks/useSearch";
 import { useTheme } from "./hooks/useTheme";
-import { useTrending } from "./hooks/useTrending";
 import { useViewport } from "./hooks/useViewport";
 import { pastQuestions } from "./lib/ask";
 import { cityView, pinBounds } from "./lib/cities";
@@ -39,7 +38,7 @@ import { hiddenKeys, isOwnList, levelLabel, type MineView } from "./lib/mine";
 import { PIN_LIMIT } from "./lib/paging";
 import { outOfTen } from "./lib/rating";
 import { commentTotal } from "./lib/results";
-import { arriving, enters, levelPercent, onRanking, returning } from "./lib/settings";
+import { arriving, enters, onRanking, returning } from "./lib/settings";
 import { shareOf, sortOf } from "./lib/sorts";
 import { adopt, boxParam, listCamera, reframe, zoneFor, type DefaultView, type Holding, type MapLook, type Zone } from "./lib/zone";
 import { calm } from "./lib/motion";
@@ -67,7 +66,6 @@ const NO_HITS: SearchItem[] = [];
 const MapView = later(() => import("./map/MapView").then((m) => m.default));
 const PlacePanel = later(() => import("./components/place/PlacePanel").then((m) => m.PlacePanel));
 const AskPane = later(() => import("./components/ask/AskPane").then((m) => m.AskPane));
-const TrendingPane = later(() => import("./components/trending/TrendingPane").then((m) => m.TrendingPane));
 const Profile = later(() => import("./components/profile/Profile").then((m) => m.Profile));
 const Snow = later(() => import("./components/snow/Snow").then((m) => m.default), { quiet: true });
 
@@ -77,11 +75,10 @@ export function readParts(route: Route): void {
   void MapView.read();
   if (route.screen === "profile") void Profile.read();
   if (route.place) void PlacePanel.read();
-  if (route.page === "trending") void TrendingPane.read();
   if (route.page === "ask") void AskPane.read();
 }
 /** And the others, before anyone opens them (hooks/useAhead.ts). */
-const readRest = () => [PlacePanel, TrendingPane, AskPane, Profile].forEach((part) => void part.read());
+const readRest = () => [PlacePanel, AskPane, Profile].forEach((part) => void part.read());
 const NO_PINS: MapPin[] = [];
 /** What a pin says a place is: its food's picture, and the word for it. */
 const facts = (cuisine: string | null | undefined) => ({ icon: cuisineKind(cuisine), cuisine: cuisine ? cuisineLabel(cuisine) : null });
@@ -174,13 +171,11 @@ export default function App() {
   const searching = inCity && route.q !== "";
   const search = useSearch(route.city, searching ? route.q : null);
   const hits = (searching && search.data?.items) || NO_HITS;
-  // Trending and an answer take the list's place the same way. The map pins the
-  // places each names: an answer's latest. The conversation is held here, not
+  // An answer takes the list's place the same way, and the map pins the places
+  // the latest one names. The conversation is held here, not
   // in the pane, which is taken down when the reader goes to look at the list
   // and should still be there when they come back (hooks/useAsk.ts). Ask shows
   // anywhere only once the server says it is switched on.
-  const trends = inCity && route.page === "trending";
-  const trending = useTrending(trends ? route.city : null);
   const askOn = useAskEnabled();
   const asking = inCity && route.page === "ask";
   const ask = useAsk(route.city, asking && route.ask ? route.ask : null, route.dev);
@@ -293,9 +288,7 @@ export default function App() {
     // Neither a search nor an answer says how its places score; the names do.
     const scoreOf = (k: string) => names?.get(k)?.pct ?? null;
     // A search's answer is short enough to pin whole, in its own order.
-    const out: MapPin[] = trends
-      ? trending.pins.map((p, n) => ({ key: p.key, rank: n + 1, name: p.name, lat: p.lat, lng: p.lng, label: p.name, pct: p.pct, ...facts(p.cuisine) }))
-      : asking
+    const out: MapPin[] = asking
       // An answer's places, unnumbered: it ranks nothing.
       ? askHits.map((p) => ({ key: p.entity_key, rank: null, name: p.name, lat: p.location.lat, lng: p.location.lng, label: p.name, pct: scoreOf(p.entity_key), ...facts(p.cuisine) }))
       : ownList
@@ -334,9 +327,9 @@ export default function App() {
     if (!settings.myRatingsOnMap || mine.byKey.size === 0 || mine.city !== route.city) return shown;
     return shown.map((p) => {
       const level = mine.byKey.get(p.key)?.ratings.overall;
-      return level == null ? p : { ...p, tint: levelPercent(level), word: levelLabel(level) ?? undefined, label: `${p.label}, you said ${levelLabel(level)}` };
+      return level == null ? p : { ...p, level, word: levelLabel(level) ?? undefined, label: `${p.label}, you said ${levelLabel(level)}` };
     });
-  }, [inCity, onProfile, names, cities.data, trends, trending.pins, asking, askHits, ownList, own, listing, hidden, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, item, settings.myRatingsOnMap, mine.byKey, mine.city, route.city, scored]);
+  }, [inCity, onProfile, names, cities.data, asking, askHits, ownList, own, listing, hidden, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, item, settings.myRatingsOnMap, mine.byKey, mine.city, route.city, scored]);
 
   const dots = useMemo(
     () => (key && detail.data?.locations && detail.data.locations.length > 1 ? detail.data.locations.slice(1) : NO_DOTS),
@@ -351,13 +344,13 @@ export default function App() {
   // zone is measured against (`base` below), so the zone's line is the view
   // the map actually fits.
   const frame = useMemo(() => {
-    const framed: { entity_key: string; location?: { lat: number; lng: number } | null }[] = trends ? trending.lead.map((p) => ({ entity_key: p.key, location: p })) : asking ? askHits : searching ? hits : ownList ? own : ranking.lead;
+    const framed: { entity_key: string; location?: { lat: number; lng: number } | null }[] = asking ? askHits : searching ? hits : ownList ? own : ranking.lead;
     const bounds = pinBounds(framed.flatMap((i) => (i.location ? [i.location] : [])), !listing);
     const view: DefaultView = bounds ? { bounds, maxZoom: LIST_MAX_ZOOM } : cityView(route.city);
     // The way back to the whole city frames the list again though it has not
     // changed, so how often it has been asked for is part of the name.
     return { view, id: `${again}|` + (bounds ? `list|${route.city}|${framed.map((i) => i.entity_key).join("\n")}` : `city|${route.city}`) };
-  }, [again, trends, trending.lead, asking, askHits, searching, hits, ownList, own, listing, ranking.lead, route.city]);
+  }, [again, asking, askHits, searching, hits, ownList, own, listing, ranking.lead, route.city]);
   // Whether the reader's camera stands for the list's view (lib/zone.ts adopt).
   holding.current = adopt(holding.current, {
     city: route.city, zone: zone !== null, areaRows: ranking.areaRows, current: ranking.current, frameId: frame.id, placeOpen: key !== null,
@@ -434,10 +427,10 @@ export default function App() {
   }, [go, route.place]);
   // The list the restaurant was opened from, as the panel steps through it.
   const order = useMemo(() => {
-    const all = trends ? trending.pins.map((p) => p.key) : asking ? askHits.map((p) => p.entity_key) : searching ? hits.map((i) => i.entity_key)
+    const all = asking ? askHits.map((p) => p.entity_key) : searching ? hits.map((i) => i.entity_key)
       : ownList ? own.filter((p) => p.on_board).map((p) => p.entity_key) : ranking.items.map((i) => i.entity_key).filter((k) => !hidden.has(k));
     return [...new Set(all)];
-  }, [trends, trending.pins, asking, askHits, searching, hits, ownList, own, ranking.items, hidden]);
+  }, [asking, askHits, searching, hits, ownList, own, ranking.items, hidden]);
   const step = useCallback((by: 1 | -1) => {
     const at = key ? order.indexOf(key) : -1;
     if (at >= 0) openPlace(order[(at + by + order.length) % order.length]);
@@ -520,9 +513,7 @@ export default function App() {
                 key={`bar|${route.city}`} scope={scope} query={searching ? route.q : ""} answer={answerIs} open={finding} onOpenChange={setFinding}
                 onPlace={toPlace} onSearch={toSearch} onAsk={askOn ? askHere : undefined} onPast={toPast} onFollow={ask.follow} onStop={ask.stop} onLeave={leave}
               />
-              {trends ? (
-                <TrendingPane key={route.city} trending={trending} {...pane} />
-              ) : asking ? (
+              {asking ? (
                 <AskPane
                   scope={scope} ask={ask} enabled={askOn} dev={route.dev} onPlaces={() => go({ q: route.ask, place: null })}
                   placeHref={(place) => formatRoute({ ...route, place }) || "/"} {...pane}

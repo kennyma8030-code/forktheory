@@ -59,7 +59,7 @@
 .yours h2 { font-size: 15px; line-height: 20px }
 .yours .icon-btn { margin-left: auto }
 .yours-rest, .yours-note { margin-right: 4px; font-size: 13.5px; line-height: 20px; overflow-wrap: anywhere }
-.yours-rest { margin-top: 4px; color: var(--muted); font-weight: 500 }
+.yours-rest { margin-top: 4px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 0 14px; font-weight: 500 }
 .yours-note { margin-top: 4px; color: var(--ink-2); white-space: pre-line }
 
 /* ---- About: what makes the score, what is said, and where it is ---- */

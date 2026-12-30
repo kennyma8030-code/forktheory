@@ -1,7 +1,7 @@
 // The rules for a reader's own places, without a browser. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NO_RATINGS, asKept, dayShort, hiddenKeys, inOrder, isoDay, keptAs, keptDay, levelDots, levelLabel, monthWords, saysMore, withChanges, withStatus, withVisit } from "../src/lib/mine.ts";
+import { NO_RATINGS, asKept, dayShort, hiddenKeys, inOrder, isoDay, keptAs, keptDay, levelLabel, levelStep, monthWords, saysMore, withChanges, withStatus, withVisit } from "../src/lib/mine.ts";
 import { HOME_ROUTE, applyPatch, formatRoute, parseRoute, type Route } from "../src/state/route.ts";
 import type { MyPlace } from "../src/api/types.ts";
 
@@ -13,7 +13,7 @@ const place = (over: Partial<MyPlace>): MyPlace => ({
 const nyc: Route = { ...HOME_ROUTE, screen: "city" };
 
 test("a level has a word, and no level has none", () => {
-  assert.deepEqual([-2, 0, 2].map(levelLabel), ["Bad", "Fine", "Great"]);
+  assert.deepEqual([-2, 0, 2].map(levelLabel), ["Awful", "Fine", "Great"]);
   assert.equal(levelLabel(null), null);
 });
 
@@ -78,9 +78,12 @@ test("leaving out where the reader has been outlasts sorts, filters and searches
 });
 
 test("a rating is so many dots of five, and nothing rated is none", () => {
-  assert.deepEqual([2, 1, 0, -1, -2].map((l) => levelDots(l)?.n), [5, 4, 3, 2, 1]);
-  assert.deepEqual([2, 1, 0, -1, -2].map((l) => levelDots(l)?.tone), ["great", "good", "fine", "poor", "bad"]);
-  assert.equal(levelDots(null), null);
+  assert.deepEqual([2, 1, 0, -1, -2].map((l) => levelStep(l)?.n), [5, 4, 3, 2, 1]);
+  assert.deepEqual([2, 1, 0, -1, -2].map((l) => levelStep(l)?.tone), ["great", "good", "fine", "poor", "awful"]);
+  assert.equal(levelStep(null), null);
+  // Red to green, each step further round than the last.
+  const hues = [-2, -1, 0, 1, 2].map((l) => levelStep(l)?.hue ?? -1);
+  assert.deepEqual(hues, [...hues].sort((a, b) => a - b));
 });
 
 test("an account dates from a month", () => {

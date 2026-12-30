@@ -172,14 +172,14 @@ a.set-r:hover svg.i:last-child { transform: translateX(4px) }
   .set-r.many { height: auto; padding: 20px 0; flex-wrap: wrap }
   .set-r.many > .set-chips { width: 100%; margin: 0; justify-content: flex-start }
 }
-/* On a phone the face stands for its word, and the rest is unfolded. */
+/* On a phone the rest is unfolded. */
 @container pro (max-width: 520px) {
-  .tbl { --cols: minmax(0, 1fr) 44px 36px 24px }
+  .tbl { --cols: minmax(0, 1fr) 36px 44px 24px }
   .tbl.want { --cols: minmax(0, 1fr) 44px 24px }
   .tr { column-gap: 10px }
   .td-n { gap: 12px }
-  .td-end, .td-l > span, .td-more.icon-btn, .th .td-day { display: none }
-  .td-l { justify-content: center }
+  .td-end, .td-more.icon-btn, .th .td-day { display: none }
+  .td-l { font-size: 14.5px }
   .td-fold.icon-btn { position: relative; margin-left: -4px; display: inline-flex }
   .td-said { padding: 2px 0 16px }
   .td-parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px }

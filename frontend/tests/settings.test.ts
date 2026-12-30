@@ -2,7 +2,7 @@
 // opening a city. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_SETTINGS, SETTINGS_KEY, arrival, arriving, enters, levelPercent, loadSettings, returning, saveSettings, opened } from "../src/lib/settings.ts";
+import { DEFAULT_SETTINGS, SETTINGS_KEY, arrival, arriving, enters, loadSettings, returning, saveSettings, opened } from "../src/lib/settings.ts";
 import { HOME_ROUTE, applyPatch, parseRoute, type Route } from "../src/state/route.ts";
 import type { ThemeStore } from "../src/lib/theme.ts";
 
@@ -76,7 +76,6 @@ test("the side bar's stops arrive from the profile, on the page they name", () =
     return [r.screen, r.city, r.sort, r.mine, r.page, r.q];
   };
   assert.deepEqual(to({ page: "", q: "", ask: "", mine: "" }), ["city", "austinfood", "gems", "hide", "", ""]);
-  assert.deepEqual(to({ page: "trending" }), ["city", "austinfood", "gems", "hide", "trending", ""]);
   assert.deepEqual(to({ mine: "want" }), ["city", "austinfood", "gems", "want", "", ""]);
   assert.deepEqual(to({ q: "ramen" }), ["city", "austinfood", "gems", "hide", "", "ramen"]);
   assert.equal(enters(profile, { screen: "profile", profile: "settings" }), false);
@@ -95,12 +94,6 @@ test("visited places stay left out after a look at the reader's own list", () =>
   // Turning it off on the ranking itself is not undone.
   const hiding: Route = { ...nyc, mine: "hide" };
   assert.equal(applyPatch(hiding, returning(hiding, { mine: "" }, true)).mine, "");
-});
-
-test("a level is a percent a pin can be coloured by, better levels higher", () => {
-  const all = [-2, -1, 0, 1, 2].map(levelPercent);
-  assert.deepEqual(all, [...all].sort((a, b) => a - b));
-  assert.equal(levelPercent(2), 100);
 });
 
 test("the bare address is the home city, opened as the settings say", () => {

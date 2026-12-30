@@ -3,8 +3,9 @@
 // for a few dozen pins at a time, so the best placed of the ones in view wear
 // one and every other place is a dot in its score's colour (map/style.ts),
 // more of them turning into pins, and more pins into names, as the reader
-// zooms in. A spot here is the middle of a pin, not the place it points at. Pure and free of runtime imports so the rules can be tested on
+// zooms in. A spot here is the middle of a pin, not the place it points at. Pure, so the rules can be tested on
 // their own (frontend/tests).
+import { HUES } from "./mine.ts";
 
 /** Where a place is on the screen, in px. */
 export interface Spot {
@@ -176,7 +177,9 @@ export function pinNames(pins: number[], spots: Spot[], names: (index: number) =
 export function scoreHue(percent: number, average: number): number {
   const floor = Math.max(0, average - 30);
   const share = (v: number) => Math.max(0, Math.min(1, v));
-  return Math.round(share((percent - floor) / (average - floor)) * 48 + share((percent - average) / (100 - average)) * 92);
+  const step = (share((percent - floor) / (average - floor)) + share((percent - average) / (100 - average))) * 2;
+  const under = Math.min(HUES.length - 2, Math.floor(step));
+  return Math.round(HUES[under] + (HUES[under + 1] - HUES[under]) * (step - under));
 }
 
 export interface PoolState<T> {

@@ -1,12 +1,12 @@
 import type { MyPlace } from "../../api/types";
 import { useLinger } from "../../hooks/useLinger";
-import { RATED, dayShort, levelLabel } from "../../lib/mine";
+import { PARTS, dayShort } from "../../lib/mine";
 import { currentCity } from "../../state/city";
 import { useMine } from "../../state/mine";
 import { Icon } from "../Icon";
+import { LevelWord } from "../ui/LevelWord";
 import { openRate } from "../ui/RatePop";
 import type { Keepable } from "../ui/Saves";
-import { Smile } from "../ui/Smile";
 
 /** How long it takes to fold away (styles/ui.css .fold). */
 const FOLD_MS = 360;
@@ -32,21 +32,21 @@ function Visit({ visit, place }: { visit: MyPlace; place: Keepable }) {
   const level = visit.ratings.overall;
   const day = dayShort(visit.visited_on, new Date().getFullYear());
   // The lesser ratings, for whichever of them the reader gave.
-  const rest = RATED.flatMap(({ key, label }) => {
-    const word = key === "overall" ? null : levelLabel(visit.ratings[key]);
-    return word ? [`${label} ${word.toLowerCase()}`] : [];
+  const rest = PARTS.flatMap(({ key, label }) => {
+    const said = visit.ratings[key];
+    return said == null ? [] : [{ key, label, said }];
   });
   return (
     <section className="yours" aria-label="Your visit">
       <div className="yours-h">
-        {level != null ? <Smile level={level} size={24} /> : <Icon name="visited" size={22} />}
-        <h2>{levelLabel(level) ?? "Visited"}</h2>
+        {level == null && <Icon name="visited" size={22} />}
+        <h2>{level == null ? "Visited" : <LevelWord level={level} />}</h2>
         {day && <span className="meta">{day}</span>}
         <button type="button" className="icon-btn sm" aria-label="Edit your rating" data-tip="Edit" onClick={(e) => openRate(place, e.currentTarget)}>
           <Icon name="edit" size={16} />
         </button>
       </div>
-      {rest.length > 0 && <p className="yours-rest">{rest.join(", ")}</p>}
+      {rest.length > 0 && <p className="yours-rest">{rest.map((r) => <span key={r.key}>{r.label} <LevelWord level={r.said} lower /></span>)}</p>}
       {visit.note && <p className="yours-note">{visit.note}</p>}
     </section>
   );

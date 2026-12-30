@@ -44,11 +44,10 @@
   --save-been: #3BB583;
   --pos: #46B884;
   --neg: #E8705F;
-  --dot-great: #35B87C; --dot-good: #8CC45A; --dot-fine: #E0B83A; --dot-poor: #EE8A3A; --dot-bad: #E5574F;
+  /* A rating's five steps. */
+  --dot-great: #17B24B; --dot-good: #86C96A; --dot-fine: #EBC52E; --dot-poor: #F08A34; --dot-awful: #E5483F;
+  --word-k: 80%; --word-to: #FFFFFF;   /* how a step's colour is mixed to be read as a word */
   --dot-off: rgba(230, 228, 222, .16);
-  /* How strong and how light a score's colour is (global.css .q). */
-  --q-s: 54%;
-  --q-l: 57%;
 
   --lift: inset 0 1px 0 rgba(255, 240, 226, .085), inset 0 0 0 1px rgba(255, 240, 226, .03), 0 1px 0 rgba(0, 0, 0, .5), 0 2px 4px rgba(0, 0, 0, .24), 0 7px 14px -5px rgba(0, 0, 0, .38);
   /* A restaurant's card (ui.css .card), and as it is pointed at. */
@@ -107,10 +106,9 @@
   --save-been: #1F8F61;
   --pos: #1F8F61;
   --neg: #C8432F;
-  --dot-great: #1F9460; --dot-good: #5E9E35; --dot-fine: #B88A0E; --dot-poor: #CC6A12; --dot-bad: #C8372F;
+  --dot-great: #0E8F3A; --dot-good: #6DB24A; --dot-fine: #E3B414; --dot-poor: #E77A1C; --dot-awful: #D2352B;
+  --word-k: 68%; --word-to: #000000;
   --dot-off: rgba(21, 23, 26, .12);
-  --q-s: 62%;
-  --q-l: 42%;
 
   --lift: inset 0 1px 0 #FFF, inset 0 0 0 1px rgba(70, 54, 30, .07), 0 1px 0 rgba(70, 54, 30, .14), 0 2px 4px rgba(70, 54, 30, .05), 0 7px 14px -6px rgba(70, 54, 30, .16);
   --sheet-thin: rgba(255, 255, 255, .8);

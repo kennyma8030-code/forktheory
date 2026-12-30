@@ -164,16 +164,11 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1 }
 /* Coloured by --q against the city's average (global.css .q). */
 .score { font-weight: 650; letter-spacing: -.01em; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums lining-nums }
 .score.none { color: var(--off) }
-:root[data-theme="day"] .score { filter: brightness(.86) }
-/* The one number beside a name. By night a low score is mixed with white, or its red
-   sinks into the card; by day every one is mixed with black. */
-.score.big { flex-shrink: 0; font-size: 22px; font-weight: 620; line-height: 26px; letter-spacing: -.025em }
-.score.big.q.q { color: color-mix(in oklab, var(--q-color) calc(70% + var(--q-low) * 30%), #fff); transition: color .2s }
-:root[data-theme="day"] .score.big { filter: none }
-:root[data-theme="day"] .score.big.q { color: color-mix(in oklab, var(--q-color) 71%, #000) }
-.smile { flex-shrink: 0; display: block; fill: none; stroke: var(--f); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
-.smile circle { fill: color-mix(in oklab, var(--f) 16%, transparent) }
-.great { --f: var(--dot-great) } .good { --f: var(--dot-good) } .fine { --f: var(--dot-fine) } .poor { --f: var(--dot-poor) } .bad { --f: var(--dot-bad) }
+/* The one number beside a name. */
+.score.big { flex-shrink: 0; font-size: 22px; font-weight: 620; line-height: 26px; letter-spacing: -.025em; transition: color .2s }
+/* A rating's five steps: --f fills a bar with one, and .lvl is its word. */
+.great { --f: var(--dot-great) } .good { --f: var(--dot-good) } .fine { --f: var(--dot-fine) } .poor { --f: var(--dot-poor) } .awful { --f: var(--dot-awful) }
+.lvl { color: color-mix(in oklab, var(--f) var(--word-k), var(--word-to)); font-weight: 600; transition: color .24s }
 
 /* ---- Keeping a place: a bookmark and a check beside its name, quiet until used ---- */
 .saves { flex-shrink: 0; display: flex }

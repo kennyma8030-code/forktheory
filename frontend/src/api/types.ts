@@ -1,6 +1,5 @@
 export type AspectKey = "food" | "value" | "service" | "atmosphere" | "wait";
-/** rising is not a sort of the list: the Trending page reads it. */
-export type Category = "top" | "gems" | "rising";
+export type Category = "top" | "gems";
 export type WindowDays = 7 | 14 | 30 | 90 | 180 | 365;
 export type Need = "food" | "value" | "atmosphere" | "service" | "wait";
 /** A price as looked up from a menu. */

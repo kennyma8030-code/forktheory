@@ -37,7 +37,7 @@ export function ThemePick({ value, onChange }: Props) {
 
 const CARDS = [{ y: 60, name: 38, tone: "great" }, { y: 90, name: 28, tone: "good" }, { y: 120, name: 34, tone: "fine" }];
 const PINS = [{ x: 166, y: 44, tone: "good" }, { x: 192, y: 70, tone: "great" }, { x: 172, y: 104, tone: "fine" }, { x: 212, y: 116, tone: "great" }];
-const FOODS = ["var(--dot-poor)", "var(--dot-good)", "var(--dot-bad)", "var(--dot-fine)", "var(--dot-great)"];
+const FOODS = ["var(--dot-poor)", "var(--dot-good)", "var(--dot-awful)", "var(--dot-fine)", "var(--dot-great)"];
 
 /** The side bar, the list and the map, in the colours of whichever theme is
  *  set around it (styles/tokens.css .as-night, .as-day). */

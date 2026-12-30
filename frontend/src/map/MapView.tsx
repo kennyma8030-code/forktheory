@@ -13,6 +13,7 @@ import { keepNames, namesOf, viewOf } from "../lib/mapNames";
 import { calm } from "../lib/motion";
 import { priceWord } from "../lib/details";
 import { MOST_FACES, PIN_HALF, corners, nameBox, openBox, pinBudget, pinNames, pinRoom, type Box } from "../lib/pins";
+import { TONES, levelStep } from "../lib/mine";
 import { outOfTen, quality } from "../lib/rating";
 import type { Theme } from "../lib/theme";
 import { ZONE_SETTLE_MS, moveWatch, visibleRect, type MapLook } from "../lib/zone";
@@ -43,9 +44,9 @@ export interface MapPin {
    *  with too few voices, drawn grey; absent for a pin that is not a rated
    *  place at all (a city), drawn in the accent. */
   pct?: number | null;
-  /** The percent it is coloured by instead, where that is the reader's own
-   *  rating. What it says it scores is still `pct`. */
-  tint?: number;
+  /** The reader's own rating, whose colour it has instead. What it says it
+   *  scores is still `pct`. */
+  level?: number;
   /** The reader's own word for it, said in place of the score. */
   word?: string;
   /** The kind of cuisine whose picture the face shows; absent for a pin with
@@ -189,7 +190,10 @@ function wear(m: MapLibre, faces: Map<string, Face>, handlers: Handlers, p: MapP
   el.setAttribute("aria-label", p.label);
   el.classList.toggle("city", p.icon === undefined);
   el.classList.toggle("guest", guest);
-  const shade = p.tint ?? p.pct;
+  const tone = levelStep(p.level)?.tone;
+  const shade = tone ? undefined : p.pct;
+  TONES.forEach((t) => el.classList.toggle(t, t === tone));
+  el.classList.toggle("yours-pin", tone !== undefined);
   el.classList.toggle("q-pin", shade != null);
   el.classList.toggle("unrated", shade === null);
   if (shade != null) el.style.setProperty("--q", String(quality(shade)["--q"]));
@@ -422,7 +426,7 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
     const average = parseFloat(getComputedStyle(m.getContainer()).getPropertyValue("--avg-overall")) || 70;
     const was = sown.current;
     const same = average === was.average && now.length === was.pins.length
-      && now.every((p, i) => p.key === was.pins[i].key && p.pct === was.pins[i].pct && p.tint === was.pins[i].tint && p.lng === was.pins[i].lng && p.lat === was.pins[i].lat);
+      && now.every((p, i) => p.key === was.pins[i].key && p.pct === was.pins[i].pct && p.level === was.pins[i].level && p.lng === was.pins[i].lng && p.lat === was.pins[i].lat);
     if (same) return;
     const held = new Set(was.pins.map((p) => p.key));
     const shared = now.reduce((n, p) => n + (held.has(p.key) ? 1 : 0), 0);

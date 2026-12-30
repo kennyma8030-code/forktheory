@@ -14,6 +14,7 @@ import latinExt500 from "@fontsource/hanken-grotesk/files/hanken-grotesk-latin-e
 import latin600 from "@fontsource/hanken-grotesk/files/hanken-grotesk-latin-600-normal.woff2";
 import latinExt600 from "@fontsource/hanken-grotesk/files/hanken-grotesk-latin-ext-600-normal.woff2";
 import { LINEUP } from "../lib/cities";
+import { levelStep } from "../lib/mine";
 import { scoreHue } from "../lib/pins";
 
 type Style = Exclude<NonNullable<MapOptions["style"]>, string>;
@@ -69,15 +70,18 @@ export const AREA_NAMES = ["neighbourhood", "town", "city"];
 export type PlaceDots = Extract<GeoJSONSourceSpecification["data"], { type: "FeatureCollection" }>;
 
 /** A list's places as the map takes them. `k` is the key and `h` the hue of
- *  its score, left out for one with too few voices. The best come last, to
+ *  its score, or of the reader's own rating, left out for one with too few voices. The best come last, to
  *  lie on top. */
-export const placeDots = (pins: { key: string; lat: number; lng: number; pct?: number | null; tint?: number }[], average: number): PlaceDots => ({
+export const placeDots = (pins: { key: string; lat: number; lng: number; pct?: number | null; level?: number }[], average: number): PlaceDots => ({
   type: "FeatureCollection",
-  features: pins.map((p) => ({
-    type: "Feature" as const,
-    properties: { k: p.key, ...((p.tint ?? p.pct) == null ? {} : { h: scoreHue((p.tint ?? p.pct) as number, average) }) },
-    geometry: { type: "Point" as const, coordinates: [p.lng, p.lat] },
-  })).reverse(),
+  features: pins.map((p) => {
+    const h = levelStep(p.level)?.hue ?? (p.pct == null ? null : scoreHue(p.pct, average));
+    return {
+      type: "Feature" as const,
+      properties: { k: p.key, ...(h === null ? {} : { h }) },
+      geometry: { type: "Point" as const, coordinates: [p.lng, p.lat] },
+    };
+  }).reverse(),
 });
 
 // The level the far ground is drawn from. Close up its coasts would be seen to

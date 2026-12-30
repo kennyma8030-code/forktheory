@@ -30,15 +30,13 @@ interface Stop {
 }
 
 const EXPLORE: Stop = { id: "explore", icon: "compass", label: "Explore", to: { page: "", q: "", ask: "", mine: "" } };
-const TRENDING: Stop = { id: "trending", icon: "trend", label: "Trending", to: { page: "trending" } };
 const WISHLIST: Stop = { id: "want", icon: "wishlist", label: "Wishlist", to: { mine: "want" } };
 const VISITED: Stop = { id: "been", icon: "visited", label: "Visited", to: { mine: "been" } };
 
 /** Where the reader is, of the places the side bar goes. */
 function here(route: Route, mineView: MineView): string {
   if (route.screen === "profile") return "profile";
-  // An answer stands where the ranking would, as a search does.
-  if (route.page === "trending") return route.page;
+  // A search and an answer stand where the ranking would.
   if (mineView === "been" || mineView === "want") return mineView;
   return "explore";
 }
@@ -117,7 +115,6 @@ export function Sidebar(props: Props) {
       <nav className="navs" aria-label="Main" ref={nav}>
         <span className={y === null ? "nav-on" : "nav-on on"} aria-hidden="true" style={y === null ? undefined : { transform: `translateY(${y}px)` }} />
         {stop(EXPLORE)}
-        {stop(TRENDING)}
         {signedIn && <p className="nav-head">Your places</p>}
         {signedIn && stop(VISITED)}
         {signedIn && stop(WISHLIST)}
@@ -156,7 +153,7 @@ export function PhoneBars(props: Props) {
   const { route, go, cities, cityName, mine, theme, onTheme } = props;
   const stops = useStops(props);
   const signedIn = !!mine.me?.email;
-  const foot = [EXPLORE, TRENDING, ...(signedIn ? [VISITED, WISHLIST] : [])];
+  const foot = [EXPLORE, ...(signedIn ? [VISITED, WISHLIST] : [])];
   return (
     <>
       <header className="top-bar">

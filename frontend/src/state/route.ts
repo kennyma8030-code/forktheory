@@ -13,7 +13,7 @@ export type SortId = "loved" | "popular" | "talked" | "gems" | "taste" | "value"
 
 /** What the city's panel holds besides a ranking: a page of its own that no
  *  sort or filter belongs to. */
-export type PageId = "" | "trending" | "ask";
+export type PageId = "" | "ask";
 
 /** The profile's pages. Its tabs have an order of their own (Profile.tsx). */
 export const PROFILE_PAGES = ["account", "visited", "wishlist", "preferences", "settings", "about"] as const;
@@ -117,7 +117,8 @@ export function parseRoute(search: string): Route {
   const ask = (p.get("ask") ?? "").trim();
   const q = ask ? "" : (p.get("q") ?? "").trim();
   // Ask had a page of its own once, with nothing asked on it: that link opens the list.
-  const page: PageId = ask ? "ask" : q ? "" : p.get("page") === "trending" ? "trending" : "";
+  // So did Trending, which is gone, and its link does the same.
+  const page: PageId = ask ? "ask" : "";
   const hood = (p.get("hood") ?? "").trim();
   return settle({
     screen: "city",
@@ -214,9 +215,8 @@ export function applyPatch(r: Route, patch: Partial<Route>): Route {
   if (patch.q === undefined && patch.ask === undefined && RANKING_KEYS.some((k) => patch[k] !== undefined)) {
     next = { ...next, q: "", ask: "", page: "" };
   }
-  // Trending and Ask take the list's place as well. Opening one leaves the
-  // search, and a search, a question's end or a list of the reader's own
-  // leaves the page.
+  // Ask takes the list's place as well. Opening it leaves the search, and a
+  // search, a question's end or a list of the reader's own leaves the page.
   if (patch.page !== undefined && next.page) next = { ...next, q: "", ask: next.page === "ask" ? next.ask : "" };
   else if (patch.page === "" && patch.ask === undefined) next = { ...next, ask: "" };
   if (patch.q) next = { ...next, page: "" };

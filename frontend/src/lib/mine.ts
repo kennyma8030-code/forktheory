@@ -5,7 +5,7 @@ import type { MyPlace, MyPlaceIn, MyRatings, MyStatus, RatedKey } from "../api/t
 
 /** The extraction's five levels, worst first: what a rating is one of. */
 export const LEVELS: { level: number; label: string }[] = [
-  { level: -2, label: "Bad" },
+  { level: -2, label: "Awful" },
   { level: -1, label: "Poor" },
   { level: 0, label: "Fine" },
   { level: 1, label: "Good" },
@@ -68,20 +68,25 @@ export function monthWords(moment: string | null | undefined): string | null {
   return d && !Number.isNaN(d.getTime()) ? `${MONTHS[d.getMonth()]} ${d.getFullYear()}` : null;
 }
 
-/** A rating as dots: so many of five dots filled, in
- *  a colour that says how good, from red for bad to green for great. */
-export interface Dots {
+/** A rating as a step of five, in a colour that says how good: red, orange,
+ *  yellow, green and a stronger green (styles/tokens.css --dot-*). */
+export interface Step {
   n: number;
-  tone: "great" | "good" | "fine" | "poor" | "bad";
+  tone: "awful" | "poor" | "fine" | "good" | "great";
+  /** The colour's hue in degrees, for the map's dots, which no stylesheet
+   *  reaches (map/style.ts). */
+  hue: number;
 }
 
-const DOTS: Dots[] = [
-  { n: 1, tone: "bad" }, { n: 2, tone: "poor" }, { n: 3, tone: "fine" }, { n: 4, tone: "good" }, { n: 5, tone: "great" },
+const STEPS: Step[] = [
+  { n: 1, tone: "awful", hue: 3 }, { n: 2, tone: "poor", hue: 26 }, { n: 3, tone: "fine", hue: 47 }, { n: 4, tone: "good", hue: 100 }, { n: 5, tone: "great", hue: 142 },
 ];
+export const TONES = STEPS.map((s) => s.tone);
+export const HUES = STEPS.map((s) => s.hue);
 
-/** The reader's own level, Bad to Great, as one to five dots. */
-export const levelDots = (level: number | null | undefined): Dots | null =>
-  (level != null && DOTS[level + 2]) || null;
+/** The reader's own level, Awful to Great, as one of the five steps. */
+export const levelStep = (level: number | null | undefined): Step | null =>
+  (level != null && STEPS[level + 2]) || null;
 
 /** What to send to keep a place as `status`, starting from how it is kept
  *  now. Marking a place as been to for the first time dates the visit today;

@@ -5,7 +5,6 @@ import { Purse, mayPrefetch } from "../lib/prefetch";
 import { rankingPath, rankingPinsPath } from "../lib/paths";
 import { loadNames } from "../lib/search";
 import { applyPatch, type Route } from "../state/route";
-import { RISING_PATH } from "./useTrending";
 
 /** Whether to read what may never be looked at. */
 export const allowed = () => mayPrefetch((navigator as Navigator & { connection?: { saveData?: boolean } }).connection);
@@ -36,8 +35,7 @@ const PARTS_BY = 3000;
 /**
  * Once the first screen is up (`ready`), what the reader is likely to want
  * next: the code of the panels they may open, and then the city's names and
- * words, which the search is answered from as it is typed (lib/search.ts),
- * and what Trending opens on.
+ * words, which the search is answered from as it is typed (lib/search.ts).
  * The browser keeps both, so this is a download once and a question after.
  */
 export function useAhead(city: string, ready: boolean, parts: () => void): void {
@@ -62,7 +60,6 @@ export function useAhead(city: string, ready: boolean, parts: () => void): void 
         if (!here) return;
         loadNames(city).catch(() => {});
         api.searchVocabulary(city).catch(() => {});
-        void readAhead([RISING_PATH], city);
       });
     }, NAMES_AFTER);
     return () => {

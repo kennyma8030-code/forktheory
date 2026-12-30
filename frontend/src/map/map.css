@@ -25,9 +25,9 @@
 .pin-s { margin-left: 5px; font-size: 14px }
 .pin-s:empty { display: none }
 .pin.unrated .pin-body { padding-right: 6px }
-.pin.q-pin .pin-s { color: color-mix(in oklab, var(--q-color) calc(70% + var(--q-low) * 30%), #fff); transition: color .2s }
-:root[data-theme="day"] .pin .pin-s { filter: none }
-:root[data-theme="day"] .pin.q-pin .pin-s { color: color-mix(in oklab, var(--q-color) 71%, #000) }
+.pin.q-pin .pin-s { color: color-mix(in oklab, var(--q-color) var(--word-k), var(--word-to)); transition: color .2s }
+/* The reader's own word, in its own colour (styles/ui.css .lvl). */
+.pin.yours-pin .pin-s { color: color-mix(in oklab, var(--f) var(--word-k), var(--word-to)); transition: color .2s }
 /* Its name, between the two, where there is room or once it is open. */
 .pin-n { display: grid; grid-template-columns: 0fr; transition: grid-template-columns .32s var(--out), opacity .24s }
 .pin-n > span { max-width: 150px; overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 600; line-height: 20px; white-space: nowrap; opacity: 0; transition: opacity .2s, margin .32s var(--out) }
@@ -41,7 +41,7 @@
    stand back from it. */
 .pin.on .pin-body, .pin.on .pin-in::after { background: var(--ink) }
 .pin.on .pin-body { color: var(--sheet) }
-.pin.on.q-pin .pin-s.pin-s { color: inherit }
+.pin.on:is(.q-pin, .yours-pin) .pin-s.pin-s { color: inherit }
 /* What is on them fades and not their ground, which the streets would show through. */
 .pin-body > :is(.pin-food, .pin-s) { transition: opacity .24s, color .2s }
 [data-picked] .pin:not(.on, .hot, .bye) .pin-body > * { opacity: .5 }

@@ -106,7 +106,3 @@ export function returning(from: Route, patch: Partial<Route>, hiding: boolean): 
   const next = applyPatch(from, patch);
   return next.city === from.city && onRanking(next) ? { ...patch, mine: "hide" } : patch;
 }
-
-/** The percent a reader's own level stands for on a pin, which is coloured
- *  by a percent (styles/global.css .q): Bad to Great, spread over the scale. */
-export const levelPercent = (level: number): number => [10, 35, 60, 80, 100][level + 2] ?? 60;

@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MOST_FACES, corners, nameBox, openBox, pinBudget, pinNames, pinRoom, poolToDraw, scoreHue, type Box, type PoolState, type Spot } from "../src/lib/pins.ts";
+import { HUES } from "../src/lib/mine.ts";
 
 const WINDOW: Box = { left: 0, top: 0, right: 1000, bottom: 800 };
 
@@ -129,11 +130,9 @@ test("a list of thousands is thinned to what the view holds", () => {
   }
 });
 
-test("a score's hue runs from red through amber at the average to green", () => {
-  assert.equal(scoreHue(40, 70), 0);
-  assert.equal(scoreHue(10, 70), 0);
-  assert.equal(scoreHue(70, 70), 48);
-  assert.equal(scoreHue(100, 70), 140);
+test("a score's hue runs through a rating's five colours, the average the middle one", () => {
+  assert.deepEqual([40, 55, 70, 85, 100].map((p) => scoreHue(p, 70)), HUES);
+  assert.equal(scoreHue(10, 70), HUES[0]);
   // A thing the city is bad at: half is well on the green side.
   assert.ok(scoreHue(50, 30) > 60);
 });

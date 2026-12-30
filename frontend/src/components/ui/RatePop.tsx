@@ -3,7 +3,7 @@ import type { MyPlaceIn, MyStatus } from "../../api/types";
 import { asKept, isoDay, levelLabel, saysMore, withStatus } from "../../lib/mine";
 import { currentCity } from "../../state/city";
 import { keep, unkeep, mineNow, useMine } from "../../state/mine";
-import { Faces } from "../profile/Levels";
+import { Slide } from "../profile/Levels";
 import { RateDialog } from "../profile/RateDialog";
 import { Icon } from "../Icon";
 import type { Keepable } from "./Saves";
@@ -52,12 +52,12 @@ let ask: ((a: Asking) => void) | null = null;
  *  the reader has marked as visited. */
 export const openRate = (place: Keepable, from: HTMLElement): void => ask?.({ place, city: currentCity(), from });
 
-/** How long a chosen face is seen before the box goes. */
-const SEEN_MS = 260;
+/** How long an answer is seen before the box goes: the bar slides to it first. */
+const SEEN_MS = 480;
 const AWAY = 12, BY = 10;
 
 /**
- * The small box that asks how a visit was, answered in one tap, with a way
+ * The small box that asks how a visit was, answered on one bar, with a way
  * into everything else there is to say of it (RateDialog). One for the whole
  * page, drawn over it by App, because what calls it lies in lists that
  * scroll and panels that clip. It goes by itself when the place stops being
@@ -141,11 +141,12 @@ export function RatePop() {
 
   if (!asking) return null;
   const { place, city } = asking;
-  const rate = (overall: number) => {
+  const rate = (overall: number | null, done: boolean) => {
     if (!been) return;
-    tellIfRefused(keep(place.entity_key, { ...asKept(been), ratings: { ...been.ratings, overall } }, place, city));
-    tellRated(place.name, overall);
     window.clearTimeout(seen.current);
+    if (overall !== been.ratings.overall) tellIfRefused(keep(place.entity_key, { ...asKept(been), ratings: { ...been.ratings, overall } }, place, city));
+    if (!done) return;
+    tellRated(place.name, overall);
     seen.current = window.setTimeout(() => shut(true), SEEN_MS);
   };
   return (
@@ -155,7 +156,7 @@ export function RatePop() {
         onBlur={(e) => on && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node) && shut(false)}
       >
         <p>How was it?</p>
-        <Faces label="How was it?" level={been?.ratings.overall ?? null} size={30} onPick={rate} />
+        <Slide label="How was it?" level={been?.ratings.overall ?? null} onPick={rate} />
         <button
           type="button" className="rate-more"
           onClick={() => {

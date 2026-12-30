@@ -18,7 +18,7 @@ export interface Filters {
   flaws: Flaw[];
 }
 
-const CATEGORIES: Category[] = ["top", "gems", "rising"];
+const CATEGORIES: Category[] = ["top", "gems"];
 
 /** `long` completes "the last ...": the last 7 days, the last month. */
 export const WINDOWS: { d: WindowDays; short: string; long: string }[] = [

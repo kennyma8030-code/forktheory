@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { MyPlaceIn, RatedKey } from "../../api/types";
-import { NOTE_MAX, PARTS, dayShort, isoDay, levelLabel, withVisit } from "../../lib/mine";
+import { NOTE_MAX, PARTS, dayShort, isoDay, withVisit } from "../../lib/mine";
 import { Icon } from "../Icon";
 import { Scroller } from "../ui/Scroller";
 import { DayPicker } from "./DayPicker";
-import { DotPick, Faces } from "./Levels";
+import { Slide } from "./Levels";
 
 interface Props {
   /** What is known of the visit so far. */
@@ -66,8 +66,7 @@ export function RateDialog({ was, onSave, onClose }: Props) {
     if (refused === null) finish(true);
     else setFailed(refused);
   };
-  // A lesser answer is taken back by choosing it again; the main one can only be changed.
-  const pick = (key: RatedKey, level: number) => setRatings((r) => ({ ...r, [key]: r[key] === level ? null : level }));
+  const pick = (key: RatedKey, level: number | null) => setRatings((r) => ({ ...r, [key]: level }));
 
   return (
     <dialog
@@ -92,14 +91,13 @@ export function RateDialog({ was, onSave, onClose }: Props) {
           }}
         >
           <h2 id={askId}>{ASK}</h2>
-          <Faces label={ASK} level={ratings.overall} size={28} onPick={(overall) => setRatings((r) => ({ ...r, overall }))} />
+          <Slide label={ASK} level={ratings.overall} onPick={(level) => pick("overall", level)} />
 
           <p className="visit-opt">Optional</p>
           {PARTS.map(({ key, label }) => (
             <div key={key} className="visit-r">
               <span className="visit-k">{label}</span>
-              <span className="visit-w">{levelLabel(ratings[key])}</span>
-              <DotPick label={label} level={ratings[key]} onPick={(level) => pick(key, level)} />
+              <Slide lesser label={label} level={ratings[key]} onPick={(level) => pick(key, level)} />
             </div>
           ))}
           <div

@@ -24,7 +24,6 @@ test("a route survives the URL", () => {
   for (const other of [
     { ...nyc, sort: "wait", hood: "Greenwich Village", needs: ["value", "service"], mine: "hide" },
     { ...nyc, sort: "loved", price: "$$", openNow: true, goods: ["drinks", "date"] },
-    { ...nyc, page: "trending", place: "raku" },
     { ...nyc, page: "ask", ask: "where for a birthday?" },
     { ...nyc, mine: "been" },
     { ...HOME_ROUTE, screen: "profile", profile: "visited", city: "austinfood" },
@@ -37,6 +36,7 @@ test("links from the old interface still open New York", () => {
   assert.equal(parseRoute("?category=top&window=30").window, 30);
   assert.equal(parseRoute("?view=boards&board=gems").sort, "gems");
   // Trending is gone; a link to it opens the city on its usual list.
+  assert.deepEqual(parseRoute("?subreddit=FoodNYC&page=trending"), nyc);
   assert.equal(parseRoute("?category=trending").sort, "talked");
   assert.equal(parseRoute("?subreddit=FoodNYC&sort=trending").sort, "talked");
   // The period in such a link was Trending's, so it goes with it.
@@ -109,38 +109,37 @@ test("a search is in the link, outlasts a restaurant and ends with a sort or fil
 
 test("a page takes the ranking's place, over the sort and filters it comes back to", () => {
   const from: Route = { ...nyc, sort: "gems", cuisine: "Thai" };
-  const trending = applyPatch(from, { page: "trending" });
-  assert.deepEqual(trending, { ...from, page: "trending" });
-  assert.deepEqual(applyPatch(trending, { page: "" }), from);
+  const asked = applyPatch(from, { ask: "best slice?" });
+  assert.deepEqual(asked, { ...from, page: "ask", ask: "best slice?" });
+  assert.deepEqual(applyPatch(asked, { page: "" }), from);
   // A restaurant opens over it and closes back onto it.
-  assert.equal(applyPatch(applyPatch(trending, { place: "raku" }), { place: null }).page, "trending");
+  assert.equal(applyPatch(applyPatch(asked, { place: "raku" }), { place: null }).page, "ask");
   // A sort or a filter is the ranking's, so choosing one goes back to it.
-  assert.equal(applyPatch(trending, { sort: "loved" }).page, "");
-  assert.equal(applyPatch(trending, { hood: "Astoria" }).page, "");
+  assert.equal(applyPatch(asked, { sort: "loved" }).page, "");
+  assert.equal(applyPatch(asked, { hood: "Astoria" }).page, "");
 });
 
 test("a page, a search and a list of the reader's own each end the others", () => {
-  assert.deepEqual(only(applyPatch({ ...nyc, q: "ramen" }, { page: "trending" }), "page", "q"), ["trending", ""]);
-  assert.deepEqual(only(applyPatch({ ...nyc, page: "trending" }, { q: "ramen" }), "page", "q"), ["", "ramen"]);
-  assert.deepEqual(only(applyPatch({ ...nyc, page: "trending" }, { mine: "been" }), "page", "mine"), ["", "been"]);
-  assert.deepEqual(only(applyPatch({ ...nyc, mine: "been" }, { page: "trending" }), "page", "mine"), ["trending", ""]);
+  const on: Route = { ...nyc, page: "ask", ask: "best slice?" };
+  assert.deepEqual(only(applyPatch({ ...nyc, q: "ramen" }, { ask: "best slice?" }), "page", "q"), ["ask", ""]);
+  assert.deepEqual(only(applyPatch(on, { q: "ramen" }), "page", "q"), ["", "ramen"]);
+  assert.deepEqual(only(applyPatch(on, { mine: "been" }), "page", "mine"), ["", "been"]);
+  assert.deepEqual(only(applyPatch({ ...nyc, mine: "been" }, { ask: "best slice?" }), "page", "mine"), ["ask", ""]);
   // Leaving out where they have been is a filter, and outlasts the page.
-  assert.equal(applyPatch({ ...nyc, mine: "hide" }, { page: "trending" }).mine, "hide");
+  assert.equal(applyPatch({ ...nyc, mine: "hide" }, { ask: "best slice?" }).mine, "hide");
   // A link naming two opens one.
-  assert.deepEqual(only(parseRoute("?q=ramen&page=trending"), "page", "q"), ["", "ramen"]);
-  assert.deepEqual(only(parseRoute("?page=trending&mine=been"), "page", "mine"), ["trending", ""]);
+  assert.deepEqual(only(parseRoute("?q=ramen&ask=best+slice"), "page", "q"), ["ask", ""]);
+  assert.deepEqual(only(parseRoute("?ask=best+slice&mine=been"), "page", "mine"), ["ask", ""]);
   assert.equal(parseRoute("?page=elsewhere").page, "");
 });
 
 test("a question is always on the Ask page, and leaving the page leaves the question", () => {
   assert.equal(parseRoute("?ask=where+for+a+birthday").page, "ask");
-  assert.equal(parseRoute("?ask=where+for+a+birthday&page=trending").page, "ask");
   const asked = applyPatch({ ...nyc, q: "ramen" }, { ask: " where for a birthday " });
   assert.deepEqual([asked.page, asked.ask, asked.q], ["ask", "where for a birthday", ""]);
   assert.equal(applyPatch(HOME_ROUTE, { city: "austinfood", ask: "tacos?" }).page, "ask");
   assert.equal(applyPatch(asked, { place: "raku" }).ask, asked.ask);
-  // Another page, or none, ends it, and so does taking the question away.
-  assert.deepEqual(only(applyPatch(asked, { page: "trending" }), "page", "ask"), ["trending", ""]);
+  // Leaving the page ends it, and so does taking the question away.
   assert.deepEqual(only(applyPatch(asked, { page: "" }), "page", "ask"), ["", ""]);
   assert.equal(applyPatch(asked, { page: "ask" }).ask, asked.ask);
   assert.deepEqual(only(applyPatch(asked, { page: "ask", ask: "" }), "page", "ask"), ["", ""]);
@@ -149,9 +148,9 @@ test("a question is always on the Ask page, and leaving the page leaves the ques
 });
 
 test("a page belongs to a city: another city opens on its ranking, and the profile on none", () => {
-  const on: Route = { ...nyc, page: "trending" };
+  const on: Route = { ...nyc, page: "ask", ask: "best slice?" };
   assert.equal(applyPatch(on, { city: "austinfood" }).page, "");
-  assert.equal(applyPatch(on, { city: "austinfood", page: "trending" }).page, "trending");
+  assert.equal(applyPatch(on, { city: "austinfood", ask: "best tacos?" }).page, "ask");
   assert.deepEqual(applyPatch(on, { screen: "profile", profile: "settings" }), { ...HOME_ROUTE, screen: "profile", profile: "settings" });
 });
 

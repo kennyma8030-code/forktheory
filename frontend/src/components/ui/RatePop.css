@@ -1,7 +1,7 @@
 /* Saying how a visit was: the small box by the button pressed (RatePop.tsx),
-   the dialog with everything else (profile/RateDialog.tsx), and the faces and
-   dots both are answered with (profile/Levels.tsx). An answer's colour, --f,
-   comes with its tone (styles/ui.css). */
+   the dialog with everything else (profile/RateDialog.tsx), and the bar
+   both are answered on (profile/Levels.tsx). An answer's colour, --f, comes
+   with its tone (styles/ui.css). */
 
 /* ---- The box, which grows from the button it stands by, at --at ---- */
 .rate {
@@ -10,37 +10,37 @@
 }
 .rate.on { visibility: visible; opacity: 1; transform: none; transition: opacity .18s, transform .34s var(--spring) }
 .rate > p { font-size: 15px; font-weight: 600; line-height: 22px; text-align: center }
-.rate .faces { margin-top: 8px }
+.rate .slide { margin: 12px 0 4px }
 .rate-more {
   width: 100%; height: 36px; margin-top: 6px; padding: 0; border: 0; border-radius: 11px; background: none; color: var(--muted);
   display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 13px; font-weight: 600; transition: background-color var(--move), color var(--move);
 }
 .rate-more:hover { background: var(--wash); color: var(--ink) }
 
-/* ---- Five faces ---- */
-.faces { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) }
-.faces button {
-  height: 64px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  font-size: 12.5px; font-weight: 500; line-height: 18px; transition: background-color var(--move), color var(--move), box-shadow var(--move);
-}
-.faces .smile { transition: transform .3s var(--spring) }
-.faces button:hover { background: var(--wash); color: var(--ink) }
-.faces button:hover .smile { transform: scale(1.16) }
-.faces button:active .smile { transform: scale(.92) }
-.faces button[aria-checked="true"] { background: color-mix(in oklab, var(--f) 16%, transparent); color: var(--ink) }
+/* ---- The bar a rating is given on. It is as thick as --h, and the steps lie
+   --at along it, the first and the last half its thickness in from the ends,
+   so that the knob fits inside both. ---- */
+.lbar { --h: 28px; position: relative; height: var(--h); border-radius: var(--r-pill); background: var(--dot-off); display: block }
+.lbar-step { position: absolute; top: 50%; left: calc(var(--h) / 2 + (100% - var(--h)) * var(--at)); width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: var(--off); opacity: .7 }
+.lbar-on { position: absolute; inset: 0 auto 0 0; width: calc(var(--h) + (100% - var(--h)) * var(--at)); border-radius: inherit; background: var(--f); transition: width .32s var(--out), background-color .24s }
+.lbar-on i { --in: 3px; position: absolute; inset: var(--in) var(--in) var(--in) auto; aspect-ratio: 1; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0, 0, 0, .28); transition: transform .24s var(--out) }
 
-/* ---- Five dots, to press and to look at. Each one to press sits in a wider
-   target, so the row is drawn out by the target's spare half and its last dot
-   ends where the row does. ---- */
-.dot-pick { margin-right: -7px; display: flex }
-.dot-pick button { width: 28px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: none; display: flex; align-items: center; justify-content: center }
-.dot-pick button:focus-visible { outline-offset: -3px }
-.dot-pick button span { width: 14px; height: 14px; border-radius: 50%; background: var(--dot-off); transition: background-color var(--move), transform .3s var(--spring) }
-.dot-pick button:hover span { transform: scale(1.25) }
-.dot-pick .on span { background: var(--f) }
-.dots { flex-shrink: 0; display: block }
-.dots circle { fill: var(--dot-off) }
-.dots .on { fill: var(--f) }
+/* A finger that goes up or down still scrolls what the bar is in. */
+.slide { display: block; border-radius: 12px; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none }
+.slide:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px }
+.slide.unset { --f: var(--track) }
+.slide:hover .lbar-on i { transform: scale(1.06) }
+.slide.held .lbar-on i { transform: scale(.9) }
+/* A step's word is under it: the bar ends half its thickness past the middle of the first and last. */
+.slide:not(.lesser) .lbar { margin: 0 calc(10% - var(--h) / 2) }
+.slide-l { padding-top: 8px; color: var(--muted); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); font-size: 12.5px; font-weight: 500; line-height: 18px; text-align: center }
+.slide-l span { transition: color .24s }
+.slide.lesser { height: 36px; display: flex; align-items: center; justify-content: flex-end; gap: 14px; font-size: 13.5px }
+.slide.lesser .lbar { --h: 18px; width: 150px }
+.slide.lesser .lbar-step { width: 3px; height: 3px; margin: -1.5px }
+.slide.lesser .lbar-on i { --in: 2px }
+/* One to look at has no knob, since it does not move. */
+.lbar.seen { --h: 7px; width: 64px }
 
 /* ---- The dialog. The one question that has to be answered is large; the
    rest is plainly lesser, and can all be left alone. ---- */
@@ -58,9 +58,8 @@
 .visit-s { min-height: 0; overflow: hidden auto; overscroll-behavior: contain }
 .visit-in { padding: 24px var(--edge) }
 .visit h2 { margin-bottom: 20px; font-size: 24px; line-height: 32px; text-align: center }
-.visit .faces { gap: 8px }
-.visit .faces button { height: 72px; box-shadow: inset 0 0 0 1px var(--rim-2); font-size: 13.5px; font-weight: 600 }
-.visit .faces button[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--f) }
+.visit .slide:not(.lesser) .lbar { --h: 34px }
+.visit .slide-l { font-size: 14px; line-height: 20px }
 .visit-opt { margin: 20px 0 4px; color: var(--muted); font-size: 13px; font-weight: 600; line-height: 20px }
 .visit-r { width: 100%; height: 36px; padding: 0; border: 0; background: none; color: var(--ink-2); display: flex; align-items: center; font-size: 14.5px; font-weight: 500; text-align: left }
 .visit-k { flex: 1 }
@@ -98,5 +97,4 @@
 @media (max-width: 720px) {
   .visit { --edge: 18px }
   .visit-in { padding-top: 20px; padding-bottom: 20px }
-  .visit .faces { gap: 6px }
 }

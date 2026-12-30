@@ -1,13 +1,12 @@
 import { useRef } from "react";
 import type { MyPlace } from "../../api/types";
 import { useReveal } from "../../hooks/useReveal";
-import { levelLabel } from "../../lib/mine";
 import { Icon } from "../Icon";
 import { Count } from "../ui/Count";
 import { Food } from "../ui/Food";
 import { Glide } from "../ui/Glide";
+import { LevelWord } from "../ui/LevelWord";
 import { Pane } from "../ui/Pane";
-import { Smile } from "../ui/Smile";
 import { CardSkeletons, PlaceCard } from "./PlaceCard";
 
 interface Props {
@@ -54,12 +53,12 @@ export function OwnPane({ view, places, loaded, failed, onRetry, hot, onHot, sel
       ) : (
         <Glide by={places.map((p) => p.entity_key).join("|")} className="cards">
           {places.map((p, n) => {
-            const said = levelLabel(p.ratings.overall);
+            const level = p.ratings.overall;
             return (
               <PlaceCard
                 key={p.entity_key} place={p} area={null} turn={Math.min(n, 6)} gone={!p.on_board}
-                why={!p.on_board ? "No longer on the list" : view === "been" && (said || p.note) ? (
-                  <span className="own-said">{p.ratings.overall != null && <><Smile level={p.ratings.overall} size={18} /><span>{said}</span></>}{p.note && <span className="own-note">{p.note}</span>}</span>
+                why={!p.on_board ? "No longer on the list" : view === "been" && (level != null || p.note) ? (
+                  <span className="own-said">{level != null && <LevelWord level={level} />}{p.note && <span className="own-note">{p.note}</span>}</span>
                 ) : null}
                 open={selected === p.entity_key} hot={hot === p.entity_key} onOpen={onOpen} onHot={onHot}
               />

@@ -12,10 +12,10 @@ import { Food } from "../ui/Food";
 import { Glide } from "../ui/Glide";
 import { tellIfRefused, tellRated } from "../ui/RatePop";
 import { Score } from "../ui/Score";
-import { Smile } from "../ui/Smile";
+import { LevelWord } from "../ui/LevelWord";
 import { toast } from "../ui/Toast";
 import { AddPlace } from "./AddPlace";
-import { Dots } from "./Levels";
+import { Bar } from "./Levels";
 import { RateDialog } from "./RateDialog";
 
 interface Props {
@@ -196,7 +196,7 @@ interface RowProps {
 /** The place's name is the link, drawn out over the whole row, and the row's
  *  buttons lie over it. */
 function PlaceRow({ place: p, been, turn, open, leaving, onGo, onOpen, onRate, onRemove }: RowProps) {
-  const said = levelLabel(p.ratings.overall), more = been && saysMore(p);
+  const level = p.ratings.overall, more = been && saysMore(p);
   const where = p.on_board ? [p.cuisine && cuisineLabel(p.cuisine), cityName(p)] : [GONE];
   const day = dayShort(keptDay(p), new Date().getFullYear());
   const parts = PARTS.some(({ key }) => p.ratings[key] != null);
@@ -226,8 +226,7 @@ function PlaceRow({ place: p, been, turn, open, leaving, onGo, onOpen, onRate, o
         <Score pct={p.pct} />
         {been && (
           <span className="td-l">
-            {said && p.ratings.overall != null && <Smile level={p.ratings.overall} size={20} />}
-            {said ? <span>{said}</span> : p.on_board && <button type="button" className="td-rate" onClick={onRate}>Rate</button>}
+            {level != null ? <LevelWord level={level} /> : p.on_board && <button type="button" className="td-rate" onClick={onRate}>Rate</button>}
             {more && (
               <button type="button" className="icon-btn td-more" aria-expanded={open} aria-label={`What you said of ${p.name}`} onClick={onOpen}><Icon name="down" size={14} /></button>
             )}
@@ -248,7 +247,7 @@ function PlaceRow({ place: p, been, turn, open, leaving, onGo, onOpen, onRate, o
             {parts && (
               <ul className="td-parts">
                 {PARTS.map(({ key, label }) => (
-                  <li key={key}><span>{label}</span><Dots level={p.ratings[key]} /><span className="sr">{levelLabel(p.ratings[key]) ?? "Not rated"}</span></li>
+                  <li key={key}><span>{label}</span><Bar level={p.ratings[key]} /><span className="sr">{levelLabel(p.ratings[key]) ?? "Not rated"}</span></li>
                 ))}
               </ul>
             )}
