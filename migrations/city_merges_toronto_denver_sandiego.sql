@@ -45,6 +45,14 @@
 -- city's longer names for a branch of a place people call something shorter ("phils bbq of point
 -- loma"); hardly anyone types them, and they are here so that locations.py can give the place the
 -- branch's pin.
+--
+-- Corrected 2026-12-31 after the merges whose name, address or kind of food did not fit their
+-- target were read once more. Fifteen names were taken out because they are another place, or as
+-- often another place as this one: a short name given to the only licence that contains it ("coda"
+-- is a brewery, not Coda Coffee; "charleys" the hamburger stand in Lemon Grove, not the cheesesteak
+-- chain; "prohibition" the bar downtown, not the brewery in Vista), or two names one letter or one
+-- word apart ("fox john" and "fox on john", "yiannis" in Lakewood and "yannis" in Greenwood
+-- Village). They keep their own row; tests/test_city_merges.py lists all of them.
 
 begin;
 
@@ -904,7 +912,6 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodToronto', 'emmer bakery', 'emmer', 'review 2026-12: with descriptor'),
   ('FoodToronto', 'emmers', 'emmer', 'review 2026-12: spelling'),
   ('FoodToronto', 'empire', 'shawarma empire', 'review 2026-12: short name'),
-  ('FoodToronto', 'empire shawarma', 'shawarma empire', 'review 2026-12: word order'),
   ('FoodToronto', 'enchiladas taqueria', 'enchilados taqueria', 'review 2026-12: spelling'),
   ('FoodToronto', 'enchilados', 'enchilados taqueria', 'review 2026-12: short name'),
   ('FoodToronto', 'engima', 'enigma', 'review 2026-12: spelling'),
@@ -985,8 +992,7 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodToronto', 'fourth man in the fire', 'fourth man in the fire pizzeria', 'review 2026-12: short name'),
   ('FoodToronto', 'fourth man in the fire pizza', 'fourth man in the fire pizzeria', 'review 2026-12: with descriptor'),
   ('FoodToronto', 'fourth man the fire', 'fourth man in the fire pizzeria', 'review 2026-12: short name'),
-  ('FoodToronto', 'fox john', 'fox on john', 'review 2026-12: spelling'),
-  ('FoodToronto', 'fox johns', 'fox on john', 'review 2026-12: spelling'),
+  ('FoodToronto', 'fox johns', 'fox john', 'review 2026-12: spelling'),
   ('FoodToronto', 'fox the fiddle fox on john', 'fox on john', 'review 2026-12: licence name of this place'),
   ('FoodToronto', 'foxley bistro', 'foxley', 'review 2026-12: with descriptor'),
   ('FoodToronto', 'foxleys', 'foxley', 'review 2026-12: spelling'),
@@ -1466,7 +1472,6 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodToronto', 'lamanna', 'lamannas bakery', 'review 2026-12: short name'),
   ('FoodToronto', 'lamanna bakery', 'lamannas bakery', 'review 2026-12: spelling'),
   ('FoodToronto', 'lamannas', 'lamannas bakery', 'review 2026-12: short name'),
-  ('FoodToronto', 'lambo', 'lambos deli', 'review 2026-12: short name'),
   ('FoodToronto', 'lambos', 'lambos deli', 'review 2026-12: short name'),
   ('FoodToronto', 'lambretta', 'lambretta pizzeria', 'review 2026-12: short name'),
   ('FoodToronto', 'lamhan banh mi', 'lamhan', 'review 2026-12: with descriptor'),
@@ -2586,7 +2591,6 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodToronto', 'thobors boulangerie', 'thobors', 'review 2026-12: with descriptor'),
   ('FoodToronto', 'three dots', 'three dots coffee', 'review 2026-12: short name'),
   ('FoodToronto', 'three dots coffee lab', 'three dots coffee', 'review 2026-12: with descriptor'),
-  ('FoodToronto', 'tia flor', 'el sazon de la tia flor', 'review 2026-12: short name'),
   ('FoodToronto', 'tien thanh', 'pho tien thanh', 'review 2026-12: short name'),
   ('FoodToronto', 'tienda mobil', 'tienda movil', 'review 2026-12: spelling'),
   ('FoodToronto', 'tifilisi', 'tiflisi', 'review 2026-12: spelling'),
@@ -2597,7 +2601,6 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodToronto', 'tiny market', 'tiny market co', 'review 2026-12: short name'),
   ('FoodToronto', 'tiny market pasta', 'tiny market co', 'review 2026-12: dish attached to the name'),
   ('FoodToronto', 'tiny tom', 'tiny toms', 'review 2026-12: spelling'),
-  ('FoodToronto', 'tobys good eats', 'tobys', 'review 2026-12: with descriptor'),
   ('FoodToronto', 'tobys on college street', 'tobys', 'review 2026-12: a location of Toby''s'),
   ('FoodToronto', 'tobys pub', 'tobys', 'review 2026-12: with descriptor'),
   ('FoodToronto', 'tokyo hot', 'tokyo hot fried chicken', 'review 2026-12: short name'),
@@ -3655,7 +3658,6 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('denverfood', 'clucks', 'cluck chicken', 'review 2026-12: short name'),
   ('denverfood', 'cochino', 'cochino taco', 'review 2026-12: short name'),
   ('denverfood', 'cochino tacos', 'cochino taco', 'review 2026-12: spelling'),
-  ('denverfood', 'coda', 'coda coffee', 'review 2026-12: short name'),
   ('denverfood', 'coffegraph', 'coffeegraph', 'review 2026-12: spelling'),
   ('denverfood', 'cohesion brewery', 'cohesion', 'review 2026-12: with descriptor'),
   ('denverfood', 'cohesion brewing', 'cohesion', 'review 2026-12: with descriptor'),
@@ -3772,9 +3774,8 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('denverfood', 'dear emilias', 'dear emilia', 'review 2026-12: spelling'),
   ('denverfood', 'death co', 'death company', 'review 2026-12: licensed name of the same place'),
   ('denverfood', 'decorazon', 'dcorazon', 'review 2026-12: spelling'),
-  ('denverfood', 'del frescos', 'del friscos grille', 'review 2026-12: spelling'),
-  ('denverfood', 'del frisco', 'del friscos grille', 'review 2026-12: spelling'),
-  ('denverfood', 'del friscos', 'del friscos grille', 'review 2026-12: licensed name of the same place'),
+  ('denverfood', 'del frescos', 'del friscos', 'review 2026-12: spelling'),
+  ('denverfood', 'del frisco', 'del friscos', 'review 2026-12: spelling'),
   ('denverfood', 'del taco off tower', 'del taco', 'review 2026-12: a location of Del Taco'),
   ('denverfood', 'dell taco', 'del taco', 'review 2026-12: spelling'),
   ('denverfood', 'denver beer', 'denver beer co', 'review 2026-12: short name'),
@@ -4386,7 +4387,6 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('denverfood', 'la diablas', 'la diabla pozoleria y mezcaleria', 'review 2026-12: spelling'),
   ('denverfood', 'la diablo', 'la diabla pozoleria y mezcaleria', 'review 2026-12: spelling'),
   ('denverfood', 'la dona mezcaleria', 'la dona', 'review 2026-12: with descriptor'),
-  ('denverfood', 'la familia', 'taqueria la familia', 'review 2026-12: short name'),
   ('denverfood', 'la filet', 'la fillette bakery', 'review 2026-12: spelling'),
   ('denverfood', 'la filette', 'la fillette bakery', 'review 2026-12: spelling'),
   ('denverfood', 'la filette bakery', 'la fillette bakery', 'review 2026-12: with descriptor'),
@@ -4828,7 +4828,6 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('denverfood', 'odells sloans', 'odell brewing company', 'review 2026-12: a location of Odell Brewing'),
   ('denverfood', 'odells sloans lake', 'odell brewing company', 'review 2026-12: a location of Odell Brewing'),
   ('denverfood', 'odiebs', 'odie bs', 'review 2026-12: spelling'),
-  ('denverfood', 'odyssey', 'odyssey italian bistro wine bar', 'review 2026-12: licensed name of the same place'),
   ('denverfood', 'odyssey beerworks', 'odyssey beerwerks', 'review 2026-12: spelling'),
   ('denverfood', 'odyssey italian', 'odyssey italian bistro wine bar', 'review 2026-12: with descriptor'),
   ('denverfood', 'officers club lowrey', 'officers club', 'review 2026-12: a location of Officers Club'),
@@ -5724,7 +5723,7 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('denverfood', 'yampa sandwich co', 'yampa sandwich company', 'review 2026-12: licensed name of the same place'),
   ('denverfood', 'yampa sandwiches', 'yampa sandwich company', 'review 2026-12: with descriptor'),
   ('denverfood', 'yannas cafe', 'yannas', 'review 2026-12: with descriptor'),
-  ('denverfood', 'yannis gyros', 'yannis', 'review 2026-12: with descriptor'),
+  ('denverfood', 'yannis gyros', 'yiannis', 'review 2026-12: with descriptor'),
   ('denverfood', 'yaqui', 'yaqui tacos tequila mezcal', 'review 2026-12: short name'),
   ('denverfood', 'yaqui taco', 'yaqui tacos tequila mezcal', 'review 2026-12: spelling'),
   ('denverfood', 'yaqui tacos', 'yaqui tacos tequila mezcal', 'review 2026-12: licensed name of the same place'),
@@ -5739,10 +5738,9 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('denverfood', 'yemen', 'yemen grill', 'review 2026-12: short name'),
   ('denverfood', 'yemen grill cafe', 'yemen grill', 'review 2026-12: with descriptor'),
   ('denverfood', 'yemeni grill', 'yemen grill', 'review 2026-12: spelling'),
-  ('denverfood', 'yiannis', 'yannis', 'review 2026-12: spelling'),
-  ('denverfood', 'yiannis gyro', 'yannis', 'review 2026-12: with descriptor'),
-  ('denverfood', 'yiannis gyros', 'yannis', 'review 2026-12: with descriptor'),
-  ('denverfood', 'yiannis gyros place', 'yannis', 'review 2026-12: with descriptor'),
+  ('denverfood', 'yiannis gyro', 'yiannis', 'review 2026-12: with descriptor'),
+  ('denverfood', 'yiannis gyros', 'yiannis', 'review 2026-12: with descriptor'),
+  ('denverfood', 'yiannis gyros place', 'yiannis', 'review 2026-12: with descriptor'),
   ('denverfood', 'yolandas tacos', 'yolandas', 'review 2026-12: with descriptor'),
   ('denverfood', 'yorkshire', 'yorkshire fish chips', 'review 2026-12: short name'),
   ('denverfood', 'yuan', 'yuan wonton', 'review 2026-12: short name'),
@@ -6436,7 +6434,6 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodSanDiego', 'chaba', 'chaba thai kitchen', 'review 2026-12: short name'),
   ('FoodSanDiego', 'chaba thai', 'chaba thai kitchen', 'review 2026-12: licensed name of the same place'),
   ('FoodSanDiego', 'chances', 'chances coffee', 'review 2026-12: licensed name of the same place'),
-  ('FoodSanDiego', 'charleys', 'charleys philly steaks', 'review 2026-12: licensed name of the same place'),
   ('FoodSanDiego', 'charminari', 'charminar', 'review 2026-12: spelling'),
   ('FoodSanDiego', 'charoen krung', 'charoen krung thai cuisine', 'review 2026-12: short name'),
   ('FoodSanDiego', 'charthouse', 'chart house', 'review 2026-12: spelling'),
@@ -7682,7 +7679,6 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodSanDiego', 'pioneer', 'pioneer bbq', 'review 2026-12: short name'),
   ('FoodSanDiego', 'pipes', 'pipes cafe', 'review 2026-12: short name'),
   ('FoodSanDiego', 'pipes cardiff', 'pipes cafe', 'review 2026-12: a location of Pipes Cafe'),
-  ('FoodSanDiego', 'pit stop', 'pit stop diner', 'review 2026-12: licensed name of the same place'),
   ('FoodSanDiego', 'pizza luigi', 'pizzeria luigi', 'review 2026-12: spelling'),
   ('FoodSanDiego', 'pizza port ocean beach', 'pizza port', 'review 2026-12: a location of Pizza Port'),
   ('FoodSanDiego', 'pizzaria luigi', 'pizzeria luigi', 'review 2026-12: spelling'),
@@ -7735,7 +7731,6 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodSanDiego', 'prince street', 'prince st pizza', 'review 2026-12: short name'),
   ('FoodSanDiego', 'prince street pizza', 'prince st pizza', 'review 2026-12: spelling'),
   ('FoodSanDiego', 'princess pub', 'princess pub grille', 'review 2026-12: licensed name of the same place'),
-  ('FoodSanDiego', 'prohibition', 'prohibition brewery co', 'review 2026-12: licensed name of the same place'),
   ('FoodSanDiego', 'provecho coffee', 'provecho', 'review 2026-12: with descriptor'),
   ('FoodSanDiego', 'provecho coffee co', 'provecho', 'review 2026-12: with descriptor'),
   ('FoodSanDiego', 'provecho coffee co llc', 'provecho', 'review 2026-12: licence name of this place'),
@@ -7826,7 +7821,6 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodSanDiego', 'rock jennys', 'rock n jennys subs', 'review 2026-12: spelling'),
   ('FoodSanDiego', 'rock n jennys', 'rock n jennys subs', 'review 2026-12: licensed name of the same place'),
   ('FoodSanDiego', 'rock n jennys italian subs', 'rock n jennys subs', 'review 2026-12: with descriptor'),
-  ('FoodSanDiego', 'rockies', 'rockies frozen yogurt', 'review 2026-12: licensed name of the same place'),
   ('FoodSanDiego', 'rockin baja', 'rockin baja lobster', 'review 2026-12: short name'),
   ('FoodSanDiego', 'rockin jennys', 'rock n jennys subs', 'review 2026-12: spelling'),
   ('FoodSanDiego', 'rockn jennys', 'rock n jennys subs', 'review 2026-12: spelling'),
@@ -7837,7 +7831,6 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodSanDiego', 'rockys pub', 'rockys crown pub', 'review 2026-12: fuller name'),
   ('FoodSanDiego', 'rodizio', 'rodizio grill brazilian steakhouse', 'review 2026-12: short name'),
   ('FoodSanDiego', 'rodizio grill', 'rodizio grill brazilian steakhouse', 'review 2026-12: licensed name of the same place'),
-  ('FoodSanDiego', 'rolandos', 'rolando', 'review 2026-12: spelling'),
   ('FoodSanDiego', 'rolbertos', 'rolbertos taco shop', 'review 2026-12: licensed name of the same place'),
   ('FoodSanDiego', 'rom bom burger', 'rombombburger', 'review 2026-12: spelling'),
   ('FoodSanDiego', 'romanella cucina romana', 'romanella', 'review 2026-12: with descriptor'),

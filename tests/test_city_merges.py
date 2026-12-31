@@ -66,6 +66,19 @@ class Written(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertNotIn((sub, key), self.to)
 
+    def test_a_short_or_near_name_of_another_place_keeps_its_own_row(self):
+        # Taken out on 2026-12-31: each had been given to a place whose name only looks like it.
+        for sub, keys in {"FoodToronto": ("lambo", "tia flor", "tobys good eats", "fox john", "empire shawarma"),
+                          "denverfood": ("coda", "la familia", "odyssey", "yiannis", "del friscos"),
+                          "FoodSanDiego": ("charleys", "prohibition", "rockies", "rolandos", "pit stop")}.items():
+            for key in keys:
+                with self.subTest(sub=sub, key=key):
+                    self.assertNotIn((sub, key), self.to)
+        # Their other spellings went with them.
+        self.assertEqual(self.to["FoodToronto", "fox johns"], "fox john")
+        self.assertEqual(self.to["denverfood", "yannis gyros"], "yiannis")
+        self.assertEqual(self.to["denverfood", "del frisco"], "del friscos")
+
 
 class Migration(PgCase):
     def setUp(self):
