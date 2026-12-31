@@ -83,7 +83,8 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
 
   const filtered = filterCount(route) > 0;
   // The bubbles take half of a phone's list, so there they start folded away
-  // and stay as the reader leaves them. The word over them is coloured while one of them is on out of sight.
+  // and stay as the reader leaves them. The handle over them is coloured
+  // while one of them is on out of sight.
   const { phone } = useViewport();
   const { filtersOpen } = useSettings();
   const shut = phone && !filtersOpen;
@@ -127,10 +128,10 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
       {phone && (
         <div className="narrows-h">
           <button
-            type="button" className={held ? "pick held" : "pick"} aria-expanded={!shut} aria-controls="narrows"
-            aria-label={held ? "Filters, some are on" : undefined} onClick={() => setSettings({ filtersOpen: shut })}
+            type="button" className={held ? "narrows-b held" : "narrows-b"} aria-expanded={!shut} aria-controls="narrows"
+            aria-label={held ? "Filters, some are on" : "Filters"} onClick={() => setSettings({ filtersOpen: shut })}
           >
-            Filters<Icon name="down" size={14} />
+            <Icon name="downs" size={18} stroke={2.2} />
           </button>
           {clear}
         </div>

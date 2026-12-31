@@ -54,10 +54,10 @@ export function cityLayout(width: number): CityLayout {
 }
 
 /** On a phone the list is a sheet over the bottom of the map: this share of
- *  the height, or this many pixels folded down to see the map. Both stand on
- *  the row of pages along the foot. */
+ *  the height, or this many pixels folded down to see the map, which is its
+ *  handle and the search bar. Both stand on the row of pages along the foot. */
 export const SHEET = 0.56;
-export const SHEET_PEEK = 124;
+export const SHEET_PEEK = 82;
 export const FOOT = 58;
 /** The bar with the city and the search along the top of a phone. */
 export const TOPBAR = 56;
@@ -71,6 +71,15 @@ export function mapFrame(width: number, height: number, peek: boolean, open: boo
 }
 
 export const sheetHeight = (height: number, peek: boolean) => (peek ? SHEET_PEEK : Math.round(height * SHEET));
+
+const FLICK = 0.4; // pixels a millisecond: faster than a finger that is placing the sheet
+
+/** Whether a sheet let go of at height `at` folds down: the way it was
+ *  flicked, or else the nearer end. `speed` is down the page. */
+export function foldsTo(at: number, full: number, speed: number): boolean {
+  if (Math.abs(speed) > FLICK) return speed > 0;
+  return at < (full + SHEET_PEEK) / 2;
+}
 
 /** The map's padding: its frame, and air inside it so that no pin the map
  *  frames is cut by an edge. The air gives way before a narrow map does. */

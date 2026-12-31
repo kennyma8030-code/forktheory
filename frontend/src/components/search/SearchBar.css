@@ -47,6 +47,6 @@
 
 @media (max-width: 720px) {
   /* Clear of the sheet's handle. */
-  .omni { padding-top: 20px }
+  .omni { padding-top: 28px }
   .omni-b { max-height: 46dvh }
 }

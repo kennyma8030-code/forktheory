@@ -10,6 +10,7 @@ import { OwnPane } from "./components/city/OwnPane";
 import type { Scope } from "./components/Search";
 import { SearchBar } from "./components/search/SearchBar";
 import { SearchPane } from "./components/search/SearchPane";
+import { Grab } from "./components/shell/Grab";
 import { MapWindow } from "./components/shell/MapWindow";
 import { PhoneBars, Sidebar } from "./components/shell/Sidebar";
 import { RatePop } from "./components/ui/RatePop";
@@ -88,6 +89,9 @@ const NO_DOTS: { lat: number; lng: number }[] = [];
 const NO_PLACES: MyPlace[] = [];
 const PROFILE_TITLES = { account: "Account", visited: "Visited", wishlist: "Wishlist", preferences: "Preferences", settings: "Settings", about: "About" } as const;
 
+/** What a move changes when it leads to another list than the one on screen. */
+const LISTS = ["screen", "city", "q", "page", "ask", "mine"] as const;
+
 /**
  * One map for the whole app, fixed behind everything, and a frame over it that
  * it shows through: the side bar, a list, the restaurant beside it, and the
@@ -132,8 +136,12 @@ export default function App() {
   if (!inCity || hiding.current.city !== route.city) hiding.current = { city: inCity ? route.city : "", on: false };
   if (route.mine === "hide") hiding.current.on = inCity;
   else if (onRanking(route)) hiding.current.on = false;
+  // A phone's sheet, folded down to the search bar (shell/Grab.tsx).
+  const [peek, setPeek] = useState(false);
   const go = useCallback((patch: Partial<Route>) => {
     const from = routeNow.current;
+    // Going to a list is asking to see it.
+    if (LISTS.some((k) => k in patch)) setPeek(false);
     move(enters(from, patch) ? arriving(patch, settings, signedIn) : returning(from, patch, hiding.current.on));
   }, [move, settings, signedIn]);
   const ownList = inCity && !route.q && !route.page && isOwnList(mineView);
@@ -205,7 +213,6 @@ export default function App() {
   const [hot, setHot] = useState<string | null>(null);
   useAhead(route.city, !listing || ranking.current || ranking.error !== null, readRest);
   usePlaceAhead(route.city, inCity ? hot : null);
-  const [peek, setPeek] = useState(false);
 
   // ---- The open restaurant, as a list row: the list's own when it is on
   // the list, otherwise fetched alone (a searched place, a shared link). ----
@@ -494,9 +501,9 @@ export default function App() {
           <main className="full"><Profile cities={cities.data} onCities={cities.error ? cities.retry : undefined} page={route.profile} city={route.city} go={go} themeChoice={themeChoice} onThemeChoice={chooseTheme} /></main>
         ) : (
           <>
-            <main className={["col", tall ? "tall" : "", finding ? "finding" : ""].filter(Boolean).join(" ")} aria-label={scope.name}>
+            <main className={["col", tall ? "tall" : peek && view.phone ? "peek" : "", finding ? "finding" : ""].filter(Boolean).join(" ")} aria-label={scope.name}>
               {view.phone && !tall && (
-                <button type="button" className="grab" aria-expanded={!peek} aria-label={peek ? "Show the list" : "Show more of the map"} onClick={() => setPeek((p) => !p)} />
+                <Grab height={view.height} peek={peek} onPeek={setPeek} />
               )}
               <SearchBar
                 key={`bar|${route.city}`} scope={scope} query={searching ? route.q : ""} answer={answerIs} open={finding} onOpenChange={setFinding}

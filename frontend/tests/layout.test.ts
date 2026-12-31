@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { monthYear, whereLine } from "../src/lib/format.ts";
-import { FOOT, GAP, ICONS_ONLY, MARGIN, PHONE, SHEET, SHEET_PEEK, TOPBAR, cityLayout, mapFrame, mapPadding, sheetHeight } from "../src/lib/layout.ts";
+import { FOOT, GAP, ICONS_ONLY, MARGIN, PHONE, SHEET, SHEET_PEEK, TOPBAR, cityLayout, foldsTo, mapFrame, mapPadding, sheetHeight } from "../src/lib/layout.ts";
 
 const WIDTHS = [721, 800, 1024, 1239, 1240, 1280, 1380, 1381, 1440, 1699, 1700, 1920, 2560];
 
@@ -64,6 +64,13 @@ test("on a phone it shows between the bar above and the sheet, which folds down 
   assert.equal(sheetHeight(844, true), SHEET_PEEK);
   assert.deepEqual(mapFrame(390, 844, false, false), { top: TOPBAR, right: 0, bottom: Math.round(844 * SHEET) + FOOT, left: 0 });
   assert.equal(mapFrame(390, 844, true, false).bottom, SHEET_PEEK + FOOT);
+});
+
+test("a sheet let go of goes to the nearer end, or the way it was flicked", () => {
+  assert.equal(foldsTo(SHEET_PEEK + 10, 473, 0), true);
+  assert.equal(foldsTo(460, 473, 0), false);
+  assert.equal(foldsTo(460, 473, 1), true);
+  assert.equal(foldsTo(SHEET_PEEK + 10, 473, -1), false);
 });
 
 test("the map's padding is its frame and air inside it, more above for a pin's height", () => {

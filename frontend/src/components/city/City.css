@@ -52,14 +52,16 @@
 /* The same room at either end of every bubble, so that only their words make
    one wider than another. They do not stretch to fill a row. */
 .tools .chip { padding: 0 14px }
-/* On a phone the bubbles fold away under a row that says what they are, and
-   that has the way to clear them (ListPane.tsx). */
-.narrows-h { height: 32px; margin: -8px -8px -4px -10px; display: flex; align-items: center; justify-content: space-between }
-.narrows-h .pick { height: 32px; padding: 0 8px 0 10px; font-size: 14px }
-.narrows-h .pick svg.i { transition: transform .24s var(--out) }
-.narrows-h .pick[aria-expanded="true"] { background: none; color: var(--ink-2) }
-.narrows-h .pick[aria-expanded="true"] svg.i { transform: rotate(180deg) }
-.narrows-h .pick.held, .narrows-h .pick.held svg.i { color: var(--accent-text) }
+/* On a phone the bubbles fold away under a handle in the middle of the line
+   above them, and the way to clear them stands at its end (ListPane.tsx). */
+.narrows-h { position: relative; height: 26px; margin: -6px 0 -2px; display: flex; align-items: center; justify-content: center }
+.narrows-b { position: relative; width: 60px; height: 26px; padding: 0; border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink); display: flex; align-items: center; justify-content: center; transition: background-color var(--move), color var(--move) }
+/* A thumb needs more than the eye does. */
+.narrows-b::before { content: ""; position: absolute; inset: -6px -16px }
+.narrows-b svg.i { transition: transform .36s var(--out) }
+.narrows-b[aria-expanded="true"] svg.i { transform: rotate(180deg) }
+.narrows-b.held { background: var(--accent-text); color: var(--sheet) }
+.narrows-h .reset { position: absolute; right: -8px }
 .phone .tools { margin-top: 6px }
 /* Open, a bubble's menu hangs out of it; while it is opening nothing may. */
 .narrows.on > div { overflow: visible; animation: narrows-open .36s }

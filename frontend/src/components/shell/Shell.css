@@ -127,13 +127,19 @@
 .phone .place { top: 64px; bottom: 58px; z-index: 6; transform: translateY(40px) }
 .phone .place.on { transform: none }
 .phone .full { top: 56px; bottom: 58px; box-shadow: 0 0 0 22px var(--ground) }
-.phone .mapwin { inset: 56px 0 calc(var(--sheet-h) + 58px); border-radius: 0 }
+.phone .mapwin { inset: 56px 0 calc(var(--sheet-h) + 58px); border-radius: 0; transition: bottom var(--slow) }
 .phone .mapwin::after, .phone .map-zoom { display: none }
 .phone .map-area { top: 10px }
 .phone .map-credit { right: 6px; bottom: 6px; max-width: calc(100% - 12px) }
 .grab { display: none }
-.phone .grab { position: absolute; inset: 0 0 auto; z-index: 9; height: 18px; padding: 0; border: 0; background: none; display: block }
-.phone .grab::before { content: ""; position: absolute; left: 50%; top: 7px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--rim-2) }
+.phone .grab { position: absolute; inset: 0 0 auto; z-index: 9; height: 28px; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; display: block }
+.phone .grab::before { content: ""; position: absolute; left: 50%; top: 10px; width: 44px; height: 5px; margin-left: -22px; border-radius: 3px; background: var(--muted); opacity: .6; transition: opacity var(--move), width .24s var(--out), margin .24s var(--out) }
+.phone .grab:is(:hover, :active)::before { width: 56px; margin-left: -28px; opacity: 1 }
+/* Under the finger it follows at once, and eases only once it is let go. */
+.shell[data-drag] :is(.col, .mapwin) { transition: none }
+.shell[data-drag] .grab { cursor: grabbing }
+/* Folded, what is under the search bar is out of sight and out of reach. */
+.shell:not([data-drag]) .col.peek .pane { visibility: hidden; opacity: 0; transition: opacity .24s, visibility 0s .46s }
 .phone .col.tall { height: calc(100% - 58px - 64px) }
 @media (max-width: 720px) {
   .toast { bottom: 76px }

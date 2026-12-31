@@ -4,6 +4,7 @@
 export const ICONS = {
   search: "<circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M21 21l-4.3-4.3\"/>",
   down: "<path d=\"M6 9l6 6 6-6\"/>",
+  downs: "<path d=\"M6 5.5l6 6 6-6M6 12.5l6 6 6-6\"/>",
   left: "<path d=\"M15 18l-6-6 6-6\"/>",
   right: "<path d=\"M9 18l6-6-6-6\"/>",
   close: "<path d=\"M6 6l12 12M18 6L6 18\"/>",
