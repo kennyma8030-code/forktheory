@@ -1,6 +1,7 @@
-"""migrations/name_merges_*.sql on a throwaway database: each runs, runs again,
-is undone by the undo written in it, and stops instead of leaving a name
-pointing at one that has itself been merged away."""
+"""migrations/name_merges_*.sql, and the one that takes a merge back, on a
+throwaway database: each runs, runs again, is undone by the undo written in it,
+and stops instead of leaving a name pointing at one that has itself been merged
+away."""
 
 import os
 import re
@@ -13,6 +14,7 @@ from pgtest import PgCase
 
 FIRST = "name_merges_nyc_la_chicago_austin.sql"
 SECOND = "name_merges_toronto_denver_sandiego.sql"
+SHARED = "shared_name_moes.sql"
 ROW = re.compile(r"^  \('(\w+)', '((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)'\)", re.M)
 UNDO_ROW = re.compile(r"^--     \('(\w+)', '((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)'\)", re.M)
 
@@ -76,6 +78,11 @@ class Migration(PgCase):
             cur.execute("select subreddit, entity_key, resolved_key, note from alias_overrides")
             return set(cur.fetchall())
 
+    def hidden(self):
+        with self.conn.cursor() as cur:
+            cur.execute("select entity_key from excluded_entities where subreddit = 'FoodNYC'")
+            return {r[0] for r in cur.fetchall()}
+
     def before(self, name):
         """The decisions the file overwrites, as its undo says they were, and for the
         second file the mark of the earlier one it needs."""
@@ -116,6 +123,25 @@ class Migration(PgCase):
     def test_the_second_file_waits_for_the_earlier_one(self):
         with self.assertRaisesRegex(psycopg2.Error, "before this file"):
             self.run_sql(read(SECOND))
+
+    def test_a_name_that_turned_out_shared_is_hidden_and_can_be_put_back(self):
+        sql = read(SHARED)
+        self.put([("FoodNYC", "moes", "moes doughs", "review 2026-10: was fuzzy -> moes cafe"),
+                  ("FoodNYC", "moes dough", "moes doughs", "review 2026-12b: plural or spacing")])
+        was = self.rows()
+        self.run_sql(sql)
+        self.run_sql(sql)
+        self.assertEqual({r[1]: r[2] for r in self.rows()}, {"moes": "moes", "moes dough": "moes doughs"})
+        self.assertEqual(self.hidden(), {"moes"})
+        undo = "\n".join(re.findall(r"^--   ( *(?:delete|update|set|where).*)$", sql, re.M))
+        self.run_sql(undo)
+        self.assertEqual((self.rows(), self.hidden()), (was, set()))
+
+    def test_a_spelling_merged_into_the_shared_name_stops_it(self):
+        self.put([("FoodNYC", "moe", "moes", "review 2026-10: spelling")])
+        with self.assertRaisesRegex(psycopg2.Error, 'merged into "moes", which this hides: moe'):
+            self.run_sql(read(SHARED))
+        self.assertEqual((len(self.rows()), self.hidden()), (1, set()))
 
 
 if __name__ == "__main__":
