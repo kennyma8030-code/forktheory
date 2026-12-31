@@ -123,11 +123,12 @@ export default function App() {
   const facets = useFacets(inCity ? route.city : null);
   const hoods = useHoods(inCity ? route.city : null);
   // ---- The reader's own places (state/mine.ts). They belong to someone
-  // signed in: for anyone else the link's ?mine= names nothing. One of
+  // signed in: anyone else finds the way to sign in where a list would be,
+  // and has no visits for the ranking to leave out. One of
   // their two lists takes the ranking's place in the panel, as a search's
   // answer does, and the map pins it whole. ----
   const mine = useMine(inCity ? route.city : null);
-  const mineView: MineView = mine.me?.email ? route.mine : "";
+  const mineView: MineView = mine.me?.email || isOwnList(route.mine) ? route.mine : "";
   // Every move goes through here, so that arriving in a city, from wherever,
   // opens it the way the reader's settings say (lib/settings.ts arrival).
   const routeNow = useRef(route);
@@ -531,7 +532,10 @@ export default function App() {
               ) : searching ? (
                 <SearchPane query={route.q} search={search} {...pane} onClose={leave} onAsk={askOn ? answerInstead : undefined} />
               ) : ownList && isOwnList(mineView) ? (
-                <OwnPane key={mineView} view={mineView} places={own} loaded={mine.city === route.city && mine.loaded} failed={mine.city === route.city && mine.failed} onRetry={readAgain} {...pane} />
+                <OwnPane
+                  key={mineView} view={mineView} signIn={signedIn || !mine.me ? null : { offered: mine.me.sign_in }} places={own} loaded={mine.city === route.city && mine.loaded} failed={mine.city === route.city && mine.failed}
+                  onRetry={readAgain} {...pane}
+                />
               ) : (
                 <ListPane
                   key={route.city} route={route} go={go} facets={facets.current ? facets.data : null} hoods={hoods} ranking={ranking}

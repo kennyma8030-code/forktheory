@@ -132,3 +132,5 @@
   .card .who { margin-right: 8px }
   .card-head > .name-l { margin-right: 10px }
 }
+/* On a phone the list has half the screen: what to press next must be in it. */
+.phone .p-own .empty { padding: 28px 24px }

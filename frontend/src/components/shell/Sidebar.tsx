@@ -32,6 +32,9 @@ interface Stop {
 const EXPLORE: Stop = { id: "explore", icon: "compass", label: "Explore", to: { page: "", q: "", ask: "", mine: "" } };
 const WISHLIST: Stop = { id: "want", icon: "wishlist", label: "Wishlist", to: { mine: "want" } };
 const VISITED: Stop = { id: "been", icon: "visited", label: "Visited", to: { mine: "been" } };
+/** Shown to everyone: a reader who is not signed in is told there what the
+ *  two lists are for (city/OwnPane.tsx). */
+const STOPS = [EXPLORE, VISITED, WISHLIST];
 
 /** Where the reader is, of the places the side bar goes. */
 function here(route: Route, mineView: MineView): string {
@@ -89,11 +92,10 @@ export function Sidebar(props: Props) {
   const stops = useStops(props);
   const nav = useRef<HTMLElement>(null);
   const [y, setY] = useState<number | null>(null);
-  const signedIn = !!mine.me?.email;
   useLayoutEffect(() => {
     const el = nav.current?.querySelector<HTMLElement>('[aria-current="page"]');
     setY(el ? el.offsetTop : null);
-  }, [stops.at, signedIn]);
+  }, [stops.at]);
 
   const stop = (s: Stop) => (
     <a
@@ -115,9 +117,9 @@ export function Sidebar(props: Props) {
       <nav className="navs" aria-label="Main" ref={nav}>
         <span className={y === null ? "nav-on" : "nav-on on"} aria-hidden="true" style={y === null ? undefined : { transform: `translateY(${y}px)` }} />
         {stop(EXPLORE)}
-        {signedIn && <p className="nav-head">Your places</p>}
-        {signedIn && stop(VISITED)}
-        {signedIn && stop(WISHLIST)}
+        <p className="nav-head">Your places</p>
+        {stop(VISITED)}
+        {stop(WISHLIST)}
       </nav>
       <div className="side-foot">
         <Me route={route} go={go} mine={mine} at={stops.at} />
@@ -152,8 +154,6 @@ function Me({ route, go, mine, at }: Pick<Props, "route" | "go" | "mine"> & { at
 export function PhoneBars(props: Props) {
   const { route, go, cities, cityName, mine, theme, onTheme } = props;
   const stops = useStops(props);
-  const signedIn = !!mine.me?.email;
-  const foot = [EXPLORE, ...(signedIn ? [VISITED, WISHLIST] : [])];
   return (
     <>
       <header className="top-bar">
@@ -167,7 +167,7 @@ export function PhoneBars(props: Props) {
         </span>
       </header>
       <nav className="foot-bar" aria-label="Main">
-        {foot.map((s) => (
+        {STOPS.map((s) => (
           <a key={s.id} href={stops.href(s)} aria-current={stops.at === s.id ? "page" : undefined} onClick={(e) => follow(e, () => stops.go(s))}>
             <Icon name={s.icon} size={21} stroke={1.9} /><span>{s.label}</span>
           </a>
