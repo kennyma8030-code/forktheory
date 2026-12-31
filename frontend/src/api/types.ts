@@ -228,6 +228,19 @@ export interface SimilarPlace {
 /** The comments behind one match, said of the open place and of the match. */
 export type SimilarSaid = Record<keyof SimilarReason, Mention[]>;
 
+/** What a comment answers. Nothing else of it is given once it is `gone`:
+ *  deleted from Reddit since. */
+export interface ReplyTo {
+  kind: "post" | "comment";
+  gone: boolean;
+  author?: string | null;
+  created_utc?: string | null;
+  /** A post's. */
+  title?: string | null;
+  /** Null for a post that is only its title. */
+  body?: string | null;
+}
+
 export interface Mention {
   mention_id: number;
   comment_id: string;
@@ -239,6 +252,8 @@ export interface Mention {
   permalink: string | null;
   was_deleted_later: boolean;
   thread_title: string | null;
+  /** Null when it was never stored; absent from what Ask cites. */
+  reply_to?: ReplyTo | null;
   is_negated: boolean;
   is_firsthand: boolean | null;
   aspects: Partial<Aspects> | null;

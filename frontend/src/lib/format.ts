@@ -15,6 +15,11 @@ export function ago(iso: string | null, now = Date.now()): string {
   return d < 365 * DAY ? `${MON[x.getMonth()]} ${x.getDate()}` : `${MON[x.getMonth()]} ${x.getFullYear()}`;
 }
 
+/** A comment as it reads on the page it was written for: a link is its words
+ *  and not its address, and a mark kept from being markup is only the mark. */
+export const plain = (body: string) =>
+  body.trim().replace(/\n\s*\n/g, "\n").replace(/(?<!\\)\[([^\]\n]+)\]\(https?:[^)\s]+\)/g, "$1").replace(/\\([[\]()*_~`>#.!+-])/g, "$1");
+
 export const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 export function redditUrl(permalink: string | null): string | null {

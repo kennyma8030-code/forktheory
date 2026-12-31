@@ -209,6 +209,24 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1 }
 .cmt-who { min-width: 0; color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .cmt-who.off { color: var(--muted); font-weight: 500 }
 .cmt-h time { flex-shrink: 0; margin-left: auto; color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums }
+/* What it answers: a line that opens on it. */
+.re { position: relative; max-width: 100%; margin: -3px 0 7px; padding: 0; border: 0; background: none; color: var(--muted); display: flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 500; line-height: 20px; text-align: left; transition: color var(--move) }
+.re > svg { flex-shrink: 0 }
+.re > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+button.re::after { content: ""; position: absolute; inset: -6px 0 }
+button.re > svg:last-child { transition: transform .3s var(--out) }
+button.re:hover, .re[aria-expanded="true"] { color: var(--ink) }
+.re[aria-expanded="true"] > svg:last-child { transform: rotate(180deg) }
+.re-fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .3s var(--out), opacity .2s }
+.re-fold.on { grid-template-rows: 1fr; opacity: 1 }
+.re-fold > div { min-height: 0; overflow: hidden }
+.re-fold blockquote { margin: 2px 0 12px; padding: 1px 0 1px 12px; border-left: 2px solid var(--rim-2) }
+.re-h { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12.5px; font-weight: 500; line-height: 20px }
+.re-h span { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.re-h time { flex-shrink: 0 }
+.re-t { margin: 1px 0 3px; color: var(--ink-2); font-size: 13.5px; font-weight: 600; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty }
+.re-fold .cmt-b { font-size: 13.5px; line-height: 20px; white-space: pre-line }
+.re-fold .cmt-b.cut { -webkit-line-clamp: 4; line-clamp: 4 }
 .cmt-t { position: relative }
 .cmt-b { color: var(--ink-2); font-size: 14.5px; line-height: 22px; overflow-wrap: anywhere; text-wrap: pretty }
 .cmt-b.cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden }

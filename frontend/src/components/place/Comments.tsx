@@ -4,7 +4,7 @@ import type { CommentQuery, LevelSort, Mention, Page, RatedKey, SearchItem, Sear
 import { usePaged } from "../../hooks/usePaged";
 import { LEVEL_SORTS } from "../../lib/extraction";
 import { findTerms, foldStart, marked, type Piece } from "../../lib/find";
-import { ago, plural, redditUrl } from "../../lib/format";
+import { ago, plain, plural, redditUrl } from "../../lib/format";
 import type { IconName } from "../../lib/icons";
 import { RATED } from "../../lib/mine";
 import { whyTerms } from "../../lib/why";
@@ -16,6 +16,7 @@ import { CommentHead, CommentText } from "../ui/Comment";
 import { Glide } from "../ui/Glide";
 import { Switch } from "../ui/Tabs";
 import { ExtractionFieldList, ExtractionView } from "./ExtractionView";
+import { ReplyLine } from "./ReplyLine";
 
 /** The open restaurant as a search found it: the comments its count in the
  *  search's list counts (lib/results.ts). */
@@ -264,11 +265,6 @@ const NO_TERMS: string[] = [];
 /** A match further in than this is past the lines a cut comment shows. */
 const FOLD = 180;
 
-/** A comment as it reads on the page it was written for: a link is its words
- *  and not its address, and a mark kept from being markup is only the mark. */
-const plain = (body: string) =>
-  body.trim().replace(/\n\s*\n/g, "\n").replace(/(?<!\\)\[([^\]\n]+)\]\(https?:[^)\s]+\)/g, "$1").replace(/\\([[\]()*_~`>#.!+-])/g, "$1");
-
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/['’‘]/g, "['’‘]");
 
 /** `text` in pieces, the terms apart: wherever they are, as the box looks for
@@ -310,9 +306,9 @@ interface CardProps {
   full?: boolean;
 }
 
-/** One comment as evidence: who and when, what was said, whether it is for or
- *  against and how many agreed. A symbol links to the original post, only
- *  while that is still there. */
+/** One comment as evidence: who and when, what it answers, what was said,
+ *  whether it is for or against and how many agreed. A symbol links to it
+ *  where it was written, only while it is still there. */
 export const CommentCard = memo(function CommentCard({ mention: m, name, terms = NO_TERMS, whole: words = false, turn = 0, dev, full = false }: CardProps) {
   const [extraction, setExtraction] = useState(false);
   const body = useMemo(() => plain(m.body ?? ""), [m.body]);
@@ -328,6 +324,7 @@ export const CommentCard = memo(function CommentCard({ mention: m, name, terms =
   return (
     <li className={["cmt", said?.tone].filter(Boolean).join(" ")} data-key={m.mention_id} style={{ "--i": turn } as CSSProperties}>
       <CommentHead author={m.author} iso={m.created_utc} when={ago(m.created_utc)} />
+      {m.reply_to && <ReplyLine to={m.reply_to} />}
       {extraction ? <ExtractionView itemId={m.comment_id} full={full} /> : (
         <CommentText of={body} ahead={from > 0}>
           {(all) => <>{from > 0 && !all && "…"}<Said text={all ? body : body.slice(from)} terms={terms} words={words} names={[name ?? "", m.restaurant_raw ?? ""]} /></>}
@@ -339,8 +336,8 @@ export const CommentCard = memo(function CommentCard({ mention: m, name, terms =
           <span className="up" aria-label={plural(m.score, "upvote", "upvotes")}><Icon name="up" size={13} stroke={2.4} /><span>{m.score.toLocaleString()}</span></span>
         )}
         {url ? (
-          <a className="src" href={url} target="_blank" rel="noopener noreferrer" aria-label={m.thread_title ? `Original post, ${m.thread_title}` : "Original post"} data-tip="Original post">
-            <Icon name="snoo" size={18} stroke={1.8} />
+          <a className="src" href={url} target="_blank" rel="noopener noreferrer" aria-label="Open the comment" data-tip="Open the comment">
+            <Icon name="chain" size={17} stroke={1.8} />
           </a>
         ) : <span className="cmt-gone">Deleted</span>}
       </p>

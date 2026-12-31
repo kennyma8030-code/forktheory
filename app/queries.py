@@ -821,6 +821,36 @@ MENTION_COLUMNS = f"""
 """
 
 
+# What a comment answers, beside the comment: the post when it hangs off no
+# other, its parent when it does. Short words ("same here") mean nothing
+# without it. The text of either is kept after it is deleted from Reddit
+# (SPEC.md), so `gone` is said and the words, the title and the name are left
+# out. Null for a parent that was never stored, which is not the same as a
+# deleted one. A long post is cut where the extractor cuts a parent: the link
+# has the rest. The parent is looked up by its key, one row a comment, so this
+# belongs in a list already cut to its page. Needs `c` and `t` in scope.
+REPLY_CHARS = 1500
+
+
+def _reply_text(column):
+    return (f"case when length({column}) > {REPLY_CHARS} then left({column}, {REPLY_CHARS}) || '\u2026' "
+            f"else nullif({column}, '') end")
+
+
+REPLY_COLUMN = f"""
+    case when c.parent_comment_id is not null then (
+      select case when p.was_deleted_later or btrim(p.body) in ('[deleted]', '[removed]')
+        then jsonb_build_object('kind', 'comment', 'gone', true)
+        else jsonb_build_object('kind', 'comment', 'gone', false, 'author', p.author, 'created_utc', p.created_utc,
+                                'body', {_reply_text("p.body")}) end
+      from comments p where p.id = c.parent_comment_id)
+    when t.was_deleted_later or btrim(t.selftext) in ('[deleted]', '[removed]')
+      then jsonb_build_object('kind', 'post', 'gone', true)
+    else jsonb_build_object('kind', 'post', 'gone', false, 'author', t.author, 'created_utc', t.created_utc,
+                            'title', t.title, 'body', {_reply_text("t.selftext")}) end as reply_to
+"""
+
+
 MENTION_SORTS = {
     "recent": "c.created_utc desc",
     "oldest": "c.created_utc asc",
@@ -883,8 +913,9 @@ def mention_order(sort, order="desc"):
 
 
 def _mention_select(conn, sort, extraction, fetch_value):
-    """The columns a mention list selects: `said`, whether the comment is for
-    or against the place (SAID_SQL), and the extraction when asked for.
+    """The columns a mention list selects: what each comment answers
+    (REPLY_COLUMN), `said`, whether the comment is for or against the place
+    (SAID_SQL), and the extraction when asked for.
     Raises NoExtraction when the request needs the v6 columns and this
     database lacks them: the statement would fail on them, and a level sort
     quietly answered in another order would mislead whoever is debugging.
@@ -894,7 +925,7 @@ def _mention_select(conn, sort, extraction, fetch_value):
     if (extraction or sort in LEVEL_SORTS) and not ready:
         raise NoExtraction()
     said = SAID_SQL if ready else "null::text"
-    return f"{MENTION_COLUMNS}, {said} as said" + ("," + EXTRACTION_COLUMN if extraction else "")
+    return f"{MENTION_COLUMNS}, {REPLY_COLUMN}, {said} as said" + ("," + EXTRACTION_COLUMN if extraction else "")
 
 
 def _find_filters(text):
@@ -2593,7 +2624,7 @@ def search_evidence(conn, sub, mention_ids, fetch_all):
     if not mention_ids:
         return []
     return fetch_all(conn, f"""
-        select w.entity_key, {MENTION_COLUMNS}
+        select w.entity_key, {MENTION_COLUMNS}, {REPLY_COLUMN}
         from mention_weights w
         join mentions m on m.id = w.mention_id
         join comments c on c.id = m.comment_id
@@ -2609,7 +2640,7 @@ def mentions_by_id(conn, mention_ids, fetch_all, ms):
     with it."""
     return fetch_all(conn, f"""
         select set_config('statement_timeout', '{int(ms)}', true);
-        select {MENTION_COLUMNS}
+        select {MENTION_COLUMNS}, {REPLY_COLUMN}
         from mentions m
         join comments c on c.id = m.comment_id
         join threads t on t.id = c.thread_id
@@ -2623,7 +2654,7 @@ def board_evidence(conn, sub, keys, per_place, fetch_all):
     if not keys:
         return []
     return fetch_all(conn, f"""
-        select * from (
+        select x.*, {REPLY_COLUMN} from (
             select w.entity_key, {MENTION_COLUMNS},
                    row_number() over (partition by w.entity_key
                                       order by c.score desc nulls last, c.created_utc desc,
@@ -2634,7 +2665,10 @@ def board_evidence(conn, sub, keys, per_place, fetch_all):
             join threads t on t.id = c.thread_id
             where w.subreddit = %s and w.entity_key = any(%s)
               and not {SEARCH_KNOCK}
-        ) x where rn <= %s
+        ) x
+        join comments c on c.id = x.comment_id
+        join threads t on t.id = c.thread_id
+        where rn <= %s
     """, (sub, list(keys), per_place))
 
 

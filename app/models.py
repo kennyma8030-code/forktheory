@@ -387,6 +387,18 @@ class SimilarPlace(BaseModel):
     reasons: list[SimilarReason]
 
 
+class ReplyTo(BaseModel):
+    """What a comment answers: the post that opened its thread, or somebody's
+    comment in it. `gone` when that was deleted from Reddit since, and then
+    nothing else of it is given."""
+    kind: Literal["post", "comment"]
+    gone: bool = False
+    author: Optional[str] = None
+    created_utc: Optional[datetime] = None
+    title: Optional[str] = None     # posts only
+    body: Optional[str] = None      # null for a post that is only a title or a link
+
+
 class Mention(BaseModel):
     """One piece of evidence. `permalink` is None when the comment was deleted
     from Reddit -- the UI must never link something that 404s (SPEC.md,
@@ -411,6 +423,8 @@ class Mention(BaseModel):
     was_deleted_later: bool = False
     thread_id: Optional[str] = None
     thread_title: Optional[str] = None
+    # Null when what it answers was never stored, and from /standout-negatives.
+    reply_to: Optional[ReplyTo] = None
     # Set only by /voices: what this mention counted as (pos, neg, neutral,
     # endorse) and the level it carried (overall, or the category's).
     voice: Optional[str] = None

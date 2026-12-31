@@ -60,7 +60,9 @@ export const ICONS = {
   compass: "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M15.5 8.5l-2 5-5 2 2-5z\"/>",
   clock: "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3.5 2\"/>",
   target: "<circle cx=\"12\" cy=\"12\" r=\"7\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3\"/>",
-  snoo: "<path d=\"M12 8.5c4.7 0 8 2.3 8 5.5s-3.3 5.7-8 5.7S4 17.2 4 14s3.3-5.5 8-5.5zM12 8.5l1-4.5 3.6.9M9 16.2c1.8 1.3 4.2 1.3 6 0\"/><circle cx=\"18\" cy=\"5.2\" r=\"1.3\"/><path d=\"M9.2 12.9v.1M14.8 12.9v.1\" stroke-width=\"2.6\"/><path d=\"M4.7 11.6a1.9 1.9 0 1 1 2.2-2M19.3 11.6a1.9 1.9 0 1 0-2.2-2\"/>",
+  chain: "<path d=\"M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1\"/>",
+  reply: "<path d=\"M9.5 6l-5 5 5 5M4.5 11H14a5.5 5.5 0 0 1 5.5 5.5V18\"/>",
+  post: "<rect x=\"5.5\" y=\"4.5\" width=\"13\" height=\"15\" rx=\"1.5\"/><path d=\"M9 9h6M9 12.5h6M9 16h3\"/>",
 } as const;
 
 export type IconName = keyof typeof ICONS;

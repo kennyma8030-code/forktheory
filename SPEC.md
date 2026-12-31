@@ -1405,6 +1405,10 @@ years:
 Every score clicks through to the comments that produced it, with live Reddit
 permalinks. Suppress links where `was_deleted_later` is set.
 
+A comment also brings what it answers (`reply_to`): the post, or its parent
+comment. Once that is deleted the page says so and gives none of its words,
+title or author.
+
 ## Rejected
 
 A single composite score. Rank by whichever axis the user picks; everything else
