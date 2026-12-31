@@ -123,7 +123,7 @@
 .foot-bar a[aria-current] { color: var(--ink) }
 .foot-bar a[aria-current] svg.i { color: var(--accent-text) }
 .phone .col, .phone .place, .phone .full { left: 0; right: 0; width: auto; border-radius: 22px 22px 0 0 }
-.phone .col { top: auto; bottom: 58px; height: var(--sheet-h); transition: height var(--slow) }
+.phone .col { top: auto; bottom: 58px; height: var(--sheet-h); transition: height var(--slow), padding var(--slow) }
 .phone .place { top: 64px; bottom: 58px; z-index: 6; transform: translateY(40px) }
 .phone .place.on { transform: none }
 .phone .full { top: 56px; bottom: 58px; box-shadow: 0 0 0 22px var(--ground) }
@@ -135,7 +135,11 @@
 .phone .grab { position: absolute; inset: 0 0 auto; z-index: 9; height: 28px; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; display: block }
 .phone .grab::before { content: ""; position: absolute; left: 50%; top: 10px; width: 44px; height: 5px; margin-left: -22px; border-radius: 3px; background: var(--muted); opacity: .6; transition: opacity var(--move), width .24s var(--out), margin .24s var(--out) }
 .phone .grab:is(:hover, :active)::before { width: 56px; margin-left: -28px; opacity: 1 }
+/* The handle keeps its room when the search bar under it folds away. */
+.phone .col:not(.tall) { padding-top: 24px }
+.bar-fold { position: relative; z-index: 7; flex-shrink: 0 }
 /* Under the finger it follows at once, and eases only once it is let go. */
+.shell[data-drag] { cursor: grabbing; user-select: none; -webkit-user-select: none }
 .shell[data-drag] :is(.col, .mapwin) { transition: none }
 .shell[data-drag] .grab { cursor: grabbing }
 /* Folded, what is under the search bar is out of sight and out of reach. */

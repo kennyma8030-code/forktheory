@@ -72,13 +72,23 @@ export function mapFrame(width: number, height: number, peek: boolean, open: boo
 
 export const sheetHeight = (height: number, peek: boolean) => (peek ? SHEET_PEEK : Math.round(height * SHEET));
 
+/** Where the sheet can rest: folded down, over part of the map, or up to the
+ *  bar along the top. */
+export type Rest = "peek" | "half" | "full";
+export type Stops = Record<Rest, number>;
+const SLIVER = 8; // of the map, left in sight over a sheet that is all the way up
+export const sheetStops = (height: number): Stops =>
+  ({ peek: SHEET_PEEK, half: sheetHeight(height, false), full: Math.max(sheetHeight(height, false), height - TOPBAR - FOOT - SLIVER) });
+
 const FLICK = 0.4; // pixels a millisecond: faster than a finger that is placing the sheet
 
-/** Whether a sheet let go of at height `at` folds down: the way it was
- *  flicked, or else the nearer end. `speed` is down the page. */
-export function foldsTo(at: number, full: number, speed: number): boolean {
-  if (Math.abs(speed) > FLICK) return speed > 0;
-  return at < (full + SHEET_PEEK) / 2;
+/** Where a sheet let go of at height `at` comes to rest: the next stop the way
+ *  it was flicked, or else the nearest. `speed` is down the page. */
+export function restAt(at: number, stops: Stops, speed: number): Rest {
+  const all: Rest[] = ["peek", "half", "full"];
+  if (speed > FLICK) return [...all].reverse().find((r) => stops[r] < at) ?? "peek";
+  if (speed < -FLICK) return all.find((r) => stops[r] > at) ?? "full";
+  return all.reduce((near, r) => (Math.abs(stops[r] - at) < Math.abs(stops[near] - at) ? r : near));
 }
 
 /** The map's padding: its frame, and air inside it so that no pin the map

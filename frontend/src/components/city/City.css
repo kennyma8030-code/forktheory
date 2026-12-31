@@ -52,21 +52,26 @@
 /* The same room at either end of every bubble, so that only their words make
    one wider than another. They do not stretch to fill a row. */
 .tools .chip { padding: 0 14px }
-/* On a phone the bubbles fold away under a handle in the middle of the line
-   above them, and the way to clear them stands at its end (ListPane.tsx). */
-.narrows-h { position: relative; height: 20px; margin: -6px 0 -4px; display: flex; align-items: center; justify-content: center }
-.narrows-b { position: relative; width: 40px; height: 20px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; transition: color var(--move) }
-.narrows-b:hover { color: var(--ink) }
+/* What stands over a phone's restaurants folds away a part at a time, by two
+   small arrows in the middle; the way to clear the filters is at the end of
+   their row (ListPane.tsx). */
+.narrows-h { position: relative; height: 20px; margin: -6px 0 -4px; display: flex; align-items: center; justify-content: center; transition: margin .36s var(--out) }
+/* With nothing over them they stand clear of the sheet's handle. */
+.folds:not(.on) + .narrows-h { margin-top: 6px }
+.folder { position: relative; width: 44px; height: 20px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; transition: color var(--move), width .36s var(--out), opacity .24s, visibility 0s }
+.folder:hover { color: var(--ink) }
 /* A thumb needs more than the eye does. */
-.narrows-b::before { content: ""; position: absolute; inset: -8px -28px -2px }
-.narrows-b svg.i { transition: transform .36s var(--out) }
-.narrows-b[aria-expanded="true"] svg.i { transform: rotate(180deg) }
-.narrows-b.held { color: var(--accent-text) }
+.folder::before { content: ""; position: absolute; inset: -8px 0 -2px }
+.folder.up svg.i { transform: rotate(180deg) }
+.folder.held { color: var(--accent-text) }
+.folder.none { width: 0; opacity: 0; visibility: hidden; transition: width .36s var(--out), opacity .16s, visibility 0s .36s }
 .narrows-h .reset { position: absolute; right: -8px }
 .phone .tools { margin-top: 6px }
-/* Open, a bubble's menu hangs out of it; while it is opening nothing may. */
-.narrows.on > div { overflow: visible; animation: narrows-open .36s }
-@keyframes narrows-open { from, 99% { overflow: hidden } }
+/* Folding, it is cut off below and not at the sides, where the cuisines run on
+   to the edge. Open, a menu may hang out of it. */
+.folds > div { min-width: 0; overflow: visible clip }
+.folds.on > div { overflow: visible; animation: folds-open .36s }
+@keyframes folds-open { from, 99% { overflow: visible clip } }
 .prices.dd-menu { min-width: 120px }
 /* On a phone the bar along the foot is the end of the room there is. */
 .phone .tools .dd-menu .dd-list { max-height: max(150px, calc(var(--sheet-h) - 330px)) }

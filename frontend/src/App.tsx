@@ -29,12 +29,13 @@ import { useRestaurant } from "./hooks/useRestaurant";
 import { useRoute } from "./hooks/useRoute";
 import { useSearch } from "./hooks/useSearch";
 import { useTheme } from "./hooks/useTheme";
+import { useSheet } from "./hooks/useSheet";
 import { useViewport } from "./hooks/useViewport";
 import { pastQuestions } from "./lib/ask";
 import { cityView, pinBounds } from "./lib/cities";
 import { cuisineKind, cuisineLabel } from "./lib/cuisine";
 import { plural } from "./lib/format";
-import { FOOT, TOPBAR, cityLayout, mapFrame, mapPadding, sheetHeight, type Edges } from "./lib/layout";
+import { FOOT, TOPBAR, cityLayout, mapFrame, mapPadding, sheetStops, type Edges, type Rest } from "./lib/layout";
 import { hiddenKeys, isOwnList, levelLabel, type MineView } from "./lib/mine";
 import { PIN_LIMIT } from "./lib/paging";
 import { outOfTen } from "./lib/rating";
@@ -91,6 +92,8 @@ const PROFILE_TITLES = { account: "Account", visited: "Visited", wishlist: "Wish
 
 /** What a move changes when it leads to another list than the one on screen. */
 const LISTS = ["screen", "city", "q", "page", "ask", "mine"] as const;
+/** A sheet that was down comes up, and one that is up stays where it is. */
+const raised = (rest: Rest): Rest => (rest === "peek" ? "half" : rest);
 
 /**
  * One map for the whole app, fixed behind everything, and a frame over it that
@@ -136,12 +139,13 @@ export default function App() {
   if (!inCity || hiding.current.city !== route.city) hiding.current = { city: inCity ? route.city : "", on: false };
   if (route.mine === "hide") hiding.current.on = inCity;
   else if (onRanking(route)) hiding.current.on = false;
-  // A phone's sheet, folded down to the search bar (shell/Grab.tsx).
-  const [peek, setPeek] = useState(false);
+  // How far up a phone's sheet is (hooks/useSheet.ts).
+  const [rest, setRest] = useState<Rest>("half");
+  const peek = rest === "peek";
   const go = useCallback((patch: Partial<Route>) => {
     const from = routeNow.current;
     // Going to a list is asking to see it.
-    if (LISTS.some((k) => k in patch)) setPeek(false);
+    if (LISTS.some((k) => k in patch)) setRest(raised);
     move(enters(from, patch) ? arriving(patch, settings, signedIn) : returning(from, patch, hiding.current.on));
   }, [move, settings, signedIn]);
   const ownList = inCity && !route.q && !route.page && isOwnList(mineView);
@@ -258,7 +262,13 @@ export default function App() {
   // An answer, and the search bar's rows over a phone's keys, want its whole height.
   const [finding, setFinding] = useState(false);
   const tall = view.phone && (asking || finding);
-  const sheet = tall ? view.height - TOPBAR - FOOT : sheetHeight(view.height, peek);
+  const stops = useMemo(() => sheetStops(view.height), [view.height]);
+  const sheet = tall ? view.height - TOPBAR - FOOT : stops[rest];
+  const col = useRef<HTMLElement>(null);
+  useSheet(col, view.phone && !tall && !onProfile, rest, stops, setRest);
+  // The search bar folds away with the rest of what stands over a phone's
+  // ranking (city/ListPane.tsx), but it is all there is of a sheet that is down.
+  const bare = view.phone && listing && !finding && !peek && settings.above === 0;
   const frameOf = useCallback((open: boolean): Edges => mapFrame(view.width, view.height, peek, open), [view.width, view.height, peek]);
 
   const scope: Scope = useMemo(() => {
@@ -423,7 +433,7 @@ export default function App() {
   // ---- Moving about ----
   const openPlace = useCallback((place: string) => {
     setHot(null);
-    setPeek(false);
+    setRest(raised);
     go({ place });
   }, [go]);
   const closePlace = useCallback(() => {
@@ -501,14 +511,18 @@ export default function App() {
           <main className="full"><Profile cities={cities.data} onCities={cities.error ? cities.retry : undefined} page={route.profile} city={route.city} go={go} themeChoice={themeChoice} onThemeChoice={chooseTheme} /></main>
         ) : (
           <>
-            <main className={["col", tall ? "tall" : peek && view.phone ? "peek" : "", finding ? "finding" : ""].filter(Boolean).join(" ")} aria-label={scope.name}>
+            <main ref={col} className={["col", tall ? "tall" : peek && view.phone ? "peek" : "", finding ? "finding" : ""].filter(Boolean).join(" ")} aria-label={scope.name}>
               {view.phone && !tall && (
-                <Grab height={view.height} peek={peek} onPeek={setPeek} />
+                <Grab rest={rest} onRest={setRest} />
               )}
-              <SearchBar
-                key={`bar|${route.city}`} scope={scope} query={searching ? route.q : ""} answer={answerIs} open={finding} onOpenChange={setFinding}
-                onPlace={toPlace} onSearch={toSearch} onAsk={askOn ? askHere : undefined} onPast={toPast} onFollow={ask.follow} onStop={ask.stop} onLeave={leave}
-              />
+              <div className={bare ? "fold folds bar-fold" : "fold folds bar-fold on"}>
+                <div>
+                  <SearchBar
+                    key={`bar|${route.city}`} scope={scope} query={searching ? route.q : ""} answer={answerIs} open={finding} onOpenChange={setFinding}
+                    onPlace={toPlace} onSearch={toSearch} onAsk={askOn ? askHere : undefined} onPast={toPast} onFollow={ask.follow} onStop={ask.stop} onLeave={leave}
+                  />
+                </div>
+              </div>
               {asking ? (
                 <AskPane
                   scope={scope} ask={ask} enabled={askOn} dev={route.dev} onPlaces={() => go({ q: route.ask, place: null })}

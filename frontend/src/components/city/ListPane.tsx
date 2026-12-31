@@ -7,6 +7,7 @@ import { useViewport } from "../../hooks/useViewport";
 import { cuisineKind } from "../../lib/cuisine";
 import { SORTS, WHOLE_SORTS, shareOf, sortOf } from "../../lib/sorts";
 import { filterCount, type Route } from "../../state/route";
+import type { Above } from "../../lib/settings";
 import { setSettings, useSettings } from "../../state/settings";
 import { Icon } from "../Icon";
 import { Count } from "../ui/Count";
@@ -82,13 +83,14 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
   const near = useNear(route);
 
   const filtered = filterCount(route) > 0;
-  // The bubbles take half of a phone's list, so there they start folded away
-  // and stay as the reader leaves them. The handle over them is coloured
-  // while one of them is on out of sight.
+  // All that stands over the restaurants would leave a phone no room for them,
+  // so there it folds away a part at a time and stays as the reader leaves
+  // it: first the bubbles, then the rest and the search bar with it (App.tsx).
   const { phone } = useViewport();
-  const { filtersOpen } = useSettings();
-  const shut = phone && !filtersOpen;
-  const held = shut && filterCount({ ...route, cuisine: "" }) > 0;
+  const kept = useSettings().above;
+  const above = phone ? kept : 2;
+  // Something is on that is folded out of sight.
+  const held = filterCount(above > 0 ? { ...route, cuisine: "" } : route) > 0;
   const clear = (
     <button
       type="button" className={filtered ? "reset on" : "reset"} aria-label="Clear filters" data-tip="Clear filters" tabIndex={filtered ? 0 : -1}
@@ -99,44 +101,44 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
   );
   const head = (
     <>
-      <div className="head-top">
-        <Dropdown
-          label={`Ranking: ${sort.label}`} className="title ranks" menuClass="sorts tall"
-          button={<><h1>{sort.label}</h1><Icon name="down" size={20} /></>}
-        >
-          {() => SORTS.flatMap((s, i) => [
-            i === WHOLE_SORTS ? <span key="sep" className="dd-sep" /> : null,
-            <Option key={s.id} icon={s.icon} chosen={s.id === route.sort} onPick={() => go({ sort: s.id })} near={near({ sort: s.id })}>{s.label}</Option>,
-          ])}
-        </Dropdown>
-        {/* What acts on the whole list stands with its count, and not among the filters, where it could be left a row to itself. */}
-        <div className="head-end">
-          {!phone && clear}
-          {signedIn && (
-            <button
-              type="button" className="reset on eye" aria-pressed={route.mine === "hide"} aria-label="Hide visited"
-              data-tip={route.mine === "hide" ? "Show visited" : "Hide visited"} onClick={() => go({ mine: route.mine === "hide" ? "" : "hide" })}
+      <div className={above > 0 ? "fold folds on" : "fold folds"}>
+        <div>
+          <div className="head-top">
+            <Dropdown
+              label={`Ranking: ${sort.label}`} className="title ranks" menuClass="sorts tall"
+              button={<><h1>{sort.label}</h1><Icon name="down" size={20} /></>}
             >
-              <Icon name="eyeoff" size={17} />
-            </button>
-          )}
-          {(items.length > 0 || current) && !error && <Count n={total} />}
+              {() => SORTS.flatMap((s, i) => [
+                i === WHOLE_SORTS ? <span key="sep" className="dd-sep" /> : null,
+                <Option key={s.id} icon={s.icon} chosen={s.id === route.sort} onPick={() => go({ sort: s.id })} near={near({ sort: s.id })}>{s.label}</Option>,
+              ])}
+            </Dropdown>
+            {/* What acts on the whole list stands with its count, and not among the filters, where it could be left a row to itself. */}
+            <div className="head-end">
+              {!phone && clear}
+              {signedIn && (
+                <button
+                  type="button" className="reset on eye" aria-pressed={route.mine === "hide"} aria-label="Hide visited"
+                  data-tip={route.mine === "hide" ? "Show visited" : "Hide visited"} onClick={() => go({ mine: route.mine === "hide" ? "" : "hide" })}
+                >
+                  <Icon name="eyeoff" size={17} />
+                </button>
+              )}
+              {(items.length > 0 || current) && !error && <Count n={total} />}
+            </div>
+          </div>
+          <CuisineRail cuisines={facets?.cuisines ?? null} value={route.cuisine} onPick={(cuisine) => go({ cuisine })} near={(cuisine) => near({ cuisine })} />
         </div>
       </div>
-      <CuisineRail cuisines={facets?.cuisines ?? null} value={route.cuisine} onPick={(cuisine) => go({ cuisine })} near={(cuisine) => near({ cuisine })} />
       {/* A phone's title has no room beside it for a way to clear the filters. */}
       {phone && (
         <div className="narrows-h">
-          <button
-            type="button" className={held ? "narrows-b held" : "narrows-b"} aria-expanded={!shut} aria-controls="narrows"
-            aria-label={held ? "Filters, some are on" : "Filters"} onClick={() => setSettings({ filtersOpen: shut })}
-          >
-            <Icon name="downs" size={16} />
-          </button>
+          <Fold up to={above - 1} label={above === 2 ? "Hide the filters" : "Hide all but the restaurants"} />
+          <Fold to={above + 1} held={held} label={`${above === 1 ? "Show the filters" : "Show the search and cuisines"}${held ? ", some are on" : ""}`} />
           {clear}
         </div>
       )}
-      <div id="narrows" className={shut ? "fold narrows" : "fold narrows on"}>
+      <div className={above === 2 ? "fold folds on" : "fold folds"}>
         <div><Filters route={route} go={go} near={near} facets={facets} hoods={hoods} /></div>
       </div>
     </>
@@ -172,6 +174,20 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
         </Glide>
       )}
     </Pane>
+  );
+}
+
+/** One of the two arrows that show less or more over the restaurants. Where
+ *  there is no less or no more to show it makes way for the other. */
+function Fold({ up = false, to, held = false, label }: { up?: boolean; to: number; held?: boolean; label: string }) {
+  const none = to < 0 || to > 2;
+  return (
+    <button
+      type="button" className={["folder", up ? "up" : "", none ? "none" : "", held ? "held" : ""].filter(Boolean).join(" ")}
+      aria-label={label} disabled={none} onClick={() => setSettings({ above: to as Above })}
+    >
+      <Icon name="downs" size={16} />
+    </button>
   );
 }
 

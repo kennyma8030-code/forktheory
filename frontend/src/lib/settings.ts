@@ -10,6 +10,10 @@ import { DEFAULT_SORT, HOME_ROUTE, SORT_IDS, applyPatch, type Route, type SortId
 import { isOwnList } from "./mine.ts";
 import type { ThemeStore } from "./theme";
 
+/** Nothing but the restaurants; the search, the ranking's name and the
+ *  cuisines; or those and the filters. */
+export type Above = 0 | 1 | 2;
+
 export interface Settings {
   /** The city the site opens on. */
   homeCity: string;
@@ -25,12 +29,12 @@ export interface Settings {
   myRatingsOnMap: boolean;
   /** Whether snow falls behind the page (components/snow). */
   snow: boolean;
-  /** Whether the filters are unfolded on a phone, where they start folded away (components/city/ListPane.tsx). */
-  filtersOpen: boolean;
+  /** How much stands over the restaurants on a phone (components/city/ListPane.tsx). */
+  above: Above;
 }
 
 export const SETTINGS_KEY = "settings";
-export const DEFAULT_SETTINGS: Settings = { homeCity: HOME, sort: DEFAULT_SORT, price: "", needs: [], goods: [], hideVisited: false, myRatingsOnMap: false, snow: true, filtersOpen: false };
+export const DEFAULT_SETTINGS: Settings = { homeCity: HOME, sort: DEFAULT_SORT, price: "", needs: [], goods: [], hideVisited: false, myRatingsOnMap: false, snow: true, above: 1 };
 
 /** Those of `known` that `kept` names, in the order they are shown. */
 const among = <T,>(known: { k: T }[], kept: unknown): T[] => (Array.isArray(kept) ? known.flatMap(({ k }) => (kept.includes(k) ? [k] : [])) : []);
@@ -55,7 +59,7 @@ export function loadSettings(store: ThemeStore | null | undefined): Settings {
       myRatingsOnMap: k.myRatingsOnMap === true,
       // On until it is switched off, which settings kept before it was there never did.
       snow: k.snow !== false,
-      filtersOpen: k.filtersOpen === true,
+      above: ([0, 1, 2] as const).find((n) => n === k.above) ?? DEFAULT_SETTINGS.above,
     };
   } catch {
     return DEFAULT_SETTINGS;
