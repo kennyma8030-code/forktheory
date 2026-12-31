@@ -61,6 +61,7 @@
 .bar .score { text-align: right }
 .bar.nil .bar-l { color: var(--muted) }
 .told { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--rim); color: var(--ink-2); font-size: 14.5px; line-height: 23px; text-wrap: pretty; animation: rise .36s var(--out) }
+.told-by { margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 18px }
 .told-skel { display: grid; gap: 13px }
 .told-skel .skel { height: 10px }
 

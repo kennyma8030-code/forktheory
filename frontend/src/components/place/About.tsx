@@ -34,7 +34,12 @@ export function About({ item, detail, failed, onRetry, onTopic, onFind }: Props)
       <div className="bars">
         {ASPECTS.map(({ key, label }) => <Bar key={key} of={key} label={label} item={item} onPress={onTopic} />)}
       </div>
-      {detail?.place_summary?.text && <p className="told">{detail.place_summary.text}</p>}
+      {detail?.place_summary?.text && (
+        <div className="told">
+          <p>{detail.place_summary.text}</p>
+          <p className="told-by">AI summary of comments. May be inaccurate.</p>
+        </div>
+      )}
       {waiting ? (
         <div className="told told-skel" aria-busy="true">
           {[96, 100, 91, 97, 58].map((w) => <span key={w} className="skel" style={{ width: `${w}%` }} />)}
