@@ -93,9 +93,9 @@
   content: ""; position: absolute; z-index: -1; inset: -76px -96px; border-radius: 120px; background: var(--ground); filter: blur(32px); pointer-events: none;
 }
 .hero-title {
-  font-weight: 800; font-size: var(--t); line-height: .9; letter-spacing: -.04em;
+  font-weight: 700; font-size: var(--t); line-height: .9; letter-spacing: -.04em;
 }
-.hero-title span { color: var(--accent) }
+.hero-title .brand-2 { color: var(--accent) }
 .hero-tag { max-width: 480px; font-size: 20px; font-weight: 500; line-height: 1.35; color: var(--ink-2) }
 .hero-search { width: min(620px, 100%); min-height: 68px; margin-top: 10px; pointer-events: auto }
 

@@ -1,20 +1,42 @@
 import { BRAND } from "../brand";
 
-/** The name as it is drawn everywhere: "for", a k whose upright is a fork
- *  (handle at the foot, three tines where the ascender would be), then
- *  "theory" in the accent. The drawn k is a picture, so the letter itself is
- *  kept beside it for a screen reader and for copying. Sized in em and
- *  filled with the text's colour, so it follows whatever sets the type. */
+/* The f and the t of the typeface's own bold, 1000 units to an em and up
+   being minus, each with a fork's two tines: the f stands on them and the t
+   holds them up. Two and not three, which ran together at the size the name
+   is mostly read at. public/favicon.svg and public/pages.css have them too. */
+const F = [
+  "M99-245V-396H10V-493H100V-545Q100-609 121-644Q142-679 178-693Q213-707 254-707Q285-707 307-701Q330-696 351-686L311-591Q301-596 290-600Q279-603 268-603Q244-603 234-587Q224-571 224-544V-493H329V-396H224V-245Z",
+  "M56.5-38A38 38 0 0 0 132.5-38V-156A29 29 0 0 1 190.5-156V-38A38 38 0 0 0 266.5-38V-195C266.5-275.6 224-249.6 224-325H99C99-249.6 56.5-275.6 56.5-195Z",
+];
+const T = [
+  "M249 10Q209 10 175-5Q141-20 121-54Q100-88 100-145V-470H226V-179Q226-136 237-114Q249-92 283-92Q293-92 305-94Q318-96 333-100V-5Q312 3 291 6Q270 10 249 10ZM10-396V-493H333V-396Z",
+  "M58-669A38 38 0 0 1 134-669V-551A29 29 0 0 0 192-551V-669A38 38 0 0 1 268-669V-417H58Z",
+];
+const drawn = (paths: string[]) => paths.map((d) => <path key={d} d={d} />);
+
+/** The name as it is drawn everywhere, "fork" in the text's colour and
+ *  "theory" in the accent. The two drawn letters are pictures, so the word is
+ *  kept beside them for a screen reader. Sized in em, so it follows whatever
+ *  sets the type. */
 export function Brand() {
   return (
     <>
-      {BRAND.first.slice(0, -1)}
-      <svg className="fork-k" viewBox="0 0 76 100" aria-hidden="true">
-        <path d="M1 3a3 3 0 0 1 6 0V30h6V3a3 3 0 0 1 6 0V30h6V3a3 3 0 0 1 6 0V40c0 9-6 12-6 18V97a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3V58c0-6-6-9-6-18Z" />
-        <path d="M25 60L48 32H72L44 64L76 100H50L32 78L25 86Z" />
-      </svg>
-      <span className="sr">{BRAND.first.slice(-1)}</span>
-      <span>{BRAND.second}</span>
+      <span className="sr">{BRAND.first}{BRAND.second}</span>
+      <span aria-hidden="true">
+        <svg className="forked" viewBox="0 -720 348 740">{drawn(F)}</svg>{BRAND.first.slice(1)}
+        <span className="brand-2"><svg className="forked" viewBox="0 -720 360 740">{drawn(T)}</svg>{BRAND.second.slice(1)}</span>
+      </span>
     </>
+  );
+}
+
+/** The two letters alone, for where the name has no room, their bars run
+ *  together and each in its half of the name's colour. */
+export function Mark({ size }: { size: number }) {
+  return (
+    <svg className="mark" height={size} width={(size * 678) / 727} viewBox="0 -712 678 727" aria-hidden="true">
+      <g>{drawn(F)}<path d="M300-493H360V-396H300Z" /></g>
+      <g className="brand-2" transform="translate(339 0)">{drawn(T)}</g>
+    </svg>
   );
 }

@@ -2,6 +2,8 @@
    that they open for someone without the password while the site is closed
    (app/auth.py OPEN_PATHS lets these five files through, and the password
    page, which is written by app/routers/password.py and styled here too).
+   A browser keeps this file for an hour: a page that needs a newer one asks
+   for it by another number (pages.css?2).
    They cannot use the app's hashed files for the same reason, so the colours
    are written out again here from src/styles/tokens.css. */
 @font-face { font-family: "Hanken Grotesk"; src: url("/pages.woff2") format("woff2"); font-weight: 100 900; font-display: swap }
@@ -14,6 +16,10 @@ a:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; bo
 header { display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 0 10px 10px }
 .name { margin-right: auto; padding: 10px 0; font-size: 22px; font-weight: 700; letter-spacing: -.02em; text-decoration: none }
 .name span { color: var(--accent-text) }
+/* The drawn f and t (src/components/Brand.tsx), cut out of the text's colour. */
+.name i { display: inline-block; height: .74em; margin-right: -.02em; vertical-align: -.02em; background: currentColor; -webkit-mask: var(--letter) 0 0 / 100% 100% no-repeat; mask: var(--letter) 0 0 / 100% 100% no-repeat }
+.name .f { width: .348em; --letter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -720 348 740'%3E%3Cpath d='M99-245V-396H10V-493H100V-545Q100-609 121-644Q142-679 178-693Q213-707 254-707Q285-707 307-701Q330-696 351-686L311-591Q301-596 290-600Q279-603 268-603Q244-603 234-587Q224-571 224-544V-493H329V-396H224V-245Z'/%3E%3Cpath d='M56.5-38A38 38 0 0 0 132.5-38V-156A29 29 0 0 1 190.5-156V-38A38 38 0 0 0 266.5-38V-195C266.5-275.6 224-249.6 224-325H99C99-249.6 56.5-275.6 56.5-195Z'/%3E%3C/svg%3E") }
+.name .t { width: .36em; --letter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -720 360 740'%3E%3Cpath d='M249 10Q209 10 175-5Q141-20 121-54Q100-88 100-145V-470H226V-179Q226-136 237-114Q249-92 283-92Q293-92 305-94Q318-96 333-100V-5Q312 3 291 6Q270 10 249 10ZM10-396V-493H333V-396Z'/%3E%3Cpath d='M58-669A38 38 0 0 1 134-669V-551A29 29 0 0 0 192-551V-669A38 38 0 0 1 268-669V-417H58Z'/%3E%3C/svg%3E") }
 nav { display: flex; gap: 4px }
 nav a { display: flex; align-items: center; height: 44px; padding: 0 14px; border-radius: 12px; color: var(--ink-2); font-size: 15px; font-weight: 550; text-decoration: none; transition: background-color .2s, color .2s }
 nav a:hover, nav a[aria-current] { background: var(--nav); color: var(--ink) }

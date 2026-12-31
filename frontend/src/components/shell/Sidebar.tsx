@@ -5,7 +5,7 @@ import type { MineView } from "../../lib/mine";
 import type { Theme } from "../../lib/theme";
 import { formatRoute, applyPatch, type Route } from "../../state/route";
 import { signInHref, type Mine } from "../../state/mine";
-import { Brand } from "../Brand";
+import { Brand, Mark } from "../Brand";
 import { Icon } from "../Icon";
 import { ThemeButton } from "../ThemeButton";
 import { Dropdown, Option } from "../ui/Dropdown";
@@ -110,7 +110,7 @@ export function Sidebar(props: Props) {
       <div className="side-top">
         <a className="logo wordmark" href="/" aria-label="forktheory" onClick={(e) => follow(e, () => go({ screen: "home" }))}>
           <span className="logo-w"><Brand /></span>
-          <span className="logo-k" aria-hidden="true"><Icon name="fork" size={22} /></span>
+          <span className="logo-k"><Mark size={26} /></span>
         </a>
         <CityMenu route={route} go={go} cities={cities} cityName={cityName} />
       </div>
@@ -158,7 +158,7 @@ export function PhoneBars(props: Props) {
     <>
       <header className="top-bar">
         <span className="top-name">
-          <a className="logo wordmark" href="/" aria-label="forktheory" onClick={(e) => follow(e, () => go({ screen: "home" }))}><Brand /></a>
+          <a className="logo wordmark" href="/" aria-label="forktheory" onClick={(e) => follow(e, () => go({ screen: "home" }))}><Mark size={27} /></a>
           <CityMenu route={route} go={go} cities={cities} cityName={cityName} />
         </span>
         <span className="top-end">
