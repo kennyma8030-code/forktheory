@@ -2,33 +2,21 @@
    around it, and how it slides in, are shell/Shell.css's. */
 .place-in { position: absolute; inset: 0; display: flex; flex-direction: column }
 
-/* ---- The bar that stays: the next one, the reader's marks, the way out ---- */
+/* ---- The bar that stays: the way out, the reader's marks ---- */
 .place-bar { position: relative; flex-shrink: 0; height: 64px; padding: 0 calc(var(--edge) - 8px); display: flex; align-items: center }
-.place-nav { display: flex; gap: 2px }
-.place-nav.ends { margin-left: auto }
-.place-nav .saves { gap: 2px }
-.place-nav .save { width: 32px; height: 32px; opacity: 1 }
-.place-back { display: none }
+.place-bar .saves { margin-left: auto; gap: 2px }
+.place-bar .save { width: 32px; height: 32px; opacity: 1 }
+/* The arrow itself, not the round button around it, lines up with the text below. */
+.place-back { margin-left: -2px }
 /* Its name and score, once the head they are written in has scrolled away. */
-.bar-name { position: absolute; left: 50%; max-width: calc(100% - var(--edge) * 2 - 204px); display: flex; gap: 8px; font-size: 14.5px; font-weight: 600; line-height: 20px; opacity: 0; transform: translate(-50%, 8px); transition: opacity .2s, transform .3s var(--out); pointer-events: none }
+.bar-name { position: absolute; left: 50%; max-width: calc(100% - var(--edge) * 2 - 132px); display: flex; gap: 8px; font-size: 14.5px; font-weight: 600; line-height: 20px; opacity: 0; transform: translate(-50%, 8px); transition: opacity .2s, transform .3s var(--out); pointer-events: none }
 .bar-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .bar-name .score { line-height: inherit }
 .past .bar-name { opacity: 1; transform: translate(-50%, 0) }
 
-/* Over the list, closing it is going back: the way out is on the left and
-   says so, and the name takes the word's place when it is needed there. */
-.over .place-back {
-  height: 36px; margin-left: -3px; padding: 0 10px 0 4px; border: 0; border-radius: 10px; background: none; color: var(--ink-2);
-  display: inline-flex; align-items: center; gap: 4px; font-size: 14.5px; font-weight: 600; transition: background-color var(--move), color var(--move);
-}
-.over .place-back:hover { background: var(--wash); color: var(--ink) }
-.over .place-back span { transition: opacity .2s }
-.over .past .place-back span { opacity: 0 }
-.over .place-close { display: none }
-.over .stepper { order: 1; margin-left: auto }
-.over .ends { order: 2 }
-.over .stepper + .bar-name + .ends { margin-left: 2px }
-.over .bar-name { left: calc(var(--edge) + 17px); max-width: calc(100% - var(--edge) * 2 - 160px); transform: translateY(8px) }
+/* Over the list, where the panel can be a phone's width, the name starts
+   beside the arrow, which leaves it more room than the middle does. */
+.over .bar-name { left: calc(var(--edge) + 28px); max-width: calc(100% - var(--edge) * 2 - 94px); transform: translateY(8px) }
 .over .past .bar-name { transform: none }
 
 /* ---- What it is, and the tabs, which stay as the rest scrolls under them ---- */

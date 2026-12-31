@@ -425,17 +425,6 @@ export default function App() {
     // Back to the card it was opened from, for whoever is using the keyboard.
     if (was) requestAnimationFrame(() => document.querySelector<HTMLElement>(`.card[data-key="${CSS.escape(was)}"] .card-go`)?.focus({ preventScroll: true }));
   }, [go, route.place]);
-  // The list the restaurant was opened from, as the panel steps through it.
-  const order = useMemo(() => {
-    const all = asking ? askHits.map((p) => p.entity_key) : searching ? hits.map((i) => i.entity_key)
-      : ownList ? own.filter((p) => p.on_board).map((p) => p.entity_key) : ranking.items.map((i) => i.entity_key).filter((k) => !hidden.has(k));
-    return [...new Set(all)];
-  }, [asking, askHits, searching, hits, ownList, own, ranking.items, hidden]);
-  const step = useCallback((by: 1 | -1) => {
-    const at = key ? order.indexOf(key) : -1;
-    if (at >= 0) openPlace(order[(at + by + order.length) % order.length]);
-  }, [key, order, openPlace]);
-  const steps = key !== null && order.length > 1 && order.includes(key);
 
   // ---- The search bar, at the head of every page of a city ----
   const answerIs = !asking ? "none" : ask.waiting ? "waiting" : answered ? "answered" : "open";
@@ -534,7 +523,7 @@ export default function App() {
                 <PlacePanel
                   key={route.city}
                   entityKey={shownKey} item={shownItem} detail={detail.data} error={!shownItem ? lone.error : null} match={match}
-                  onStep={steps ? step : undefined} onClose={closePlace} onOpen={openPlace} onRetry={() => setTries((n) => n + 1)} dev={route.dev}
+                  onClose={closePlace} onOpen={openPlace} onRetry={() => setTries((n) => n + 1)} dev={route.dev}
                 />
               )}
             </section>

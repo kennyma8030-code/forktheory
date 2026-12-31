@@ -30,8 +30,6 @@ interface Props {
   onRetry?: () => void;
   /** The open restaurant as a search found it: the comments its count counted. */
   match: MatchView | null;
-  /** The next or the one before in the list it was opened from; absent where there is none. */
-  onStep?: (by: 1 | -1) => void;
   onClose: () => void;
   /** Opens another restaurant in its place. */
   onOpen: (key: string) => void;
@@ -46,11 +44,11 @@ const PAST = 56;
 
 /**
  * One restaurant, docked beside the list it was opened from. The bar along
- * its top stays: the way to the next one, the reader's marks, and the way
- * out. Which tab is open, and the order of the comments, are the panel's and
- * not the restaurant's, so that stepping down a list compares like with like.
+ * its top stays: the way out, and the reader's marks. Which tab is open, and
+ * the order of the comments, are the panel's and not the restaurant's, so
+ * that going from one to another compares like with like.
  */
-export function PlacePanel({ entityKey, item, detail, error, onRetry, match, onStep, onClose, onOpen, dev }: Props) {
+export function PlacePanel({ entityKey, item, detail, error, onRetry, match, onClose, onOpen, dev }: Props) {
   // Opened from a search it starts at the comments that search counted, until the reader chooses.
   const [chosen, setTab] = useState<Tab | null>(null);
   const [order, setOrder] = useState<OrderId>("top");
@@ -58,7 +56,7 @@ export function PlacePanel({ entityKey, item, detail, error, onRetry, match, onS
   useEffect(() => setPast(false), [entityKey]);
 
   // The keyboard and a screen reader start at the name, unless what they are
-  // on is in here already: the button that steps to the next one keeps them.
+  // on is in here already.
   const root = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const ready = item !== null;
@@ -73,18 +71,9 @@ export function PlacePanel({ entityKey, item, detail, error, onRetry, match, onS
   return (
     <div className={past ? "place-in past" : "place-in"} ref={root}>
       <div className="place-bar">
-        <button type="button" className="place-back" onClick={onClose}><Icon name="left" size={18} /><span>Back</span></button>
-        {onStep && (
-          <div className="place-nav stepper">
-            <button type="button" className="icon-btn sm" aria-label="Previous" data-tip="Previous" onClick={() => onStep(-1)}><Icon name="up" size={16} /></button>
-            <button type="button" className="icon-btn sm" aria-label="Next" data-tip="Next" onClick={() => onStep(1)}><Icon name="arrowdown" size={16} /></button>
-          </div>
-        )}
+        <button type="button" className="icon-btn place-back" aria-label="Close" data-tip="Close" onClick={onClose}><Icon name="left" size={18} /></button>
         {place && <span className="bar-name" aria-hidden="true"><span>{place.name}</span>{place.pct != null && <Score pct={place.pct} />}</span>}
-        <div className="place-nav ends">
-          {place && <Saves place={place} />}
-          <button type="button" className="icon-btn sm place-close" aria-label="Close" data-tip="Close" onClick={onClose}><Icon name="close" size={17} /></button>
-        </div>
+        {place && <Saves place={place} />}
       </div>
       {item && place ? (
         <Body

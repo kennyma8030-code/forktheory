@@ -2,7 +2,8 @@ import { useEffect, type MutableRefObject } from "react";
 import { calm } from "../lib/motion";
 
 /** Brings the open restaurant's card into sight in the list that `box`
- *  scrolls, when it was opened from the map or stepped to. */
+ *  scrolls, when it was opened from the map or from another
+ *  restaurant's panel. */
 export function useReveal(box: MutableRefObject<HTMLDivElement | null>, selected: string | null) {
   useEffect(() => {
     const el = selected && box.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(selected)}"]`);
