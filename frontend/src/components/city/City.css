@@ -54,13 +54,14 @@
 .tools .chip { padding: 0 14px }
 /* On a phone the bubbles fold away under a handle in the middle of the line
    above them, and the way to clear them stands at its end (ListPane.tsx). */
-.narrows-h { position: relative; height: 26px; margin: -6px 0 -2px; display: flex; align-items: center; justify-content: center }
-.narrows-b { position: relative; width: 60px; height: 26px; padding: 0; border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink); display: flex; align-items: center; justify-content: center; transition: background-color var(--move), color var(--move) }
+.narrows-h { position: relative; height: 20px; margin: -6px 0 -4px; display: flex; align-items: center; justify-content: center }
+.narrows-b { position: relative; width: 40px; height: 20px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; transition: color var(--move) }
+.narrows-b:hover { color: var(--ink) }
 /* A thumb needs more than the eye does. */
-.narrows-b::before { content: ""; position: absolute; inset: -6px -16px }
+.narrows-b::before { content: ""; position: absolute; inset: -8px -28px -2px }
 .narrows-b svg.i { transition: transform .36s var(--out) }
 .narrows-b[aria-expanded="true"] svg.i { transform: rotate(180deg) }
-.narrows-b.held { background: var(--accent-text); color: var(--sheet) }
+.narrows-b.held { color: var(--accent-text) }
 .narrows-h .reset { position: absolute; right: -8px }
 .phone .tools { margin-top: 6px }
 /* Open, a bubble's menu hangs out of it; while it is opening nothing may. */

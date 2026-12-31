@@ -131,7 +131,7 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
             type="button" className={held ? "narrows-b held" : "narrows-b"} aria-expanded={!shut} aria-controls="narrows"
             aria-label={held ? "Filters, some are on" : "Filters"} onClick={() => setSettings({ filtersOpen: shut })}
           >
-            <Icon name="downs" size={18} stroke={2.2} />
+            <Icon name="downs" size={16} />
           </button>
           {clear}
         </div>
