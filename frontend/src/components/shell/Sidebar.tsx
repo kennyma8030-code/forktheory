@@ -157,8 +157,10 @@ export function PhoneBars(props: Props) {
   return (
     <>
       <header className="top-bar">
-        <a className="logo wordmark" href="/" aria-label="forktheory" onClick={(e) => follow(e, () => go({ screen: "home" }))}><Brand /></a>
-        <CityMenu route={route} go={go} cities={cities} cityName={cityName} />
+        <span className="top-name">
+          <a className="logo wordmark" href="/" aria-label="forktheory" onClick={(e) => follow(e, () => go({ screen: "home" }))}><Brand /></a>
+          <CityMenu route={route} go={go} cities={cities} cityName={cityName} />
+        </span>
         <span className="top-end">
           <ThemeButton theme={theme} onFlip={onTheme} />
           <Me route={route} go={go} mine={mine} at={stops.at} />

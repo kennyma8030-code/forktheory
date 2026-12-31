@@ -47,22 +47,28 @@
 .kind-skel .skel { width: 34px; height: 34px; border-radius: 50% }
 
 .tools { margin-bottom: -8px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px }
-.tools > :not(.tools-end) { margin-bottom: 8px }
+.tools > * { margin-bottom: 8px }
 .tools .chip { max-width: 190px }
-.tools .bub { padding: 0 14px }
-/* The bubbles of a full row share what is left of it, so that every row ends
-   at the column's edge. A last row with room to spare keeps their own widths:
-   its end takes the rest. With little to spare that end falls to a line of no
-   height, and the row fills like the others. */
-.tools > .dd, .tools > .bub { flex-grow: 1 }
-.tools > .dd > .chip { width: 100% }
-.tools > .dd > .chip, .tools > .bub { justify-content: center }
-.tools-end { flex: 999 0 60px; height: 0 }
+/* The same room at either end of every bubble, so that only their words make
+   one wider than another. They do not stretch to fill a row. */
+.tools .chip { padding: 0 14px }
+/* On a phone the bubbles fold away under a row that says what they are, and
+   that has the way to clear them (ListPane.tsx). */
+.narrows-h { height: 32px; margin: -8px -8px -4px -10px; display: flex; align-items: center; justify-content: space-between }
+.narrows-h .pick { height: 32px; padding: 0 8px 0 10px; font-size: 14px }
+.narrows-h .pick svg.i { transition: transform .24s var(--out) }
+.narrows-h .pick[aria-expanded="true"] { background: none; color: var(--ink-2) }
+.narrows-h .pick[aria-expanded="true"] svg.i { transform: rotate(180deg) }
+.narrows-h .pick.held, .narrows-h .pick.held svg.i { color: var(--accent-text) }
+.phone .tools { margin-top: 6px }
+/* Open, a bubble's menu hangs out of it; while it is opening nothing may. */
+.narrows.on > div { overflow: visible; animation: narrows-open .36s }
+@keyframes narrows-open { from, 99% { overflow: hidden } }
 .prices.dd-menu { min-width: 120px }
 /* On a phone the bar along the foot is the end of the room there is. */
 .phone .tools .dd-menu .dd-list { max-height: max(150px, calc(var(--sheet-h) - 330px)) }
 .dd-group { display: flex; flex-direction: column; gap: 2px }
-.told-chip { padding-right: 12px; animation: rise .28s var(--out) }
+.told-chip { animation: rise .28s var(--out) }
 .reset { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; opacity: 0; transform: scale(.6); pointer-events: none; transition: opacity var(--move), transform .3s var(--spring), background-color var(--move), color var(--move) }
 .reset.on { opacity: 1; transform: none; pointer-events: auto }
 .eye[aria-pressed="true"], .eye[aria-pressed="true"]:hover { background: var(--ink); color: var(--sheet) }

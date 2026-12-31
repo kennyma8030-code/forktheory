@@ -24,7 +24,7 @@ test("nothing kept, or storage that throws, is the defaults", () => {
 
 test("what is saved is what the next load reads, and a bad value is only its own default", () => {
   const store = memory();
-  const mine = { homeCity: "austinfood", sort: "gems" as const, price: "$$" as const, needs: ["food" as const, "wait" as const], goods: ["date" as const], hideVisited: true, myRatingsOnMap: true, snow: false };
+  const mine = { homeCity: "austinfood", sort: "gems" as const, price: "$$" as const, needs: ["food" as const, "wait" as const], goods: ["date" as const], hideVisited: true, myRatingsOnMap: true, snow: false, filtersOpen: true };
   saveSettings(store, mine);
   assert.deepEqual(loadSettings(store), mine);
   store.setItem(SETTINGS_KEY, JSON.stringify({ ...mine, sort: "trending", hideVisited: "yes" }));

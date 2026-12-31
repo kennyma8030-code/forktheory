@@ -3,9 +3,11 @@ import type { Facets, HoodGroup, LedgerItem } from "../../api/types";
 import type { Ranking } from "../../hooks/useRanking";
 import { useNear } from "../../hooks/useAhead";
 import { useReveal } from "../../hooks/useReveal";
+import { useViewport } from "../../hooks/useViewport";
 import { cuisineKind } from "../../lib/cuisine";
 import { SORTS, WHOLE_SORTS, shareOf, sortOf } from "../../lib/sorts";
 import { filterCount, type Route } from "../../state/route";
+import { setSettings, useSettings } from "../../state/settings";
 import { Icon } from "../Icon";
 import { Count } from "../ui/Count";
 import { Dropdown, Option } from "../ui/Dropdown";
@@ -80,6 +82,20 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
   const near = useNear(route);
 
   const filtered = filterCount(route) > 0;
+  // The bubbles take half of a phone's list, so there they start folded away
+  // and stay as the reader leaves them. The word over them is coloured while one of them is on out of sight.
+  const { phone } = useViewport();
+  const { filtersOpen } = useSettings();
+  const shut = phone && !filtersOpen;
+  const held = shut && filterCount({ ...route, cuisine: "" }) > 0;
+  const clear = (
+    <button
+      type="button" className={filtered ? "reset on" : "reset"} aria-label="Clear filters" data-tip="Clear filters" tabIndex={filtered ? 0 : -1}
+      onClick={() => go(NOTHING)}
+    >
+      <Icon name="close" size={15} />
+    </button>
+  );
   const head = (
     <>
       <div className="head-top">
@@ -94,12 +110,7 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
         </Dropdown>
         {/* What acts on the whole list stands with its count, and not among the filters, where it could be left a row to itself. */}
         <div className="head-end">
-          <button
-            type="button" className={filtered ? "reset on" : "reset"} aria-label="Clear filters" data-tip="Clear filters" tabIndex={filtered ? 0 : -1}
-            onClick={() => go(NOTHING)}
-          >
-            <Icon name="close" size={15} />
-          </button>
+          {!phone && clear}
           {signedIn && (
             <button
               type="button" className="reset on eye" aria-pressed={route.mine === "hide"} aria-label="Hide visited"
@@ -112,7 +123,21 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
         </div>
       </div>
       <CuisineRail cuisines={facets?.cuisines ?? null} value={route.cuisine} onPick={(cuisine) => go({ cuisine })} near={(cuisine) => near({ cuisine })} />
-      <Filters route={route} go={go} near={near} facets={facets} hoods={hoods} />
+      {/* A phone's title has no room beside it for a way to clear the filters. */}
+      {phone && (
+        <div className="narrows-h">
+          <button
+            type="button" className={held ? "pick held" : "pick"} aria-expanded={!shut} aria-controls="narrows"
+            aria-label={held ? "Filters, some are on" : undefined} onClick={() => setSettings({ filtersOpen: shut })}
+          >
+            Filters<Icon name="down" size={14} />
+          </button>
+          {clear}
+        </div>
+      )}
+      <div id="narrows" className={shut ? "fold narrows" : "fold narrows on"}>
+        <div><Filters route={route} go={go} near={near} facets={facets} hoods={hoods} /></div>
+      </div>
     </>
   );
 

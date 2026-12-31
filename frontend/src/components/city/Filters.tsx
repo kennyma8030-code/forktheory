@@ -67,7 +67,6 @@ export function Filters({ route, go, facets, hoods, near }: Props) {
       {/* A link can still name a topic or a complaint. It is said, so that it can be taken off. */}
       {route.topic && <Told label={route.topic} onDrop={() => go({ topic: "" })} />}
       {route.flaws.map((f) => <Told key={f} label={flawLabel(f)} onDrop={() => go({ flaws: route.flaws.filter((x) => x !== f) })} />)}
-      <span className="tools-end" aria-hidden="true" />
     </div>
   );
 }

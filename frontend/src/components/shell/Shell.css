@@ -38,7 +38,8 @@
 
 /* ---- The side bar: one grid for every row, an icon's column then the word ---- */
 .side { position: absolute; inset: 0 auto 0 0; z-index: 5; width: var(--side-w); padding: 0 12px 14px; display: flex; flex-direction: column }
-.side-top { flex-shrink: 0; height: 78px; padding: 14px 0 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 4px }
+/* The name and the city stand on one line, though one is set larger. */
+.side-top { flex-shrink: 0; height: 78px; padding: 33px 0 0 12px; display: flex; align-items: baseline; justify-content: space-between; gap: 4px }
 .logo { color: var(--ink); font-size: 20px; line-height: 1; text-decoration: none }
 .logo:hover { color: var(--ink) }
 .logo-k { display: none; color: var(--accent-text) }
@@ -74,7 +75,7 @@
 
 /* Only the icons, where the words would take the map's room. */
 .icons .side { padding: 0 10px 14px }
-.icons .side-top { height: auto; padding: 22px 0 12px; flex-direction: column; gap: 12px }
+.icons .side-top { height: auto; padding: 22px 0 12px; flex-direction: column; align-items: center; gap: 12px }
 .icons .logo-w { display: none }
 .icons .logo-k { display: block }
 .icons .side-top .dd { max-width: 48px }
@@ -113,6 +114,7 @@
 /* ---- A phone: one panel at a time, the list a sheet over the map ---- */
 .phone.shell { --edge: 18px }
 .top-bar { position: absolute; inset: 0 0 auto; z-index: 9; height: 56px; padding: 0 10px 0 18px; background: var(--ground); display: flex; align-items: center; gap: 6px }
+.top-name { min-width: 0; display: flex; align-items: baseline; gap: 6px }
 .top-end { margin-left: auto; display: flex; align-items: center }
 .top-end .me { height: 36px; padding: 0 4px }
 .top-end .nav-w { display: none }
