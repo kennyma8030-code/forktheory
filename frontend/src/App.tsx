@@ -268,7 +268,7 @@ export default function App() {
   useSheet(col, view.phone && !tall && !onProfile, rest, stops, setRest);
   // The search bar folds away with the rest of what stands over a phone's
   // ranking (city/ListPane.tsx), but it is all there is of a sheet that is down.
-  const bare = view.phone && listing && !finding && !peek && settings.above === 0;
+  const bare = view.phone && listing && !finding && !peek && settings.bare;
   const frameOf = useCallback((open: boolean): Edges => mapFrame(view.width, view.height, peek, open), [view.width, view.height, peek]);
 
   const scope: Scope = useMemo(() => {

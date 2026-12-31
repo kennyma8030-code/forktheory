@@ -52,21 +52,18 @@
 /* The same room at either end of every bubble, so that only their words make
    one wider than another. They do not stretch to fill a row. */
 .tools .chip { padding: 0 14px }
-/* What stands over a phone's restaurants folds away a part at a time, by two
-   small arrows in the middle; the way to clear the filters is at the end of
-   their row (ListPane.tsx). */
-.narrows-h { position: relative; height: 20px; margin: -6px 0 -4px; display: flex; align-items: center; justify-content: center; transition: margin .36s var(--out) }
-/* With nothing over them they stand clear of the sheet's handle. */
-.folds:not(.on) + .narrows-h { margin-top: 6px }
-.folder { position: relative; width: 44px; height: 20px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; transition: color var(--move), width .36s var(--out), opacity .24s, visibility 0s }
+/* What stands over a phone's restaurants folds away by a small arrow in the
+   middle, between it and them; the way to clear the filters is at the end of
+   its row (ListPane.tsx). */
+.narrows-h { position: relative; height: 20px; margin: 6px 0 -4px; display: flex; align-items: center; justify-content: center }
+.folder { position: relative; width: 44px; height: 20px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; transition: color var(--move) }
 .folder:hover { color: var(--ink) }
 /* A thumb needs more than the eye does. */
-.folder::before { content: ""; position: absolute; inset: -8px 0 -2px }
-.folder.up svg.i { transform: rotate(180deg) }
+.folder::before { content: ""; position: absolute; inset: 0 -24px -8px }
+.folder svg.i { transition: transform .36s var(--out) }
+.folder[aria-expanded="true"] svg.i { transform: rotate(180deg) }
 .folder.held { color: var(--accent-text) }
-.folder.none { width: 0; opacity: 0; visibility: hidden; transition: width .36s var(--out), opacity .16s, visibility 0s .36s }
 .narrows-h .reset { position: absolute; right: -8px }
-.phone .tools { margin-top: 6px }
 /* Folding, it is cut off below and not at the sides, where the cuisines run on
    to the edge. Open, a menu may hang out of it. */
 .folds > div { min-width: 0; overflow: visible clip }

@@ -7,7 +7,6 @@ import { useViewport } from "../../hooks/useViewport";
 import { cuisineKind } from "../../lib/cuisine";
 import { SORTS, WHOLE_SORTS, shareOf, sortOf } from "../../lib/sorts";
 import { filterCount, type Route } from "../../state/route";
-import type { Above } from "../../lib/settings";
 import { setSettings, useSettings } from "../../state/settings";
 import { Icon } from "../Icon";
 import { Count } from "../ui/Count";
@@ -83,14 +82,13 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
   const near = useNear(route);
 
   const filtered = filterCount(route) > 0;
-  // All that stands over the restaurants would leave a phone no room for them,
-  // so there it folds away a part at a time and stays as the reader leaves
-  // it: first the bubbles, then the rest and the search bar with it (App.tsx).
+  // All that stands over the restaurants leaves a phone little room for them,
+  // so there it folds away, the search bar with it (App.tsx), and stays as the
+  // reader leaves it.
   const { phone } = useViewport();
-  const kept = useSettings().above;
-  const above = phone ? kept : 2;
-  // Something is on that is folded out of sight.
-  const held = filterCount(above > 0 ? { ...route, cuisine: "" } : route) > 0;
+  const { bare } = useSettings();
+  const shut = phone && bare;
+  const held = shut && filtered;
   const clear = (
     <button
       type="button" className={filtered ? "reset on" : "reset"} aria-label="Clear filters" data-tip="Clear filters" tabIndex={filtered ? 0 : -1}
@@ -101,7 +99,7 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
   );
   const head = (
     <>
-      <div className={above > 0 ? "fold folds on" : "fold folds"}>
+      <div id="over" className={shut ? "fold folds" : "fold folds on"}>
         <div>
           <div className="head-top">
             <Dropdown
@@ -128,19 +126,21 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
             </div>
           </div>
           <CuisineRail cuisines={facets?.cuisines ?? null} value={route.cuisine} onPick={(cuisine) => go({ cuisine })} near={(cuisine) => near({ cuisine })} />
+          <Filters route={route} go={go} near={near} facets={facets} hoods={hoods} />
         </div>
       </div>
       {/* A phone's title has no room beside it for a way to clear the filters. */}
       {phone && (
         <div className="narrows-h">
-          <Fold up to={above - 1} label={above === 2 ? "Hide the filters" : "Hide all but the restaurants"} />
-          <Fold to={above + 1} held={held} label={`${above === 1 ? "Show the filters" : "Show the search and cuisines"}${held ? ", some are on" : ""}`} />
+          <button
+            type="button" className={held ? "folder held" : "folder"} aria-expanded={!shut} aria-controls="over"
+            aria-label={`Search, cuisines and filters${held ? ", some are on" : ""}`} onClick={() => setSettings({ bare: !shut })}
+          >
+            <Icon name="downs" size={16} />
+          </button>
           {clear}
         </div>
       )}
-      <div className={above === 2 ? "fold folds on" : "fold folds"}>
-        <div><Filters route={route} go={go} near={near} facets={facets} hoods={hoods} /></div>
-      </div>
     </>
   );
 
@@ -174,20 +174,6 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
         </Glide>
       )}
     </Pane>
-  );
-}
-
-/** One of the two arrows that show less or more over the restaurants. Where
- *  there is no less or no more to show it makes way for the other. */
-function Fold({ up = false, to, held = false, label }: { up?: boolean; to: number; held?: boolean; label: string }) {
-  const none = to < 0 || to > 2;
-  return (
-    <button
-      type="button" className={["folder", up ? "up" : "", none ? "none" : "", held ? "held" : ""].filter(Boolean).join(" ")}
-      aria-label={label} disabled={none} onClick={() => setSettings({ above: to as Above })}
-    >
-      <Icon name="downs" size={16} />
-    </button>
   );
 }
 
