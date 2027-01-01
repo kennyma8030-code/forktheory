@@ -52,10 +52,12 @@
 -- short name given to the only licence that contains it ("coda" is a brewery, not Coda Coffee;
 -- "charleys" the hamburger stand in Lemon Grove, not the cheesesteak chain; "prohibition" the bar
 -- downtown, not the brewery in Vista), or two names one letter or one word apart ("fox john" and
--- "fox on john", "yiannis" in Lakewood and "yannis" in Greenwood Village; "katsu" is also typed
--- for Sushi Katsu, not only Katsu Ramen). They keep their own row, but for "empire" and "empire
--- shawarma", which people type for Shawarma Empire on Lawrence and for the Empire Shawarma on Bloor:
--- those two are pinned and hidden. tests/test_city_merges.py lists all of them.
+-- "fox on john", "yiannis" in Lakewood and "yannis" in Greenwood Village). Most keep their own row.
+-- Five do not, because more than one in ten of the people who type them, and more than one person,
+-- mean a second place: "empire" and "empire shawarma" (Shawarma Empire on Lawrence, Empire Shawarma
+-- on Bloor), "lambo" (the lamb shop near Finch, Lambo's Deli), "katsu" (Katsu Ramen, Sushi Katsu)
+-- and "rockies" (Rocky's burgers, Rockie's frozen yogurt). Those are pinned and hidden.
+-- tests/test_city_merges.py lists all of them.
 
 begin;
 
@@ -2951,6 +2953,7 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodToronto', 'johnnys', 'johnnys', 'review 2026-12: ambiguous, pinned to itself'),
   ('FoodToronto', 'jules', 'jules', 'review 2026-12: ambiguous, pinned to itself'),
   ('FoodToronto', 'kings', 'kings', 'review 2026-12: ambiguous, pinned to itself'),
+  ('FoodToronto', 'lambo', 'lambo', 'review 2026-12: ambiguous, pinned to itself'),
   ('FoodToronto', 'library', 'library', 'review 2026-12: ambiguous, pinned to itself'),
   ('FoodToronto', 'one', 'one', 'review 2026-12: ambiguous, pinned to itself'),
   ('FoodToronto', 'peters', 'peters', 'review 2026-12: ambiguous, pinned to itself'),
@@ -3126,6 +3129,7 @@ insert into excluded_entities (subreddit, entity_key, note) values
   ('FoodToronto', 'johnnys', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('FoodToronto', 'jules', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('FoodToronto', 'kings', 'ambiguous: several restaurants share this name (review 2026-12)'),
+  ('FoodToronto', 'lambo', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('FoodToronto', 'library', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('FoodToronto', 'one', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('FoodToronto', 'peters', 'ambiguous: several restaurants share this name (review 2026-12)'),
@@ -5876,6 +5880,7 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('denverfood', 'billys', 'billys', 'review 2026-12: ambiguous, pinned to itself'),
   ('denverfood', 'carmines', 'carmines', 'review 2026-12: ambiguous, pinned to itself'),
   ('denverfood', 'crave', 'crave', 'review 2026-12: ambiguous, pinned to itself'),
+  ('denverfood', 'katsu', 'katsu', 'review 2026-12: ambiguous, pinned to itself'),
   ('denverfood', 'marcos', 'marcos', 'review 2026-12: ambiguous, pinned to itself'),
   ('denverfood', 'moes', 'moes', 'review 2026-12: ambiguous, pinned to itself'),
   ('denverfood', 'monarch', 'monarch', 'review 2026-12: ambiguous, pinned to itself'),
@@ -5994,6 +5999,7 @@ insert into excluded_entities (subreddit, entity_key, note) values
   ('denverfood', 'billys', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('denverfood', 'carmines', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('denverfood', 'crave', 'ambiguous: several restaurants share this name (review 2026-12)'),
+  ('denverfood', 'katsu', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('denverfood', 'marcos', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('denverfood', 'moes', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('denverfood', 'monarch', 'ambiguous: several restaurants share this name (review 2026-12)'),
@@ -8520,6 +8526,7 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodSanDiego', 'brothers', 'brothers', 'review 2026-12: ambiguous, pinned to itself'),
   ('FoodSanDiego', 'dukes', 'dukes', 'review 2026-12: ambiguous, pinned to itself'),
   ('FoodSanDiego', 'phatties', 'phatties', 'review 2026-12: ambiguous, pinned to itself'),
+  ('FoodSanDiego', 'rockies', 'rockies', 'review 2026-12: ambiguous, pinned to itself'),
   ('FoodSanDiego', 'rose', 'rose', 'review 2026-12: ambiguous, pinned to itself')
 on conflict (subreddit, entity_key) do update
   set resolved_key = excluded.resolved_key, note = excluded.note, created_at = now();
@@ -8701,6 +8708,7 @@ insert into excluded_entities (subreddit, entity_key, note) values
   ('FoodSanDiego', 'brothers', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('FoodSanDiego', 'dukes', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('FoodSanDiego', 'phatties', 'ambiguous: several restaurants share this name (review 2026-12)'),
+  ('FoodSanDiego', 'rockies', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('FoodSanDiego', 'rose', 'ambiguous: several restaurants share this name (review 2026-12)')
 on conflict (subreddit, entity_key) do update set note = excluded.note, created_at = now();
 

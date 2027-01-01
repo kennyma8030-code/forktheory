@@ -149,12 +149,16 @@ class Migration(PgCase):
         sql = read(CHICAGO)
         undo = "\n".join(re.findall(r"^--   ( *(?:delete|update|set|from|where|\().*)$", sql, re.M))
         was = set(re.findall(r"\('([^']*)', '([^']*)', '([^']*)'\)", undo))
-        self.assertEqual({r[0] for r in was}, {"georges", "4 seasons", "cleos southern cuisine"})
+        self.assertEqual({r[0] for r in was}, {"georges", "4 seasons", "cleos southern cuisine",
+                                                "cleos bronzeville flagship", "cleos lakeview", "cleos the loop"})
         self.put([("chicagofood", *r) for r in was])
         before = self.rows()
         self.run_sql(sql)
         self.run_sql(sql)
-        self.assertEqual({r[1] for r in self.rows() if r[1] == r[2]}, {r[0] for r in was})
+        kitchen = "cleos southern cuisine"
+        self.assertEqual({r[1]: r[2] for r in self.rows()},
+                         {"georges": "georges", "4 seasons": "4 seasons", kitchen: kitchen,
+                          "cleos bronzeville flagship": kitchen, "cleos lakeview": kitchen, "cleos the loop": kitchen})
         self.assertEqual(self.hidden("chicagofood"), {"georges", "4 seasons"})
         self.run_sql(undo)
         self.assertEqual((self.rows(), self.hidden("chicagofood")), (before, set()))

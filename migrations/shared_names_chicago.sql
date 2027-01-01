@@ -1,6 +1,6 @@
--- Three merges of November that are live in r/chicagofood and wrong, found on 2026-12-31 while
--- carrying the map pins of merged names over: each of the three names has a licence of its own at
--- another address, and its comments were read one person at a time.
+-- Six merges of November that are live in r/chicagofood and wrong, found on 2026-12-31 while
+-- carrying the map pins of merged names over: the names have licences of their own at other
+-- addresses. The comments of each were read one person at a time.
 --
 --   "georges" went to George's Deep Dish on Clark Street. Of the 175 people who typed it about 38,
 --   more than one in five, mean another George's: the gyros at 34th and Halsted, the hot dogs in
@@ -9,7 +9,9 @@
 --   "4 seasons" went to Four Seasons Dumpling in Bridgeport. 8 of its 15 people mean the pho place
 --   at 48th and Ashland. Pinned to itself and hidden.
 --   "cleos southern cuisine" went to Cleo's, the bar on Chicago Avenue. All 7 people mean the
---   Southern kitchen. It gets its own row back.
+--   Southern kitchen, which has three locations. It gets its own row back, and "cleos bronzeville
+--   flagship", "cleos lakeview" and "cleos the loop", those three locations, go with it. "cleos" alone
+--   is typed for both, about half and half, and is left as it is until that is decided.
 --
 -- After it: refresh, then rebuild Chicago's similar restaurants (similar.py --city chicagofood --write).
 -- The summaries of the two places keep a few words about the others in the longer text, which the site
@@ -22,7 +24,10 @@
 --      set resolved_key = w.to_key, note = w.note, created_at = now()
 --     from (values ('georges', 'georges deep dish', 'review 2026-11c: Edgewater deep dish pizza'),
 --                  ('4 seasons', 'four seasons dumpling', 'review 2026-11c: bridgeport dumpling place'),
---                  ('cleos southern cuisine', 'cleos', 'review 2026-11c: full name')) w (key, to_key, note)
+--                  ('cleos southern cuisine', 'cleos', 'review 2026-11c: full name'),
+--                  ('cleos bronzeville flagship', 'cleos', 'review 2026-11c: location of same restaurant'),
+--                  ('cleos lakeview', 'cleos', 'review 2026-11c: location of same restaurant'),
+--                  ('cleos the loop', 'cleos', 'review 2026-11c: location of same restaurant')) w (key, to_key, note)
 --    where o.subreddit = 'chicagofood' and o.entity_key = w.key and o.note like 'review 2026-12c:%';
 
 begin;
@@ -30,7 +35,10 @@ begin;
 insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('chicagofood', 'georges', 'georges', 'review 2026-12c: ambiguous, pinned to itself'),
   ('chicagofood', '4 seasons', '4 seasons', 'review 2026-12c: ambiguous, pinned to itself'),
-  ('chicagofood', 'cleos southern cuisine', 'cleos southern cuisine', 'review 2026-12c: not the bar on Chicago Avenue')
+  ('chicagofood', 'cleos southern cuisine', 'cleos southern cuisine', 'review 2026-12c: not the bar on Chicago Avenue'),
+  ('chicagofood', 'cleos bronzeville flagship', 'cleos southern cuisine', 'review 2026-12c: a location of Cleo''s Southern Cuisine'),
+  ('chicagofood', 'cleos lakeview', 'cleos southern cuisine', 'review 2026-12c: a location of Cleo''s Southern Cuisine'),
+  ('chicagofood', 'cleos the loop', 'cleos southern cuisine', 'review 2026-12c: a location of Cleo''s Southern Cuisine')
 on conflict (subreddit, entity_key) do update
   set resolved_key = excluded.resolved_key, note = excluded.note, created_at = now();
 

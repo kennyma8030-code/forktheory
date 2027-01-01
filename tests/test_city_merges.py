@@ -68,16 +68,18 @@ class Written(unittest.TestCase):
 
     def test_a_short_or_near_name_of_another_place_keeps_its_own_row(self):
         # Taken out on 2026-12-31: each had been given to a place whose name only looks like it.
-        for sub, keys in {"FoodToronto": ("lambo", "tia flor", "tobys good eats", "fox john"),
-                          "denverfood": ("coda", "la familia", "odyssey", "yiannis", "del friscos", "katsu"),
-                          "FoodSanDiego": ("charleys", "prohibition", "rockies", "rolandos", "pit stop")}.items():
+        for sub, keys in {"FoodToronto": ("tia flor", "tobys good eats", "fox john"),
+                          "denverfood": ("coda", "la familia", "odyssey", "yiannis", "del friscos"),
+                          "FoodSanDiego": ("charleys", "prohibition", "rolandos", "pit stop")}.items():
             for key in keys:
                 with self.subTest(sub=sub, key=key):
                     self.assertNotIn((sub, key), self.to)
-        # Typed for a shop on Lawrence and for another on Bloor.
-        for key in ("empire", "empire shawarma"):
-            self.assertEqual(self.to["FoodToronto", key], key)
-            self.assertTrue(self.out["FoodToronto", key].startswith("ambiguous:"))
+        # And these are typed for two places, so they are on no board.
+        for sub, key in (("FoodToronto", "empire"), ("FoodToronto", "empire shawarma"), ("FoodToronto", "lambo"),
+                         ("denverfood", "katsu"), ("FoodSanDiego", "rockies")):
+            with self.subTest(sub=sub, key=key):
+                self.assertEqual(self.to[sub, key], key)
+                self.assertTrue(self.out[sub, key].startswith("ambiguous:"))
         # Their other spellings went with them.
         self.assertEqual(self.to["FoodToronto", "fox johns"], "fox john")
         self.assertEqual(self.to["denverfood", "yannis gyros"], "yiannis")
