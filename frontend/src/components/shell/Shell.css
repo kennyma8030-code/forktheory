@@ -54,7 +54,7 @@
 .side { position: absolute; inset: 0 auto 0 0; z-index: 5; width: var(--side-w); padding: 0 12px 14px; display: flex; flex-direction: column }
 /* The name's middle is level with that of the search bar beside it. */
 .side-top { flex-shrink: 0; height: 78px; padding: 14px 0 0 12px; display: flex; align-items: center }
-.logo { color: var(--ink); font-size: 23px; line-height: 1; text-decoration: none }
+.logo { color: var(--ink); font-size: 20px; line-height: 1; text-decoration: none }
 .logo:hover { color: var(--ink) }
 .logo-k { display: none }
 .city-b { max-width: 100%; height: 32px; padding: 0 7px; border: 0; border-radius: 10px; background: none; color: var(--ink-2); display: inline-flex; align-items: center; gap: 3px; font-size: 13px; letter-spacing: -.01em; font-weight: 600; white-space: nowrap; transition: background-color var(--move), color var(--move) }
@@ -63,7 +63,7 @@
 .city-b svg.i { color: var(--muted) }
 /* lib/layout.ts WIDE: a big screen is sat further from. */
 @media (min-width: 1700px) {
-  .logo { font-size: 32px }
+  .logo { font-size: 26px }
 }
 .navs { position: relative; min-height: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; overflow: hidden auto; scrollbar-width: none }
 .navs::-webkit-scrollbar { display: none }

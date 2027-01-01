@@ -42,7 +42,7 @@ test("a restaurant stands beside the list where there is room, and over it where
 });
 
 test("the side bar keeps its words until the window is narrow", () => {
-  assert.deepEqual([cityLayout(ICONS_ONLY).icons, cityLayout(ICONS_ONLY).side], [false, 200]);
+  assert.deepEqual([cityLayout(ICONS_ONLY).icons, cityLayout(ICONS_ONLY).side], [false, 176]);
   assert.deepEqual([cityLayout(ICONS_ONLY - 1).icons, cityLayout(ICONS_ONLY - 1).side], [true, 68]);
 });
 

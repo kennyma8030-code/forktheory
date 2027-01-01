@@ -55,7 +55,7 @@ export function cityLayout(width: number, shut = false): CityLayout {
   }
   const icons = width < ICONS_ONLY;
   // From 1381 on the list is wide enough for its filters to stand in two rows.
-  const [side, list, place, edge] = width >= WIDE ? [240, 520, 440, 24] : width > 1380 ? [200, 504, 400, 22] : icons ? [68, 412, 368, 18] : [200, 424, 368, 18];
+  const [side, list, place, edge] = width >= WIDE ? [196, 520, 440, 24] : width > 1380 ? [176, 504, 400, 22] : icons ? [68, 412, 368, 18] : [176, 424, 368, 18];
   const listEnd = shut ? side : side + list, mapLeft = shut ? side : listEnd + GAP;
   const over = width - MARGIN - (mapLeft + place + GAP) < MAP_LEAST;
   return { phone: false, icons, side, list, place, edge, over, listEnd, placeLeft: over ? side : mapLeft, mapLeft, mapLeftOpen: over ? mapLeft : mapLeft + place + GAP };
