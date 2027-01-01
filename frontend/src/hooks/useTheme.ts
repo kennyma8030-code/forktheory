@@ -49,7 +49,7 @@ export function useTheme(): ThemeState {
   const [choice, setChoice] = useState<ThemeChoice>(() => loadTheme(browserStore()));
   const [light, setLight] = useState(deviceLight);
   const theme = themeOf(choice, light);
-  // Only a choice is kept: a first visit's night is the default, not a
+  // Only a choice is kept: a first visit's following the device is the default, not a
   // choice, and writing it would pin the reader to it if the default ever changed.
   const chosen = useRef(false);
   useLayoutEffect(() => {

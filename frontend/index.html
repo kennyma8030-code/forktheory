@@ -11,13 +11,11 @@
       // because no stylesheet has loaded yet to read them from; once one
       // has, lib/theme.ts reads them from styles/tokens.css instead.
       (function () {
-        var theme = "night";
-        try {
-          var kept = localStorage.getItem("theme");
-          if (kept === "day" || kept === "night") theme = kept;
-          // "system" follows the device (lib/theme.ts themeOf).
-          if (kept === "system" && matchMedia("(prefers-color-scheme: light)").matches) theme = "day";
-        } catch (e) {}
+        var kept = null;
+        try { kept = localStorage.getItem("theme"); } catch (e) {}
+        // Without a choice of night or day it follows the device (lib/theme.ts
+        // loadTheme and themeOf).
+        var theme = kept === "day" || (kept !== "night" && matchMedia("(prefers-color-scheme: light)").matches) ? "day" : "night";
         document.documentElement.setAttribute("data-theme", theme);
         document.querySelector('meta[name="theme-color"]').setAttribute("content", theme === "day" ? "#F2EFE9" : "#282624");
       })();
@@ -26,7 +24,7 @@
       /* The loading screen, drawn before any script has downloaded. Its two
          colours are each theme's --ground and --ink (src/styles/tokens.css),
          written out for the same reason as the script above, and chosen by
-         the data-theme that script has already set. Night is the default. */
+         the data-theme that script has already set. Night is what is drawn without it. */
       #loading {
         --bg: #282624;
         --fg: #E6E4DE;

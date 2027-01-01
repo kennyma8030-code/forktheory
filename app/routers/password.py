@@ -37,10 +37,9 @@ PAGE = """<!doctype html>
 <title>forktheory</title>
 <link rel="stylesheet" href="/pages.css?2">
 <script>
-try {{
-  var kept = localStorage.getItem("theme");
-  if (kept === "day" || (kept === "system" && matchMedia("(prefers-color-scheme: light)").matches)) document.documentElement.dataset.theme = "day";
-}} catch (e) {{}}
+var kept = null;
+try {{ kept = localStorage.getItem("theme"); }} catch (e) {{}}
+if (kept === "day" || (kept !== "night" && matchMedia("(prefers-color-scheme: light)").matches)) document.documentElement.dataset.theme = "day";
 </script>
 </head>
 <body>

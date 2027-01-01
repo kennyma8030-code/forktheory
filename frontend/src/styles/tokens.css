@@ -7,8 +7,8 @@
      --ground  what everything lies on      --sheet  every panel, one colour
      --card    a thing on a panel           --pick   whatever is open or chosen
    Both themes sit on <html> itself, so every var() below resolves against the
-   theme that is set there. Night is the default: with no attribute (a script
-   that has not run yet) the page is night, never half of each. A part of the
+   theme that is set there. With no attribute (a script that has not run yet)
+   the page is night, never half of each. A part of the
    page can be put in either palette whatever the page is in, by .as-night or
    .as-day: the pictures the theme is chosen by are (profile/ThemePick.tsx).
    Only the tokens of these two blocks turn there, not the ones made from them

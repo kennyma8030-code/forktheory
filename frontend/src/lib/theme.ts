@@ -1,7 +1,7 @@
 // Night or day: which palette the whole app, map included, is drawn in.
 // The choice is the reader's and outlives a reload, so it is kept in the
-// browser's storage; a browser that will not keep it (a private window,
-// blocked storage) gets night every time rather than an error. Pure apart
+// browser's storage. Until there is one the app follows the device, as it does
+// in a browser that will not keep it (a private window, blocked storage). Pure apart
 // from the storage it is handed, so it can be tested (frontend/tests).
 
 export type Theme = "night" | "day";
@@ -11,7 +11,7 @@ export type ThemeChoice = Theme | "system";
 export const THEME_CHOICES: ThemeChoice[] = ["night", "day", "system"];
 
 export const THEME_KEY = "theme";
-export const DEFAULT_THEME: Theme = "night";
+export const DEFAULT_THEME: ThemeChoice = "system";
 
 /** The part of Storage this reads and writes, so a test can hand it a Map. */
 export interface ThemeStore {
@@ -19,8 +19,8 @@ export interface ThemeStore {
   setItem(key: string, value: string): void;
 }
 
-/** The choice kept in `store`, or night when there is none, it is not one
- *  of the three, or the store cannot be read at all. */
+/** The choice kept in `store`, or the device's when there is none, it is
+ *  not one of the three, or the store cannot be read at all. */
 export function loadTheme(store: ThemeStore | null | undefined): ThemeChoice {
   try {
     const kept = store?.getItem(THEME_KEY);
