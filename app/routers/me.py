@@ -16,7 +16,7 @@ from typing import Annotated, Optional
 import psycopg2.errors
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 
-from .. import auth, geo, mine, queries
+from .. import auth, collection_store, geo, mine, queries
 from ..city import Sub
 from ..db import fetch_all, get_conn
 from ..models import Account, Me, MyPlace, MyPlaceIn, MyRatings
@@ -173,13 +173,15 @@ def unkeep(entity_key: EntityKey, email: Keeper, sub: Sub, conn=Depends(get_conn
 def export(email: Keeper, response: Response, conn=Depends(get_conn)):
     private(response)
     since, rows = mine.export(conn, email)
-    return {"email": email, "since": since, "places": rows}
+    return {"email": email, "since": since, "places": rows,
+            "collections": collection_store.export(conn, email)}
 
 
 @router.delete("", status_code=204, dependencies=[Depends(own_page)],
                summary="Delete my account and everything kept for it")
 def forget(email: Keeper, conn=Depends(get_conn)):
-    """Deletes the person's row and every place with it, and signs them out.
+    """Deletes the person's row with every place and collection, whose links
+    stop working, and signs them out.
     On a closed site they keep the access the password gave them, and can
     sign in again, to an account with nothing in it."""
     with writing():

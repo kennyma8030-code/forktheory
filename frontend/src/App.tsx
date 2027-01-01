@@ -2,7 +2,7 @@
 import "./styles/parts";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api } from "./api/client";
-import type { LedgerItem, MyPlace, SearchItem } from "./api/types";
+import type { CollectionPlace, LedgerItem, MyPlace, SearchItem } from "./api/types";
 import type { MatchView } from "./components/place/Comments";
 import { BRAND_NAME } from "./brand";
 import { ListPane } from "./components/city/ListPane";
@@ -47,6 +47,7 @@ import { calm } from "./lib/motion";
 import { later } from "./lib/later";
 import type { MapControls, MapPin, MapTarget } from "./map/MapView";
 import { setCurrentCity } from "./state/city";
+import { useCollection } from "./state/collections";
 import { readAgain, useMine } from "./state/mine";
 import { formatRoute, type Route } from "./state/route";
 import { useSettings } from "./state/settings";
@@ -56,6 +57,8 @@ import "./components/shell/Shell.css";
 const PLACE_ZOOM = 15.2;
 /** The closest the list's pins are ever framed. */
 const LIST_MAX_ZOOM = 13.5;
+/** And a collection's, which is often a few doors of one neighborhood. */
+const COLLECTION_MAX_ZOOM = 15.5;
 const NOT_HOLDING: Holding = { leaving: null, held: null };
 /** How long a panel takes to leave (--slow, styles/tokens.css). */
 const LEAVE_MS = 460;
@@ -69,6 +72,8 @@ const MapView = later(() => import("./map/MapView").then((m) => m.default));
 const PlacePanel = later(() => import("./components/place/PlacePanel").then((m) => m.PlacePanel));
 const AskPane = later(() => import("./components/ask/AskPane").then((m) => m.AskPane));
 const Profile = later(() => import("./components/profile/Profile").then((m) => m.Profile));
+const Gallery = later(() => import("./components/collections/Gallery").then((m) => m.Gallery));
+const One = later(() => import("./components/collections/One").then((m) => m.One));
 const Snow = later(() => import("./components/snow/Snow").then((m) => m.default), { quiet: true });
 
 /** Fetches the parts `route` opens on, without waiting for the first draw to
@@ -78,9 +83,10 @@ export function readParts(route: Route): void {
   if (route.screen === "profile") void Profile.read();
   if (route.place) void PlacePanel.read();
   if (route.page === "ask") void AskPane.read();
+  if (route.page === "collections") void (route.collection ? One : Gallery).read();
 }
 /** And the others, before anyone opens them (hooks/useAhead.ts). */
-const readRest = () => [PlacePanel, AskPane, Profile].forEach((part) => void part.read());
+const readRest = () => [PlacePanel, AskPane, Profile, Gallery, One].forEach((part) => void part.read());
 const NO_PINS: MapPin[] = [];
 /** What a pin says a place is: its food's picture, and the word for it. */
 const facts = (cuisine: string | null | undefined) => ({ icon: cuisineKind(cuisine), cuisine: cuisine ? cuisineLabel(cuisine) : null });
@@ -88,10 +94,11 @@ const facts = (cuisine: string | null | undefined) => ({ icon: cuisineKind(cuisi
 const rowFacts = (i: LedgerItem) => ({ ...facts(i.cuisine), area: i.neighborhood ?? i.borough, price: i.price_tier });
 const NO_DOTS: { lat: number; lng: number }[] = [];
 const NO_PLACES: MyPlace[] = [];
+const NO_COLLECTED: CollectionPlace[] = [];
 const PROFILE_TITLES = { account: "Account", visited: "Visited", wishlist: "Wishlist", preferences: "Preferences", settings: "Settings", about: "About" } as const;
 
 /** What a move changes when it leads to another list than the one on screen. */
-const LISTS = ["screen", "city", "q", "page", "ask", "mine"] as const;
+const LISTS = ["screen", "city", "q", "page", "ask", "collection", "mine"] as const;
 /** A sheet that was down comes up, and one that is up stays where it is. */
 const raised = (rest: Rest): Rest => (rest === "peek" ? "half" : rest);
 
@@ -154,6 +161,17 @@ export default function App() {
   const own = useMemo(() => (ownList ? myPlaces.filter((p) => p.status === mineView) : NO_PLACES), [ownList, myPlaces, mineView]);
   const hidden = useMemo(() => hiddenKeys(mineView, myPlaces), [mineView, myPlaces]);
   const listing = inCity && !route.q && !route.page && !ownList;
+  // The reader's collections are a page of their own, with no map. One of
+  // them stands where the ranking would, and the map pins it whole.
+  const gallery = inCity && route.page === "collections" && !route.collection;
+  const opened = useCollection(inCity ? route.collection : "");
+  const collected = opened.c?.places ?? NO_COLLECTED;
+  // Its restaurants are one city's: a link that names another, or a first
+  // restaurant added from another, moves the page there.
+  const itsCity = opened.c?.subreddit;
+  useEffect(() => {
+    if (itsCity && itsCity !== routeNow.current.city) go({ city: itsCity, collection: routeNow.current.collection, place: routeNow.current.place });
+  }, [itsCity, go]);
   // ---- The area of the map the list is kept to, once the reader has moved
   // the map and asked for it (lib/zone.ts). `offered` is where they have
   // moved to, until they do. Both belong to one visit of one city's list:
@@ -263,10 +281,11 @@ export default function App() {
   // An answer, and the search bar's rows over a phone's keys, want its whole height.
   const [finding, setFinding] = useState(false);
   const tall = view.phone && (asking || finding);
+  const full = onProfile || gallery;
   const stops = useMemo(() => sheetStops(view.height), [view.height]);
   const sheet = tall ? view.height - TOPBAR - FOOT : stops[rest];
   const col = useRef<HTMLElement>(null);
-  useSheet(col, view.phone && !tall && !onProfile, rest, stops, setRest);
+  useSheet(col, view.phone && !tall && !full, rest, stops, setRest);
   // The search bar folds away with the rest of what stands over a phone's
   // ranking (city/ListPane.tsx), but it is all there is of a sheet that is down.
   const bare = view.phone && listing && !finding && !peek && settings.bare;
@@ -297,7 +316,7 @@ export default function App() {
     [inCity, pointedRow, scored],
   );
   const pins: MapPin[] = useMemo(() => {
-    if (!inCity) return NO_PINS;
+    if (!inCity || gallery) return NO_PINS;
     // A row's own words, for a pin whose row has been read.
     const said = (i: LedgerItem, rank: number) => {
       const p = shareOf(i, scored);
@@ -309,8 +328,8 @@ export default function App() {
     const out: MapPin[] = asking
       // An answer's places, unnumbered: it ranks nothing.
       ? askHits.map((p) => ({ key: p.entity_key, rank: null, name: p.name, lat: p.location.lat, lng: p.location.lng, label: p.name, pct: scoreOf(p.entity_key), ...facts(p.cuisine) }))
-      : ownList
-      ? own.flatMap((p, n) => (p.location && p.on_board
+      : ownList || route.collection
+      ? (ownList ? own : collected).flatMap((p, n) => (p.location && p.on_board
         ? [{ key: p.entity_key, rank: n + 1, name: p.name, lat: p.location.lat, lng: p.location.lng, label: `${n + 1}. ${p.name}`, pct: p.pct, ...facts(p.cuisine) }]
         : []))
       : searching
@@ -347,7 +366,7 @@ export default function App() {
       const level = mine.byKey.get(p.key)?.ratings.overall;
       return level == null ? p : { ...p, level, word: levelLabel(level) ?? undefined, label: `${p.label}, you said ${levelLabel(level)}` };
     });
-  }, [inCity, onProfile, names, cities.data, asking, askHits, ownList, own, listing, hidden, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, item, settings.myRatingsOnMap, mine.byKey, mine.city, route.city, scored]);
+  }, [inCity, onProfile, names, cities.data, asking, askHits, ownList, own, gallery, route.collection, collected, listing, hidden, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, item, settings.myRatingsOnMap, mine.byKey, mine.city, route.city, scored]);
 
   const dots = useMemo(
     () => (key && detail.data?.locations && detail.data.locations.length > 1 ? detail.data.locations.slice(1) : NO_DOTS),
@@ -362,13 +381,13 @@ export default function App() {
   // zone is measured against (`base` below), so the zone's line is the view
   // the map actually fits.
   const frame = useMemo(() => {
-    const framed: { entity_key: string; location?: { lat: number; lng: number } | null }[] = asking ? askHits : searching ? hits : ownList ? own : ranking.lead;
+    const framed: { entity_key: string; location?: { lat: number; lng: number } | null }[] = asking ? askHits : searching ? hits : ownList ? own : route.collection ? collected : ranking.lead;
     const bounds = pinBounds(framed.flatMap((i) => (i.location ? [i.location] : [])), !listing);
-    const view: DefaultView = bounds ? { bounds, maxZoom: LIST_MAX_ZOOM } : cityView(route.city);
+    const view: DefaultView = bounds ? { bounds, maxZoom: route.collection ? COLLECTION_MAX_ZOOM : LIST_MAX_ZOOM } : cityView(route.city);
     // The way back to the whole city frames the list again though it has not
     // changed, so how often it has been asked for is part of the name.
     return { view, id: `${again}|` + (bounds ? `list|${route.city}|${framed.map((i) => i.entity_key).join("\n")}` : `city|${route.city}`) };
-  }, [again, asking, askHits, searching, hits, ownList, own, listing, ranking.lead, route.city]);
+  }, [again, asking, askHits, searching, hits, ownList, own, route.collection, collected, listing, ranking.lead, route.city]);
   // Whether the reader's camera stands for the list's view (lib/zone.ts adopt).
   holding.current = adopt(holding.current, {
     city: route.city, zone: zone !== null, areaRows: ranking.areaRows, current: ranking.current, frameId: frame.id, placeOpen: key !== null,
@@ -377,7 +396,7 @@ export default function App() {
 
   const target: MapTarget = useMemo(() => {
     // Behind the reader's own page the map waits where it was.
-    if (!inCity) return { id: "profile", still: true };
+    if (!inCity || gallery) return { id: "profile", still: true };
     if (key) {
       // From its pin where its row has yet to be fetched, so that a press on
       // the map moves it at once.
@@ -391,7 +410,7 @@ export default function App() {
     if (cam.kind === "zone") return { id: cam.id, center: cam.center, zoom: cam.zoom };
     if (cam.kind === "still") return { id: cam.id, still: true };
     return { id: frame.id, ...frame.view };
-  }, [inCity, pins, key, item, route.city, zone, ranking.areaRows, ranking.error, frame, held]);
+  }, [inCity, gallery, pins, key, item, route.city, zone, ranking.areaRows, ranking.error, frame, held]);
 
   const padding: Edges = useMemo(() => mapPadding(view.width, frameOf(key !== null && !view.phone)), [view.phone, view.width, key, frameOf]);
   // What of the map the frame hides: the area a reader asks for is only the
@@ -471,9 +490,9 @@ export default function App() {
 
   useEffect(() => {
     const here = [inCity && item && key ? item.name : null, inCity ? scope.name : null].filter(Boolean).join(", ");
-    const title = onProfile ? PROFILE_TITLES[route.profile] : here;
+    const title = onProfile ? PROFILE_TITLES[route.profile] : gallery ? "Collections" : !key && opened.c ? opened.c.name || "Collection" : here;
     document.title = title ? `${title} | ${BRAND_NAME}` : BRAND_NAME;
-  }, [inCity, onProfile, route.profile, item, key, scope.name]);
+  }, [inCity, onProfile, route.profile, gallery, opened.c, item, key, scope.name]);
 
   const controls = useRef<MapControls | null>(null);
   // The city's averages, as --avg-overall, --avg-taste and so on: what the
@@ -496,7 +515,7 @@ export default function App() {
 
   return (
     <>
-      <div className={["map-stage", view.phone ? "" : "framed", onProfile ? "away" : ""].filter(Boolean).join(" ")} style={mapWidths}>
+      <div className={["map-stage", view.phone ? "" : "framed", full ? "away" : ""].filter(Boolean).join(" ")} style={mapWidths}>
         <MapView
           controls={controls} target={target} padding={padding} pins={pins} extra={pointedPin} dots={dots} hot={hot} selected={key} live={inCity}
           thin={listing} theme={theme} cover={cover} onLook={listing && !key ? onLook : undefined}
@@ -510,21 +529,25 @@ export default function App() {
         {view.phone ? <PhoneBars {...bars} /> : <Sidebar {...bars} />}
         {onProfile ? (
           <main className="full"><Profile cities={cities.data} onCities={cities.error ? cities.retry : undefined} page={route.profile} city={route.city} go={go} themeChoice={themeChoice} onThemeChoice={chooseTheme} /></main>
+        ) : gallery ? (
+          <main className="full"><Gallery cities={cities.data} city={route.city} go={go} /></main>
         ) : (
           <>
             <main ref={col} className={["col", tall ? "tall" : peek && view.phone ? "peek" : "", finding ? "finding" : ""].filter(Boolean).join(" ")} aria-label={scope.name}>
               {view.phone && !tall && (
                 <Grab rest={rest} onRest={setRest} />
               )}
-              <div className={bare ? "fold folds bar-fold" : "fold folds bar-fold on"}>
+              {!route.collection && <div className={bare ? "fold folds bar-fold" : "fold folds bar-fold on"}>
                 <div>
                   <SearchBar
                     key={`bar|${route.city}`} scope={scope} query={searching ? route.q : ""} answer={answerIs} open={finding} onOpenChange={setFinding}
                     onPlace={toPlace} onSearch={toSearch} onAsk={askOn ? askHere : undefined} onPast={toPast} onFollow={ask.follow} onStop={ask.stop} onLeave={leave}
                   />
                 </div>
-              </div>
-              {asking ? (
+              </div>}
+              {route.collection ? (
+                <One key={route.collection} opened={opened} cities={cities.data} city={route.city} go={go} onTyping={() => setRest("full")} {...pane} />
+              ) : asking ? (
                 <AskPane
                   scope={scope} ask={ask} enabled={askOn} dev={route.dev} onPlaces={() => go({ q: route.ask, place: null })}
                   placeHref={(place) => formatRoute({ ...route, place }) || "/"} {...pane}

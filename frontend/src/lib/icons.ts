@@ -2,6 +2,8 @@
 // weight. Kept apart from the component so that code outside React (the map's
 // markers) can draw one too.
 export const ICONS = {
+  stack: "<path d=\"M12 3l9 5-9 5-9-5z\"/><path d=\"M3 12.5l9 5 9-5\"/><path d=\"M3 17l9 5 9-5\"/>",
+  copy: "<rect x=\"8.5\" y=\"8.5\" width=\"11.5\" height=\"11.5\" rx=\"2.6\"/><path d=\"M15.5 8.5V6.6A2.6 2.6 0 0 0 12.9 4H6.6A2.6 2.6 0 0 0 4 6.6v6.3a2.6 2.6 0 0 0 2.6 2.6h1.9\"/>",
   search: "<circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M21 21l-4.3-4.3\"/>",
   down: "<path d=\"M6 9l6 6 6-6\"/>",
   downs: "<path d=\"M6 5.5l6 6 6-6M6 12.5l6 6 6-6\"/>",

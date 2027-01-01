@@ -881,6 +881,50 @@ class MyPlace(BaseModel):
     updated_at: datetime
 
 
+class CollectionPlaceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entity_key: str = Field(min_length=1, max_length=200)
+    # Why it is there, or what to order. Read by whoever has the link.
+    note: str = Field("", max_length=200)
+
+
+class CollectionIn(BaseModel):
+    """A collection as its owner wants it. It replaces what was there."""
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field("", max_length=60)
+    about: str = Field("", max_length=200)
+    places: list[CollectionPlaceIn] = Field(default_factory=list, max_length=200)
+
+
+class CollectionPlace(BaseModel):
+    """A restaurant in a collection, with what the board says of it now.
+    `entity_key` and `on_board` are as in MyPlace."""
+    entity_key: str
+    name: str
+    cuisine: Optional[str] = None
+    neighborhood: Optional[str] = None
+    location: Optional[Location] = None
+    pct: Optional[int] = None
+    on_board: bool
+    note: str
+
+
+class Collection(BaseModel):
+    """Restaurants somebody put together. Says nothing of who: a link is
+    passed on further than its owner meant, and their address is all the site
+    knows them by. `own` and `saved` are about whoever is asking."""
+    id: str
+    subreddit: str
+    name: str
+    about: str
+    places: list[CollectionPlace]
+    own: bool
+    saved: bool
+    created_at: datetime
+
+
 class Me(BaseModel):
     """Who the page is talking to. `sign_in` is whether this site has
     sign-in at all; without it nothing can be kept and the page says nothing

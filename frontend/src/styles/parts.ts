@@ -6,6 +6,7 @@ import "../components/ask/Ask.css";
 import "../components/ui/RatePop.css";
 import "../components/place/Place.css";
 import "../components/profile/Profile.css";
+import "../components/collections/Collections.css";
 import "../components/search/SearchBar.css";
 import "../components/search/SearchPane.css";
 import "../map/map.css";

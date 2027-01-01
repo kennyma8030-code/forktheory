@@ -548,6 +548,39 @@ export interface MyPlace extends MyPlaceIn {
   updated_at: string;
 }
 
+/** A restaurant in a collection. `on_board` is as in MyPlace. */
+export interface CollectionPlace {
+  entity_key: string;
+  name: string;
+  cuisine: string | null;
+  neighborhood: string | null;
+  location: { lat: number; lng: number } | null;
+  pct: number | null;
+  on_board: boolean;
+  /** The owner's word on why it is there, for whoever has the link. */
+  note: string;
+}
+
+/** What a collection is, as its owner sends it. */
+export interface CollectionIn {
+  name: string;
+  about: string;
+  places: { entity_key: string; note: string }[];
+}
+
+/** Restaurants somebody put together. Its id is its link. */
+export interface Collection {
+  id: string;
+  subreddit: string;
+  name: string;
+  about: string;
+  places: CollectionPlace[];
+  /** Whether it is the reader's, and whether they saved somebody else's. */
+  own: boolean;
+  saved: boolean;
+  created_at: string;
+}
+
 /** What the account page shows beyond the address. */
 export interface Account {
   /** When the reader first kept a place; null while they keep nothing. */

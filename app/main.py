@@ -34,7 +34,7 @@ from . import auth, lists, memory, ratelimit, ready, searchpack
 from .db import PoolTimeout, close_pool, open_pool
 from .pages import Pages
 from .routers import auth as auth_routes
-from .routers import admin, extraction, feed, ledger, me, password, public, restaurants, search
+from .routers import admin, collections, extraction, feed, ledger, me, password, public, restaurants, search
 from .routers import ask as ask_routes
 from .wire import Wire
 
@@ -187,6 +187,7 @@ app.include_router(ask_routes.router)
 app.include_router(extraction.router)
 app.include_router(restaurants.router)
 app.include_router(me.router)
+app.include_router(collections.router)
 app.include_router(admin.router)
 
 # Registered LAST and at the root, so it only catches paths no API route

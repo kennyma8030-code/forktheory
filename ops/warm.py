@@ -27,7 +27,8 @@ import db
 # through extraction_state once, and a gigabyte and a half of it here would
 # push out what the pages need.
 SKIP = ("comment_embeddings", "extraction_state", "thread_embeddings", "extract_chunks", "extract_batches",
-        "rss_comments", "rss_threads", "search_log", "users", "user_places")
+        "rss_comments", "rss_threads", "search_log", "users", "user_places",
+        "collections", "collection_places", "collection_saves")
 STEP = 4096      # blocks of 8 kB
 
 PARTS = """

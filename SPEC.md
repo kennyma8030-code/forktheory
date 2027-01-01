@@ -1304,8 +1304,8 @@ believes is closed.
 
 A signed-in reader can mark a place **been** or **want to go**, date the
 visit, and rate it (`app/mine.py`, `app/routers/me.py`, `users` and
-`user_places` in `schema.sql`). Ratings only, no text: nothing here needs
-moderating.
+`user_places` in `schema.sql`). Nobody else ever reads it, so nothing here
+needs moderating.
 
 - **It is theirs alone.** Nothing a reader keeps is shown to anyone else or
   reaches a score. No view in `scoring.sql` reads these tables and none may:
@@ -1360,6 +1360,37 @@ moderating.
   deletion at its foot.
 - **Not built:** recommendations from what a reader keeps (issue tracked
   separately), reviews, photos, shared or public lists, corrections.
+
+---
+
+## Decided — collections
+
+A signed-in reader can put restaurants of one city together under a name,
+with a word on each, and send the result to somebody
+(`app/collection_store.py`, `app/routers/collections.py`, `collections`,
+`collection_places` and `collection_saves` in `schema.sql`).
+
+- **The id is the link.** 22 random characters, made by the page. Whoever has
+  it can read the collection without signing in, so sharing is copying a link
+  and there is no state to turn on or off. Deleting the collection ends the
+  link. Undoing the deletion sends the same id again, and the link works as
+  it did, except that people who had saved it have to save it again.
+- **Nobody is told whose it is.** The site knows a person by their address
+  and nothing else, so an answer says only whether the collection is the
+  asker's own.
+- **The words in one can be read by others,** unlike a visit's note. They are
+  plain text, one line each, 60 characters for a name and 200 for the rest.
+  There is no list of everyone's collections and no way to search them, which
+  is what lets this ship without moderation.
+- **Saved whole.** `PUT /api/me/collections/{id}` replaces the collection,
+  its restaurants in order, and answers with what the board knows of each.
+  Sending it twice makes one. Only the row's owner can, which the statement
+  that writes it checks.
+- **Raw, and resolved on every read,** as `user_places` is. Neither reaches a
+  score. A person is forgotten once they keep no place, no collection and
+  nobody else's either (`mine.forget_if_empty`).
+- **The tables come with the poller's boot.** Until then the page has no
+  collections and says it cannot save any.
 
 ---
 

@@ -1,9 +1,10 @@
 """The places a signed-in person keeps: been to, want to go, and what they
 made of each.
 
-These are the only rows the web app writes about a reader (schema.sql, users
-and user_places). They are raw, like mentions: nothing rebuilds them, and
-nothing derived is stored beside them. They never reach a score. A person's
+These and their collections (app/collection_store.py) are the only rows the
+web app writes about a reader (schema.sql, users and user_places). They are
+raw, like mentions: nothing rebuilds them, and nothing derived is stored
+beside them. They never reach a score. A person's
 rating is shown to that person, next to what the subreddit says, and to
 nobody else.
 
@@ -72,6 +73,29 @@ def _note_column(conn):
     return "p.note" if note_ready(conn) else "null::text as note"
 
 
+def person(conn, email):
+    """The person's row, made on the first thing they keep and not when they
+    sign in: someone who only reads leaves nothing behind."""
+    return fetch_value(conn, """
+        insert into users (email) values (%s)
+        on conflict (email) do update set email = excluded.email
+        returning id
+    """, (email,))
+
+
+def forget_if_empty(conn, uid):
+    """Forget a person who keeps nothing any more. A collection counts as
+    something kept, or letting go of a last place would take every collection
+    with it. Asked of the catalog each time and never from a cache, because a
+    wrong answer here deletes what nothing can rebuild."""
+    kept = ["user_places"]
+    if fetch_value(conn, "select to_regclass('collection_saves') is not null"):
+        kept += ["collections", "collection_saves"]
+    nothing = " and ".join(f"not exists (select 1 from {t} k where k.user_id = u.id)" for t in kept)
+    with conn.cursor() as cur:
+        cur.execute(f"delete from users u where u.id = %s and {nothing}", (uid,))
+
+
 def user_id(conn, email):
     return fetch_value(conn, "select id from users where email = %s", (email,))
 
@@ -98,10 +122,8 @@ def places(conn, email, sub):
 def save(conn, email, sub, entity_key, name, status, visited_on, ratings, note=None):
     """Keep one place as given, replacing whatever was kept for it.
 
-    The person's row is made here, on their first save, and not when they
-    sign in: someone who only reads leaves nothing behind. Rows kept under a
-    spelling that has since been merged into this place are dropped in the
-    same transaction, so the place has one row again.
+    Rows kept under a spelling that has since been merged into this place are
+    dropped in the same transaction, so the place has one row again.
 
     A database without the note column (note_ready) keeps everything else,
     and refuses a note (NoNotes) rather than drop what someone wrote.
@@ -111,11 +133,7 @@ def save(conn, email, sub, entity_key, name, status, visited_on, ratings, note=N
     if note is not None and not notes:
         raise NoNotes()
     with transaction(conn):
-        uid = fetch_value(conn, """
-            insert into users (email) values (%s)
-            on conflict (email) do update set email = excluded.email
-            returning id
-        """, (email,))
+        uid = person(conn, email)
         kept = fetch_value(conn, """
             select count(*) from user_places
             where user_id = %s and not (subreddit = %s and entity_key = %s)
@@ -156,22 +174,20 @@ def remove(conn, email, sub, entity_key):
                 where p.user_id = %s and p.subreddit = %s and {_RESOLVED} = %s
             """, (uid, sub, entity_key))
             gone = cur.rowcount
-            cur.execute("""
-                delete from users u
-                where u.id = %s and not exists (select 1 from user_places p where p.user_id = u.id)
-            """, (uid,))
+        forget_if_empty(conn, uid)
     return gone > 0
 
 
 def forget(conn, email):
-    """Delete the person and, through the foreign key, every place they kept."""
+    """Delete the person and, through the foreign keys, every place they kept
+    and every collection they made."""
     with conn.cursor() as cur:
         cur.execute("delete from users where email = %s", (email,))
         return cur.rowcount > 0
 
 
 def since(conn, email):
-    """When the person first kept a place, which is when their row was made.
+    """When the person first kept something, which is when their row was made.
     None for someone who keeps nothing: they have no row."""
     return fetch_value(conn, "select created_at from users where email = %s", (email,))
 

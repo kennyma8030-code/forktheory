@@ -1,0 +1,138 @@
+/* Collections: all of them on a page of their own (Gallery.tsx), and one in
+   the ranking's column (One.tsx). Both start from the restaurant's card
+   (city/City.css). */
+
+/* Every collection, on the restaurant's card. */
+.gal { max-width: 1240px; margin: 0 auto; padding: 28px 40px 56px }
+.gal-h { position: relative; z-index: 6; min-height: 44px; margin-bottom: 22px; display: flex; align-items: center; justify-content: space-between; gap: 16px }
+.gal-h h1 { font-size: 32px; line-height: 40px }
+.gal-f { flex: 0 1 440px; min-width: 0; height: 44px; margin-left: auto; gap: 10px; padding: 0 4px 0 14px }
+.gal-f input { font-size: 15.5px }
+.gal-f .icon-btn { flex-shrink: 0; animation: rise .2s var(--out) }
+.gal .empty { animation: rise .28s var(--out) }
+.gal .empty .btn { margin-top: 14px }
+.gal-l { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 34px 16px; padding-bottom: 16px }
+.coll { min-width: 0; display: flex; flex-direction: column }
+/* Cards in a row end together, their feet on one line. */
+.coll .card-foot { margin-top: auto }
+.coll .why { margin-bottom: 10px }
+/* Sharing is a word and an icon, in the colour of the buttons beside it. */
+.share { position: relative; z-index: 3; padding: 0 10px; border: 0; border-radius: var(--r-pill); background: none; color: var(--muted); font-weight: 600; white-space: nowrap; transition: color var(--move), background-color var(--move) }
+.share:hover { color: var(--ink) }
+.coll-w { height: 36px; margin: 0 -12px 0 auto; font-size: inherit; font-weight: 500 }
+.stack:hover .coll-w:not(:hover) { color: var(--ink-2) }
+.says { display: flex; align-items: center; gap: 6px; animation: rise .22s var(--out) }
+.coll-d { margin: 6px 0 10px; padding: 0; list-style: none }
+.coll-d li { height: 27px; color: var(--ink-2); display: flex; align-items: center; justify-content: space-between; gap: 14px; font-size: 14.5px; font-weight: 500 }
+.coll-d li > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.coll-d .score { font-size: 14.5px }
+/* The fourth, which shows that there are more than three. */
+.coll-d .fade { height: 24px; margin-bottom: -10px; -webkit-mask: linear-gradient(#000 -10%, transparent 92%); mask: linear-gradient(#000 -10%, transparent 92%) }
+
+/* The name, set apart by a line of its own in place of the foot's. */
+.coll .card-head { padding-bottom: 9px; border-bottom: 1px solid var(--rim-2) }
+.coll .name { flex: 1; font-weight: 700 }
+.coll .card-foot { border-color: transparent !important }
+.coll .coll-d { margin-top: 9px }
+.coll-d li { font-size: 14px; font-weight: 450; transition: color .2s }
+.coll-d .hit { color: var(--ink); font-weight: 600 }
+/* Changing and deleting it, quiet until the pointer is on the card. */
+.coll-a { position: relative; z-index: 3; margin: -4px -8px -4px 8px; display: flex }
+.coll-a .icon-btn { width: 32px; height: 32px; color: var(--muted) }
+.stack:hover .coll-a .icon-btn { color: var(--ink-2) }
+.coll-a .icon-btn:hover, .stack:hover .coll-a .icon-btn:hover { color: var(--ink) }
+/* The card while it is being changed. */
+.editing { padding-bottom: 12px; cursor: auto }
+.editing .name { height: 26px; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink); outline: none }
+.editing .card-head { transition: border-color .2s }
+.editing .card-head:focus-within { border-color: var(--off) }
+.editing textarea { flex: 1; min-height: 0; margin: 9px 0 8px; padding: 0; border: 0; background: none; color: var(--ink-2); outline: none; font: inherit; font-size: 14.5px; line-height: 21px; resize: none; animation: rise .25s var(--out) }
+.editing ::placeholder { color: var(--muted); opacity: 1 }
+.coll-b { display: flex; justify-content: flex-end; gap: 8px; animation: rise .25s var(--out) }
+.coll-b .btn { height: 34px; padding: 0 14px }
+
+/* The edges of more cards under it, which slip out a little further under the pointer. */
+.stack { position: relative; min-width: 0; display: grid; animation: card-in .5s calc(var(--i, 0) * 45ms) var(--out) backwards }
+.stack > .coll { z-index: 2; box-shadow: 0 0 0 2px var(--sheet); animation: none }
+.stack > span { position: absolute; inset: 40% 10px -8px; z-index: 1; border-radius: 9px; background: var(--soft); box-shadow: 0 0 0 2px var(--sheet); transition: transform .3s var(--out) }
+.stack > span:first-child { inset: 40% 22px -16px; z-index: 0; background: color-mix(in oklab, var(--soft) 78%, var(--sheet)); box-shadow: var(--soft-lift) }
+.stack:hover > span { transform: translateY(3px) }
+.stack:hover > span:first-child { transform: translateY(6px) }
+.coll.ghost-card { height: 200px }
+
+/* ---- One of them ---- */
+/* Its name on a line with what goes back, deletes and shares, which stay by
+   its first line where it takes two. */
+.col .p-one { padding-top: 8px }
+.p-one .head { padding-bottom: 4px }
+.one-top { min-height: 52px; padding: 8px 0; display: flex; align-items: flex-start; gap: 6px }
+.one-back { margin-left: -9px }
+.one-n { flex: 1; min-width: 0; margin: 0; padding: 4px 0; font-size: 21px; font-weight: 700; line-height: 28px; letter-spacing: -.015em; overflow-wrap: anywhere }
+.p-one .head-end { flex-shrink: 0; gap: 2px }
+.p-one .head-end .btn { height: 36px; padding: 0 14px }
+.one-s { height: 36px; margin-right: -10px; font-size: 14.5px }
+.one-s:hover { background: var(--wash) }
+.one-h { position: relative; z-index: 6; padding: 0 var(--edge) }
+.one-t { color: var(--ink-2); font-size: 14.5px; font-weight: 400; line-height: 21px; overflow-wrap: anywhere }
+p.one-t { margin-bottom: 14px }
+.one-h .add { margin: 12px 0 14px }
+.one-h .add-f { height: 48px }
+.one-h .add-f input { font-size: 16px }
+.one-h .add-m { display: none }
+.one-h .add-n { flex: 1; max-width: none }
+.p-one .empty { padding: 44px 24px }
+/* A field as tall as what is in it: a copy of the words, unseen, holds it open. */
+.words { display: grid; margin-inline: -8px; border-radius: 9px; transition: background-color var(--move) }
+.words::after { content: attr(data-words); visibility: hidden }
+.words::after, .words textarea { grid-area: 1 / 1; min-width: 0; margin: 0; padding: 0 8px; border: 0; font: inherit; letter-spacing: inherit; white-space: pre-wrap; overflow-wrap: anywhere }
+.words textarea { width: 100%; height: 100%; background: none; color: inherit; outline: none; resize: none; overflow: hidden; display: block }
+.words textarea::placeholder, .own-e textarea::placeholder { color: var(--muted); opacity: 1 }
+.words:is(:hover, :focus-within) { background: var(--wash) }
+.words.one-n { margin-inline: -4px 0 }
+.words.one-n::after, .words.one-n textarea { padding: 0 4px }
+.one-h .words { padding-block: 2px }
+
+/* The reader's own words on a place, changed where they stand. */
+.own-b { position: relative; z-index: 1; max-width: 100%; margin: 0 -7px; padding: 0 7px; border: 0; border-radius: 7px; background: none; color: inherit; display: inline-flex; align-items: baseline; gap: 7px; font: inherit; text-align: left; transition: background-color var(--move), color var(--move) }
+.own-b svg.i { flex-shrink: 0; align-self: center; color: var(--muted); opacity: 0; transition: opacity var(--move) }
+.own-b.none { color: var(--muted) }
+.card:hover .own-b svg.i, .own-b:focus-visible svg.i, .own-b.none svg.i { opacity: 1 }
+.own-b:hover { background: var(--wash); color: var(--ink) }
+.own-e { position: relative; z-index: 1; margin: 6px 0 2px; display: block; animation: rise .28s var(--out) }
+.own-e textarea { width: 100%; padding: 9px 12px; border: 1px solid var(--rim-2); border-radius: 11px; background: var(--well); color: var(--ink); outline: none; display: block; font: inherit; font-size: 14.5px; line-height: 21px; resize: none }
+.own-e textarea:focus { border-color: var(--muted) }
+.own-a { margin-top: 8px; display: flex; justify-content: flex-end }
+.own-a .btn { height: 34px; padding: 0 14px }
+
+/* A restaurant in it: what and where it is are a caption to its name, and the
+   reader's marks stand in the corner beside the note. */
+.in-c { padding-bottom: 12px }
+.in-c .name-l { gap: 4px }
+.own-x { position: relative; z-index: 1; flex-shrink: 0; align-self: center; width: 28px; height: 28px }
+.in-f { min-width: 0; margin-top: 1px; color: var(--ink-2); display: flex; align-items: center; font-size: 12px; line-height: 17px; white-space: nowrap }
+.in-f > span { flex-shrink: 0 }
+.in-f > span:last-child { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.in-f > span + span::before { content: ""; display: inline-block; width: 1px; height: 10px; margin: 0 7px; background: var(--off); opacity: .7; vertical-align: -1px }
+.in-c .why-l { gap: 18px }
+.in-c .why { min-height: 20px; margin-top: 7px; color: var(--ink); overflow-wrap: anywhere }
+/* The pencil shows in the gap before the marks, and takes no room from the note. */
+.in-c .own-b:not(.none) svg.i { margin-right: -21px }
+
+@media (pointer: coarse) {
+  .coll-a .icon-btn { width: 40px; height: 40px }
+  .coll-a { margin-block: -8px }
+  .own-x { width: 36px; height: 36px; margin-block: -5px }
+}
+@media (max-width: 720px) {
+  .gal { padding: 18px 16px 32px }
+  .gal-h { flex-wrap: wrap; gap: 12px; margin-bottom: 16px }
+  .gal-h h1 { flex: 1; font-size: 25px; line-height: 32px }
+  .gal-f { order: 1; flex: 1 0 100% }
+  .gal-l { gap: 30px }
+}
+/* On a phone the restaurants come first. */
+.phone .col .p-one { padding-top: 0 }
+.phone .p-one .head { padding-bottom: 0 }
+.phone .one-top { min-height: 44px; padding: 4px 0 }
+.phone .one-h .add { margin: 8px 0 12px }
+@media (prefers-reduced-motion: reduce) { .own-e, .stack, .says { animation: none } .stack > span, .coll-d li { transition: none } }

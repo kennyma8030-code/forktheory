@@ -1,5 +1,5 @@
 import type {
-  Account, AskEvent, AskRequest, AskResponse, AskStatus, BoardId, CategoryVoice, BoardResponse, City, CommentQuery, Extraction, Facets, HoodGroup, Feed, LedgerItem, LedgerResponse, Me, Mention, MyPlace, MyPlaceIn, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, SimilarPlace, SimilarSaid, Voice, WindowDays,
+  Account, AskEvent, AskRequest, AskResponse, AskStatus, BoardId, BoardResponse, CategoryVoice, City, Collection, CollectionIn, CommentQuery, Extraction, Facets, Feed, HoodGroup, LedgerItem, LedgerResponse, Me, Mention, MyPlace, MyPlaceIn, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, SimilarPlace, SimilarSaid, Voice, WindowDays,
 } from "./types";
 import type { Filters } from "../state/filters";
 import { HOME, currentCity, withCity } from "../state/city";
@@ -116,9 +116,12 @@ async function answered<T>(res: Response): Promise<T> {
 // A change to what the reader keeps (/api/me). Never memoized and never
 // shared: it is one person's, and the answer is the state it left.
 async function send<T>(method: "PUT" | "DELETE", path: string, body?: unknown, city: string = currentCity()): Promise<T | null> {
+  const said = body === undefined ? undefined : JSON.stringify(body);
   const res = await patiently(() => fetch(BASE + withCity(path, city), {
     method, headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: said,
+    // Sent even if the page is left meanwhile, as far as browsers allow it.
+    keepalive: !said || said.length < 20_000,
   }));
   if (res.status === 401) {
     const refusal: unknown = await res.clone().json().catch(() => null);
@@ -508,6 +511,14 @@ export const api = {
   keepPlace: (city: string, entityKey: string, body: MyPlaceIn) =>
     send<MyPlace>("PUT", `/api/me/places/${key(entityKey)}`, body, city) as Promise<MyPlace>,
   unkeepPlace: (city: string, entityKey: string) => send<null>("DELETE", `/api/me/places/${key(entityKey)}`, undefined, city),
+  /** The collections the reader made or saved, every city together. */
+  myCollections: () => get<Collection[]>("/api/me/collections", undefined, HOME),
+  /** Anybody's, by its link. */
+  collection: (id: string, signal?: AbortSignal) => get<Collection>(`/api/collections/${key(id)}`, signal, HOME),
+  saveCollection: (city: string, id: string, body: CollectionIn) => send<Collection>("PUT", `/api/me/collections/${key(id)}`, body, city) as Promise<Collection>,
+  deleteCollection: (id: string) => send<null>("DELETE", `/api/me/collections/${key(id)}`, undefined, HOME),
+  keepCollection: (id: string) => send<Collection>("PUT", `/api/me/collections/${key(id)}/saved`, undefined, HOME) as Promise<Collection>,
+  unkeepCollection: (id: string) => send<null>("DELETE", `/api/me/collections/${key(id)}/saved`, undefined, HOME),
   /** Deletes the account and everything kept for it, and signs out. */
   forgetMe: () => send<null>("DELETE", "/api/me", undefined, HOME),
   /** One city's posts and comments, newest first. Not memoized: it is live. */

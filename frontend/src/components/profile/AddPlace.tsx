@@ -16,6 +16,9 @@ interface Props {
   /** The city it looks in until another is chosen. */
   start: string;
   onPick: (place: NameHit, city: City) => void;
+  /** Set where it adds to something other than the reader's own two lists:
+   *  which places are there already, and what the field is called. */
+  to?: { has: (key: string) => boolean; label: string };
 }
 
 const MOST = 6;
@@ -28,7 +31,7 @@ const plain = (c: City) => c.name.replace(/ City$/, "");
  * One already on the list is shown and says so, but cannot be chosen; nor can
  * a visited one for the wishlist, which would drop what was said of the visit.
  */
-export function AddPlace({ been, cities, start, onPick }: Props) {
+export function AddPlace({ been, cities, start, onPick, to }: Props) {
   const id = useId();
   const { kept } = useMine();
   const [chosen, setChosen] = useState(start);
@@ -60,7 +63,7 @@ export function AddPlace({ been, cities, start, onPick }: Props) {
     return hits.length ? { hits, guessed: false } : { hits: suggest(entries, text, 3), guessed: true };
   }, [entries, text]);
   const status = (h: NameHit) => listed.get(h.key);
-  const taken = (h: NameHit) => status(h) === "been" || (!been && status(h) === "want");
+  const taken = (h: NameHit) => (to ? to.has(h.key) : status(h) === "been" || (!been && status(h) === "want"));
 
   const showing = open && text !== "";
   // What was last found stays drawn while the menu eases away.
@@ -88,7 +91,7 @@ export function AddPlace({ been, cities, start, onPick }: Props) {
     }
   };
 
-  const label = been ? "Add a place you have been to" : "Add a place to your wishlist";
+  const label = to ? to.label : been ? "Add a place you have been to" : "Add a place to your wishlist";
   const average = city.averages?.overall;
   return (
     <div className="add" ref={root} onBlur={(e) => !root.current?.contains(e.relatedTarget as Node | null) && setOpen(false)}>
@@ -104,7 +107,7 @@ export function AddPlace({ been, cities, start, onPick }: Props) {
             setMoved(0);
           }}
         />
-        <Dropdown label={`City: ${plain(city)}`} className="pick" align="right" button={<><span>{plain(city)}</span><Icon name="down" size={14} /></>}>
+        {cities.length > 1 && <Dropdown label={`City: ${plain(city)}`} className="pick" align="right" button={<><span>{plain(city)}</span><Icon name="down" size={14} /></>}>
           {() => cities.map((c) => (
             <Option
               key={c.subreddit} chosen={c.subreddit === city.subreddit}
@@ -118,7 +121,7 @@ export function AddPlace({ been, cities, start, onPick }: Props) {
               {plain(c)}
             </Option>
           ))}
-        </Dropdown>
+        </Dropdown>}
       </div>
       <div className={showing ? "add-menu on" : "add-menu"} style={(average == null ? {} : { "--avg-overall": Math.max(5, Math.min(95, average)) }) as CSSProperties}>
         {shown?.guessed && shown.hits.length > 0 && <p>Did you mean</p>}
@@ -132,7 +135,7 @@ export function AddPlace({ been, cities, start, onPick }: Props) {
               <Tile kind={cuisineKind(h.cuisine)} size={36} />
               <span className="add-n">{h.name}</span>
               <span className="add-m"><Facts of={[h.cuisine && cuisineLabel(h.cuisine), h.hood ?? h.borough, h.closed ? "Closed" : null]} /></span>
-              {status(h) ? <span className="add-has"><Icon name={status(h) === "been" ? "visited" : "wishlist"} size={16} />{status(h) === "been" ? "Visited" : "Wishlist"}</span> : h.pct != null && <Score pct={h.pct} />}
+              {to ? (taken(h) ? <span className="add-has"><Icon name="check" size={16} />Added</span> : h.pct != null && <Score pct={h.pct} />) : status(h) ? <span className="add-has"><Icon name={status(h) === "been" ? "visited" : "wishlist"} size={16} />{status(h) === "been" ? "Visited" : "Wishlist"}</span> : h.pct != null && <Score pct={h.pct} />}
             </button>
           ))}
         </div>

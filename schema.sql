@@ -800,8 +800,8 @@ create table if not exists similar_builds (
 -- person rates is shown to that person alone.
 --
 -- A user is a Google address that has signed in (app/auth.py) and saved at
--- least one place; reading the site writes nothing here. Deleting the user
--- deletes their places with it.
+-- least one place or collection; reading the site writes nothing here.
+-- Deleting the user deletes their places and collections with it.
 --
 -- user_places holds one row per person, city and place:
 --   entity_key  the place's key as it was when the row was written. Identity
@@ -857,6 +857,50 @@ begin
     alter table user_places add column note text check (char_length(note) <= 500);
   end if;
 end $$;
+
+-- Collections: restaurants a person puts together under a name, to send to
+-- somebody (app/collection_store.py, app/routers/collections.py). As raw as
+-- user_places, and as far from any score.
+--
+-- collections holds one row per collection:
+--   id          22 random characters, which are also its link. Whoever has
+--               the link can read the collection, and nobody can guess one,
+--               so sharing it is only copying it.
+--   subreddit   the one city its restaurants are in.
+-- collection_places holds what is in it, in the order it was put there, each
+-- with a word of the owner's on why. entity_key and name are as user_places'.
+-- collection_saves holds who keeps somebody else's among their own.
+--
+-- The indexes a person's list and a deletion need are constraints, because a
+-- create index, even one that finds its index there, locks the table on
+-- every boot.
+create table if not exists collections (
+  id         text primary key check (id ~ '^[A-Za-z0-9_-]{22}$'),
+  user_id    bigint not null references users(id) on delete cascade,
+  subreddit  text not null,
+  name       text not null default '' check (char_length(name) <= 60),
+  about      text not null default '' check (char_length(about) <= 200),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, id)
+);
+
+create table if not exists collection_places (
+  collection_id text not null references collections(id) on delete cascade,
+  entity_key    text not null,
+  name          text not null,
+  note          text not null default '' check (char_length(note) <= 200),
+  position      smallint not null,
+  primary key (collection_id, entity_key)
+);
+
+create table if not exists collection_saves (
+  user_id       bigint not null references users(id) on delete cascade,
+  collection_id text not null references collections(id) on delete cascade,
+  saved_at      timestamptz not null default now(),
+  primary key (user_id, collection_id),
+  unique (collection_id, user_id)
+);
 
 -- ---------------------------------------------------------------------------
 -- v6 extraction storage (extract_v6.py, extract_v6_schema.sql).

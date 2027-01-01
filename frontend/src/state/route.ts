@@ -13,7 +13,7 @@ export type SortId = "loved" | "popular" | "talked" | "gems" | "taste" | "value"
 
 /** What the city's panel holds besides a ranking: a page of its own that no
  *  sort or filter belongs to. */
-export type PageId = "" | "ask";
+export type PageId = "" | "ask" | "collections";
 
 /** The profile's pages. Its tabs have an order of their own (Profile.tsx). */
 export const PROFILE_PAGES = ["account", "visited", "wishlist", "preferences", "settings", "about"] as const;
@@ -44,6 +44,9 @@ export interface Route {
    *  question is in the link; the follow-ups live in the page
    *  (hooks/useAsk.ts). */
   ask: string;
+  /** The open collection's id, on the collections page; "" is all of them.
+   *  Its restaurants are of one city, which is the route's while it is open. */
+  collection: string;
   cuisine: string;
   borough: string;
   /** A neighborhood. It and the borough are one choice: either ends the other. */
@@ -73,7 +76,7 @@ export const DEFAULT_SORT: SortId = "talked";
 export const isLedgerSort = (s: SortId) => s === "talked";
 
 export const HOME_ROUTE: Route = {
-  screen: "home", profile: "account", city: HOME, page: "", sort: DEFAULT_SORT, window: null, topic: "", q: "", ask: "", cuisine: "", borough: "", hood: "",
+  screen: "home", profile: "account", city: HOME, page: "", sort: DEFAULT_SORT, window: null, topic: "", q: "", ask: "", collection: "", cuisine: "", borough: "", hood: "",
   price: "", openNow: false, goods: [], needs: [], flaws: [], mine: "", place: null, dev: false,
 };
 
@@ -90,7 +93,7 @@ function legacySort(p: URLSearchParams): SortId | null {
 }
 
 // Any of these in a link means a city is open. A bare URL is the landing page.
-const CITY_PARAMS = ["subreddit", "r", "page", "sort", "topic", "q", "ask", "cuisine", "borough", "hood", "price", "open", "good", "need", "flaw", "window", "category", "view", "mine"];
+const CITY_PARAMS = ["subreddit", "r", "page", "sort", "topic", "q", "ask", "collection", "cuisine", "borough", "hood", "price", "open", "good", "need", "flaw", "window", "category", "view", "mine"];
 
 // A link's ?mine=. One of the reader's own lists, a search and a question
 // all take the ranking's place, so a link naming a list and either of the
@@ -115,10 +118,11 @@ export function parseRoute(search: string): Route {
   const asked = SORT_IDS.includes(named as SortId) ? (named as SortId) : legacySort(p);
   const win = Number(p.get("window"));
   const ask = (p.get("ask") ?? "").trim();
-  const q = ask ? "" : (p.get("q") ?? "").trim();
+  const collection = ask ? "" : (p.get("collection") ?? "").trim();
+  const q = ask || collection ? "" : (p.get("q") ?? "").trim();
   // Ask had a page of its own once, with nothing asked on it: that link opens the list.
   // So did Trending, which is gone, and its link does the same.
-  const page: PageId = ask ? "ask" : "";
+  const page: PageId = ask ? "ask" : collection || (p.get("page") === "collections" && !q) ? "collections" : "";
   const hood = (p.get("hood") ?? "").trim();
   return settle({
     screen: "city",
@@ -131,6 +135,7 @@ export function parseRoute(search: string): Route {
     // A link naming both is the question's: the two never stand together.
     q,
     ask,
+    collection,
     cuisine: f.cuisine,
     borough: hood ? "" : f.borough,
     hood,
@@ -156,13 +161,14 @@ export function formatRoute(r: Route): string {
   }
   if (r.screen === "city") {
     p.set("subreddit", r.city);
-    // A question says which page it is on by itself.
-    if (r.page && !r.ask) p.set("page", r.page);
+    // A question and a collection say which page they are on by themselves.
+    if (r.page && !r.ask && !r.collection) p.set("page", r.page);
     if (r.sort !== DEFAULT_SORT) p.set("sort", r.sort);
     if (r.window != null) p.set("window", String(r.window));
     if (r.topic) p.set("topic", r.topic);
     if (r.q) p.set("q", r.q);
     if (r.ask) p.set("ask", r.ask);
+    if (r.collection) p.set("collection", r.collection);
     if (r.cuisine) p.set("cuisine", r.cuisine);
     if (r.borough) p.set("borough", r.borough);
     if (r.hood) p.set("hood", r.hood);
@@ -198,6 +204,9 @@ const RANKING_KEYS = ["sort", "window", "topic", "cuisine", "borough", "hood", "
  *  aspect cannot be both wanted and complained of (the API refuses the
  *  pair), so the one just ticked wins. */
 export function applyPatch(r: Route, patch: Partial<Route>): Route {
+  // Going to the page goes to all of them; naming one goes to the page.
+  if (patch.collection) patch = { ...patch, page: "collections" };
+  else if (patch.page !== undefined) patch = { ...patch, collection: "" };
   if (patch.screen === "home") return { ...HOME_ROUTE, dev: r.dev };
   if (patch.screen === "profile") return { ...HOME_ROUTE, dev: r.dev, screen: "profile", profile: patch.profile ?? "account", city: r.city };
   const arrives = r.screen !== "city" && (patch.screen === "city" || r.screen === "home");
@@ -233,6 +242,8 @@ export function applyPatch(r: Route, patch: Partial<Route>): Route {
   if (next.page === "ask" && !next.ask) next = { ...next, page: "" };
   if (patch.mine !== undefined && isOwnList(next.mine)) next = { ...next, q: "", ask: "", page: "" };
   else if (isOwnList(next.mine) && (next.q !== "" || next.page !== "" || RANKING_KEYS.some((k) => patch[k] !== undefined))) next = { ...next, mine: "" };
+  // A collection needs its page, which each of those has now left.
+  if (next.page !== "collections") next = { ...next, collection: "" };
   // A new sort has its own usual period, not the one chosen for the last.
   if (patch.sort != null && patch.sort !== r.sort && patch.window === undefined) next = { ...next, window: null };
   return settle(next, patch.sort ?? null);
