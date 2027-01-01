@@ -22,6 +22,20 @@
    }
   ]
  },
+ "a taste of heaven": {
+  "drop": [
+   "desserts"
+  ],
+  "groups": [
+   {
+    "label": "Biscuits",
+    "names": [
+     "biscuits",
+     "buttermilk biscuits"
+    ]
+   }
+  ]
+ },
  "aba": {
   "drop": [
    "cocktails"
@@ -57,7 +71,7 @@
    }
   ]
  },
- "agora": {
+ "agora market": {
   "drop": [
    "salsa"
   ],
@@ -77,13 +91,14 @@
    "sandwiches"
   ]
  },
- "akahoshi": {
+ "akahoshi ramen": {
   "drop": [
    "ramen",
-   "noodles",
    "broth",
+   "noodles",
+   "special",
+   "november special",
    "monthly specials",
-   "monthly special",
    "eggs"
   ],
   "groups": [
@@ -101,15 +116,6 @@
      "tonkotsu ramen"
     ]
    }
-  ]
- },
- "akahoshi ramen": {
-  "drop": [
-   "ramen",
-   "broth",
-   "noodles",
-   "special",
-   "november special"
   ]
  },
  "alinea": {
@@ -146,20 +152,10 @@
    "donuts"
   ]
  },
- "allegrettis bakery": {
-  "drop": [
-   "donuts"
-  ]
- },
  "allez": {
   "drop": [
    "pastries",
    "jam"
-  ]
- },
- "allez cafe": {
-  "drop": [
-   "pastries"
   ],
   "groups": [
    {
@@ -190,22 +186,18 @@
    }
   ]
  },
- "alpine": {
-  "drop": [
-   "sandwiches",
-   "sub",
-   "subs"
-  ]
- },
  "alpine food shop": {
   "drop": [
-   "subs"
+   "subs",
+   "sandwiches"
   ]
  },
- "als": {
+ "als beef": {
   "drop": [
+   "sandwich",
    "giardiniera",
-   "hot peppers"
+   "hot peppers",
+   "cheese sauce"
   ],
   "groups": [
    {
@@ -215,55 +207,12 @@
      "beef",
      "italian beef sandwich"
     ]
-   }
-  ]
- },
- "als beef": {
-  "drop": [
-   "sandwich"
-  ],
-  "groups": [
-   {
-    "label": "Italian beef",
-    "names": [
-     "italian beef",
-     "beef"
-    ]
-   }
-  ]
- },
- "als italian beef": {
-  "drop": [
-   "cheese sauce"
-  ],
-  "groups": [
+   },
    {
     "label": "Beef with cheese",
     "names": [
      "beef with cheese",
      "cheese on the beef"
-    ]
-   }
-  ]
- },
- "als on taylor": {
-  "groups": [
-   {
-    "label": "Italian beef",
-    "names": [
-     "italian beef",
-     "beef"
-    ]
-   }
-  ]
- },
- "amande": {
-  "groups": [
-   {
-    "label": "Basque cheesecake",
-    "names": [
-     "basque cheesecake",
-     "cheesecake"
     ]
    }
   ]
@@ -306,17 +255,6 @@
      "cinnamon rolls",
      "cinnamon roll"
     ]
-   }
-  ]
- },
- "ann sathers": {
-  "groups": [
-   {
-    "label": "Cinnamon rolls",
-    "names": [
-     "cinnamon rolls",
-     "cinnamon roll"
-    ]
    },
    {
     "label": "Swedish pancakes",
@@ -327,7 +265,7 @@
    }
   ]
  },
- "annettes": {
+ "annettes italian ice": {
   "drop": [
    "ice cream"
   ]
@@ -359,7 +297,7 @@
    "drinks"
   ]
  },
- "armitage alehouse": {
+ "armitage ale house": {
   "groups": [
    {
     "label": "Sticky date cake",
@@ -439,45 +377,14 @@
    "breakfast"
   ]
  },
- "asadero": {
-  "groups": [
-   {
-    "label": "Burrito",
-    "names": [
-     "burrito",
-     "burritos"
-    ]
-   }
-  ]
- },
- "asador": {
-  "drop": [
-   "beef"
-  ],
-  "groups": [
-   {
-    "label": "Whole fish",
-    "names": [
-     "whole fish",
-     "fish"
-    ]
-   },
-   {
-    "label": "Bone marrow mashed potatoes",
-    "names": [
-     "bone marrow mashed potatoes",
-     "bone marrow potatoes"
-    ]
-   }
-  ]
- },
  "asador bastian": {
   "drop": [
    "apps",
    "cocktails",
    "seafood",
    "seafood dishes",
-   "sides"
+   "sides",
+   "beef"
   ],
   "groups": [
    {
@@ -492,6 +399,20 @@
     "names": [
      "basque cheese cake",
      "basque cheesecake"
+    ]
+   },
+   {
+    "label": "Whole fish",
+    "names": [
+     "whole fish",
+     "fish"
+    ]
+   },
+   {
+    "label": "Bone marrow mashed potatoes",
+    "names": [
+     "bone marrow mashed potatoes",
+     "bone marrow potatoes"
     ]
    }
   ]
@@ -543,26 +464,6 @@
     "names": [
      "greek fries",
      "fries"
-    ]
-   }
-  ]
- },
- "atotonilco": {
-  "groups": [
-   {
-    "label": "Al pastor tacos",
-    "names": [
-     "al pastor",
-     "al pastor taco",
-     "al pastor tacos",
-     "pastor"
-    ]
-   },
-   {
-    "label": "Steak tacos",
-    "names": [
-     "steak tacos",
-     "bistec/ribeye taco"
     ]
    }
   ]
@@ -733,7 +634,9 @@
  "bang bang": {
   "drop": [
    "pies",
-   "roll"
+   "roll",
+   "gravy",
+   "pie slice"
   ],
   "groups": [
    {
@@ -743,14 +646,6 @@
      "biscuit"
     ]
    }
-  ]
- },
- "bang bang pie": {
-  "drop": [
-   "pie",
-   "pies",
-   "gravy",
-   "pie slice"
   ]
  },
  "bar bambi": {
@@ -823,22 +718,6 @@
    }
   ]
  },
- "bari foods": {
-  "drop": [
-   "subs"
-  ]
- },
- "bari subs italian foods": {
-  "groups": [
-   {
-    "label": "Italian beef",
-    "names": [
-     "italian beef",
-     "beef"
-    ]
-   }
-  ]
- },
  "barnabys": {
   "groups": [
    {
@@ -851,7 +730,7 @@
    }
   ]
  },
- "bartolis": {
+ "bartolis pizzeria": {
   "drop": [
    "pizza",
    "sweet sauce",
@@ -960,12 +839,6 @@
    }
   ]
  },
- "beacon": {
-  "drop": [
-   "donuts",
-   "donut"
-  ]
- },
  "beacon doughnuts": {
   "drop": [
    "donuts",
@@ -1007,11 +880,6 @@
    "baked goods",
    "cake",
    "salads"
-  ]
- },
- "beaufhaus": {
-  "drop": [
-   "sides"
   ]
  },
  "becks": {
@@ -1165,20 +1033,6 @@
      "burgers",
      "double cheeseburger"
     ]
-   }
-  ]
- },
- "billy goat tavern": {
-  "drop": [
-   "pickles"
-  ],
-  "groups": [
-   {
-    "label": "Burger",
-    "names": [
-     "burger",
-     "burgers"
-    ]
    },
    {
     "label": "Triple cheezborger",
@@ -1202,35 +1056,12 @@
    }
   ]
  },
- "birria zaragoza": {
-  "groups": [
-   {
-    "label": "Birria",
-    "names": [
-     "birria",
-     "goat"
-    ]
-   }
-  ]
- },
- "birrieria zaragoza": {
-  "groups": [
-   {
-    "label": "Birria",
-    "names": [
-     "birria",
-     "goat birria",
-     "birria plate"
-    ]
-   }
-  ]
- },
  "bisous": {
   "drop": [
    "cocktails"
   ]
  },
- "bistro monadnock": {
+ "bistro manadnock": {
   "drop": [
    "cocktails",
    "bread"
@@ -1270,12 +1101,10 @@
    }
   ]
  },
- "bixi": {
+ "bixi brewery": {
   "drop": [
    "sandwich"
-  ]
- },
- "bixi beer": {
+  ],
   "groups": [
    {
     "label": "Burger",
@@ -1291,7 +1120,7 @@
    "gelato"
   ]
  },
- "blackwood": {
+ "blackwood bbq": {
   "groups": [
    {
     "label": "Brisket",
@@ -1307,7 +1136,7 @@
    "soups"
   ]
  },
- "bob os": {
+ "bob os hot dogs": {
   "groups": [
    {
     "label": "Italian beef",
@@ -1412,11 +1241,6 @@
    }
   ]
  },
- "bouna beef": {
-  "drop": [
-   "giardiniera"
-  ]
- },
  "brasa roja": {
   "groups": [
    {
@@ -1519,17 +1343,18 @@
    }
   ]
  },
- "budackis": {
+ "budackis drive in": {
   "drop": [
+   "sandwich",
    "sando"
   ],
   "groups": [
    {
     "label": "Korean philly cheesesteak",
     "names": [
-     "korean philly",
      "korean cheesesteak",
-     "korean philly cheesesteak",
+     "korean philly cheese steak sandwich",
+     "korean philly",
      "korean cheese steak"
     ]
    },
@@ -1551,21 +1376,7 @@
    }
   ]
  },
- "budackis drive in": {
-  "drop": [
-   "sandwich"
-  ],
-  "groups": [
-   {
-    "label": "Korean philly cheesesteak",
-    "names": [
-     "korean cheesesteak",
-     "korean philly cheese steak sandwich"
-    ]
-   }
-  ]
- },
- "buffalo joes": {
+ "buffalo joes on howard": {
   "drop": [
    "sauce"
   ],
@@ -1593,17 +1404,6 @@
    }
   ]
  },
- "bungalow": {
-  "groups": [
-   {
-    "label": "Tavern style pizza",
-    "names": [
-     "pizza",
-     "tavern style pizza"
-    ]
-   }
-  ]
- },
  "bungalow by middle brow": {
   "drop": [
    "sauce"
@@ -1615,11 +1415,7 @@
      "soft serve",
      "soft-serve"
     ]
-   }
-  ]
- },
- "bungalow by middlebrow": {
-  "groups": [
+   },
    {
     "label": "Tavern style pizza",
     "names": [
@@ -1668,20 +1464,6 @@
    }
   ]
  },
- "buona beef": {
-  "drop": [
-   "sandwich"
-  ],
-  "groups": [
-   {
-    "label": "Italian beef",
-    "names": [
-     "beef",
-     "italian beef"
-    ]
-   }
-  ]
- },
  "burger bite": {
   "groups": [
    {
@@ -1704,26 +1486,14 @@
    }
   ]
  },
- "burts": {
-  "groups": [
-   {
-    "label": "Pan pizza",
-    "names": [
-     "pizza",
-     "deep dish pizza",
-     "pan pizza",
-     "deep dish"
-    ]
-   }
-  ]
- },
  "burts place": {
   "groups": [
    {
     "label": "Deep dish pizza",
     "names": [
      "pizza",
-     "deep dish"
+     "deep dish",
+     "pan pizza"
     ]
    }
   ]
@@ -1761,7 +1531,10 @@
    }
   ]
  },
- "byrons": {
+ "byrons hot dogs": {
+  "drop": [
+   "poppy seed bun"
+  ],
   "groups": [
    {
     "label": "Hot dog",
@@ -1772,20 +1545,6 @@
      "chicago-style dogs",
      "chicago dog with cucumber",
      "chicago dog with shredded iceberg lettuce"
-    ]
-   }
-  ]
- },
- "byrons hot dogs": {
-  "drop": [
-   "poppy seed bun"
-  ],
-  "groups": [
-   {
-    "label": "Hot dog",
-    "names": [
-     "hot dog",
-     "hot dogs"
     ]
    }
   ]
@@ -1833,59 +1592,28 @@
    }
   ]
  },
- "calabria imports": {
+ "calabria imports inc": {
   "drop": [
    "sandwiches"
   ]
  },
- "call your mother": {
+ "call your mother deli": {
   "drop": [
    "sandwiches"
   ]
  },
- "calo restorante": {
+ "calo": {
   "drop": [
    "shrimp add-on"
   ]
  },
- "calumet fisheries": {
+ "calumet fisheries inc": {
   "groups": [
    {
     "label": "Smoked salmon",
     "names": [
      "smoked salmon",
      "salmon"
-    ]
-   }
-  ]
- },
- "canes": {
-  "drop": [
-   "sandwich"
-  ],
-  "groups": [
-   {
-    "label": "Chicken fingers",
-    "names": [
-     "chicken fingers",
-     "chicken",
-     "chicken tenders",
-     "tenders"
-    ]
-   },
-   {
-    "label": "Dipping sauce",
-    "names": [
-     "sauce",
-     "dipping sauce"
-    ]
-   },
-   {
-    "label": "Texas toast",
-    "names": [
-     "texas toast",
-     "toast",
-     "bread"
     ]
    }
   ]
@@ -1940,8 +1668,15 @@
    }
   ]
  },
- "carols": {
+ "carols pub": {
   "groups": [
+   {
+    "label": "Chicken tenders",
+    "names": [
+     "chicken tenders",
+     "tenders"
+    ]
+   },
    {
     "label": "Burger",
     "names": [
@@ -1958,18 +1693,7 @@
    }
   ]
  },
- "carols pub": {
-  "groups": [
-   {
-    "label": "Chicken tenders",
-    "names": [
-     "chicken tenders",
-     "tenders"
-    ]
-   }
-  ]
- },
- "carsons": {
+ "carsons famous bbq primesteaks": {
   "drop": [
    "sauce"
   ],
@@ -2003,17 +1727,6 @@
     "names": [
      "double smash",
      "double smash burger"
-    ]
-   }
-  ]
- },
- "cba": {
-  "groups": [
-   {
-    "label": "Bagels",
-    "names": [
-     "bagels",
-     "bagel"
     ]
    }
   ]
@@ -2098,17 +1811,6 @@
    "subs"
   ]
  },
- "chef ciccio": {
-  "groups": [
-   {
-    "label": "Italian beef",
-    "names": [
-     "italian beef",
-     "beef"
-    ]
-   }
-  ]
- },
  "chef xiong": {
   "groups": [
    {
@@ -2120,7 +1822,7 @@
    }
   ]
  },
- "chefs special": {
+ "chefs special cocktail bar": {
   "drop": [
    "cocktails",
    "drinks",
@@ -2262,7 +1964,7 @@
    }
   ]
  },
- "chicago cut": {
+ "chicago cut steakhouse": {
   "groups": [
    {
     "label": "Steak",
@@ -2284,47 +1986,28 @@
    }
   ]
  },
- "chicago pickle": {
+ "chicago pickle eatery": {
   "drop": [
    "sandwiches"
   ]
  },
  "chicago pizza oven grinder": {
   "drop": [
-   "dressing"
-  ],
-  "groups": [
-   {
-    "label": "Pizza pot pie",
-    "names": [
-     "pizza pot pie",
-     "pizza"
-    ]
-   }
-  ]
- },
- "chicago pizza oven grinder company": {
-  "drop": [
-   "bread"
-  ],
-  "groups": [
-   {
-    "label": "Pizza pot pie",
-    "names": [
-     "pizza pot pie",
-     "pot pie pizza",
-     "pizza"
-    ]
-   }
-  ]
- },
- "chicago pizza oven grinders": {
-  "drop": [
+   "dressing",
+   "bread",
    "sauce",
-   "cheese",
-   "bread"
+   "cheese"
   ],
   "groups": [
+   {
+    "label": "Pizza pot pie",
+    "names": [
+     "pizza pot pie",
+     "pizza",
+     "pot pie pizza",
+     "half pound pizza pot pie with meat"
+    ]
+   },
    {
     "label": "Pot pie",
     "names": [
@@ -2387,34 +2070,10 @@
    "beef"
   ]
  },
- "chingon": {
-  "groups": [
-   {
-    "label": "Tacos",
-    "names": [
-     "tacos",
-     "taco"
-    ]
-   }
-  ]
- },
- "chiu quon": {
-  "drop": [
-   "baked goods"
-  ],
-  "groups": [
-   {
-    "label": "Char siu bao",
-    "names": [
-     "char siu bao",
-     "pork buns"
-    ]
-   }
-  ]
- },
  "chiu quon bakery": {
   "drop": [
-   "buns"
+   "buns",
+   "baked goods"
   ],
   "groups": [
    {
@@ -2430,17 +2089,6 @@
     "names": [
      "char siu bao",
      "pork bun"
-    ]
-   }
-  ]
- },
- "chomp": {
-  "groups": [
-   {
-    "label": "Slice",
-    "names": [
-     "slice",
-     "slices"
     ]
    }
   ]
@@ -2484,6 +2132,17 @@
    "soups"
   ]
  },
+ "ciccio": {
+  "groups": [
+   {
+    "label": "Italian beef",
+    "names": [
+     "italian beef",
+     "beef"
+    ]
+   }
+  ]
+ },
  "ciccio mio": {
   "drop": [
    "pasta"
@@ -2511,16 +2170,11 @@
  },
  "cindys": {
   "drop": [
-   "cocktails"
-  ]
- },
- "cindys rooftop": {
-  "drop": [
    "cocktails",
    "drinks"
   ]
  },
- "clark st dog": {
+ "clark street dog": {
   "groups": [
    {
     "label": "Italian beef",
@@ -2847,7 +2501,7 @@
    }
   ]
  },
- "cured crafted": {
+ "cured crafted artisan sandwiches": {
   "drop": [
    "sandwich"
   ],
@@ -2866,7 +2520,7 @@
    "red sauce"
   ]
  },
- "daifuku": {
+ "daifuku ramen": {
   "drop": [
    "ramen"
   ]
@@ -2921,12 +2575,10 @@
    "donuts"
   ]
  },
- "damatos": {
+ "damato bakery 1": {
   "drop": [
    "sandwiches",
-   "sandwich",
-   "sub",
-   "subs"
+   "sub"
   ],
   "groups": [
    {
@@ -3013,7 +2665,7 @@
    "bun"
   ]
  },
- "del sur": {
+ "del sur bakery": {
   "drop": [
    "pastries"
   ],
@@ -3034,7 +2686,7 @@
    }
   ]
  },
- "deliz": {
+ "deliz italian steakhouse": {
   "groups": [
    {
     "label": "Brioche",
@@ -3135,7 +2787,7 @@
    }
   ]
  },
- "dimos": {
+ "dimos pizza": {
   "drop": [
    "pizza"
   ]
@@ -3165,7 +2817,7 @@
    }
   ]
  },
- "dinos": {
+ "dinos pizza": {
   "groups": [
    {
     "label": "Tavern style pizza",
@@ -3173,11 +2825,7 @@
      "tavern style pizza",
      "thin crust pizza"
     ]
-   }
-  ]
- },
- "dinos on higgins ave": {
-  "groups": [
+   },
    {
     "label": "Tavern pizza",
     "names": [
@@ -3187,9 +2835,10 @@
    }
   ]
  },
- "do rite": {
+ "do rite donuts": {
   "drop": [
-   "donuts"
+   "donuts",
+   "donut"
   ],
   "groups": [
    {
@@ -3197,7 +2846,8 @@
     "names": [
      "old fashioned",
      "buttermilk old fashioned",
-     "old-fashioned"
+     "old-fashioned",
+     "old fashioned donut"
     ]
    },
    {
@@ -3222,26 +2872,6 @@
     "names": [
      "breakfast sandwiches",
      "breakfast sandwich"
-    ]
-   }
-  ]
- },
- "do rite donuts": {
-  "drop": [
-   "donuts",
-   "donut"
-  ]
- },
- "do rites": {
-  "drop": [
-   "donuts"
-  ],
-  "groups": [
-   {
-    "label": "Old fashioned donut",
-    "names": [
-     "old fashioned",
-     "old fashioned donut"
     ]
    }
   ]
@@ -3303,7 +2933,7 @@
    "donuts"
   ]
  },
- "drake": {
+ "drake hotel": {
   "drop": [
    "sandwiches",
    "finger sandwiches"
@@ -3396,17 +3026,6 @@
    }
   ]
  },
- "due": {
-  "groups": [
-   {
-    "label": "Deep dish pizza",
-    "names": [
-     "deep dish",
-     "deep dish pizza"
-    ]
-   }
-  ]
- },
  "duke of perth": {
   "groups": [
    {
@@ -3461,7 +3080,7 @@
    }
   ]
  },
- "el che": {
+ "el che steakhouse bar": {
   "drop": [
    "desserts",
    "sides"
@@ -3586,7 +3205,7 @@
    "dessert"
   ]
  },
- "evie": {
+ "evie grill": {
   "groups": [
    {
     "label": "Wagyu hot dog",
@@ -3628,7 +3247,7 @@
    "rice"
   ]
  },
- "falcons": {
+ "falcons handcrafted sandwiches": {
   "groups": [
    {
     "label": "Chicken caesar wrap",
@@ -3645,7 +3264,7 @@
    "chicken"
   ]
  },
- "farm bar": {
+ "farm bar ravenswood": {
   "drop": [
    "house ketchup",
    "cocktails"
@@ -3660,12 +3279,12 @@
    }
   ]
  },
- "fat chriss": {
+ "fat chriss pizza such": {
   "drop": [
    "sauce"
   ]
  },
- "fat johnnies": {
+ "fat johnnies red hots": {
   "groups": [
    {
     "label": "Hot dog",
@@ -3676,7 +3295,7 @@
    }
   ]
  },
- "fat peach": {
+ "fat peach bakery": {
   "drop": [
    "pastries",
    "mango version"
@@ -3703,32 +3322,6 @@
    "sandwiches"
   ]
  },
- "fatsos": {
-  "groups": [
-   {
-    "label": "Fried shrimp",
-    "names": [
-     "shrimp",
-     "fried shrimp"
-    ]
-   },
-   {
-    "label": "Burger",
-    "names": [
-     "burger",
-     "burgers"
-    ]
-   },
-   {
-    "label": "Hot dog",
-    "names": [
-     "hot dogs",
-     "chicago dog",
-     "hot dog"
-    ]
-   }
-  ]
- },
  "fatsos last stand": {
   "groups": [
    {
@@ -3750,7 +3343,8 @@
     "label": "Hot dog",
     "names": [
      "hot dog",
-     "hot dogs"
+     "hot dogs",
+     "chicago dog"
     ]
    },
    {
@@ -3803,16 +3397,14 @@
    }
   ]
  },
- "firenze": {
+ "firenze italian street food": {
   "drop": [
-   "sandwiches",
-   "sandwich"
+   "sandwiches"
   ]
  },
- "first slice": {
+ "first slice pie cafe": {
   "drop": [
-   "pie",
-   "pies"
+   "pie"
   ]
  },
  "five guys": {
@@ -3852,7 +3444,7 @@
    }
   ]
  },
- "flo santos": {
+ "flo santo": {
   "drop": [
    "pizza"
   ],
@@ -3867,7 +3459,7 @@
    }
   ]
  },
- "floriole": {
+ "floriole bakery": {
   "drop": [
    "pastries"
   ],
@@ -3894,12 +3486,10 @@
    }
   ]
  },
- "fontanos": {
+ "fontano subs": {
   "drop": [
    "sandwich",
    "subs",
-   "sandwiches",
-   "sub",
    "bread",
    "giardiniera"
   ],
@@ -3963,7 +3553,7 @@
    }
   ]
  },
- "foxs pizza": {
+ "foxs beverly pub": {
   "drop": [
    "crust"
   ]
@@ -4079,17 +3669,6 @@
    }
   ]
  },
- "gene n judes": {
-  "groups": [
-   {
-    "label": "Hot dog",
-    "names": [
-     "hot dogs",
-     "hot dog"
-    ]
-   }
-  ]
- },
  "george street pub": {
   "drop": [
    "blue cheese sauce"
@@ -4169,11 +3748,6 @@
    }
   ]
  },
- "gibson italia": {
-  "drop": [
-   "pasta"
-  ]
- },
  "gibsons": {
   "drop": [
    "cake",
@@ -4225,7 +3799,7 @@
    }
   ]
  },
- "gigios": {
+ "gigios pizza": {
   "groups": [
    {
     "label": "Pizza",
@@ -4255,12 +3829,10 @@
    }
   ]
  },
- "gilt": {
+ "gilt bar": {
   "drop": [
    "tavern sauce"
-  ]
- },
- "gilt bar": {
+  ],
   "groups": [
    {
     "label": "Skillet cookie",
@@ -4278,16 +3850,11 @@
    }
   ]
  },
- "ginos": {
+ "ginos east": {
   "drop": [
    "sauce",
    "cornbread crust",
    "deep dish crust"
-  ]
- },
- "ginos east": {
-  "drop": [
-   "sauce"
   ],
   "groups": [
    {
@@ -4379,11 +3946,7 @@
      "club sandwich",
      "chicken breast club sandwich"
     ]
-   }
-  ]
- },
- "golden nugget pancake house": {
-  "groups": [
+   },
    {
     "label": "Pancakes",
     "names": [
@@ -4398,7 +3961,7 @@
    "pastries"
   ]
  },
- "gotham": {
+ "gotham bagels": {
   "groups": [
    {
     "label": "Bagels",
@@ -4437,19 +4000,8 @@
     "label": "Lollipop wings",
     "names": [
      "wings",
-     "lollipop wings"
-    ]
-   }
-  ]
- },
- "great seas": {
-  "groups": [
-   {
-    "label": "Lollipop wings",
-    "names": [
-     "lollipop chicken wings",
      "lollipop wings",
-     "wings"
+     "lollipop chicken wings"
     ]
    }
   ]
@@ -4465,26 +4017,11 @@
    }
   ]
  },
- "green st": {
-  "drop": [
-   "sides"
-  ]
- },
- "green street": {
+ "green street smoked meats": {
   "drop": [
    "sides",
    "bbq",
    "texas bbq"
-  ]
- },
- "green street meats": {
-  "drop": [
-   "bbq"
-  ]
- },
- "green street smoked meats": {
-  "drop": [
-   "sides"
   ],
   "groups": [
    {
@@ -4566,11 +4103,6 @@
    }
   ]
  },
- "guillotine bakery": {
-  "drop": [
-   "pastries"
-  ]
- },
  "guinness open gate brewery": {
   "drop": [
    "salad",
@@ -4579,20 +4111,11 @@
  },
  "gus sip dip": {
   "drop": [
-   "drinks"
-  ]
- },
- "guss sip dip": {
-  "drop": [
+   "drinks",
    "cocktails"
   ]
  },
- "guss sip n dip": {
-  "drop": [
-   "cocktails"
-  ]
- },
- "gussies": {
+ "gussies handmade italian": {
   "drop": [
    "bread",
    "table bread"
@@ -4627,7 +4150,7 @@
    }
   ]
  },
- "hagens": {
+ "hagens fish market": {
   "groups": [
    {
     "label": "Fried fish",
@@ -4661,7 +4184,7 @@
    }
   ]
  },
- "handlebar": {
+ "handlebar chicago": {
   "drop": [
    "vegan ranch",
    "brunch"
@@ -4681,7 +4204,7 @@
    "signature cocktails"
   ]
  },
- "happy lamb": {
+ "happy lamb hot pot": {
   "groups": [
    {
     "label": "Hot pot",
@@ -4692,7 +4215,7 @@
    }
   ]
  },
- "harolds": {
+ "harolds chicken": {
   "drop": [
    "hot sauce"
   ],
@@ -4700,8 +4223,8 @@
    {
     "label": "Fried chicken",
     "names": [
-     "fried chicken",
      "chicken",
+     "fried chicken",
      "bone-in chicken"
     ]
    },
@@ -4728,21 +4251,7 @@
    }
   ]
  },
- "harolds chicken": {
-  "drop": [
-   "hot sauce"
-  ],
-  "groups": [
-   {
-    "label": "Fried chicken",
-    "names": [
-     "chicken",
-     "fried chicken"
-    ]
-   }
-  ]
- },
- "hattie bs": {
+ "hattie bs hot chicken": {
   "drop": [
    "hot",
    "sides",
@@ -4753,7 +4262,8 @@
   "drop": [
    "cocktails",
    "sides",
-   "beef"
+   "beef",
+   "cooked thru steak"
   ],
   "groups": [
    {
@@ -4763,11 +4273,6 @@
      "martinis"
     ]
    }
-  ]
- },
- "hawksmoore": {
-  "drop": [
-   "cooked thru steak"
   ]
  },
  "heckys": {
@@ -4802,7 +4307,7 @@
    }
   ]
  },
- "holey dough co": {
+ "holey dough": {
   "drop": [
    "cream cheese"
   ],
@@ -4852,18 +4357,12 @@
    "pasta"
   ]
  },
- "hoosier mama": {
-  "drop": [
-   "pie",
-   "pies"
-  ]
- },
  "hoosier mama pie company": {
   "drop": [
    "pie"
   ]
  },
- "hopleaf": {
+ "hopleaf bar": {
   "drop": [
    "aioli",
    "garlic aioli",
@@ -5009,7 +4508,7 @@
    }
   ]
  },
- "ipsento": {
+ "ipsento coffee": {
   "drop": [
    "sandwiches"
   ]
@@ -5061,18 +4560,63 @@
    "salad"
   ]
  },
- "italian fiesta": {
+ "italian fiesta pizzeria": {
   "drop": [
    "pizza"
   ]
  },
- "izakaya": {
+ "izakaya at momotaro": {
   "groups": [
    {
     "label": "Burger",
     "names": [
      "burger",
      "burgers"
+    ]
+   }
+  ]
+ },
+ "j p graziano": {
+  "drop": [
+   "bread",
+   "sandwiches",
+   "hot giardiniera",
+   "sub",
+   "giardiniera"
+  ],
+  "groups": [
+   {
+    "label": "Italian sub",
+    "names": [
+     "italian sandwiches",
+     "italian sub"
+    ]
+   },
+   {
+    "label": "Mr. G",
+    "names": [
+     "mr g"
+    ]
+   }
+  ]
+ },
+ "j t s genuine sandwich": {
+  "drop": [
+   "sandwiches"
+  ],
+  "groups": [
+   {
+    "label": "Roast pork sandwich",
+    "names": [
+     "roast pork sandwich",
+     "roast pork with broccoli rabe"
+    ]
+   },
+   {
+    "label": "Pork and greens sandwich",
+    "names": [
+     "pork and greens sandwich",
+     "pork and greens"
     ]
    }
   ]
@@ -5088,7 +4632,7 @@
    }
   ]
  },
- "jake melnicks": {
+ "jake melnicks corner tap": {
   "groups": [
    {
     "label": "Wings",
@@ -5100,7 +4644,7 @@
    }
   ]
  },
- "jakes pub in the ruff": {
+ "jakes pup in the ruf": {
   "drop": [
    "grilled onions"
   ]
@@ -5134,20 +4678,15 @@
    "sauerkraut"
   ]
  },
- "jenis": {
+ "jenis ice cream": {
   "drop": [
    "signature",
    "ice cream"
   ]
  },
- "jenivees": {
+ "jennivees bakery cafe": {
   "drop": [
-   "cake"
-  ]
- },
- "jennivees": {
-  "drop": [
-   "cakes",
+   "cake",
    "cake slices"
   ],
   "groups": [
@@ -5162,21 +4701,6 @@
    }
   ]
  },
- "jets": {
-  "drop": [
-   "ranch"
-  ],
-  "groups": [
-   {
-    "label": "Detroit style pizza",
-    "names": [
-     "detroit style pizza",
-     "detroit-style pizza",
-     "pizza"
-    ]
-   }
-  ]
- },
  "jets pizza": {
   "drop": [
    "ranch"
@@ -5187,7 +4711,8 @@
     "names": [
      "pizza",
      "8 corner pizza",
-     "detroit style pizza"
+     "detroit style pizza",
+     "detroit-style pizza"
     ]
    }
   ]
@@ -5261,17 +4786,6 @@
    "chicken"
   ]
  },
- "jibarito y mas": {
-  "groups": [
-   {
-    "label": "Jibarito",
-    "names": [
-     "jibaritos",
-     "jibarito"
-    ]
-   }
-  ]
- },
  "jibaritos y mas": {
   "groups": [
    {
@@ -5335,17 +4849,6 @@
    }
   ]
  },
- "jims": {
-  "groups": [
-   {
-    "label": "Pork chop sandwich",
-    "names": [
-     "pork chop sandwich",
-     "pork chop"
-    ]
-   }
-  ]
- },
  "jims original": {
   "groups": [
    {
@@ -5356,6 +4859,13 @@
      "maxwell polish",
      "maxwell st. polish",
      "polish sausage"
+    ]
+   },
+   {
+    "label": "Pork chop sandwich",
+    "names": [
+     "pork chop sandwich",
+     "pork chop"
     ]
    }
   ]
@@ -5424,20 +4934,6 @@
    }
   ]
  },
- "johnnies beef": {
-  "drop": [
-   "sandwich"
-  ],
-  "groups": [
-   {
-    "label": "Italian beef",
-    "names": [
-     "italian beef",
-     "beef"
-    ]
-   }
-  ]
- },
  "johnnys": {
   "groups": [
    {
@@ -5480,7 +4976,7 @@
    "soup"
   ]
  },
- "joy yee": {
+ "joy yee noodle": {
   "drop": [
    "drinks"
   ],
@@ -5490,74 +4986,6 @@
     "names": [
      "smoothie",
      "fruit smoothie"
-    ]
-   }
-  ]
- },
- "jp graziano": {
-  "drop": [
-   "bread",
-   "sandwiches",
-   "hot giardiniera"
-  ],
-  "groups": [
-   {
-    "label": "Italian sub",
-    "names": [
-     "italian sandwiches",
-     "italian sub"
-    ]
-   },
-   {
-    "label": "Mr. G",
-    "names": [
-     "mr g"
-    ]
-   }
-  ]
- },
- "jp grazianos": {
-  "drop": [
-   "sub",
-   "sandwiches",
-   "giardiniera"
-  ],
-  "groups": [
-   {
-    "label": "Italian sub",
-    "names": [
-     "italian sub",
-     "italian subs"
-    ]
-   }
-  ]
- },
- "jts": {
-  "drop": [
-   "sandwiches"
-  ]
- },
- "jts genuine": {
-  "drop": [
-   "sandwiches"
-  ],
-  "groups": [
-   {
-    "label": "Roast pork sandwich",
-    "names": [
-     "roast pork sandwich",
-     "roast pork with broccoli rabe"
-    ]
-   }
-  ]
- },
- "jts sandwich shop": {
-  "groups": [
-   {
-    "label": "Pork and greens sandwich",
-    "names": [
-     "pork and greens sandwich",
-     "pork and greens"
     ]
    }
   ]
@@ -5732,7 +5160,7 @@
    "cocktails"
   ]
  },
- "kleins": {
+ "kleins bakery cafe": {
   "groups": [
    {
     "label": "Tres leches cake",
@@ -5787,17 +5215,6 @@
    }
   ]
  },
- "kumas": {
-  "groups": [
-   {
-    "label": "Burger",
-    "names": [
-     "burger",
-     "burgers"
-    ]
-   }
-  ]
- },
  "kumas corner": {
   "drop": [
    "pretzel buns",
@@ -5843,10 +5260,9 @@
    "rice"
   ]
  },
- "l m": {
+ "l m fine foods": {
   "drop": [
-   "sandwiches",
-   "sandwich"
+   "sandwiches"
   ],
   "groups": [
    {
@@ -5878,11 +5294,6 @@
      "breakfast sandwich"
     ]
    }
-  ]
- },
- "l m fine foods": {
-  "drop": [
-   "sandwiches"
   ]
  },
  "l woods": {
@@ -5983,7 +5394,8 @@
     "label": "Deep dish pizza",
     "names": [
      "deep dish",
-     "deep dish pizza"
+     "deep dish pizza",
+     "half deep dish"
     ]
    },
    {
@@ -5998,20 +5410,6 @@
     "names": [
      "russo sausage",
      "sausage"
-    ]
-   }
-  ]
- },
- "labriola ristorante": {
-  "drop": [
-   "pizza"
-  ],
-  "groups": [
-   {
-    "label": "Deep dish pizza",
-    "names": [
-     "deep dish",
-     "half deep dish"
     ]
    }
   ]
@@ -6059,23 +5457,6 @@
    "cocktails"
   ]
  },
- "laschets": {
-  "groups": [
-   {
-    "label": "Smelt",
-    "names": [
-     "smelt",
-     "fried smelt"
-    ]
-   },
-   {
-    "label": "Steak tartare",
-    "names": [
-     "steak tartar"
-    ]
-   }
-  ]
- },
  "laschets inn": {
   "drop": [
    "beer list"
@@ -6087,6 +5468,19 @@
      "pork shank",
      "schweinshaxe",
      "pork knuckle"
+    ]
+   },
+   {
+    "label": "Smelt",
+    "names": [
+     "smelt",
+     "fried smelt"
+    ]
+   },
+   {
+    "label": "Steak tartare",
+    "names": [
+     "steak tartar"
     ]
    }
   ]
@@ -6166,76 +5560,26 @@
    }
   ]
  },
- "leavitt": {
+ "leavitt street inn tavern": {
   "drop": [
-   "patties"
-  ],
-  "groups": [
-   {
-    "label": "Burger",
-    "names": [
-     "burger",
-     "smash burger",
-     "burgers"
-    ]
-   }
-  ]
- },
- "leavitt st": {
-  "groups": [
-   {
-    "label": "Burger",
-    "names": [
-     "burger",
-     "smash burger",
-     "cheeseburger"
-    ]
-   }
-  ]
- },
- "leavitt st inn": {
-  "groups": [
-   {
-    "label": "Burger",
-    "names": [
-     "burger",
-     "smash burger"
-    ]
-   }
-  ]
- },
- "leavitt street": {
-  "drop": [
-   "cheese"
-  ],
-  "groups": [
-   {
-    "label": "Burger",
-    "names": [
-     "burger",
-     "smash burger"
-    ]
-   }
-  ]
- },
- "leavitt street burger place": {
-  "drop": [
+   "patties",
+   "cheese",
    "burger sauce"
-  ]
- },
- "leavitt street inn": {
+  ],
   "groups": [
    {
     "label": "Burger",
     "names": [
      "burger",
      "smash burger",
+     "burgers",
+     "cheeseburger",
      "smashburger"
     ]
    }
   ]
  },
- "leftys": {
+ "leftys righteous bagels": {
   "groups": [
    {
     "label": "Bagels",
@@ -6257,7 +5601,7 @@
    "dessert selection"
   ]
  },
- "lickity split": {
+ "lickity split frozen custard sweets": {
   "groups": [
    {
     "label": "Milkshake",
@@ -6368,7 +5712,7 @@
    }
   ]
  },
- "loba": {
+ "loba pastry coffee": {
   "drop": [
    "pastries"
   ],
@@ -6385,27 +5729,6 @@
     "names": [
      "pineapple muffin",
      "sourdough pineapple muffin"
-    ]
-   }
-  ]
- },
- "loba pastry": {
-  "drop": [
-   "pastries"
-  ]
- },
- "lobo": {
-  "drop": [
-   "slices",
-   "pizza",
-   "full pie",
-   "drinks"
-  ],
-  "groups": [
-   {
-    "label": "Banh mi slice",
-    "names": [
-     "bahn mi slice"
     ]
    }
   ]
@@ -6472,18 +5795,6 @@
    "pastries"
   ]
  },
- "lou": {
-  "groups": [
-   {
-    "label": "Thin crust pizza",
-    "names": [
-     "thin crust",
-     "pizza",
-     "thin crust pizza"
-    ]
-   }
-  ]
- },
  "lou malnatis": {
   "drop": [
    "ranch",
@@ -6491,7 +5802,9 @@
    "dressing",
    "tomato sauce",
    "crust",
-   "house made thousand island"
+   "house made thousand island",
+   "sauce",
+   "house vinaigrette"
   ],
   "groups": [
    {
@@ -6501,14 +5814,16 @@
      "pizza",
      "deep dish pizza",
      "large deep dish",
-     "classic deep dish"
+     "classic deep dish",
+     "pie"
     ]
    },
    {
     "label": "Buttercrust",
     "names": [
      "butter crust",
-     "buttercrust"
+     "buttercrust",
+     "buttercrust well done"
     ]
    },
    {
@@ -6538,43 +5853,6 @@
     "names": [
      "the lou"
     ]
-   }
-  ]
- },
- "lou mitchells": {
-  "drop": [
-   "breakfast"
-  ]
- },
- "lous": {
-  "drop": [
-   "crust",
-   "sauce",
-   "house vinaigrette"
-  ],
-  "groups": [
-   {
-    "label": "Deep dish pizza",
-    "names": [
-     "deep dish",
-     "pizza",
-     "deep dish pizza",
-     "pie"
-    ]
-   },
-   {
-    "label": "Thin crust pizza",
-    "names": [
-     "thin crust",
-     "thin crust pizza"
-    ]
-   },
-   {
-    "label": "Buttercrust",
-    "names": [
-     "butter crust",
-     "buttercrust well done"
-    ]
    },
    {
     "label": "Frozen pizza",
@@ -6600,6 +5878,11 @@
      "personal sized buffalou"
     ]
    }
+  ]
+ },
+ "lou mitchells": {
+  "drop": [
+   "breakfast"
   ]
  },
  "loyalist": {
@@ -6632,22 +5915,11 @@
    }
   ]
  },
- "ludlow": {
+ "ludlow liquors": {
   "drop": [
    "seeded roll",
    "roll"
   ],
-  "groups": [
-   {
-    "label": "Burger",
-    "names": [
-     "burger",
-     "smashburger"
-    ]
-   }
-  ]
- },
- "ludlow liquors": {
   "groups": [
    {
     "label": "Cheesesteak",
@@ -6661,12 +5933,13 @@
     "names": [
      "burger",
      "burgers",
-     "smash burger"
+     "smash burger",
+     "smashburger"
     ]
    }
   ]
  },
- "luellas": {
+ "luellas southern kitchen": {
   "groups": [
    {
     "label": "Fried chicken",
@@ -6692,18 +5965,6 @@
     "names": [
      "fries",
      "french fries"
-    ]
-   }
-  ]
- },
- "lukes italian beef": {
-  "groups": [
-   {
-    "label": "Italian beef",
-    "names": [
-     "italian beef",
-     "beef",
-     "beef sandwich"
     ]
    }
   ]
@@ -6747,24 +6008,6 @@
    }
   ]
  },
- "malnatis": {
-  "groups": [
-   {
-    "label": "Deep dish pizza",
-    "names": [
-     "deep dish",
-     "pizza"
-    ]
-   },
-   {
-    "label": "Malnati salad",
-    "names": [
-     "salad",
-     "malnati salad"
-    ]
-   }
-  ]
- },
  "manchamanteles": {
   "groups": [
    {
@@ -6788,10 +6031,9 @@
    "dessert"
   ]
  },
- "mannys": {
+ "mannys cafeteria delicatessen": {
   "drop": [
    "sandwich",
-   "sandwiches",
    "mustard"
   ],
   "groups": [
@@ -6828,20 +6070,6 @@
    }
   ]
  },
- "mannys deli": {
-  "drop": [
-   "sandwich"
-  ],
-  "groups": [
-   {
-    "label": "Pastrami sandwich",
-    "names": [
-     "pastrami",
-     "pastrami sandwich"
-    ]
-   }
-  ]
- },
  "mano a mano": {
   "drop": [
    "pasta",
@@ -6862,7 +6090,10 @@
    }
   ]
  },
- "maplewood": {
+ "maplewood brewing company": {
+  "drop": [
+   "cocktails"
+  ],
   "groups": [
    {
     "label": "Burger",
@@ -6873,21 +6104,7 @@
    }
   ]
  },
- "maplewood brewery": {
-  "drop": [
-   "cocktails"
-  ],
-  "groups": [
-   {
-    "label": "Burger",
-    "names": [
-     "smash burger",
-     "burger"
-    ]
-   }
-  ]
- },
- "margies": {
+ "margies candies": {
   "groups": [
    {
     "label": "Banana split",
@@ -6930,7 +6147,10 @@
    }
   ]
  },
- "marz": {
+ "marz community brewing co": {
+  "drop": [
+   "red salsa"
+  ],
   "groups": [
    {
     "label": "Smash burger",
@@ -6942,24 +6162,7 @@
    }
   ]
  },
- "marz brewery": {
-  "groups": [
-   {
-    "label": "Burger",
-    "names": [
-     "smash burger",
-     "burger",
-     "burgers"
-    ]
-   }
-  ]
- },
- "marz brewing": {
-  "drop": [
-   "red salsa"
-  ]
- },
- "mastros": {
+ "mastros steakhouse": {
   "drop": [
    "soup"
   ]
@@ -6974,16 +6177,6 @@
     "names": [
      "pinwheel cookies",
      "pinwheel"
-    ]
-   }
-  ]
- },
- "maxwell trading": {
-  "groups": [
-   {
-    "label": "Clay pot mushroom rice",
-    "names": [
-     "mushroom clay pot rice"
     ]
    }
   ]
@@ -7012,7 +6205,8 @@
     "label": "Clay pot mushroom rice",
     "names": [
      "mushroom rice dish",
-     "clay pot mushroom rice"
+     "clay pot mushroom rice",
+     "mushroom clay pot rice"
     ]
    }
   ]
@@ -7100,46 +6294,17 @@
      "thin crust",
      "thin crust pizza"
     ]
-   }
-  ]
- },
- "michaels pizza": {
-  "drop": [
-   "pizza"
-  ],
-  "groups": [
+   },
    {
     "label": "Wings",
     "names": [
      "buffalo wings",
      "wings"
     ]
-   },
-   {
-    "label": "Tavern style pizza",
-    "names": [
-     "tavern style pizza",
-     "thin crust pizza"
-    ]
    }
   ]
  },
  "middle brow": {
-  "drop": [
-   "pizza"
-  ]
- },
- "middle brow tavern": {
-  "drop": [
-   "sauce"
-  ]
- },
- "middle east bakery": {
-  "drop": [
-   "garlic sauce"
-  ]
- },
- "middlebrow": {
   "drop": [
    "pizza",
    "regular pizza"
@@ -7162,6 +6327,16 @@
    }
   ]
  },
+ "middle brow tavern": {
+  "drop": [
+   "sauce"
+  ]
+ },
+ "middle east bakery grill": {
+  "drop": [
+   "garlic sauce"
+  ]
+ },
  "migos fine foods": {
   "drop": [
    "chipotle honey butter",
@@ -7177,12 +6352,10 @@
    }
   ]
  },
- "millers": {
+ "millers pub": {
   "drop": [
    "cocktails"
-  ]
- },
- "millers pub": {
+  ],
   "groups": [
    {
     "label": "Tom and Jerry",
@@ -7200,51 +6373,16 @@
    }
   ]
  },
- "milli": {
-  "drop": [
-   "pastries"
-  ]
- },
  "milli by metric": {
   "drop": [
    "pastries"
-  ]
- },
- "millies": {
-  "groups": [
-   {
-    "label": "Pan pizza",
-    "names": [
-     "pan pizza",
-     "pizza"
-    ]
-   }
-  ]
- },
- "millis": {
+  ],
   "groups": [
    {
     "label": "Pan pizza",
     "names": [
      "pizza",
      "deep dish/pan pizza"
-    ]
-   }
-  ]
- },
- "millys": {
-  "groups": [
-   {
-    "label": "Pan pizza",
-    "names": [
-     "pizza",
-     "pan pizza",
-     "deep dish",
-     "only pans",
-     "deep dish pizza",
-     "pie",
-     "pizza in a pan",
-     "pizza in the pan"
     ]
    }
   ]
@@ -7259,40 +6397,33 @@
      "pie",
      "10 inch pan",
      "only pans",
-     "pizza in the pan"
+     "pizza in the pan",
+     "deep dish",
+     "deep dish pizza",
+     "pizza in a pan"
     ]
    }
   ]
  },
- "mindys": {
+ "mindys bakery": {
   "drop": [
    "pastries",
    "cakes"
   ],
   "groups": [
    {
+    "label": "Banana bread au lait",
+    "names": [
+     "banana bread au lait",
+     "banana latte",
+     "banana bread latte"
+    ]
+   },
+   {
     "label": "Cinnamon roll",
     "names": [
      "cinnamon roll",
      "cinnamon rolls"
-    ]
-   },
-   {
-    "label": "Banana bread au lait",
-    "names": [
-     "banana bread au lait",
-     "banana bread latte"
-    ]
-   }
-  ]
- },
- "mindys bakery": {
-  "groups": [
-   {
-    "label": "Banana bread au lait",
-    "names": [
-     "banana bread au lait",
-     "banana latte"
     ]
    }
   ]
@@ -7507,17 +6638,6 @@
    }
   ]
  },
- "moodys pub": {
-  "groups": [
-   {
-    "label": "Burger",
-    "names": [
-     "burger",
-     "burgers"
-    ]
-   }
-  ]
- },
  "moonlighter": {
   "groups": [
    {
@@ -7565,7 +6685,7 @@
    }
   ]
  },
- "mott st": {
+ "mott street": {
   "drop": [
    "regular menu",
    "cocktails"
@@ -7630,7 +6750,7 @@
    }
   ]
  },
- "nadc": {
+ "nadc burger": {
   "groups": [
    {
     "label": "Burger",
@@ -7649,7 +6769,7 @@
    "kerala dishes"
   ]
  },
- "nancys": {
+ "nancys pizza": {
   "drop": [
    "pizza"
   ],
@@ -7718,7 +6838,8 @@
  },
  "new york bagel bialy": {
   "drop": [
-   "cream cheese"
+   "cream cheese",
+   "everything bagel seasoning"
   ],
   "groups": [
    {
@@ -7728,25 +6849,19 @@
      "bagel and lox",
      "lox"
     ]
+   },
+   {
+    "label": "Bagels",
+    "names": [
+     "bagels",
+     "bagel"
+    ]
    }
   ]
  },
  "nha hang vietnam": {
   "drop": [
    "broth"
-  ]
- },
- "nhu lan": {
-  "groups": [
-   {
-    "label": "Banh mi",
-    "names": [
-     "bahn mi",
-     "banh mi",
-     "sandwich",
-     "sandwiches"
-    ]
-   }
   ]
  },
  "nhu lan bakery": {
@@ -7848,12 +6963,12 @@
    }
   ]
  },
- "north buena deli": {
+ "north buena deli wine": {
   "drop": [
    "sandwiches"
   ]
  },
- "north pond": {
+ "north pond cafe": {
   "drop": [
    "brunch",
    "cocktails"
@@ -7867,19 +6982,10 @@
    "sub"
   ]
  },
- "novel": {
-  "drop": [
-   "dry herbs"
-  ]
- },
  "novel pizza": {
   "drop": [
-   "pizza"
-  ]
- },
- "novel pizza cafe": {
-  "drop": [
    "pizza",
+   "dry herbs",
    "slices",
    "pie"
   ]
@@ -7898,38 +7004,12 @@
    }
   ]
  },
- "novis beef": {
-  "groups": [
-   {
-    "label": "Italian beef",
-    "names": [
-     "beef",
-     "italian beef"
-    ]
-   }
-  ]
- },
- "ny bagel bialy": {
-  "drop": [
-   "cream cheese",
-   "everything bagel seasoning"
-  ],
-  "groups": [
-   {
-    "label": "Bagels",
-    "names": [
-     "bagels",
-     "bagel"
-    ]
-   }
-  ]
- },
  "nybb": {
   "drop": [
    "sandwich"
   ]
  },
- "obbies": {
+ "obbies pizza": {
   "groups": [
    {
     "label": "Tavern style pizza",
@@ -7991,13 +7071,11 @@
    }
   ]
  },
- "offset": {
+ "offset bbq": {
   "drop": [
    "desserts",
    "white sauce"
-  ]
- },
- "offset bbq": {
+  ],
   "groups": [
    {
     "label": "Wings",
@@ -8023,7 +7101,7 @@
    "egg"
   ]
  },
- "old fashioned donuts": {
+ "old fashioned donuts inc": {
   "drop": [
    "donuts"
   ],
@@ -8038,23 +7116,10 @@
    }
   ]
  },
- "old irving brewery": {
-  "drop": [
-   "mac"
-  ],
-  "groups": [
-   {
-    "label": "Burger",
-    "names": [
-     "burger",
-     "burgers"
-    ]
-   }
-  ]
- },
  "old irving brewing": {
   "drop": [
-   "kimchi aioli"
+   "kimchi aioli",
+   "mac"
   ],
   "groups": [
    {
@@ -8083,7 +7148,7 @@
    }
   ]
  },
- "omarcitos": {
+ "omarcitos latin cafe": {
   "drop": [
    "sandwiches"
   ],
@@ -8122,7 +7187,7 @@
    }
   ]
  },
- "ositos": {
+ "ositos tap": {
   "drop": [
    "cocktails"
   ]
@@ -8151,17 +7216,6 @@
      "wings",
      "6 piece wings",
      "chicken wings"
-    ]
-   }
-  ]
- },
- "oven grinder": {
-  "groups": [
-   {
-    "label": "Pizza pot pie",
-    "names": [
-     "pot pie",
-     "half pound pizza pot pie with meat"
     ]
    }
   ]
@@ -8228,7 +7282,7 @@
    "chicken"
   ]
  },
- "papas cache": {
+ "papas cache sabroso inc": {
   "drop": [
    "chicken"
   ]
@@ -8238,7 +7292,7 @@
    "cocktails"
   ]
  },
- "parachute hi fi": {
+ "parachute hifi": {
   "drop": [
    "cocktails"
   ]
@@ -8257,12 +7311,12 @@
    }
   ]
  },
- "parlor pizza": {
+ "parlor pizza bar": {
   "drop": [
    "pizza"
   ]
  },
- "parsons": {
+ "parsons chicken fish": {
   "drop": [
    "drinks",
    "sandwiches"
@@ -8314,21 +7368,6 @@
    "pasta"
   ]
  },
- "pats": {
-  "groups": [
-   {
-    "label": "Tavern style pizza",
-    "names": [
-     "tavern style pizza",
-     "pizza",
-     "thin crust",
-     "thin crust pizza",
-     "pie",
-     "tavern-style pizza"
-    ]
-   }
-  ]
- },
  "pats pizza": {
   "groups": [
    {
@@ -8336,7 +7375,10 @@
     "names": [
      "pizza",
      "thin crust pizza",
-     "tavern style pizza"
+     "tavern style pizza",
+     "thin crust",
+     "pie",
+     "tavern-style pizza"
     ]
    }
   ]
@@ -8373,7 +7415,7 @@
    }
   ]
  },
- "paulina market": {
+ "paulina meat market": {
   "drop": [
    "sandwiches",
    "subs"
@@ -8401,7 +7443,7 @@
    }
   ]
  },
- "pequods": {
+ "pequods pizza": {
   "drop": [
    "crust",
    "sauce",
@@ -8437,7 +7479,7 @@
    }
   ]
  },
- "perch": {
+ "perch kitchen tap": {
   "groups": [
    {
     "label": "Cheese curds",
@@ -8469,23 +7511,13 @@
    "hot food bar"
   ]
  },
- "phils": {
+ "phils pizza of bridgeport": {
   "groups": [
    {
     "label": "Tavern style pizza",
     "names": [
      "pizza",
-     "tavern style pizza"
-    ]
-   }
-  ]
- },
- "phils pizza": {
-  "groups": [
-   {
-    "label": "Pizza",
-    "names": [
-     "pizza",
+     "tavern style pizza",
      "pie"
     ]
    }
@@ -8538,11 +7570,7 @@
      "apizza",
      "new haven style pizza"
     ]
-   }
-  ]
- },
- "piece pizza": {
-  "groups": [
+   },
    {
     "label": "White clam pizza",
     "names": [
@@ -8638,7 +7666,9 @@
    "slices",
    "pizza slices",
    "hot honey",
-   "caesar dressing"
+   "caesar dressing",
+   "full pie",
+   "drinks"
   ],
   "groups": [
    {
@@ -8653,6 +7683,12 @@
     "names": [
      "borgata",
      "the borgata"
+    ]
+   },
+   {
+    "label": "Banh mi slice",
+    "names": [
+     "bahn mi slice"
     ]
    }
   ]
@@ -8672,11 +7708,6 @@
   ]
  },
  "pizza y pan pa ya": {
-  "drop": [
-   "pizza"
-  ]
- },
- "pizzaamici": {
   "drop": [
    "pizza"
   ]
@@ -8705,13 +7736,25 @@
    }
   ]
  },
+ "pizzeria due": {
+  "groups": [
+   {
+    "label": "Deep dish pizza",
+    "names": [
+     "deep dish",
+     "deep dish pizza"
+    ]
+   }
+  ]
+ },
  "pizzeria uno": {
   "groups": [
    {
     "label": "Deep dish pizza",
     "names": [
      "pizza",
-     "deep dish"
+     "deep dish",
+     "original deep dish"
     ]
    }
   ]
@@ -8805,14 +7848,14 @@
    }
   ]
  },
+ "pop up bagels": {
+  "drop": [
+   "schmear"
+  ]
+ },
  "pops": {
   "drop": [
    "hot peppers"
-  ]
- },
- "popup bagels": {
-  "drop": [
-   "schmear"
   ]
  },
  "portillos": {
@@ -8969,13 +8012,39 @@
    }
   ]
  },
- "qiao lin": {
+ "qiao lin hot pot": {
   "groups": [
    {
     "label": "Hot pot",
     "names": [
      "hot pot",
      "hotpot"
+    ]
+   }
+  ]
+ },
+ "qing xiang yuan": {
+  "groups": [
+   {
+    "label": "Soup dumplings",
+    "names": [
+     "soup dumplings",
+     "xiao long bao"
+    ]
+   },
+   {
+    "label": "Boiled dumplings",
+    "names": [
+     "boiled dumplings",
+     "dumplings"
+    ]
+   },
+   {
+    "label": "Lamb and coriander dumplings",
+    "names": [
+     "lamb and coriander",
+     "lamb and coriander dumplings",
+     "lamb coriander"
     ]
    }
   ]
@@ -9021,36 +8090,6 @@
    }
   ]
  },
- "qxy": {
-  "groups": [
-   {
-    "label": "Soup dumplings",
-    "names": [
-     "soup dumplings",
-     "xiao long bao"
-    ]
-   }
-  ]
- },
- "qxy dumplings": {
-  "groups": [
-   {
-    "label": "Boiled dumplings",
-    "names": [
-     "boiled dumplings",
-     "dumplings"
-    ]
-   },
-   {
-    "label": "Lamb and coriander dumplings",
-    "names": [
-     "lamb and coriander",
-     "lamb and coriander dumplings",
-     "lamb coriander"
-    ]
-   }
-  ]
- },
  "r a": {
   "groups": [
    {
@@ -9062,7 +8101,7 @@
    }
   ]
  },
- "racine bakery": {
+ "racine bakery inc": {
   "groups": [
    {
     "label": "Bacon buns",
@@ -9152,6 +8191,37 @@
    }
   ]
  },
+ "raising canes": {
+  "drop": [
+   "sandwich"
+  ],
+  "groups": [
+   {
+    "label": "Chicken fingers",
+    "names": [
+     "chicken fingers",
+     "chicken",
+     "chicken tenders",
+     "tenders"
+    ]
+   },
+   {
+    "label": "Dipping sauce",
+    "names": [
+     "sauce",
+     "dipping sauce"
+    ]
+   },
+   {
+    "label": "Texas toast",
+    "names": [
+     "texas toast",
+     "toast",
+     "bread"
+    ]
+   }
+  ]
+ },
  "ramen san": {
   "drop": [
    "ramen",
@@ -9172,6 +8242,15 @@
   "drop": [
    "ramen",
    "pork"
+  ],
+  "groups": [
+   {
+    "label": "Tonkotsu ramen",
+    "names": [
+     "tonkotsu",
+     "tonkotsu ramen"
+    ]
+   }
   ]
  },
  "ranallis": {
@@ -9181,9 +8260,32 @@
    "sauce"
   ]
  },
- "red hot ranch": {
+ "red light chicken": {
+  "drop": [
+   "chicken",
+   "american cheese on chicken"
+  ],
+  "groups": [
+   {
+    "label": "Chicken sandwich",
+    "names": [
+     "chicken sandwich",
+     "sandwich",
+     "chicken sandwiches"
+    ]
+   }
+  ]
+ },
+ "red star": {
+  "drop": [
+   "sandwiches",
+   "sandwich"
+  ]
+ },
+ "redhot ranch": {
   "drop": [
    "tomato",
+   "diet soda",
    "salad",
    "sandwich",
    "shakes",
@@ -9223,43 +8325,6 @@
    }
   ]
  },
- "red light chicken": {
-  "drop": [
-   "chicken",
-   "american cheese on chicken"
-  ],
-  "groups": [
-   {
-    "label": "Chicken sandwich",
-    "names": [
-     "chicken sandwich",
-     "sandwich",
-     "chicken sandwiches"
-    ]
-   }
-  ]
- },
- "red star": {
-  "drop": [
-   "sandwiches",
-   "sandwich"
-  ]
- },
- "redhot ranch": {
-  "drop": [
-   "tomato",
-   "diet soda"
-  ],
-  "groups": [
-   {
-    "label": "Burger",
-    "names": [
-     "burger",
-     "burgers"
-    ]
-   }
-  ]
- },
  "reggies": {
   "groups": [
    {
@@ -9271,7 +8336,7 @@
    }
   ]
  },
- "region": {
+ "region handcrafted hamburgers": {
   "drop": [
    "jalapeños",
    "pink sauce"
@@ -9407,13 +8472,13 @@
    }
   ]
  },
- "roberts": {
+ "roberts pizza": {
   "drop": [
    "pizza",
    "crust"
   ]
  },
- "rockwells": {
+ "rockwells neighborhood grill": {
   "groups": [
    {
     "label": "Burger",
@@ -9435,17 +8500,16 @@
    }
   ]
  },
- "roost": {
+ "roost chicken biscuits": {
   "drop": [
-   "sandwich",
-   "sandwiches"
+   "sandwich"
   ],
   "groups": [
    {
-    "label": "Biscuits",
+    "label": "Biscuit",
     "names": [
-     "biscuits",
-     "biscuit"
+     "biscuit",
+     "biscuits"
     ]
    },
    {
@@ -9464,26 +8528,9 @@
    }
   ]
  },
- "roost chicken biscuits": {
-  "groups": [
-   {
-    "label": "Biscuit",
-    "names": [
-     "biscuit",
-     "biscuits"
-    ]
-   }
-  ]
- },
- "roots": {
+ "roots handmade pizza": {
   "drop": [
    "salads"
-  ]
- },
- "roots pizza": {
-  "drop": [
-   "salads",
-   "salad"
   ],
   "groups": [
    {
@@ -9495,7 +8542,7 @@
    }
   ]
  },
- "rootstock": {
+ "rootstock wine beer bar": {
   "drop": [
    "food",
    "salad"
@@ -9517,11 +8564,6 @@
   ]
  },
  "rose mary": {
-  "drop": [
-   "pasta"
-  ]
- },
- "rosemary": {
   "drop": [
    "pasta"
   ],
@@ -9636,7 +8678,11 @@
    }
   ]
  },
- "sanders": {
+ "sanders bbq": {
+  "drop": [
+   "sides",
+   "barbecue sauce"
+  ],
   "groups": [
    {
     "label": "Beef rib",
@@ -9644,15 +8690,7 @@
      "beef ribs",
      "beef rib"
     ]
-   }
-  ]
- },
- "sanders bbq supply co": {
-  "drop": [
-   "sides",
-   "barbecue sauce"
-  ],
-  "groups": [
+   },
    {
     "label": "Honey butter cornbread",
     "names": [
@@ -9690,18 +8728,7 @@
    }
   ]
  },
- "sawada": {
-  "groups": [
-   {
-    "label": "Matcha latte",
-    "names": [
-     "matcha",
-     "matcha latte"
-    ]
-   }
-  ]
- },
- "schneiders deli": {
+ "schneider deli": {
   "drop": [
    "sandwich"
   ],
@@ -9741,10 +8768,9 @@
    }
   ]
  },
- "seedos": {
+ "seedos levantine bakery": {
   "drop": [
    "sandwiches",
-   "sandwich",
    "pastries",
    "baked goods"
   ]
@@ -9765,7 +8791,7 @@
    }
   ]
  },
- "sfera": {
+ "sfera sicilian street food": {
   "drop": [
    "sandwiches"
   ]
@@ -9783,7 +8809,9 @@
  },
  "sharpies": {
   "drop": [
-   "sharpies version"
+   "sharpies version",
+   "cocktails",
+   "dough and crust"
   ],
   "groups": [
    {
@@ -9802,13 +8830,7 @@
    }
   ]
  },
- "sharpies pizza cocktails": {
-  "drop": [
-   "cocktails",
-   "dough and crust"
-  ]
- },
- "shaws": {
+ "shaws crab house": {
   "drop": [
    "cocktails",
    "seafood",
@@ -9854,7 +8876,7 @@
    }
   ]
  },
- "shokolad": {
+ "shokolad pastry cafe inc": {
   "drop": [
    "pastries"
   ]
@@ -9912,7 +8934,7 @@
    }
   ]
  },
- "slurp slurp": {
+ "slurpslurp noodles": {
   "drop": [
    "noodles"
   ]
@@ -10028,16 +9050,16 @@
    }
   ]
  },
- "smoke daddy bbq": {
+ "smoke daddy": {
   "drop": [
    "bbq"
   ]
  },
- "smoque": {
+ "smoque bbq": {
   "drop": [
+   "barbecue",
    "sides",
-   "sauces",
-   "sauce"
+   "sauces"
   ],
   "groups": [
    {
@@ -10068,11 +9090,6 @@
      "sausage"
     ]
    }
-  ]
- },
- "smoque bbq": {
-  "drop": [
-   "barbecue"
   ]
  },
  "soul smoke": {
@@ -10163,11 +9180,6 @@
    }
   ]
  },
- "stans": {
-  "drop": [
-   "donuts"
-  ]
- },
  "stans donuts": {
   "drop": [
    "donuts"
@@ -10205,26 +9217,6 @@
    "sandwich"
   ]
  },
- "stop along": {
-  "groups": [
-   {
-    "label": "Burger",
-    "names": [
-     "burger",
-     "burgers",
-     "smash burger",
-     "cheeseburger"
-    ]
-   },
-   {
-    "label": "Pizza",
-    "names": [
-     "pizza",
-     "pie"
-    ]
-   }
-  ]
- },
  "stopalong": {
   "groups": [
    {
@@ -10237,6 +9229,13 @@
      "stopalong burger",
      "cheeseburger",
      "burger with diced onions"
+    ]
+   },
+   {
+    "label": "Pizza",
+    "names": [
+     "pizza",
+     "pie"
     ]
    }
   ]
@@ -10301,12 +9300,22 @@
    "sauces"
   ]
  },
- "summer house": {
+ "summer house santa monica": {
   "drop": [
+   "blue cheese sauce",
    "chicken add-on",
    "desserts"
   ],
   "groups": [
+   {
+    "label": "Burger",
+    "names": [
+     "burger",
+     "wagyu burger",
+     "cheeseburger",
+     "wagyu cheeseburger"
+    ]
+   },
    {
     "label": "Chocolate chip cookie",
     "names": [
@@ -10328,34 +9337,10 @@
      "truffle fries",
      "parmesan truffle fries"
     ]
-   },
-   {
-    "label": "Wagyu cheeseburger",
-    "names": [
-     "wagyu cheeseburger",
-     "wagyu burger",
-     "burger"
-    ]
    }
   ]
  },
- "summer house santa monica": {
-  "drop": [
-   "blue cheese sauce"
-  ],
-  "groups": [
-   {
-    "label": "Burger",
-    "names": [
-     "burger",
-     "wagyu burger",
-     "cheeseburger",
-     "wagyu cheeseburger"
-    ]
-   }
-  ]
- },
- "sun wah": {
+ "sun wah bar b q": {
   "drop": [
    "sauce",
    "soup"
@@ -10368,7 +9353,8 @@
      "peking duck",
      "beijing duck",
      "duck dinner",
-     "beijing duck dinner"
+     "beijing duck dinner",
+     "peking duck dinner"
     ]
    },
    {
@@ -10381,20 +9367,7 @@
    }
   ]
  },
- "sun wah bbq": {
-  "groups": [
-   {
-    "label": "Peking duck",
-    "names": [
-     "peking duck",
-     "duck",
-     "beijing duck dinner",
-     "peking duck dinner"
-    ]
-   }
-  ]
- },
- "sunset pho": {
+ "sunset pho caffe": {
   "drop": [
    "broth"
   ]
@@ -10449,7 +9422,7 @@
    }
   ]
  },
- "swadesi": {
+ "swadesi cafe": {
   "groups": [
    {
     "label": "Banana latte",
@@ -10485,7 +9458,7 @@
    }
   ]
  },
- "sweet rabbit": {
+ "sweet rabbit bakery": {
   "groups": [
    {
     "label": "Miso rye",
@@ -10496,7 +9469,7 @@
    }
   ]
  },
- "swift sons": {
+ "swift sons cold storage": {
   "drop": [
    "sides",
    "magician",
@@ -10617,6 +9590,37 @@
    "dessert"
   ]
  },
+ "taqueria atotonilco": {
+  "groups": [
+   {
+    "label": "Al pastor tacos",
+    "names": [
+     "al pastor",
+     "al pastor taco",
+     "al pastor tacos",
+     "pastor"
+    ]
+   },
+   {
+    "label": "Steak tacos",
+    "names": [
+     "steak tacos",
+     "bistec/ribeye taco"
+    ]
+   }
+  ]
+ },
+ "taqueria chingon": {
+  "groups": [
+   {
+    "label": "Tacos",
+    "names": [
+     "tacos",
+     "taco"
+    ]
+   }
+  ]
+ },
  "taqueria el asadero": {
   "groups": [
    {
@@ -10624,6 +9628,13 @@
     "names": [
      "carne asada",
      "steak"
+    ]
+   },
+   {
+    "label": "Burrito",
+    "names": [
+     "burrito",
+     "burritos"
     ]
    }
   ]
@@ -10670,26 +9681,6 @@
    }
   ]
  },
- "taste of heaven": {
-  "drop": [
-   "desserts"
-  ],
-  "groups": [
-   {
-    "label": "Biscuits",
-    "names": [
-     "biscuits",
-     "buttermilk biscuits"
-    ]
-   }
-  ]
- },
- "tempesta": {
-  "drop": [
-   "sandwich",
-   "sandwiches"
-  ]
- },
  "tempesta market": {
   "drop": [
    "bread",
@@ -10714,7 +9705,7 @@
    "food"
   ]
  },
- "theater on the lake": {
+ "theater on the lake the lakefront": {
   "groups": [
    {
     "label": "Cheeseburger",
@@ -10735,7 +9726,7 @@
    "sandwiches"
   ]
  },
- "timmy otooles": {
+ "timothy otooles": {
   "groups": [
    {
     "label": "Wings",
@@ -10746,13 +9737,24 @@
    }
   ]
  },
- "tiztal": {
+ "tiztal cafe": {
   "groups": [
    {
     "label": "Oatmeal shake",
     "names": [
      "oatmeal shake",
      "oatmeal banana shake"
+    ]
+   }
+  ]
+ },
+ "tomokohi": {
+  "groups": [
+   {
+    "label": "Matcha latte",
+    "names": [
+     "matcha",
+     "matcha latte"
     ]
    }
   ]
@@ -10791,7 +9793,7 @@
    }
   ]
  },
- "top notch": {
+ "top notch beefburger inc": {
   "groups": [
    {
     "label": "Burger",
@@ -10819,33 +9821,15 @@
   ]
  },
  "traspasada": {
+  "drop": [
+   "black salsa"
+  ],
   "groups": [
    {
     "label": "Cabeza tacos",
     "names": [
      "cabeza",
      "cabeza tacos"
-    ]
-   }
-  ]
- },
- "traspasadas": {
-  "drop": [
-   "black salsa"
-  ]
- },
- "tre dita": {
-  "drop": [
-   "pasta",
-   "pastas",
-   "apps"
-  ],
-  "groups": [
-   {
-    "label": "Steak",
-    "names": [
-     "steak",
-     "steaks"
     ]
    }
   ]
@@ -10861,12 +9845,30 @@
    }
   ]
  },
- "trianos": {
+ "tredita": {
+  "drop": [
+   "pasta",
+   "apps"
+  ],
+  "groups": [
+   {
+    "label": "Steak",
+    "names": [
+     "steak",
+     "steaks"
+    ]
+   }
+  ]
+ },
+ "trianos pizza": {
   "drop": [
    "pasta"
   ]
  },
- "tribeccas": {
+ "tribeccas sandwich shop": {
+  "drop": [
+   "sandwiches"
+  ],
   "groups": [
    {
     "label": "Mushroom Maid Wrong",
@@ -10876,14 +9878,7 @@
      "maid wrong mushrooom sandwich",
      "mushroom maid rite"
     ]
-   }
-  ]
- },
- "tribeccass sandwich shop": {
-  "drop": [
-   "sandwiches"
-  ],
-  "groups": [
+   },
    {
     "label": "Cubano",
     "names": [
@@ -10966,17 +9961,6 @@
    "sauce"
   ]
  },
- "uncle mikes": {
-  "groups": [
-   {
-    "label": "Longanisa",
-    "names": [
-     "longanisa",
-     "longaniza"
-    ]
-   }
-  ]
- },
  "uncle mikes place": {
   "drop": [
    "rice"
@@ -10995,6 +9979,13 @@
     "names": [
      "skirt steak breakfast",
      "skirt steak brekkie"
+    ]
+   },
+   {
+    "label": "Longanisa",
+    "names": [
+     "longanisa",
+     "longaniza"
     ]
    }
   ]
@@ -11024,19 +10015,6 @@
    }
   ]
  },
- "unos": {
-  "groups": [
-   {
-    "label": "Deep dish pizza",
-    "names": [
-     "deep dish",
-     "pizza",
-     "deep dish pizza",
-     "original deep dish"
-    ]
-   }
-  ]
- },
  "uptown deli": {
   "drop": [
    "sandwiches",
@@ -11052,12 +10030,10 @@
    }
   ]
  },
- "vacas": {
+ "vacas creamery": {
   "drop": [
    "ice cream"
-  ]
- },
- "vacas creamery": {
+  ],
   "groups": [
    {
     "label": "Mango sticky rice",
@@ -11111,14 +10087,14 @@
    }
   ]
  },
- "van leeuwen": {
+ "van leeuwen ice cream": {
   "drop": [
    "ice cream",
    "scoop",
    "pint"
   ]
  },
- "vanille patisserie": {
+ "vanille pattisserie": {
   "drop": [
    "cake",
    "pie"
@@ -11133,12 +10109,7 @@
    }
   ]
  },
- "vault": {
-  "drop": [
-   "donuts"
-  ]
- },
- "verzenay": {
+ "verzenay patisserie": {
   "drop": [
    "cakes",
    "pastries"
@@ -11155,7 +10126,7 @@
    }
   ]
  },
- "vig": {
+ "vig west loop": {
   "drop": [
    "cocktails"
   ]
@@ -11342,20 +10313,6 @@
    }
   ]
  },
- "wasabi": {
-  "drop": [
-   "ramen"
-  ],
-  "groups": [
-   {
-    "label": "Tonkotsu ramen",
-    "names": [
-     "tonkotsu",
-     "tonkotsu ramen"
-    ]
-   }
-  ]
- },
  "waterfront cafe": {
   "groups": [
    {
@@ -11373,18 +10330,8 @@
     "label": "Chocolate shake",
     "names": [
      "chocolate shake",
-     "chocolate milkshake"
-    ]
-   }
-  ]
- },
- "weiners circle": {
-  "groups": [
-   {
-    "label": "Chocolate shake",
-    "names": [
-     "chocolate shake",
-     "chocolate milkshake"
+     "chocolate milkshake",
+     "double chocolate milkshake"
     ]
    },
    {
@@ -11392,6 +10339,13 @@
     "names": [
      "hot dog",
      "chicago dog"
+    ]
+   },
+   {
+    "label": "Char dog",
+    "names": [
+     "char dog",
+     "charred johnson"
     ]
    }
   ]
@@ -11422,43 +10376,7 @@
    }
   ]
  },
- "wiener circle": {
-  "groups": [
-   {
-    "label": "Chocolate shake",
-    "names": [
-     "chocolate milkshake",
-     "chocolate shake"
-    ]
-   }
-  ]
- },
- "wieners circle": {
-  "groups": [
-   {
-    "label": "Chocolate shake",
-    "names": [
-     "chocolate shake",
-     "double chocolate milkshake"
-    ]
-   },
-   {
-    "label": "Char dog",
-    "names": [
-     "char dog",
-     "charred johnson"
-    ]
-   },
-   {
-    "label": "Hot dog",
-    "names": [
-     "hot dog",
-     "hot dogs"
-    ]
-   }
-  ]
- },
- "wild goose": {
+ "wild goose bar grill": {
   "drop": [
    "ranch",
    "horseradish dip"
@@ -11538,12 +10456,10 @@
    "ranch"
   ]
  },
- "wolf co": {
+ "wolf company chicago": {
   "drop": [
    "pastries"
-  ]
- },
- "wolf company": {
+  ],
   "groups": [
    {
     "label": "Burger",
@@ -11561,7 +10477,7 @@
    }
   ]
  },
- "wolfhound": {
+ "wolfhound bar kitchen": {
   "groups": [
    {
     "label": "Full Irish",
@@ -11609,11 +10525,6 @@
    "sausages"
   ]
  },
- "xian": {
-  "drop": [
-   "noodles"
-  ]
- },
  "xian cuisine": {
   "drop": [
    "noodles"
@@ -11652,21 +10563,6 @@
    }
   ]
  },
- "yoo yee": {
-  "drop": [
-   "noodles"
-  ],
-  "groups": [
-   {
-    "label": "Hand pulled noodles",
-    "names": [
-     "hand pulled noodles in soup",
-     "hand pulled noodles",
-     "hand-pulled noodles"
-    ]
-   }
-  ]
- },
  "yooyee": {
   "drop": [
    "noodles",
@@ -11679,10 +10575,31 @@
      "scallion pancake",
      "scallion pancakes"
     ]
+   },
+   {
+    "label": "Hand pulled noodles",
+    "names": [
+     "hand pulled noodles in soup",
+     "hand pulled noodles",
+     "hand-pulled noodles"
+    ]
    }
   ]
  },
- "zarella": {
+ "zaragoza": {
+  "groups": [
+   {
+    "label": "Birria",
+    "names": [
+     "birria",
+     "goat",
+     "goat birria",
+     "birria plate"
+    ]
+   }
+  ]
+ },
+ "zarella pizzeria taverna": {
   "groups": [
    {
     "label": "Tavern style pizza",
@@ -11691,19 +10608,7 @@
      "pizza",
      "thin crust pizza",
      "tavern pizza",
-     "thin crust"
-    ]
-   }
-  ]
- },
- "zarellas": {
-  "groups": [
-   {
-    "label": "Tavern style pizza",
-    "names": [
-     "tavern style pizza",
-     "pizza",
-     "tavern pizza",
+     "thin crust",
      "tavern-style pizza"
     ]
    }
@@ -11722,18 +10627,7 @@
    }
   ]
  },
- "zeitlins": {
-  "groups": [
-   {
-    "label": "Bagels",
-    "names": [
-     "bagels",
-     "bagel"
-    ]
-   }
-  ]
- },
- "zeitlins deli": {
+ "zeitlins delicatessen": {
   "groups": [
    {
     "label": "Bagels",
@@ -11752,7 +10646,7 @@
    "sandwiches"
   ]
  },
- "zizis": {
+ "zizis cafe": {
   "drop": [
    "bread"
   ]

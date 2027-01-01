@@ -1742,7 +1742,8 @@
     "label": "Nduja pie",
     "names": [
      "nduja",
-     "nduja pie"
+     "nduja pie",
+     "nduja pizza"
     ]
    },
    {
@@ -1752,7 +1753,8 @@
      "cheese pie",
      "regular pie",
      "plain pie",
-     "cheese"
+     "cheese",
+     "plain cheese pie"
     ]
    },
    {
@@ -1760,29 +1762,6 @@
     "names": [
      "tomato pie",
      "tomato"
-    ]
-   }
-  ]
- },
- "ceres pizza": {
-  "drop": [
-   "pizza",
-   "pie"
-  ],
-  "groups": [
-   {
-    "label": "Nduja pie",
-    "names": [
-     "nduja pizza"
-    ]
-   },
-   {
-    "label": "Cheese pie",
-    "names": [
-     "cheese pizza",
-     "cheese pie",
-     "plain cheese pie",
-     "plain pie"
     ]
    }
   ]
@@ -3660,20 +3639,9 @@
    }
   ]
  },
- "ess a bagels": {
-  "drop": [
-   "bagels"
-  ]
- },
  "essa bagels": {
   "drop": [
    "bagels"
-  ]
- },
- "essabagel": {
-  "drop": [
-   "bagels",
-   "bagel"
   ]
  },
  "evelias tamales": {
@@ -5183,7 +5151,8 @@
     "label": "Biryani",
     "names": [
      "biryani",
-     "biryanis"
+     "biryanis",
+     "biriyani"
     ]
    },
    {
@@ -5191,17 +5160,6 @@
     "names": [
      "goat biryani",
      "goat dum biryani"
-    ]
-   }
-  ]
- },
- "hydrabadi zaiqa": {
-  "groups": [
-   {
-    "label": "Biryani",
-    "names": [
-     "biriyani",
-     "biryani"
     ]
    }
   ]
@@ -5455,11 +5413,6 @@
   ]
  },
  "jin mei dumpling": {
-  "drop": [
-   "dumplings"
-  ]
- },
- "jin mei dumplings": {
   "drop": [
    "dumplings"
   ]
