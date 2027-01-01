@@ -155,9 +155,10 @@ export function Gallery({ cities, city, go }: { cities: City[] | null; city: str
   return (
     <Scroller className="full-in">
       <div className="gal">
-        <header className="gal-h">
-          <h1>Collections</h1>
-          {signedIn && !!list?.length && (
+        {/* The side bar says it to everyone who can see it. */}
+        <h1 className="sr">Collections</h1>
+        {signedIn && <header className="gal-h">
+          {!!list?.length && (
             <div className="add-f gal-f" onClick={(e) => e.target === e.currentTarget && field.current?.focus()}>
               <Icon name="search" size={18} />
               <input
@@ -170,8 +171,8 @@ export function Gallery({ cities, city, go }: { cities: City[] | null; city: str
               </Dropdown>
             </div>
           )}
-          {signedIn && list && <button type="button" className="btn accent gal-n" aria-label="New collection" data-tip="New collection" onClick={fresh}><Icon name="plus" size={20} /></button>}
-        </header>
+          {list && <button type="button" className="btn accent gal-n" aria-label="New collection" data-tip="New collection" onClick={fresh}><Icon name="plus" size={20} /></button>}
+        </header>}
         {!me ? null : !signedIn ? (
           <div className="empty">
             <Plate />

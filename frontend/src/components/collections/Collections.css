@@ -4,13 +4,11 @@
 
 /* Every collection, on the restaurant's card. */
 .gal { max-width: 1240px; margin: 0 auto; padding: 28px 40px 56px }
-/* The search stands in the middle of the page, whatever is either side of it. */
-.gal-h { position: relative; z-index: 6; min-height: 44px; margin-bottom: 22px; display: grid; grid-template-columns: 1fr minmax(0, 440px) 1fr; align-items: center; gap: 16px }
-.gal-h h1 { font-size: 32px; line-height: 40px }
-.gal-f { min-width: 0; height: 44px; gap: 10px; padding: 0 4px 0 14px }
+.gal-h { position: relative; z-index: 6; min-height: 44px; margin-bottom: 22px; display: flex; align-items: center; gap: 12px }
+.gal-f { flex: 0 1 440px; min-width: 0; height: 44px; gap: 10px; padding: 0 4px 0 14px }
 .gal-f input { font-size: 15.5px }
 .gal-f .icon-btn { flex-shrink: 0; animation: rise .2s var(--out) }
-.gal-n { grid-column: 3; justify-self: end; width: 44px; height: 44px; padding: 0 }
+.btn.gal-n { flex-shrink: 0; margin-left: auto; width: 44px; height: 44px; padding: 0 }
 .gal .empty { animation: rise .28s var(--out) }
 .gal .empty .btn { margin-top: 14px }
 .gal-l { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 34px 16px; padding-bottom: 16px }
@@ -127,10 +125,8 @@ p.one-t { margin-bottom: 14px }
 }
 @media (max-width: 720px) {
   .gal { padding: 18px 16px 32px }
-  .gal-h { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; margin-bottom: 16px }
-  .gal-h h1 { font-size: 25px; line-height: 32px }
-  .gal-f { order: 1; grid-column: 1 / -1 }
-  .gal-n { grid-column: 2 }
+  .gal-h { margin-bottom: 16px }
+  .gal-f { flex: 1 }
   .gal-l { gap: 30px }
 }
 /* On a phone the restaurants come first. */
