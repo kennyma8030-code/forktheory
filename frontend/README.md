@@ -91,8 +91,8 @@ beside every file, which `app/pages.py` sends as they are.
 
 ## The map
 
-One MapLibre map stays in the page behind the landing page and in a city's
-window, so that going between them never loads it again. Its style is written by
+One MapLibre map stays in the page from city to city and behind the reader's
+own page, so that going between them never loads it again. Its style is written by
 hand in `src/map/style.ts` over OpenFreeMap's public vector tiles, which need
 no key; labels are drawn in Hanken Grotesk, the site's own face, from the font files
 `@fontsource/hanken-grotesk` ships. Its colours are the `--map-*` tokens in `src/styles/tokens.css`, which
@@ -105,19 +105,39 @@ lists them). They are written by `locations.py` at the repo root from each
 city's public inspection or licence data; re-run it to refresh. New York, Los Angeles,
 San Diego, Austin, Chicago, Toronto and Denver have one; San Diego's county publishes no
 coordinates, so its addresses are geocoded by the US Census Bureau. Every other city opens centred on the table in
-`src/lib/cities.ts`, with a list and no pins.
+`src/lib/cities.ts`, with a list and no pins. `SPEC.md` ("where a place is") says
+which places have a location and where the neighborhoods come from.
+
+Every place the map holds is a dot, and the best placed of those in view that
+have room wear a pin with their food and score (`src/lib/pins.ts`). Places with
+too few voices for a score are grey dots that come up close to the streets.
+
+- **The whole list** gives the map its first 3,000 places (`PIN_LIMIT` in
+  `src/lib/paging.ts`, which has to be the API's `PIN_POOL`).
+- **Where the reader moves to** is asked for on its own once the map rests
+  (`src/hooks/useNearby.ts`), a quarter past each edge, so a short drag asks for
+  nothing. It adds to the map and leaves the list alone; "Search this area" is
+  what narrows the list.
+- **New pins go up four to a frame** (`AT_ONCE` in `src/map/MapView.tsx`),
+  because a hundred at once held the map still just as a zoom came to rest.
 
 ## URLs
 
-A bare URL is the landing page. `src/state/route.ts` reads and writes the
-rest; an address it no longer writes is still read, so old links open.
+A bare URL opens the reader's home city: there is no landing page for now, and
+the one there was is kept unused in `src/components/home`. `src/state/route.ts`
+reads and writes the rest; an address it no longer writes is still read, so old
+links open.
 
 - `?subreddit=FoodNYC` is a city, on its list. `sort` is the ranking (`loved`
   is the one shown as "Highest rated", and keeps the id it had as "Most
-  loved"), and `window`, `topic`, `cuisine`, `borough`, `hood`, `need` and
-  `flaw` narrow it. `need` may be given more than once.
-- `mine=been` or `mine=want` is the reader's own list there, `page=trending`
-  is Trending, `q=` a search and `ask=` a question.
+  loved"), and `window`, `topic`, `cuisine`, `borough`, `hood`, `price`,
+  `open`, `good`, `need` and `flaw` narrow it. The last three may be given more
+  than once.
+- `mine=been` or `mine=want` is the reader's own list there, `q=` a search and
+  `ask=` a question.
+- `page=collections` is the reader's collections and `collection=` one of them,
+  which is the link that is shared. `page=analytics` only says that it is being
+  built. `page=trending`, which is gone, opens the list.
 - `r` is the restaurant open beside any of them.
 - `?profile=1` is the reader's account, and names the profile's other pages.
 - `dev=1` adds the per-comment "Extraction" link and its level sort.
@@ -128,19 +148,20 @@ rest; an address it no longer writes is still read, so old links open.
 src/
   brand.ts      the product name, in one place
   api/          fetch wrappers and response types
-  hooks/        data hooks (ranking, trending, search, facets, restaurant, paging, route)
+  hooks/        data hooks (ranking, places near the view, search, facets, restaurant, paging, route)
   state/        the route in the URL, the current city, the filters, the reader's own places
   lib/          the pure parts, which the tests cover: sorts, scores, wording, pins, layout
   map/          the MapLibre view, its pins and its style
   styles/       tokens (a night and a day palette), global rules and shared controls (ui.css)
   components/
-    home/       landing page: hero over the wall, then the cities
+    home/       the landing page, unused for now: hero over the wall, then the cities
     shell/      the side bar and the window the map is seen through
     city/       a city's list, the reader's own list, the card both are made of
-    trending/   what is on the rise, and what was just said
+    collections/  the reader's collections, one of them, and sharing it
     search/     the search dialog and a search's results
     ask/        a question and its answer
     place/      one restaurant: about it, its comments, the reader's own visit
     profile/    the reader's places, settings and account, and the rating dialog
+    snow/       the snow that falls in front of everything
     ui/         menus, switches, scores, food pictures and other shared controls
 ```

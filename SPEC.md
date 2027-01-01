@@ -1190,6 +1190,34 @@ it now has.
 
 ---
 
+## Decided — where a place is
+
+The database holds no coordinates. Each city has a file of them in
+`app/data/*_locations.json`, written by `locations.py` from the city's own
+restaurant licences or inspections and served from memory (`app/geo.py`).
+
+- **A location is found by name.** A place has one when its key, or a spelling
+  merged into it, is a name in the city's list. One that is missing from the
+  list, or is filed there under its company's name, has none: it is in the
+  lists and in search, and never on the map.
+- **Several locations** are all kept, oldest licence first, and the map pins
+  the first. `pin_review.py` names another where that one is wrong.
+- **The map asks twice.** The first 3,000 places of a list come with it
+  (`PIN_POOL`), and the places in view come when the reader moves the map. The
+  second changes the map and not the list.
+- **Neighborhoods** come from two sources (`app/hoods.py`). New York's is the
+  one commenters name most (`neighborhoods.py`). Every other city's is the
+  published boundary its first pin falls in, kept in `place_labels`;
+  `pin_neighborhoods.py` writes them for Toronto, Denver and San Diego. A place
+  with no pin there has no neighborhood to filter by, and its card falls back
+  to what its comments say.
+- **The order matters.** After `locations.py` moves a pin, run
+  `pin_neighborhoods.py`, then `place_labels.py`. After names are merged, pins,
+  neighborhoods, dish groups and summaries have to follow to the name that is
+  kept; `tests/test_merge_leftovers.py` fails when one is left behind.
+
+---
+
 ## Decided — who can open the site
 
 The web app can be closed by one shared password (`app/auth.py`,
@@ -1359,7 +1387,8 @@ needs moderating.
   `/api/me/places` once per city, with the download and the account's
   deletion at its foot.
 - **Not built:** recommendations from what a reader keeps (issue tracked
-  separately), reviews, photos, shared or public lists, corrections.
+  separately), reviews, photos, public lists, corrections. Sharing a list is
+  what collections are for, below.
 
 ---
 
@@ -1410,6 +1439,11 @@ with a word on each, and send the result to somebody
   and Bobby Van's, because steakhouse threads name those too. A rule
   that splits one typed key across places would also need identity per mention,
   where `entity_alias` is per typed key and every reader joins it that way.
+  What the reviews by hand go by since January 2027: a name is hidden when more
+  than one person in ten, and more than one person, mean another place by it
+  (`migrations/shared_names_2027_01.sql`). Several such files are run as one
+  transaction with `migrations/run_together.py`, because each has a commit of
+  its own and `psql -1` does not hold them together.
 - Unresolved names: pending-cluster, drop, or manual queue.
 - Chains, closed restaurants.
 - Exact half-lives, pseudo-count, momentum floor. All still placeholders.
