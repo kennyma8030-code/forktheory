@@ -8,6 +8,7 @@ import { signInHref, type Mine } from "../../state/mine";
 import { Brand, Mark } from "../Brand";
 import { Icon } from "../Icon";
 import { ThemeButton } from "../ThemeButton";
+import { CityName } from "../ui/CityName";
 import { Dropdown, Option } from "../ui/Dropdown";
 import { Face } from "../ui/Face";
 
@@ -78,7 +79,7 @@ function CityMenu({ route, go, cities, cityName }: Pick<Props, "route" | "go" | 
   return (
     <Dropdown label={`City: ${cityName}`} className="city-b" button={<><span className="city-w">{headName(cityName, short)}</span><span className="city-s">{short}</span><Icon name="down" size={14} /></>}>
       {() => (cities ?? []).map((c) => (
-        <Option key={c.subreddit} chosen={c.subreddit === route.city} onPick={() => go({ screen: "city", city: c.subreddit })}>{c.name}</Option>
+        <Option key={c.subreddit} chosen={c.subreddit === route.city} onPick={() => go({ screen: "city", city: c.subreddit })}><CityName c={c} /></Option>
       ))}
     </Dropdown>
   );

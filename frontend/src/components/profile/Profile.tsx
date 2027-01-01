@@ -11,6 +11,8 @@ import { toggle, type ProfilePage, type Route } from "../../state/route";
 import { EXPORT_HREF, SIGN_OUT_HREF, forgetMe, signInHref, useMine } from "../../state/mine";
 import { setSettings, useSettings } from "../../state/settings";
 import { Icon } from "../Icon";
+import { Legal } from "../Legal";
+import { CityName } from "../ui/CityName";
 import { Dropdown, Option } from "../ui/Dropdown";
 import { Face } from "../ui/Face";
 import { Plate } from "../ui/Plate";
@@ -75,7 +77,7 @@ export function Profile({ cities, onCities, page, city, go, themeChoice, onTheme
           {page === "preferences" ? <PreferencesPage cities={cities} />
             : page === "settings" ? <SettingsPage themeChoice={themeChoice} onThemeChoice={onThemeChoice} />
             : page === "account" ? <AccountPage email={email} since={since} />
-            : page === "about" ? <AboutPage />
+            : page === "about" ? <AboutPage cities={cities} />
             : <Places been={page === "visited"} cities={cities} onCities={onCities} city={city} go={go} />}
         </div>
       </div>
@@ -89,6 +91,8 @@ function SignedOut({ offered }: { offered: boolean }) {
       <Plate />
       <h1>{offered ? "Your places" : "There is no sign-in here"}</h1>
       {offered && <a className="btn accent" href={signInHref()}>Sign in</a>}
+      {/* The only way to these for a reader who is not signed in. */}
+      <Legal />
     </div>
   );
 }
@@ -108,7 +112,7 @@ function PreferencesPage({ cities }: Pick<Props, "cities">) {
       <SetRow icon="home" label="Home city">
         <Dropdown label={`Home city: ${home?.name ?? ""}`} className="pick" align="right" button={<><span>{home ? plainName(home.name) : ""}</span><Icon name="down" size={14} /></>}>
           {() => (cities ?? []).map((c) => (
-            <Option key={c.subreddit} chosen={c.subreddit === s.homeCity} onPick={() => setSettings({ homeCity: c.subreddit })}>{plainName(c.name)}</Option>
+            <Option key={c.subreddit} chosen={c.subreddit === s.homeCity} onPick={() => setSettings({ homeCity: c.subreddit })}><CityName c={c} plain /></Option>
           ))}
         </Dropdown>
       </SetRow>
@@ -153,9 +157,20 @@ function SettingsPage({ themeChoice, onThemeChoice }: Pick<Props, "themeChoice" 
 
 /** The terms, what is kept and how to get in touch: plain files (public/terms.html), which
  *  open without the app and without signing in. */
-function AboutPage() {
+/** What the site is made from, with the way to each subreddit, and its terms. */
+function AboutPage({ cities }: { cities: City[] | null }) {
   return (
     <div className="sets">
+      {cities && (
+        <section className="from">
+          <h2>Every score comes from the people who write in these subreddits</h2>
+          <ul>
+            {cities.map((c) => (
+              <li key={c.subreddit}><span>{c.name}</span><a href={`https://www.reddit.com/r/${c.subreddit}/`} target="_blank" rel="noopener noreferrer">r/{c.subreddit}<Icon name="external" size={15} /></a></li>
+            ))}
+          </ul>
+        </section>
+      )}
       <a className="set-r" href="/terms.html"><Icon name="note" size={20} /><span>Terms of use</span><Icon name="right" size={18} /></a>
       <a className="set-r" href="/privacy.html"><Icon name="shield" size={20} /><span>Privacy</span><Icon name="right" size={18} /></a>
       <a className="set-r" href="/contact.html"><Icon name="mail" size={20} /><span>Contact</span><Icon name="right" size={18} /></a>
@@ -191,7 +206,7 @@ function AccountPage({ email, since }: { email: string; since: string | null }) 
         </div>
       ) : (
         <div className="set-acts" key="sure">
-          <p>This deletes every place and rating you have kept. It cannot be undone.</p>
+          <p>This deletes every place, rating and collection you have kept, and the links to your collections stop working. It cannot be undone.</p>
           <button type="button" className="btn" disabled={busy} autoFocus onClick={() => setSure(false)}>Keep it</button>
           <button type="button" className="btn accent" disabled={busy} onClick={forget}><Icon name="trash" />{busy ? "Deleting" : "Delete everything"}</button>
           {failed && <p className="set-no" role="alert">It was not deleted: {failed}</p>}

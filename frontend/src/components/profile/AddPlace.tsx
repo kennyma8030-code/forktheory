@@ -4,6 +4,7 @@ import { cuisineKind, cuisineLabel } from "../../lib/cuisine";
 import { loadNames, search, suggest, type Entry, type NameHit } from "../../lib/search";
 import { useMine } from "../../state/mine";
 import { Icon } from "../Icon";
+import { CityName } from "../ui/CityName";
 import { Dropdown, Option } from "../ui/Dropdown";
 import { Facts } from "../ui/Facts";
 import { Tile } from "../ui/Food";
@@ -118,7 +119,7 @@ export function AddPlace({ been, cities, start, onPick, to }: Props) {
                 requestAnimationFrame(() => input.current?.focus());
               }}
             >
-              {plain(c)}
+              <CityName c={c} plain />
             </Option>
           ))}
         </Dropdown>}

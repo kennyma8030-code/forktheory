@@ -7,6 +7,7 @@ import { begin, change, drop, tidy, useCollections } from "../../state/collectio
 import { signInHref, useMine } from "../../state/mine";
 import type { Route } from "../../state/route";
 import { Icon } from "../Icon";
+import { CityName } from "../ui/CityName";
 import { Dropdown, Option } from "../ui/Dropdown";
 import { Plate } from "../ui/Plate";
 import { Score } from "../ui/Score";
@@ -167,7 +168,7 @@ export function Gallery({ cities, city, go }: { cities: City[] | null; city: str
               />
               {typed && <button type="button" className="icon-btn sm" aria-label="Clear the search" onClick={() => { setTyped(""); field.current?.focus(); }}><Icon name="close" size={15} /></button>}
               <Dropdown label={`City: ${said}`} className="pick" align="right" button={<><span>{said}</span><Icon name="down" size={14} /></>}>
-                {() => [<Option key="" chosen={!at} onPick={() => keepTo("")}>All cities</Option>, ...held.map((t) => <Option key={t.subreddit} chosen={t === at} onPick={() => keepTo(t.subreddit)}>{plain(t)}</Option>)]}
+                {() => [<Option key="" chosen={!at} onPick={() => keepTo("")}>All cities</Option>, ...held.map((t) => <Option key={t.subreddit} chosen={t === at} onPick={() => keepTo(t.subreddit)}><CityName c={t} plain /></Option>)]}
               </Dropdown>
             </div>
           )}

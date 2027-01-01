@@ -103,6 +103,7 @@ svg.i, svg.food { display: block; flex-shrink: 0 }
   transition: background-color var(--move), color var(--move);
 }
 .dd-opt > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.from-r { color: var(--muted); font-weight: 500 }
 .dd-opt:hover, .dd-opt:focus-visible { background: var(--wash); color: var(--ink) }
 .dd-opt:focus-visible { outline-offset: -2px }
 .dd-opt[aria-checked="true"] { background: var(--wash); color: var(--ink); font-weight: 600 }

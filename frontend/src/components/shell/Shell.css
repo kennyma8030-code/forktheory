@@ -32,7 +32,8 @@
 .full { z-index: 7; left: var(--side-w); right: var(--g); border-radius: var(--r-outer); background: var(--sheet); overflow: hidden; animation: settle .24s ease backwards }
 
 /* ---- The side bar: one grid for every row, an icon's column then the word ---- */
-.side { position: absolute; inset: 0 auto 0 0; z-index: 5; width: var(--side-w); padding: 0 12px 14px; display: flex; flex-direction: column }
+/* Over the page beside it, which its city menu opens across. */
+.side { position: absolute; inset: 0 auto 0 0; z-index: 8; width: var(--side-w); padding: 0 12px 14px; display: flex; flex-direction: column }
 /* The name and the city stand on one line, though one is set larger. */
 .side-top { flex-shrink: 0; height: 78px; padding: 33px 0 0 12px; display: flex; align-items: baseline; justify-content: space-between; gap: 4px }
 .logo { color: var(--ink); font-size: 20px; line-height: 1; text-decoration: none }
