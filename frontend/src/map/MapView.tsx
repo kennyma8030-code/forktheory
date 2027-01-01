@@ -237,6 +237,8 @@ const FAR_MS = 2400;
 // How often the faces are chosen again while the map is dragged: often enough
 // that it fills as it goes, seldom enough to cost nothing.
 const MOVE_MS = 120;
+// How many new ones are put up in one frame.
+const AT_ONCE = 4;
 // And by how much it has to have zoomed. The room between places changes
 // with every frame of a zoom, and faces chosen for each would only flicker.
 const ZOOM_STEP = 0.8;
@@ -359,6 +361,9 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
   // With a place open the rest stand back, so that it is found at a glance.
   const strength = useCallback(() => dotOpacity() * (asked.current.selected === null ? 1 : 0.45), []);
 
+  // The next few of the faces still to be put up.
+  const coming = useRef(0);
+
   // Chooses which places wear a face, by key: ones that stay are updated in
   // place, so a face under the pointer survives a new sort.
   const lay = useCallback(() => {
@@ -406,11 +411,23 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
       leave(f.marker);
     }
     let order = 0;
-    for (const p of show) {
+    const put = (p: MapPin) => {
       if (wear(m, up, handlers, p, false, order)) order++;
       if (named) up.get(p.key)!.el.classList.toggle("named", named.has(p.key));
-    }
-    greet();
+    };
+    // The ones already up first, then the new ones best first and a few at a
+    // time: a hundred drawn in one frame hold the map still for as long as
+    // it takes, just as a zoom comes to rest. A newer choice calls off what
+    // is left of this one.
+    cancelAnimationFrame(coming.current);
+    const fresh = show.filter((p) => !up.has(p.key));
+    show.forEach((p) => up.has(p.key) && put(p));
+    const some = () => {
+      fresh.splice(0, AT_ONCE).forEach(put);
+      greet();
+      if (fresh.length) coming.current = requestAnimationFrame(some);
+    };
+    some();
   }, [greet]);
 
   // Hands the map its dots. A list that shares little with the last fades in
@@ -630,6 +647,7 @@ export default function MapView({ controls, target, padding, pins, thin, extra, 
     return () => {
       clearTimeout(waiting);
       clearTimeout(fading.current);
+      cancelAnimationFrame(coming.current);
       kinds.forEach((k) => surface.removeEventListener(k, touch, { capture: true }));
       clearTimeout(frameTimer);
       reframing.current = () => {};
