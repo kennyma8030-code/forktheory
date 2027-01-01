@@ -103,9 +103,11 @@
 .brief .card-foot { height: 28px; margin-top: 1px; border-top: 0 }
 .why-l { display: flex; align-items: flex-end; gap: 14px }
 .why-l .why { flex: 1; min-width: 0 }
-/* The check's own tip stands on the card's right edge, and the room to press it hangs outside. */
+/* Pressed, the check becomes a disc 4px wider each way than its tip, in the
+   same spot: the two stand about the card's right edge, neither more than 2px
+   off it. The room to press them hangs outside. */
 .card { --mk: 16px; --tap: 28px; --up: -4px }
-.card .saves { margin: calc((26px - var(--tap)) / 2) calc((var(--tap) - var(--mk)) / -2 - var(--mk) / 6) calc((26px - var(--tap)) / 2) 0 }
+.card .saves { margin: calc((26px - var(--tap)) / 2) calc((var(--tap) - var(--mk)) / -2 - var(--mk) / 6 + 2px) calc((26px - var(--tap)) / 2) 0 }
 .card .cui:nth-last-child(2) + .saves { margin-left: auto }
 .card.only .saves { margin-right: 8px }
 .why-l .saves { margin-bottom: calc((20px - var(--tap)) / 2) }
@@ -114,9 +116,6 @@
 .card .save:not([aria-pressed="true"]) { opacity: .8 }
 .card:is(:hover, .open) .save, .card .save:focus-visible { opacity: 1 }
 .card .save:hover { background: none }
-.card .save .save-i { transition: transform .3s var(--spring), translate .3s var(--out) }
-/* Pressed, the check becomes a disc, wider than it was, and moves in to keep the same edge. */
-.card .save.been[aria-pressed="true"] .save-i { translate: calc(var(--mk) / -6 - 1px) 0 }
 @media (pointer: coarse) { .card { --tap: 36px; --up: 0px } }
 .own-said { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; font-weight: 500 }
 .own-note { flex-basis: 100%; color: var(--muted); font-weight: 400; overflow-wrap: anywhere }
