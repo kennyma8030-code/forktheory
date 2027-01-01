@@ -3,8 +3,8 @@ import type { Theme } from "../../lib/theme";
 import { startFall, type Fall } from "./fall";
 import "./Snow.css";
 
-/** Snow falling behind the page: over the map and the ground, under every
- *  panel's words. It takes no part in anything, and App leaves it out for a
+/** Snow falling in front of the page, over the map and every panel. It takes
+ *  no part in anything, a press goes through it, and App leaves it out for a
  *  reader who has switched it off or asked for less movement. */
 export default function Snow({ theme }: { theme: Theme }) {
   const box = useRef<HTMLDivElement>(null);

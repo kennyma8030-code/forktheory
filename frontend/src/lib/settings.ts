@@ -23,7 +23,7 @@ export interface Settings {
   hideVisited: boolean;
   /** Whether a pin the reader has rated says their rating. */
   myRatingsOnMap: boolean;
-  /** Whether snow falls behind the page (components/snow). */
+  /** Whether snow falls in front of the page (components/snow). */
   snow: boolean;
   /** Whether all that stands over the restaurants is folded away on a phone (components/city/ListPane.tsx). */
   bare: boolean;

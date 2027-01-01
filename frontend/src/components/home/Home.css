@@ -11,9 +11,7 @@
 
 /* The ground is a veil, not a wall: the map comes up through it. It holds
    its strength for three quarters of the screen, then eases to nothing by
-   the bottom edge, where the cities' bare map begins. It lies apart from what
-   the screen says, so that the snow (components/snow) falls between them:
-   over the veil and the wall, behind the title, the search and the cities. */
+   the bottom edge, where the cities' bare map begins. */
 .hero, .hero-veil { height: 100vh; height: 100svh; min-height: 640px }
 .hero { position: relative; overflow: hidden }
 .wall { z-index: 0 }
