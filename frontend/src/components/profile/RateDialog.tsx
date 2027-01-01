@@ -4,7 +4,7 @@ import { NOTE_MAX, PARTS, dayShort, isoDay, withVisit } from "../../lib/mine";
 import { Icon } from "../Icon";
 import { Scroller } from "../ui/Scroller";
 import { DayPicker } from "./DayPicker";
-import { Slide } from "./Levels";
+import { Blocks } from "./Levels";
 
 interface Props {
   /** What is known of the visit so far. */
@@ -91,13 +91,13 @@ export function RateDialog({ was, onSave, onClose }: Props) {
           }}
         >
           <h2 id={askId}>{ASK}</h2>
-          <Slide label={ASK} level={ratings.overall} onPick={(level) => pick("overall", level)} />
+          <Blocks label={ASK} level={ratings.overall} onPick={(level) => pick("overall", level)} />
 
           <p className="visit-opt">Optional</p>
           {PARTS.map(({ key, label }) => (
             <div key={key} className="visit-r">
               <span className="visit-k">{label}</span>
-              <Slide lesser label={label} level={ratings[key]} onPick={(level) => pick(key, level)} />
+              <Blocks lesser label={label} level={ratings[key]} onPick={(level) => pick(key, level)} />
             </div>
           ))}
           <div

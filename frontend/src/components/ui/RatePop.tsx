@@ -3,7 +3,7 @@ import type { MyPlaceIn, MyStatus } from "../../api/types";
 import { asKept, isoDay, levelLabel, saysMore, withStatus } from "../../lib/mine";
 import { currentCity } from "../../state/city";
 import { keep, unkeep, mineNow, useMine } from "../../state/mine";
-import { Slide } from "../profile/Levels";
+import { Blocks } from "../profile/Levels";
 import { RateDialog } from "../profile/RateDialog";
 import { Icon } from "../Icon";
 import type { Keepable } from "./Saves";
@@ -52,12 +52,12 @@ let ask: ((a: Asking) => void) | null = null;
  *  the reader has marked as visited. */
 export const openRate = (place: Keepable, from: HTMLElement): void => ask?.({ place, city: currentCity(), from });
 
-/** How long an answer is seen before the box goes: the bar slides to it first. */
+/** How long an answer is seen before the box goes: the blocks fill up to it first. */
 const SEEN_MS = 480;
 const AWAY = 12, BY = 10;
 
 /**
- * The small box that asks how a visit was, answered on one bar, with a way
+ * The small box that asks how a visit was, answered on five blocks, with a way
  * into everything else there is to say of it (RateDialog). One for the whole
  * page, drawn over it by App, because what calls it lies in lists that
  * scroll and panels that clip. It goes by itself when the place stops being
@@ -156,7 +156,7 @@ export function RatePop() {
         onBlur={(e) => on && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node) && shut(false)}
       >
         <p>How was it?</p>
-        <Slide label="How was it?" level={been?.ratings.overall ?? null} onPick={rate} />
+        <Blocks label="How was it?" level={been?.ratings.overall ?? null} onPick={rate} />
         <button
           type="button" className="rate-more"
           onClick={() => {
