@@ -277,7 +277,7 @@ def _hoods(conn, sub, places, m_place, m_hint, facts):
     """Each place's neighborhood as the lists show it (hoods.names): from the
     city's lookup, else what its commenters say most, where that is one."""
     known = hoods.lookup(conn, sub, _fetch_all)
-    real = {n.casefold(): n for n in (*known.values(), *(hoods.BOROUGH if sub == subreddits.HOME else ()))}
+    real = hoods.spellings(sub, known.values())
     has, said = m_hint >= 0, {}
     (p, h), n = _distinct(m_place[has], m_hint[has])
     for i in sorted(range(len(p)), key=lambda i: (p[i], -n[i], facts.hints[h[i]])):
@@ -286,7 +286,7 @@ def _hoods(conn, sub, places, m_place, m_hint, facts):
     for i, place in enumerate(places):
         name = known.get(place["key"])
         if name is None and i in said:
-            name = real.get(said[i].casefold()) if real else said[i]
+            name = hoods.spoken(sub, said[i], real) if real else said[i]
         out.append(name)
     return out
 

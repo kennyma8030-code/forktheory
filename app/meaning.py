@@ -359,10 +359,21 @@ class Meaning:
             said.update(v)
         pinned = hoods.lookup(None, sub, None) if sub == subreddits.HOME else extra.get("pinned") or {}
         areas = collections.defaultdict(set)
+        shown, halves = {}, {}
         for key, name in pinned.items():
             f = aliases.get(fold(name), fold(name))
-            if f == fold(name):
+            if sub in hoods.SAID and " / " in name:
+                # "Convoy / Kearny Mesa" holds two names, and people mean one
+                # area by both. Where they do not (RiNo is a part of Five
+                # Points), the two together are an area of their own.
+                meant = {aliases.get(h, h) for h in map(fold, name.split(" / "))}
+                if len(meant) == 1:
+                    f = meant.pop()
+                halves.update(dict.fromkeys(meant, f))
                 labels.setdefault(f, name)
+            elif f == fold(name):
+                labels.setdefault(f, name)
+            shown[fold(name)] = f
             if key in self.people:
                 areas[f].add(key)
         for key, v in votes.items():
@@ -395,6 +406,12 @@ class Meaning:
         self.areas = {f: one.setdefault(k, k) for f, keys in areas.items() if keys for k in (frozenset(keys),)}
         self.area_words = {f: f for f in self.areas}
         self.area_words.update({a: f for a, f in aliases.items() if f in self.areas})
+        # A half that nobody's comments made an area of its own is the whole.
+        for half, f in sorted(halves.items()):
+            if f in self.areas:
+                self.area_words.setdefault(half, f)
+        # The neighborhoods as the cards write them, for who read one there.
+        self.shown = {name: f for name, f in shown.items() if f in self.areas}
         self.area_label = {f: labels.get(f, f) for f in self.areas}
 
     @staticmethod

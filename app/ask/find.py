@@ -81,7 +81,8 @@ def area_of(name, vocab):
     """The places of an area as the model wrote it, or an error with names near it."""
     lx, m = vocab.reader, vocab.reader.m
     f = search.fold(re.sub(r"^\s*(?:near|around|in|the)\s+", "", name, flags=re.I))
-    area = lx.areas.get(f) or m.area_words.get(f)
+    # As a card writes it first: Near South Side is no place near the South Side.
+    area = m.shown.get(search.fold(name)) or lx.areas.get(f) or m.area_words.get(f)
     if area is None:
         near = difflib.get_close_matches(f, list(m.area_words), 5, 0.7)
         raise ValueError(f"no area called {name!r} is known here" + (f"; near it: {', '.join(near)}" if near else ""))

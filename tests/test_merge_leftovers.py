@@ -29,12 +29,6 @@ DATA = os.path.join(ROOT, "app", "data")
 INSERT = re.compile(r"^insert into (alias_overrides|excluded_entities) \(([^)]*)\) values(.*?);$", re.M | re.S)
 TEXT = r"'((?:[^']|'')*)'"
 
-# Chicago's label stayed under the spelling on the left and the place has none.
-# The fix is a row in place_labels.json, which is loaded into production by
-# hand; take the three out of here with it.
-LABELS_LEFT = {("chicagofood", "new wave coffee"), ("chicagofood", "sweet green"),
-               ("chicagofood", "taco bell cantina")}
-
 
 def rows(sql, table, width):
     """The rows a migration upserts into `table`, (subreddit, names...): a file
@@ -115,7 +109,7 @@ class Leftovers(unittest.TestCase):
             to = self.merges[sub].get(key)
             if to and any(a and not b for a, b in zip(had, labels.get((sub, to), (None, None)))):
                 left.add((sub, key))
-        self.assertEqual(left, LABELS_LEFT)
+        self.assertEqual(left, set())
 
     def test_no_dish_group_is_left_on_a_retired_name(self):
         # Even where the kept name has groups of its own: the retired one's are read by nobody.

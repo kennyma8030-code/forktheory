@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 import subreddits
-from app import reading
+from app import geo, reading
 from app.meaning import Meaning
 from app.search import Term, Vocabulary, fold, name_key
 
@@ -340,6 +340,25 @@ class Reading(unittest.TestCase):
         rows = {"places": [place("a", 90)], "areas": [], "extra": {"price": {}, "hours": {}, "pinned": {}, "closed": {}}}
         m = Meaning(subreddits.HOME, rows, lambda term: ())
         self.assertEqual((m.spoiled("loud"), m.spoiled("counter"), m.until("02:00")), (frozenset(),) * 3)
+
+    def test_a_neighborhood_that_holds_two_names(self):
+        def areas(sub, pinned, said=()):
+            rows = {"places": [place(k, 90) for k in pinned], "areas": [{"entity_key": k, "term": t, "n": 9} for k, t in said],
+                    "extra": {"price": {}, "hours": {}, "pinned": pinned, "closed": {}}}
+            with mock.patch.object(geo, "_LOCATIONS", {}):
+                return Meaning(sub, rows, lambda term: ())
+        # One area under two names is that area, whichever is typed.
+        m = areas("FoodSanDiego", {"a": "Convoy / Kearny Mesa", "b": "Hillcrest"})
+        self.assertEqual({m.area_words[w] for w in ("convoy", "kearny mesa")}, {"convoy"})
+        self.assertEqual((m.areas["convoy"], m.area_label["convoy"]), ({"a"}, "Convoy / Kearny Mesa"))
+        # Two areas in one: the half people name keeps its own places, and the
+        # half nobody has named is the whole.
+        m = areas("denverfood", {"a": "RiNo / Five Points", "b": "RiNo / Five Points"}, [("a", "rino")])
+        self.assertEqual(m.areas[m.area_words["rino"]], {"a"})
+        self.assertEqual(m.areas[m.area_words["five points"]], {"a", "b"})
+        self.assertEqual(m.areas[m.area_words["rino five points"]], {"a", "b"})
+        # Austin had its names before, and a half is no area there.
+        self.assertNotIn("slaughter", areas("austinfood", {"a": "Dittmar / Slaughter"}).area_words)
 
     def test_a_time_that_is_ruled_out(self):
         r = read("sushi not open late")
