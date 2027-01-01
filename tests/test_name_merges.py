@@ -163,45 +163,75 @@ class Migration(PgCase):
         self.run_sql(undo)
         self.assertEqual((self.rows(), self.hidden("chicagofood")), (before, set()))
 
+    def summaries(self, rows):
+        """Rows of place_summaries: (name, summary, mentions, comments seen), r/FoodToronto's."""
+        with self.conn.cursor() as cur:
+            cur.executemany("""insert into place_summaries (subreddit, resolved_key, summary, mention_count,
+                                                            seen_comment_ids, cost_usd, written_at)
+                               values ('FoodToronto', %s, %s, %s, %s, 0.00066123, now())""", rows)
+        self.conn.commit()
+
+    def stored(self, *columns):
+        with self.conn.cursor() as cur:
+            cur.execute(f"select resolved_key, {', '.join(columns) or 'to_jsonb(p)'} from place_summaries p")
+            return {r[0]: r[1:] for r in cur.fetchall()}
+
+    def undo_summaries(self):
+        self.run_sql("\n".join(re.findall(r"^--   ( *(?:delete|update|set|input_chars|\(select|r\.|from|where).*)$",
+                                          read(SUMMARIES), re.M)))
+
     def test_a_kept_name_without_a_summary_gets_its_busiest_spellings(self):
         self.put([("FoodToronto", "aa", "aa bar", "review 2026-12: short name"),
                   ("FoodToronto", "aa b", "aa bar", "review 2026-12b: spelling"),
+                  ("FoodToronto", "aa downtown", "aa bar", "review 2026-12: a location of AA"),
                   ("FoodToronto", "bb", "bb bar", "review 2026-12: short name"),
                   ("FoodToronto", "cc", "cc bar", "review 2026-12: short name"),
                   ("FoodToronto", "dd", "dd bar", "review 2026-12: short name"),
-                  ("FoodToronto", "ee", "ee", "review 2026-12: ambiguous, pinned to itself")])
+                  ("FoodToronto", "ee", "ee", "review 2026-12: ambiguous, pinned to itself"),
+                  ("FoodToronto", "ff uptown", "ff", "review 2026-12: a location of FF"),
+                  ("denverfood", "gg", "gg bar", "review 2026-12: short name")])
         with self.conn.cursor() as cur:
             cur.execute("insert into excluded_entities (subreddit, entity_key, note) values ('FoodToronto', 'cc bar', 'x')")
-            cur.executemany("""insert into place_summaries (subreddit, resolved_key, summary, summary_v1, mention_count,
-                                                            seen_comment_ids, cost_usd)
-                               values (%s, %s, %s, %s, %s, %s, 0.001)""",
-                            [("FoodToronto", "aa", "long a", "short a", 9, ["1", "2"]),
-                             ("FoodToronto", "aa b", "long ab", None, 30, ["3"]),
-                             ("FoodToronto", "bb", "long b", None, 9, ["4"]),
-                             ("FoodToronto", "bb bar", "its own", None, 2, ["5"]),
-                             ("FoodToronto", "cc", "of a hidden place", None, 9, ["6"]),
-                             ("FoodToronto", "dd", None, None, 9, None),        # failed, nothing written yet
-                             ("FoodToronto", "ee", "its own", None, 9, ["7"]),
-                             ("denverfood", "aa", "another city's", None, 99, ["8"])])
+        self.summaries([("aa", "of aa", 9, ["1", "2"]), ("aa b", "of aa b", 30, ["3"]),
+                        ("aa downtown", "of one branch", 90, ["4"]),
+                        ("bb", "of bb", 9, ["5"]), ("bb bar", "its own", 2, ["6"]),
+                        ("cc", "of a hidden place", 9, ["7"]), ("dd", None, 9, ["8"]), ("ee", "its own", 9, ["9"]),
+                        ("ff uptown", "of one branch", 9, ["10"]), ("gg", "another city's", 9, ["11"])])
+        was = self.stored()
+        self.run_sql(read(SUMMARIES))
+        now = self.stored()
+        self.assertEqual({k: v for k, v in now.items() if k in was}, was)
+        self.assertEqual(now.keys() - was.keys(), {"aa bar"})
+        self.assertEqual(self.stored("summary", "mention_count", "seen_comment_ids", "cost_usd", "usage")["aa bar"],
+                         ("of aa b", 30, ["3"], None, {"copied_from": "aa b"}))
+        self.run_sql(read(SUMMARIES))
+        self.assertEqual(self.stored(), now)
+        self.undo_summaries()
+        self.assertEqual(self.stored(), was)
+
+    def test_a_row_without_a_summary_is_filled_and_put_back_by_the_undo(self):
+        self.put([("FoodToronto", k, k + " bar", "review 2026-12: short name") for k in ("empty", "failed", "again")])
+        self.summaries([("empty", "of empty", 9, ["1"]), ("failed", "of failed", 9, ["2"]), ("again", "of again", 9, ["3"]),
+                        ("empty bar", None, 3, ["4", "5"]), ("again bar", None, 3, ["6"])])
+        with self.conn.cursor() as cur:
+            cur.execute("""insert into place_summaries (subreddit, resolved_key, attempts, error, failed_at, usage)
+                           values ('FoodToronto', 'failed bar', 2, 'api: 400', now(), '{"in": 7}')""")
         self.conn.commit()
-
-        def stored():
-            with self.conn.cursor() as cur:
-                cur.execute("""select subreddit, resolved_key, summary, summary_v1, mention_count, seen_comment_ids,
-                                      cost_usd is null, usage from place_summaries""")
-                return {r[:2]: r[2:] for r in cur.fetchall()}
-
-        was = stored()
-        sql = read(SUMMARIES)
-        self.run_sql(sql)
-        now = stored()
-        self.assertEqual({k: v for k, v in now.items() if k not in was},
-                         {("FoodToronto", "aa bar"): ("long ab", None, 30, ["3"], True, {"copied_from": "aa b"})})
-        self.assertEqual({k: now[k] for k in was}, was)
-        self.run_sql(sql)
-        self.assertEqual(stored(), now)
-        self.run_sql("\n".join(re.findall(r"^--   (delete.*)$", sql, re.M)))
-        self.assertEqual(stored(), was)
+        was = self.stored()
+        self.run_sql(read(SUMMARIES))
+        self.run_sql(read(SUMMARIES))
+        now = self.stored("summary", "seen_comment_ids", "attempts", "error", "failed_at is null", "written_at is null")
+        self.assertEqual(now["empty bar"], ("of empty", ["1"], 0, None, True, False))
+        self.assertEqual(now["failed bar"], ("of failed", ["2"], 0, None, True, False))
+        # One the summarizer has written again since is no longer a copy.
+        with self.conn.cursor() as cur:
+            cur.execute("""update place_summaries set summary = 'new', usage = '{"in": 9}' where resolved_key = 'again bar'""")
+        self.conn.commit()
+        self.undo_summaries()
+        after = self.stored()
+        self.assertEqual(after.pop("again bar")[0]["summary"], "new")
+        was.pop("again bar")
+        self.assertEqual(after, was)
 
 
 if __name__ == "__main__":

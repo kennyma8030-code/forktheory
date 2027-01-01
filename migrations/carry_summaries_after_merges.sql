@@ -2,15 +2,32 @@
 -- merge does not move it. Most of the December merges go to the name on the city's licence list,
 -- which hardly anyone types and which so has no summary, and the place would lose the one it shows
 -- until the summarizer reached it and was paid for. So the kept name gets a copy of the summary of
--- its most discussed spelling, where it has none of its own.
+-- its most discussed spelling, where it has none of its own or a row with no text in it (nothing to
+-- send, or a failed attempt). A merge noted "a location of ..." is left out: what was said of one
+-- branch is not a summary of the chain.
 --
--- Run it after the merges, before or after the refresh. Nothing is overwritten and the spelling keeps
--- its row. A copy carries the comments it was written from, so the summarizer writes the place again
--- by its usual rule, once enough of the merged comments are new to it. usage says what was copied,
--- and a copy cost nothing.
+-- Run it in ONE transaction with the merges, last. It reads the merges, so it cannot go first, and
+-- the poller refreshes the board by itself every half hour: a refresh that lands between the merges
+-- and this puts the kept names on the board without a summary, the summary step after it pays for
+-- new ones (200 places a pass), and a name that has one is skipped here. In one transaction no
+-- refresh ever sees the merges without the copies.
 --
--- Safe to re-run: a kept name that has a row is left alone. Undo, before undoing the merges:
---   delete from place_summaries where usage ->> 'copied_from' is not null;
+-- A spelling keeps its row, and a summary that is there is never overwritten. A copy carries the
+-- comments it was written from, so the summarizer writes the place again by its usual rule, once
+-- five of the merged comments are new to it. usage says what was copied, and holds the whole row
+-- without text that a copy took the place of.
+--
+-- Safe to re-run: a kept name that has a summary is left alone. Undo, before undoing the merges and
+-- in one transaction with them. A copy the summarizer has written again since is a summary of its
+-- own and stays:
+--   delete from place_summaries where usage ->> 'copied_from' is not null and not usage ? 'replaced';
+--   update place_summaries p
+--      set (summary, summary_v1, model, prompt_hash, mention_count, last_mention_at, seen_comment_ids, input_comments,
+--           input_chars, written_at, cost_usd, usage, attempts, error, failed_at, updated_at) =
+--          (select r.summary, r.summary_v1, r.model, r.prompt_hash, r.mention_count, r.last_mention_at, r.seen_comment_ids, r.input_comments,
+--                  r.input_chars, r.written_at, r.cost_usd, r.usage, r.attempts, r.error, r.failed_at, r.updated_at
+--             from jsonb_populate_record(null::place_summaries, p.usage -> 'replaced') r)
+--    where p.usage ->> 'copied_from' is not null;
 
 begin;
 
@@ -24,10 +41,18 @@ from alias_overrides o
 join place_summaries s on s.subreddit = o.subreddit and s.resolved_key = o.entity_key
 where o.resolved_key <> o.entity_key
   and o.note like 'review 2026-12%'
+  and o.note not like '%: a location of %'
   and s.summary is not null
   and not exists (select 1 from excluded_entities x
                   where x.subreddit = o.subreddit and x.entity_key = o.resolved_key)
 order by o.subreddit, o.resolved_key, s.mention_count desc nulls last, o.entity_key
-on conflict (subreddit, resolved_key) do nothing;
+on conflict (subreddit, resolved_key) do update set
+  summary = excluded.summary, summary_v1 = excluded.summary_v1, model = excluded.model,
+  prompt_hash = excluded.prompt_hash, mention_count = excluded.mention_count,
+  last_mention_at = excluded.last_mention_at, seen_comment_ids = excluded.seen_comment_ids,
+  input_comments = excluded.input_comments, input_chars = excluded.input_chars,
+  written_at = excluded.written_at, cost_usd = null, attempts = 0, error = null, failed_at = null,
+  updated_at = now(), usage = excluded.usage || jsonb_build_object('replaced', to_jsonb(place_summaries))
+  where place_summaries.summary is null;
 
 commit;
