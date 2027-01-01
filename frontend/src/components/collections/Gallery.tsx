@@ -170,7 +170,7 @@ export function Gallery({ cities, city, go }: { cities: City[] | null; city: str
               </Dropdown>
             </div>
           )}
-          {signedIn && list && <button type="button" className="btn accent" onClick={fresh}>New collection</button>}
+          {signedIn && list && <button type="button" className="btn accent gal-n" aria-label="New collection" data-tip="New collection" onClick={fresh}><Icon name="plus" size={20} /></button>}
         </header>
         {!me ? null : !signedIn ? (
           <div className="empty">
