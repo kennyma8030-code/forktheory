@@ -38,13 +38,18 @@
 .side-top { flex-shrink: 0; height: 78px; padding: 33px 0 0 12px; display: flex; align-items: baseline; justify-content: space-between; gap: 4px }
 .logo { color: var(--ink); font-size: 20px; line-height: 1; text-decoration: none }
 .logo:hover { color: var(--ink) }
-/* lib/layout.ts WIDE: a big screen is sat further from. */
-@media (min-width: 1700px) { .logo { font-size: 26px } .side-top { padding-top: 31px } }
 .logo-k { display: none }
 .city-b { max-width: 100%; height: 32px; padding: 0 7px; border: 0; border-radius: 10px; background: none; color: var(--ink-2); display: inline-flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 600; white-space: nowrap; transition: background-color var(--move), color var(--move) }
 .city-b > span { overflow: hidden; text-overflow: ellipsis }
 .city-b:hover, .city-b[aria-expanded="true"] { background: var(--wash); color: var(--ink) }
 .city-b svg.i { color: var(--muted) }
+/* lib/layout.ts WIDE: a big screen is sat further from. */
+@media (min-width: 1700px) {
+  .logo { font-size: 26px }
+  .side-top { padding-top: 29px }
+  .city-b { height: 36px; gap: 4px; font-size: 20px; letter-spacing: -.01em }
+  .city-b svg.i { width: 16px; height: 16px }
+}
 .city-s { display: none }
 .navs { position: relative; min-height: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; overflow: hidden auto; scrollbar-width: none }
 .navs::-webkit-scrollbar { display: none }
