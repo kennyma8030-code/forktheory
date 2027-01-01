@@ -39,21 +39,26 @@ export interface CityLayout {
   edge: number;
   /** The open restaurant lies over the list, there being no room beside it. */
   over: boolean;
+  /** The x the list ends at, where its handle is, and the x the restaurant starts at. */
+  listEnd: number;
+  placeLeft: number;
   /** The x where the map's window starts, with nothing open and with a restaurant. */
   mapLeft: number;
   mapLeftOpen: number;
 }
 
-export function cityLayout(width: number): CityLayout {
+/** `shut` is the list put away by its handle (shell/Fold.tsx): what stood
+ *  beside it then starts at the side bar. A phone folds its sheet instead. */
+export function cityLayout(width: number, shut = false): CityLayout {
   if (width <= PHONE) {
-    return { phone: true, icons: false, side: 0, list: width, place: width, edge: 18, over: true, mapLeft: 0, mapLeftOpen: 0 };
+    return { phone: true, icons: false, side: 0, list: width, place: width, edge: 18, over: true, listEnd: 0, placeLeft: 0, mapLeft: 0, mapLeftOpen: 0 };
   }
   const icons = width < ICONS_ONLY;
   // From 1381 on the list is wide enough for its filters to stand in two rows.
   const [side, list, place, edge] = width >= WIDE ? [240, 520, 440, 24] : width > 1380 ? [200, 504, 400, 22] : icons ? [68, 412, 368, 18] : [200, 424, 368, 18];
-  const mapLeft = side + list + GAP;
+  const listEnd = shut ? side : side + list, mapLeft = shut ? side : listEnd + GAP;
   const over = width - MARGIN - (mapLeft + place + GAP) < MAP_LEAST;
-  return { phone: false, icons, side, list, place, edge, over, mapLeft, mapLeftOpen: over ? mapLeft : mapLeft + place + GAP };
+  return { phone: false, icons, side, list, place, edge, over, listEnd, placeLeft: over ? side : mapLeft, mapLeft, mapLeftOpen: over ? mapLeft : mapLeft + place + GAP };
 }
 
 /** On a phone the list is a sheet over the bottom of the map: this share of
@@ -67,8 +72,8 @@ export const TOPBAR = 56;
 
 /** What of the whole window the map does not show, from each edge: the
  *  frame it is seen through. */
-export function mapFrame(width: number, height: number, peek: boolean, open: boolean): Edges {
-  const l = cityLayout(width);
+export function mapFrame(width: number, height: number, peek: boolean, open: boolean, shut = false): Edges {
+  const l = cityLayout(width, shut);
   if (l.phone) return { top: TOPBAR, right: 0, bottom: sheetHeight(height, peek) + FOOT, left: 0 };
   return { top: MARGIN, right: MARGIN, bottom: MARGIN, left: open ? l.mapLeftOpen : l.mapLeft };
 }

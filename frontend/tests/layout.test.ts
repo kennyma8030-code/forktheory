@@ -17,6 +17,17 @@ test("the map's window starts a gap past the list, and past the restaurant when 
   }
 });
 
+test("with the list put away the map, or the restaurant, starts at the side bar", () => {
+  for (const width of WIDTHS) {
+    const l = cityLayout(width, true);
+    assert.deepEqual([l.listEnd, l.placeLeft, l.mapLeft], [l.side, l.side, l.side], `at ${width}`);
+    assert.equal(l.mapLeftOpen, l.over ? l.side : l.side + l.place + GAP, `at ${width}`);
+    assert.equal(mapFrame(width, 900, false, false, true).left, l.mapLeft, `at ${width}`);
+  }
+  assert.equal(cityLayout(PHONE, true).mapLeft, 0);
+  assert.deepEqual(mapFrame(390, 844, false, false, true), mapFrame(390, 844, false, false));
+});
+
 test("some map is always left to see, a restaurant open or not", () => {
   for (const width of WIDTHS) {
     const l = cityLayout(width);

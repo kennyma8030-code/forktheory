@@ -1,5 +1,4 @@
-/* The one search bar, at the head of the city's column (SearchBar.tsx). Its
-   middle is level with the site's name beside it. */
+/* The one search bar, at the head of the city's column (SearchBar.tsx). */
 .omni { position: relative; z-index: 7; flex-shrink: 0; padding: 9px var(--edge) 8px }
 .omni-in {
   min-height: 46px; padding: 0 5px 0 14px; border: 1px solid var(--rim-2); border-radius: 15px; background: var(--card); box-shadow: var(--cast); cursor: text;

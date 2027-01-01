@@ -1,6 +1,7 @@
 // First, so that these stand before everything else's.
 import "./styles/parts";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { flushSync } from "react-dom";
 import { api } from "./api/client";
 import type { CollectionPlace, LedgerItem, MyPlace, SearchItem } from "./api/types";
 import type { MatchView } from "./components/place/Comments";
@@ -12,6 +13,7 @@ import { SearchBar } from "./components/search/SearchBar";
 import { SearchPane } from "./components/search/SearchPane";
 import { Grab } from "./components/shell/Grab";
 import { MapWindow } from "./components/shell/MapWindow";
+import { Fold } from "./components/shell/Fold";
 import { CityMenu, PhoneBars, Sidebar } from "./components/shell/Sidebar";
 import { Plate } from "./components/ui/Plate";
 import { RatePop } from "./components/ui/RatePop";
@@ -281,7 +283,11 @@ export default function App() {
 
   // ---- The frame (lib/layout.ts): the panels' widths, and what of the
   // window the map shows through. ----
-  const layout = useMemo(() => cityLayout(view.width), [view.width]);
+  // The list put away by its handle, until the reader goes anywhere that is read in it.
+  const [shut, setShut] = useState(false);
+  const reading = [route.city, route.page, route.q, route.ask, route.collection, isOwnList(mineView) ? mineView : ""].join("|");
+  useEffect(() => setShut(false), [reading]);
+  const layout = useMemo(() => cityLayout(view.width, shut), [view.width, shut]);
   // An answer, and the search bar's rows over a phone's keys, want its whole height.
   const [finding, setFinding] = useState(false);
   const tall = view.phone && (asking || finding);
@@ -293,7 +299,7 @@ export default function App() {
   // The search bar folds away with the rest of what stands over a phone's
   // ranking (city/ListPane.tsx), but it is all there is of a sheet that is down.
   const bare = view.phone && listing && !finding && !peek && settings.bare;
-  const frameOf = useCallback((open: boolean): Edges => mapFrame(view.width, view.height, peek, open), [view.width, view.height, peek]);
+  const frameOf = useCallback((open: boolean): Edges => mapFrame(view.width, view.height, peek, open, shut), [view.width, view.height, peek, shut]);
 
   const scope: Scope = useMemo(() => {
     const c = cities.data?.find((x) => x.subreddit === route.city);
@@ -483,6 +489,8 @@ export default function App() {
       const bar = document.getElementById("bar");
       if (e.key === "/" && !typing && bar) {
         e.preventDefault();
+        // Nothing that is put away can be focused.
+        flushSync(() => setShut(false));
         bar.focus({ preventScroll: true });
       } else if (e.key === "Escape" && key && !typing) closePlace();
     };
@@ -507,19 +515,24 @@ export default function App() {
       .map(([k, v]) => [`--avg-${k}`, Math.max(5, Math.min(95, v))]),
   );
   const widths = {
-    "--side-w": `${layout.side}px`, "--list-w": `${layout.list}px`, "--place-w": `${layout.place}px`, "--edge": `${layout.edge}px`,
+    "--side-w": `${layout.side}px`, "--list-w": `${layout.list}px`, "--place-w": `${layout.place}px`, "--list-x": `${layout.listEnd}px`, "--place-x": `${layout.placeLeft}px`, "--edge": `${layout.edge}px`,
     "--map-x": `${key && !view.phone ? layout.mapLeftOpen : layout.mapLeft}px`, "--sheet-h": `${sheet}px`, ...averages,
   } as CSSProperties;
   // The map reads its colours against the average of what its pins score.
   const mapWidths = scored === "overall" ? widths : { ...widths, "--avg-overall": averages[`--avg-${scored}`] ?? 70 } as CSSProperties;
   const bars = {
-    route, go, cities: cities.data, cityName: scope.name, mine, mineView, theme, onTheme: flipTheme,
+    route, cities: cities.data, cityName: scope.name, mine, mineView, theme, onTheme: flipTheme,
+    // Pressed for the page it is already on, a stop still brings its list back.
+    go: (patch: Partial<Route>) => {
+      setShut(false);
+      go(patch);
+    },
   };
   const pane = { hot, onHot: setHot, selected: key, onOpen: openPlace };
 
   return (
     <>
-      <div className={["map-stage", view.phone ? "" : "framed", full ? "away" : ""].filter(Boolean).join(" ")} style={mapWidths}>
+      <div className={["map-stage", view.phone ? "" : "framed", shut && !key ? "shut" : "", full ? "away" : ""].filter(Boolean).join(" ")} style={mapWidths}>
         <MapView
           controls={controls} target={target} padding={padding} pins={pins} extra={pointedPin} dots={dots} hot={hot} selected={key} live={inCity}
           thin={listing} theme={theme} cover={cover} onLook={listing && !key ? onLook : undefined}
@@ -529,7 +542,7 @@ export default function App() {
 
       {settings.snow && !calm() && <Snow theme={theme} />}
 
-      <div className={["shell", layout.phone ? "phone" : "", layout.icons ? "icons" : "", layout.over ? "over" : "", key ? "placed" : ""].filter(Boolean).join(" ")} style={widths}>
+      <div className={["shell", layout.phone ? "phone" : "", layout.icons ? "icons" : "", layout.over ? "over" : "", shut && !view.phone ? "shut" : "", key ? "placed" : ""].filter(Boolean).join(" ")} style={widths}>
         {view.phone ? <PhoneBars {...bars} /> : <Sidebar {...bars} />}
         {onProfile ? (
           <main className="full"><Profile cities={cities.data} onCities={cities.error ? cities.retry : undefined} page={route.profile} city={route.city} go={go} themeChoice={themeChoice} onThemeChoice={chooseTheme} /></main>
@@ -582,6 +595,7 @@ export default function App() {
                 />
               )}
             </section>
+            {!view.phone && <Fold shut={shut} onFlip={() => setShut((s) => !s)} />}
             <MapWindow
               controls={controls} onHome={wholeCity} offered={offered !== null && listing && !key} inZone={zone !== null && !key}
               onArea={searchArea} onLeaveArea={leaveArea}

@@ -18,23 +18,43 @@
 /* Every panel is let into the ground: a shadow inside its top edge, light on its lip. */
 .col, .place, .mapwin, .full { position: absolute; top: var(--g); bottom: var(--g); box-shadow: var(--lip) }
 .col::after, .place::after, .mapwin::after, .full::after { content: ""; position: absolute; inset: 0; z-index: 8; border-radius: inherit; box-shadow: var(--in); pointer-events: none }
-.col { z-index: 3; display: flex; flex-direction: column; left: var(--side-w); width: var(--list-w); border-radius: var(--r-outer) var(--r-inner) var(--r-inner) var(--r-outer); background: var(--sheet); overflow: hidden }
+.col { z-index: 3; display: flex; flex-direction: column; left: var(--side-w); width: var(--list-w); border-radius: var(--r-outer) var(--r-inner) var(--r-inner) var(--r-outer); background: var(--sheet); overflow: hidden; transition: transform var(--slow), opacity .3s }
+/* Put away by the handle on its edge (Fold.tsx), and out of reach. */
+.shut .col { visibility: hidden; opacity: 0; transform: translateX(-48px); transition: transform var(--slow), opacity .2s, visibility 0s .46s }
 .place {
-  z-index: 2; left: calc(var(--side-w) + var(--list-w) + var(--bar)); width: var(--place-w); border-radius: var(--r-inner); background: var(--sheet); overflow: hidden;
+  z-index: 2; left: var(--place-x); width: var(--place-w); border-radius: var(--r-inner); background: var(--sheet); overflow: hidden;
   visibility: hidden; opacity: 0; transform: translateX(-20px); transition: transform var(--slow), opacity .24s, visibility 0s .46s;
 }
-.place.on { visibility: visible; opacity: 1; transform: none; transition: transform var(--slow), opacity .3s .08s }
+.place.on { visibility: visible; opacity: 1; transform: none; transition: left var(--slow), border-radius var(--slow), transform var(--slow), opacity .3s .08s }
 /* No room beside the list: the restaurant lies over it. */
-.over .place { z-index: 4; left: var(--side-w); width: var(--list-w); border-radius: var(--r-outer) var(--r-inner) var(--r-inner) var(--r-outer) }
-.mapwin { z-index: 1; left: var(--map-x); right: var(--g); border-radius: var(--r-inner) var(--r-outer) var(--r-outer) var(--r-inner); transition: left var(--slow) }
+.over .place { z-index: 4; width: var(--list-w); border-radius: var(--r-outer) var(--r-inner) var(--r-inner) var(--r-outer) }
+.mapwin { z-index: 1; left: var(--map-x); right: var(--g); border-radius: var(--r-inner) var(--r-outer) var(--r-outer) var(--r-inner); transition: left var(--slow), border-radius var(--slow) }
+/* Without the list, what is beside the side bar has the frame's round corners. */
+.shut .place, .shut:not(.placed) .mapwin { border-top-left-radius: var(--r-outer); border-bottom-left-radius: var(--r-outer) }
+.map-stage.framed.shut { clip-path: inset(var(--g) var(--g) var(--g) var(--map-x) round var(--r-outer)) }
+.tuck {
+  position: absolute; top: 50%; left: calc(var(--list-x) - 1px); z-index: 5; width: 20px; height: 56px; margin-top: -28px; padding: 0; border: 1px solid var(--rim-2); border-left: 0; border-radius: 0 10px 10px 0;
+  background: var(--raise); color: var(--ink-2); display: flex; align-items: center; justify-content: center; transition: left var(--slow), width .24s var(--out), color var(--move), background-color var(--move);
+}
+/* Easier to hit than it is large. */
+.tuck::before { content: ""; position: absolute; inset: -12px -8px -12px 0 }
+.tuck:hover { width: 24px; color: var(--ink) }
+.tuck svg.i { transition: transform .36s var(--out) }
+.shut .tuck svg.i { transform: rotate(180deg) }
+/* Over a restaurant it keeps clear of the words. */
+.placed .tuck { width: 14px }
+.placed .tuck:hover { width: 16px }
+.placed .tuck::before { inset: -12px 0 -12px -5px }
+.placed .tuck svg.i { width: 12px; height: 12px }
 .shell > .mapwin { pointer-events: none }
 .mapwin > * { pointer-events: auto }
 .full { z-index: 7; left: var(--side-w); right: var(--g); border-radius: var(--r-outer); background: var(--sheet); overflow: hidden; animation: settle .24s ease backwards }
 
 /* ---- The side bar: one grid for every row, an icon's column then the word ---- */
 .side { position: absolute; inset: 0 auto 0 0; z-index: 5; width: var(--side-w); padding: 0 12px 14px; display: flex; flex-direction: column }
-/* The name is level with the search bar beside it. */
-.side-top { flex-shrink: 0; height: 78px; padding: 14px 0 0 12px; display: flex; align-items: center }
+/* The tops of the name's letters are level with the top of the panel beside
+   it, which is --g down: they start a tenth of their size into their line. */
+.side-top { flex-shrink: 0; height: 78px; padding: 12px 0 0 12px; display: flex; align-items: flex-start }
 .logo { color: var(--ink); font-size: 20px; line-height: 1; text-decoration: none }
 .logo:hover { color: var(--ink) }
 .logo-k { display: none }
@@ -44,7 +64,8 @@
 .city-b svg.i { color: var(--muted) }
 /* lib/layout.ts WIDE: a big screen is sat further from. */
 @media (min-width: 1700px) {
-  .logo { font-size: 26px }
+  .logo { font-size: 30px }
+  .side-top { padding-top: 10.5px }
 }
 .navs { position: relative; min-height: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; overflow: hidden auto; scrollbar-width: none }
 .navs::-webkit-scrollbar { display: none }
@@ -73,7 +94,7 @@
 
 /* Only the icons, where the words would take the map's room. */
 .icons .side { padding: 0 10px 14px }
-.icons .side-top { padding-left: 0; justify-content: center }
+.icons .side-top { padding: var(--g) 0 0; justify-content: center }
 .icons .logo-w { display: none }
 .icons .logo-k { display: block }
 .icons :is(.nav-w, .nav-head) { display: none }
