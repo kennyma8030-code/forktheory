@@ -5,6 +5,16 @@
 -- is pinned to itself and hidden, as Denver's "moes" already is. The places keep what people wrote
 -- under their full names: "moes doughs" has 44 people of its own.
 --
+-- After it: refresh, then rebuild New York's similar restaurants, which still compare Moe's Doughs by
+-- what was said of the pastrami place (similar.py --city FoodNYC --write).
+--
+-- The stored summary of "moes doughs" stays as it is, because a place is written again when it gains
+-- comments and never when it loses them, and 57 of the 75 it was written from were typed "moes". The
+-- line the site shows says nothing of pastrami; only the longer text stored beside it
+-- does. To write it again, which costs about a tenth of a cent ($0.0011 last time) and puts the daily
+-- model's line in place of the hand-loaded one, so it needs a yes of its own:
+--   python summarize.py --keys "moes doughs" --force --max-usd 0.10
+--
 -- Safe to re-run: every row is an upsert. Undo, then refresh:
 --   delete from excluded_entities
 --    where subreddit = 'FoodNYC' and entity_key = 'moes' and note like '%(review 2026-12c)';

@@ -47,12 +47,15 @@
 -- branch's pin.
 --
 -- Corrected 2026-12-31 after the merges whose name, address or kind of food did not fit their
--- target were read once more. Fifteen names were taken out because they are another place, or as
--- often another place as this one: a short name given to the only licence that contains it ("coda"
--- is a brewery, not Coda Coffee; "charleys" the hamburger stand in Lemon Grove, not the cheesesteak
--- chain; "prohibition" the bar downtown, not the brewery in Vista), or two names one letter or one
--- word apart ("fox john" and "fox on john", "yiannis" in Lakewood and "yannis" in Greenwood
--- Village). They keep their own row; tests/test_city_merges.py lists all of them.
+-- target were read once more, and then the names that are also a dish or a cuisine. Seventeen merges
+-- were taken out because the name is another place, or too often another place as this one: a
+-- short name given to the only licence that contains it ("coda" is a brewery, not Coda Coffee;
+-- "charleys" the hamburger stand in Lemon Grove, not the cheesesteak chain; "prohibition" the bar
+-- downtown, not the brewery in Vista), or two names one letter or one word apart ("fox john" and
+-- "fox on john", "yiannis" in Lakewood and "yannis" in Greenwood Village; "katsu" is also typed
+-- for Sushi Katsu, not only Katsu Ramen). They keep their own row, but for "empire" and "empire
+-- shawarma", which people type for Shawarma Empire on Lawrence and for the Empire Shawarma on Bloor:
+-- those two are pinned and hidden. tests/test_city_merges.py lists all of them.
 
 begin;
 
@@ -911,7 +914,6 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodToronto', 'emmas county kitchen', 'emmas country kitchen', 'review 2026-12: spelling'),
   ('FoodToronto', 'emmer bakery', 'emmer', 'review 2026-12: with descriptor'),
   ('FoodToronto', 'emmers', 'emmer', 'review 2026-12: spelling'),
-  ('FoodToronto', 'empire', 'shawarma empire', 'review 2026-12: short name'),
   ('FoodToronto', 'enchiladas taqueria', 'enchilados taqueria', 'review 2026-12: spelling'),
   ('FoodToronto', 'enchilados', 'enchilados taqueria', 'review 2026-12: short name'),
   ('FoodToronto', 'engima', 'enigma', 'review 2026-12: spelling'),
@@ -2942,6 +2944,8 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodToronto', 'coras', 'coras', 'review 2026-12: ambiguous, pinned to itself'),
   ('FoodToronto', 'crown', 'crown', 'review 2026-12: ambiguous, pinned to itself'),
   ('FoodToronto', 'daves', 'daves', 'review 2026-12: ambiguous, pinned to itself'),
+  ('FoodToronto', 'empire', 'empire', 'review 2026-12: ambiguous, pinned to itself'),
+  ('FoodToronto', 'empire shawarma', 'empire shawarma', 'review 2026-12: ambiguous, pinned to itself'),
   ('FoodToronto', 'frederick', 'frederick', 'review 2026-12: ambiguous, pinned to itself'),
   ('FoodToronto', 'georges', 'georges', 'review 2026-12: ambiguous, pinned to itself'),
   ('FoodToronto', 'johnnys', 'johnnys', 'review 2026-12: ambiguous, pinned to itself'),
@@ -3115,6 +3119,8 @@ insert into excluded_entities (subreddit, entity_key, note) values
   ('FoodToronto', 'coras', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('FoodToronto', 'crown', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('FoodToronto', 'daves', 'ambiguous: several restaurants share this name (review 2026-12)'),
+  ('FoodToronto', 'empire', 'ambiguous: several restaurants share this name (review 2026-12)'),
+  ('FoodToronto', 'empire shawarma', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('FoodToronto', 'frederick', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('FoodToronto', 'georges', 'ambiguous: several restaurants share this name (review 2026-12)'),
   ('FoodToronto', 'johnnys', 'ambiguous: several restaurants share this name (review 2026-12)'),
@@ -4325,7 +4331,6 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('denverfood', 'karma asian', 'karma asian cuisine', 'review 2026-12: licensed name of the same place'),
   ('denverfood', 'katherines french bakery', 'katherines', 'review 2026-12: with descriptor'),
   ('denverfood', 'katherines french bakery cafe', 'katherines', 'review 2026-12: with descriptor'),
-  ('denverfood', 'katsu', 'katsu ramen', 'review 2026-12: short name'),
   ('denverfood', 'kawani', 'kawa ni', 'review 2026-12: spelling'),
   ('denverfood', 'kazumi', 'kazumi sushi', 'review 2026-12: short name'),
   ('denverfood', 'kazumi shushi', 'kazumi sushi', 'review 2026-12: spelling'),
