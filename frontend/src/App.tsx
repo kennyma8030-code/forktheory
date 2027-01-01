@@ -13,6 +13,7 @@ import { SearchPane } from "./components/search/SearchPane";
 import { Grab } from "./components/shell/Grab";
 import { MapWindow } from "./components/shell/MapWindow";
 import { PhoneBars, Sidebar } from "./components/shell/Sidebar";
+import { Plate } from "./components/ui/Plate";
 import { RatePop } from "./components/ui/RatePop";
 import { Tips } from "./components/ui/Tip";
 import { Toaster } from "./components/ui/Toast";
@@ -164,6 +165,9 @@ export default function App() {
   // The reader's collections are a page of their own, with no map. One of
   // them stands where the ranking would, and the map pins it whole.
   const gallery = inCity && route.page === "collections" && !route.collection;
+  // Nothing on it yet but the word that it is coming.
+  const analytics = inCity && route.page === "analytics";
+  const mapless = gallery || analytics;
   const opened = useCollection(inCity ? route.collection : "");
   const collected = opened.c?.places ?? NO_COLLECTED;
   // Its restaurants are one city's: a link that names another, or a first
@@ -281,7 +285,7 @@ export default function App() {
   // An answer, and the search bar's rows over a phone's keys, want its whole height.
   const [finding, setFinding] = useState(false);
   const tall = view.phone && (asking || finding);
-  const full = onProfile || gallery;
+  const full = onProfile || mapless;
   const stops = useMemo(() => sheetStops(view.height), [view.height]);
   const sheet = tall ? view.height - TOPBAR - FOOT : stops[rest];
   const col = useRef<HTMLElement>(null);
@@ -316,7 +320,7 @@ export default function App() {
     [inCity, pointedRow, scored],
   );
   const pins: MapPin[] = useMemo(() => {
-    if (!inCity || gallery) return NO_PINS;
+    if (!inCity || mapless) return NO_PINS;
     // A row's own words, for a pin whose row has been read.
     const said = (i: LedgerItem, rank: number) => {
       const p = shareOf(i, scored);
@@ -366,7 +370,7 @@ export default function App() {
       const level = mine.byKey.get(p.key)?.ratings.overall;
       return level == null ? p : { ...p, level, word: levelLabel(level) ?? undefined, label: `${p.label}, you said ${levelLabel(level)}` };
     });
-  }, [inCity, onProfile, names, cities.data, asking, askHits, ownList, own, gallery, route.collection, collected, listing, hidden, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, item, settings.myRatingsOnMap, mine.byKey, mine.city, route.city, scored]);
+  }, [inCity, onProfile, names, cities.data, asking, askHits, ownList, own, mapless, route.collection, collected, listing, hidden, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, item, settings.myRatingsOnMap, mine.byKey, mine.city, route.city, scored]);
 
   const dots = useMemo(
     () => (key && detail.data?.locations && detail.data.locations.length > 1 ? detail.data.locations.slice(1) : NO_DOTS),
@@ -396,7 +400,7 @@ export default function App() {
 
   const target: MapTarget = useMemo(() => {
     // Behind the reader's own page the map waits where it was.
-    if (!inCity || gallery) return { id: "profile", still: true };
+    if (!inCity || mapless) return { id: "profile", still: true };
     if (key) {
       // From its pin where its row has yet to be fetched, so that a press on
       // the map moves it at once.
@@ -410,7 +414,7 @@ export default function App() {
     if (cam.kind === "zone") return { id: cam.id, center: cam.center, zoom: cam.zoom };
     if (cam.kind === "still") return { id: cam.id, still: true };
     return { id: frame.id, ...frame.view };
-  }, [inCity, gallery, pins, key, item, route.city, zone, ranking.areaRows, ranking.error, frame, held]);
+  }, [inCity, mapless, pins, key, item, route.city, zone, ranking.areaRows, ranking.error, frame, held]);
 
   const padding: Edges = useMemo(() => mapPadding(view.width, frameOf(key !== null && !view.phone)), [view.phone, view.width, key, frameOf]);
   // What of the map the frame hides: the area a reader asks for is only the
@@ -490,9 +494,9 @@ export default function App() {
 
   useEffect(() => {
     const here = [inCity && item && key ? item.name : null, inCity ? scope.name : null].filter(Boolean).join(", ");
-    const title = onProfile ? PROFILE_TITLES[route.profile] : gallery ? "Collections" : !key && opened.c ? opened.c.name || "Collection" : here;
+    const title = onProfile ? PROFILE_TITLES[route.profile] : gallery ? "Collections" : analytics ? "Analytics" : !key && opened.c ? opened.c.name || "Collection" : here;
     document.title = title ? `${title} | ${BRAND_NAME}` : BRAND_NAME;
-  }, [inCity, onProfile, route.profile, gallery, opened.c, item, key, scope.name]);
+  }, [inCity, onProfile, route.profile, gallery, analytics, opened.c, item, key, scope.name]);
 
   const controls = useRef<MapControls | null>(null);
   // The city's averages, as --avg-overall, --avg-taste and so on: what the
@@ -531,6 +535,8 @@ export default function App() {
           <main className="full"><Profile cities={cities.data} onCities={cities.error ? cities.retry : undefined} page={route.profile} city={route.city} go={go} themeChoice={themeChoice} onThemeChoice={chooseTheme} /></main>
         ) : gallery ? (
           <main className="full"><Gallery cities={cities.data} city={route.city} go={go} /></main>
+        ) : analytics ? (
+          <main className="full"><div className="empty whole"><Plate /><h1>Currently being built</h1></div></main>
         ) : (
           <>
             <main ref={col} className={["col", tall ? "tall" : peek && view.phone ? "peek" : "", finding ? "finding" : ""].filter(Boolean).join(" ")} aria-label={scope.name}>

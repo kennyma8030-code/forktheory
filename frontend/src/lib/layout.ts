@@ -11,7 +11,7 @@ export const PHONE = 720;
 export const ICONS_ONLY = 1240;
 
 /** From here the name and the city are set larger, and the side bar is wide
- *  enough for the longest city's (shell/Shell.css). */
+ *  enough for the longest subreddit (shell/Shell.css). */
 export const WIDE = 1700;
 
 /** The margin around the frame, and the gap between two panels in it. */
@@ -50,9 +50,8 @@ export function cityLayout(width: number): CityLayout {
     return { phone: true, icons: false, side: 0, list: width, place: width, edge: 18, over: true, mapLeft: 0, mapLeftOpen: 0 };
   }
   const icons = width < ICONS_ONLY;
-  // The side bar holds the name and the longest subreddit beside it.
   // From 1381 on the list is wide enough for its filters to stand in two rows.
-  const [side, list, place, edge] = width >= WIDE ? [340, 520, 440, 24] : width > 1380 ? [270, 504, 400, 22] : icons ? [68, 412, 368, 18] : [270, 424, 368, 18];
+  const [side, list, place, edge] = width >= WIDE ? [240, 520, 440, 24] : width > 1380 ? [200, 504, 400, 22] : icons ? [68, 412, 368, 18] : [200, 424, 368, 18];
   const mapLeft = side + list + GAP;
   const over = width - MARGIN - (mapLeft + place + GAP) < MAP_LEAST;
   return { phone: false, icons, side, list, place, edge, over, mapLeft, mapLeftOpen: over ? mapLeft : mapLeft + place + GAP };

@@ -13,7 +13,7 @@ export type SortId = "loved" | "popular" | "talked" | "gems" | "taste" | "value"
 
 /** What the city's panel holds besides a ranking: a page of its own that no
  *  sort or filter belongs to. */
-export type PageId = "" | "ask" | "collections";
+export type PageId = "" | "ask" | "collections" | "analytics";
 
 /** The profile's pages. Its tabs have an order of their own (Profile.tsx). */
 export const PROFILE_PAGES = ["account", "visited", "wishlist", "preferences", "settings", "about"] as const;
@@ -122,7 +122,8 @@ export function parseRoute(search: string): Route {
   const q = ask || collection ? "" : (p.get("q") ?? "").trim();
   // Ask had a page of its own once, with nothing asked on it: that link opens the list.
   // So did Trending, which is gone, and its link does the same.
-  const page: PageId = ask ? "ask" : collection || (p.get("page") === "collections" && !q) ? "collections" : "";
+  const opens = p.get("page");
+  const page: PageId = ask ? "ask" : collection ? "collections" : !q && (opens === "collections" || opens === "analytics") ? opens : "";
   const hood = (p.get("hood") ?? "").trim();
   return settle({
     screen: "city",

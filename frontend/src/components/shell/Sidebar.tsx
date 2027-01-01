@@ -31,17 +31,19 @@ interface Stop {
 }
 
 const EXPLORE: Stop = { id: "explore", icon: "compass", label: "Explore", to: { page: "", q: "", ask: "", mine: "" } };
+const ANALYTICS: Stop = { id: "stats", icon: "chart", label: "Analytics", to: { page: "analytics" } };
 const WISHLIST: Stop = { id: "want", icon: "wishlist", label: "Wishlist", to: { mine: "want" } };
 const VISITED: Stop = { id: "been", icon: "visited", label: "Visited", to: { mine: "been" } };
 const COLLECTIONS: Stop = { id: "coll", icon: "stack", label: "Collections", to: { page: "collections" } };
 /** Shown to everyone: a reader who is not signed in is told there what each is
  *  for (city/OwnPane.tsx, collections/Gallery.tsx). */
-const STOPS = [EXPLORE, VISITED, WISHLIST, COLLECTIONS];
+const STOPS = [EXPLORE, ANALYTICS, VISITED, WISHLIST, COLLECTIONS];
 
 /** Where the reader is, of the places the side bar goes. */
 function here(route: Route, mineView: MineView): string {
   if (route.screen === "profile") return "profile";
   if (route.page === "collections") return "coll";
+  if (route.page === "analytics") return "stats";
   // A search and an answer stand where the ranking would.
   if (mineView === "been" || mineView === "want") return mineView;
   return "explore";
@@ -115,6 +117,7 @@ export function Sidebar(props: Props) {
       <nav className="navs" aria-label="Main" ref={nav}>
         <span className={y === null ? "nav-on" : "nav-on on"} aria-hidden="true" style={y === null ? undefined : { transform: `translateY(${y}px)` }} />
         {stop(EXPLORE)}
+        {stop(ANALYTICS)}
         <p className="nav-head">Your places</p>
         {stop(VISITED)}
         {stop(WISHLIST)}

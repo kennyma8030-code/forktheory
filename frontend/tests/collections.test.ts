@@ -78,3 +78,11 @@ test("opening one and going back, and what else leaves it", () => {
     assert.notEqual(r.page, "collections", JSON.stringify(patch));
   }
 });
+
+test("analytics is a page with a link of its own, left by going anywhere else", () => {
+  const nyc: Route = { ...HOME_ROUTE, screen: "city" };
+  const r = applyPatch({ ...nyc, q: "ramen" }, { page: "analytics" });
+  assert.deepEqual([r.page, r.q], ["analytics", ""]);
+  assert.deepEqual(parseRoute(formatRoute(r)), r);
+  for (const patch of [{ page: "" }, { mine: "want" }, { q: "ramen" }, { page: "collections" }] as Partial<Route>[]) assert.notEqual(applyPatch(r, patch).page, "analytics", JSON.stringify(patch));
+});

@@ -31,6 +31,7 @@ export const ICONS = {
   rank: "<path d=\"M6 20V10M12 20V4M18 20v-7\"/>",
   filter: "<path d=\"M4 6h16M7 12h10M10 18h4\"/>",
   out: "<path d=\"M9 4H5v16h4M14 8l4 4-4 4M18 12H9\"/>",
+  chart: "<path d=\"M4 20h16M7 16v-5M12 16V5M17 16V9\"/>",
   external: "<path d=\"M14 5h5v5M19 5l-8 8M11 6H6v12h12v-5\"/>",
   mail: "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M3 7l9 6 9-6\"/>",
   phone: "<path d=\"M6.5 3h3l1.5 4.5-2 1.5a12 12 0 0 0 6 6l1.5-2 4.5 1.5v3a2.5 2.5 0 0 1-2.7 2.5A16.5 16.5 0 0 1 4 5.7A2.5 2.5 0 0 1 6.5 3z\"/>",
