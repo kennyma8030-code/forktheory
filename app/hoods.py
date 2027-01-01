@@ -193,7 +193,8 @@ def spoken(sub, said, known):
 
     In the cities of SAID also where the words go on after a comma to say only
     what that neighborhood is in ("Hillcrest, San Diego", "Yorkville,
-    downtown"). Anything else there may move the place ("Downtown, Littleton")
+    downtown") or to name it again ("Mango House, Aurora"). Anything else
+    there may move the place ("Downtown, Littleton")
     or be one of several, and a row that says nothing is better than one that
     says the wrong one."""
     if sub not in SAID:
@@ -205,7 +206,7 @@ def spoken(sub, said, known):
     first, *rest = said.split(",")
     if name := known.get(_plain(first)):
         its, parts = {_plain(first), *map(_plain, name.split(" / "))}, lexicon.AREA_PARTS[sub]
-        if all(_plain(r) in _ITSELF[sub] or its.intersection(parts.get(_plain(r), ())) for r in rest):
+        if all(_plain(r) in (*its, *_ITSELF[sub]) or its.intersection(parts.get(_plain(r), ())) for r in rest):
             return name
     return None
 

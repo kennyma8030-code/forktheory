@@ -153,6 +153,7 @@ class Labels(unittest.TestCase):
                                  "Spadina/Dundas": None, "Danforth/East York": None, "Davenport": None, "near the Junction": None, "upstairs": None}),
                 ("denverfood", {"Cap Hill": "Capitol Hill", "Sloans Lake": "Sloan's Lake", "Govs Park": "Governor's Park",
                                 "Union Station, Denver": "LoDo / Union Station", "downtown, Littleton": "Downtown Littleton", "Downtown, Golden": None,
+                                "Mango House, Aurora": "Aurora", "Five Points, RiNo": "RiNo / Five Points",
                                 "Arvada, Parker": None, "Boulder, pop-up in a house": None, "Santa Fe": None}),
                 ("FoodSanDiego", {"OB": "Ocean Beach", "Banker's Hill": "Bankers Hill", "Liberty Station": "Midway / Liberty Station",
                                   "Hillcrest, San Diego": "Hillcrest", "Carlsbad, North County": "Carlsbad", "Liberty Station, Point Loma": None,

@@ -47,6 +47,7 @@ class Areas(unittest.TestCase):
             for name, keys in there.items():
                 with self.subTest(city=sub, name=name):
                     self.assertLessEqual(keys, find.area_of(name, self.vocab[sub]))
+                    self.assertEqual(find.area_of(f"near {name}", self.vocab[sub]), find.area_of(name, self.vocab[sub]))
 
     def test_the_places_near_one_are_looked_for_in_its_neighborhood(self):
         for sub, known in self.known.items():
