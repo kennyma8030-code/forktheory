@@ -3,7 +3,8 @@ import { BRAND } from "../brand";
 /* The f and the t of the typeface's own bold, 1000 units to an em and up
    being minus, each with a fork's two tines: the f stands on them and the t
    holds them up. Two and not three, which ran together at the sizes these are
-   mostly seen at. public/favicon.svg and src/plate.svg have them too. */
+   mostly seen at. public/favicon.svg, public/pages.css and
+   src/plate.svg have them too. */
 const F = [
   "M99-245V-396H10V-493H100V-545Q100-609 121-644Q142-679 178-693Q213-707 254-707Q285-707 307-701Q330-696 351-686L311-591Q301-596 290-600Q279-603 268-603Q244-603 234-587Q224-571 224-544V-493H329V-396H224V-245Z",
   "M56.5-38A38 38 0 0 0 132.5-38V-156A29 29 0 0 1 190.5-156V-38A38 38 0 0 0 266.5-38V-195C266.5-275.6 224-249.6 224-325H99C99-249.6 56.5-275.6 56.5-195Z",
@@ -14,10 +15,20 @@ const T = [
 ];
 const drawn = (paths: string[]) => paths.map((d) => <path key={d} d={d} />);
 
-/** The name, "fork" in the text's colour and "theory" in the accent. It is
- *  only type: the forks are in the two letters that stand for it (Mark). */
+/** The name as it is drawn everywhere, "fork" in the text's colour and
+ *  "theory" in the accent. The two drawn letters are pictures, so the word is
+ *  kept beside them for a screen reader. Sized in em, so it follows whatever
+ *  sets the type. */
 export function Brand() {
-  return <>{BRAND.first}<span className="brand-2">{BRAND.second}</span></>;
+  return (
+    <>
+      <span className="sr">{BRAND.first}{BRAND.second}</span>
+      <span aria-hidden="true">
+        <svg className="forked" viewBox="0 -720 348 740">{drawn(F)}</svg>{BRAND.first.slice(1)}
+        <span className="brand-2"><svg className="forked" viewBox="0 -720 360 740">{drawn(T)}</svg>{BRAND.second.slice(1)}</span>
+      </span>
+    </>
+  );
 }
 
 /** The two letters alone, for where the name has no room, their bars run

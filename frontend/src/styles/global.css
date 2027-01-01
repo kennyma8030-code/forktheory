@@ -97,6 +97,9 @@ a:hover { color: var(--ink) }
 .q.q { color: color-mix(in oklab, var(--q-color) var(--word-k), var(--word-to)) }
 .q-bar.q-bar { background: var(--q-color) }
 
+/* The drawn f and t of the name (components/Brand.tsx): as tall as the
+   type's ascender, standing on the baseline, in the text's own colour. */
+.forked { display: inline-block; height: .74em; width: auto; margin-right: -.02em; vertical-align: -.02em; fill: currentColor; overflow: visible }
 .mark { display: block; fill: currentColor; overflow: visible }
 
 /* The theme switch and the profile, in the landing page's top right. */
