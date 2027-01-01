@@ -35,7 +35,7 @@ PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>forktheory</title>
-<link rel="stylesheet" href="/pages.css?2">
+<link rel="stylesheet" href="/pages.css">
 <script>
 try {{
   var kept = localStorage.getItem("theme");
@@ -45,7 +45,7 @@ try {{
 </head>
 <body>
 <header>
-<a class="name" href="/" aria-label="forktheory"><i class="f"></i>ork<span><i class="t"></i>heory</span></a>
+<a class="name" href="/">fork<span>theory</span></a>
 <nav aria-label="Pages"><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a><a href="/contact.html">Contact</a></nav>
 </header>
 <main>
