@@ -167,6 +167,37 @@ class Migration(PgCase):
         self.run_sql(undo)
         self.assertEqual((self.rows(), self.hidden("chicagofood")), (before, set()))
 
+    def test_the_shared_names_of_january_are_hidden_and_can_be_put_back(self):
+        undo = re.compile(r"^--   ( *(?:delete|update|set|from|where).*)$", re.M)
+        for name, n, late, was in (
+                ("shared_names_2027_01.sql", 32, ("FoodLosAngeles", "inabaa", "inaba", "x"), [
+                    ("FoodNYC", "kings", "kings", "review 2026-10: fuzzy -> kings wok was wrong"),
+                    ("denverfood", "renegade", "renegade burrito", "review 2026-12: short name"),
+                    ("FoodLosAngeles", "inaba japanese", "inaba", "review 2026-11: same place")]),
+                ("shared_name_mimi.sql", 2, ("FoodToronto", "mimii", "mimi", "x"), [
+                    ("FoodToronto", "mimi chinese", "mimi", "review 2026-12: with descriptor"),
+                    ("FoodToronto", "mimis chinese", "mimi", "review 2026-12: spelling")])):
+            with self.subTest(file=name):
+                sql = read(name)
+                self.put(was)
+                before = self.rows()
+                self.run_sql(sql)
+                self.run_sql(sql)
+                to = {(r[0], r[1]): r[2] for r in self.rows()}
+                want = set(re.findall(r"^  \('(\w+)', '([^']+)', 'ambiguous", sql, re.M))
+                hidden = {(s, k) for s in {s for s, _ in want} for k in self.hidden(s)}
+                self.assertEqual((hidden, len(hidden)), (want, n))
+                # Nothing else goes off the board with a hidden name.
+                self.assertEqual([k for k, t in to.items() if (k[0], t) in hidden and k[1] != t], [])
+                for sub, key, kept in (("denverfood", "renegade", "renegade"), ("FoodLosAngeles", "casa blanca", "casablanca"),
+                                       ("FoodToronto", "mimis chinese", "mimi chinese")):
+                    self.assertEqual(to.get((sub, key)) == kept, f"'{key}', '{kept}'" in sql)
+                self.run_sql("\n".join(undo.findall(sql)))
+                self.assertEqual((self.rows(), {k for s in {s for s, _ in want} for k in self.hidden(s)}), (before, set()))
+                self.put([late])
+                with self.assertRaisesRegex(psycopg2.Error, "merged into a name this hides: " + late[1]):
+                    self.run_sql(sql)
+
     def summaries(self, rows):
         """Rows of place_summaries: (name, summary, mentions, comments seen), r/FoodToronto's."""
         with self.conn.cursor() as cur:
