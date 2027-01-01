@@ -13,6 +13,7 @@ import { setSettings, useSettings } from "../../state/settings";
 import { Icon } from "../Icon";
 import { Dropdown, Option } from "../ui/Dropdown";
 import { Face } from "../ui/Face";
+import { Plate } from "../ui/Plate";
 import { Scroller } from "../ui/Scroller";
 import { Seg, Switch, Tabs } from "../ui/Tabs";
 import { Places } from "./Places";
@@ -85,7 +86,7 @@ export function Profile({ cities, onCities, page, city, go, themeChoice, onTheme
 function SignedOut({ offered }: { offered: boolean }) {
   return (
     <div className="empty pro-out">
-      <span className="me-face pro-face" aria-hidden="true"><Icon name="user" size={30} /></span>
+      <Plate />
       <h1>{offered ? "Your places" : "There is no sign-in here"}</h1>
       {offered && <a className="btn accent" href={signInHref()}>Sign in</a>}
     </div>

@@ -29,6 +29,8 @@ export function early(api) {
         // A closing tag inside a string would end the script.
         const script = out.outputFiles[0].text.trim().replace(/<\/(script)/gi, "<\\/$1");
         let page = html.replace("<!-- early.ts -->", () => `<script>${script}</script>`);
+        // The loading screen's drawing, which the app has as well (components/ui/Plate.tsx).
+        page = page.replace("<!-- plate.svg -->", () => readFileSync(resolve(HERE, "src/plate.svg"), "utf8").replace(/\s*\n\s*/g, ""));
         if (!ctx.bundle) return page;
         const files = Object.values(ctx.bundle);
         const named = (re) => files.find((f) => re.test(f.fileName))?.fileName;

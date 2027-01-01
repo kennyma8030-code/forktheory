@@ -8,7 +8,7 @@ import { HOME_ROUTE, formatRoute, type Route } from "../../state/route";
 import { keep, unkeep, useEveryCity, useMine } from "../../state/mine";
 import { Icon } from "../Icon";
 import { Facts } from "../ui/Facts";
-import { Food } from "../ui/Food";
+import { Plate } from "../ui/Plate";
 import { Glide } from "../ui/Glide";
 import { tellIfRefused, tellRated } from "../ui/RatePop";
 import { Score } from "../ui/Score";
@@ -127,7 +127,7 @@ export function Places({ been, cities, onCities, city: near, go }: Props) {
       {cities && cities.length > 0 && <AddPlace been={been} cities={cities} start={near} onPick={add} />}
       {rows && rows.length === 0 && missed.length === 0 ? (
         <div className="empty">
-          <Food kind="plate" size={56} />
+          <Plate />
           <h2>Nothing here yet</h2>
           <p>{been ? "Add a place above, or mark one as visited while you explore." : "Add a place above, or save one while you explore."}</p>
           <button type="button" className="btn" onClick={() => go({ screen: "city", city: near, page: "", q: "", ask: "", mine: "", place: null })}>

@@ -4,7 +4,7 @@ import { useReveal } from "../../hooks/useReveal";
 import { signInHref } from "../../state/mine";
 import { Icon } from "../Icon";
 import { Count } from "../ui/Count";
-import { Food } from "../ui/Food";
+import { Plate } from "../ui/Plate";
 import { Glide } from "../ui/Glide";
 import { LevelWord } from "../ui/LevelWord";
 import { Pane } from "../ui/Pane";
@@ -48,7 +48,7 @@ export function OwnPane({ view, signIn, places, loaded, failed, onRetry, hot, on
     <Pane className="p-own" box={box} label={title} head={<div className="head-top"><h1 className="title">{title}</h1>{loaded && <Count n={places.length} />}</div>}>
       {signIn ? (
         <div className="empty">
-          <Food kind="plate" size={56} />
+          <Plate />
           <h2>{LIST_USE[view]}</h2>
           {signIn.offered && <a className="btn accent" href={signInHref()}>Sign in</a>}
         </div>
@@ -59,7 +59,7 @@ export function OwnPane({ view, signIn, places, loaded, failed, onRetry, hot, on
         </div>
       ) : loaded && places.length === 0 ? (
         <div className="empty">
-          <Food kind="plate" size={56} />
+          <Plate />
           <h2>Nothing here yet</h2>
         </div>
       ) : (

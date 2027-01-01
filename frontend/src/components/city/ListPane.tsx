@@ -4,14 +4,13 @@ import type { Ranking } from "../../hooks/useRanking";
 import { useNear } from "../../hooks/useAhead";
 import { useReveal } from "../../hooks/useReveal";
 import { useViewport } from "../../hooks/useViewport";
-import { cuisineKind } from "../../lib/cuisine";
 import { SORTS, WHOLE_SORTS, shareOf, sortOf } from "../../lib/sorts";
 import { filterCount, type Route } from "../../state/route";
 import { setSettings, useSettings } from "../../state/settings";
 import { Icon } from "../Icon";
 import { Count } from "../ui/Count";
 import { Dropdown, Option } from "../ui/Dropdown";
-import { Food } from "../ui/Food";
+import { Plate } from "../ui/Plate";
 import { Glide } from "../ui/Glide";
 import { Pane } from "../ui/Pane";
 import { CuisineRail } from "./CuisineRail";
@@ -154,7 +153,7 @@ export function ListPane({ route, go, facets, hoods, ranking, inZone, onWholeCit
         </div>
       ) : current && items.length === 0 ? (
         <div className="empty">
-          <Food kind={route.cuisine ? cuisineKind(route.cuisine) : "plate"} size={56} />
+          <Plate />
           <h2>No match</h2>
           {filtered && <button type="button" className="btn" onClick={() => go(NOTHING)}>Clear filters</button>}
           {inZone && <button type="button" className="btn" onClick={onWholeCity}>Whole city</button>}

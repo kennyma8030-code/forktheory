@@ -33,22 +33,40 @@
         position: fixed; inset: 0; z-index: 1000;
         display: flex; align-items: center; justify-content: center;
         background: var(--bg); color: var(--fg);
-        /* Not the webfont, which has not arrived and must not be waited for:
-           a bold grotesque close to the page's own. Named alone, so
-           the word does not change shape if the font lands while it is up. */
-        font: 800 14px/1 "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
-        letter-spacing: .34em; text-indent: .34em;
+        /* Not the webfont, which has not arrived and must not be waited for. */
+        font: 600 16px/1.4 "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
       }
       :root[data-theme="day"] #loading { --bg: #F2EFE9; --fg: #15171A; }
       /* The same element when the app never started (script below). */
       #loading.failed {
         flex-direction: column; gap: 12px; text-align: center; padding: 0 16px;
-        font-weight: 600; font-size: 16px; line-height: 1.4; letter-spacing: 0; text-indent: 0;
       }
       #loading.failed a { color: inherit }
       /* Lifting (hooks/useLoadingScreen.ts): fades, and no longer takes a click. */
       #loading.lifting { opacity: 0; pointer-events: none; transition: opacity .3s ease }
       @media (prefers-reduced-motion: reduce) { #loading.lifting { transition: none } }
+      /* ft on a plate that turns, and the air coming off it (src/plate.svg).
+         It starts from rest, so a screen that is up for a moment shows a
+         still icon and no lurch. The app has it too, standing still
+         (components/ui/Plate.tsx), in its own two colours. */
+      .plate { display: block; flex-shrink: 0; --plate: var(--fg, var(--ink)); --fork: var(--accent, #FA5014) }
+      #loading .plate { width: 132px; height: 132px }
+      :root[data-theme="day"] #loading { --accent: #CC3700 }
+      .plate-i { display: block; width: 100%; height: 100%; overflow: visible; fill: var(--plate) }
+      .plate-m, .plate-w { fill: none; stroke: var(--plate) }
+      .plate-t { fill: var(--fork) }
+      .plate-m { stroke-width: 9; stroke-dasharray: 64 56; stroke-dashoffset: 62; opacity: .5; animation: plate-up .9s cubic-bezier(.33, 0, .67, .33), plate-spin 1.5s .9s linear infinite }
+      .plate-w { stroke-width: 3; stroke-linecap: round; stroke-dasharray: 32 200; opacity: 0; animation: plate-wind 2.25s .35s linear infinite }
+      .plate-w + .plate-w { animation-delay: 1.475s }
+      @keyframes plate-up { to { transform: rotate(-108deg) } }
+      @keyframes plate-spin { from { transform: rotate(-108deg) } to { transform: rotate(-468deg) } }
+      @keyframes plate-wind {
+        0% { stroke-dashoffset: 30; opacity: 0; animation-timing-function: cubic-bezier(.3, .4, .6, 1) }
+        20% { opacity: .6 } 60% { opacity: .5 }
+        100% { stroke-dashoffset: -82; opacity: 0 }
+      }
+      .plate.still * { animation: none }
+      @media (prefers-reduced-motion: reduce) { .plate * { animation: none !important } }
     </style>
     <!-- The name is set from src/brand.ts when the app starts. -->
     <title>forktheory</title>
@@ -91,7 +109,7 @@
     <!-- Up from the first paint; the app lifts it (hooks/useLoadingScreen.ts).
          The app beneath is inert, so it is neither read out nor focusable
          until then, and the status is announced once. -->
-    <div id="loading" role="status">LOADING</div>
+    <div id="loading" role="status" aria-label="Loading"><span class="plate" aria-hidden="true"><!-- plate.svg --></span></div>
     <!-- styles -->
     <div id="root" inert></div>
     <script>
@@ -121,6 +139,7 @@
           var gone = e && e.target && (e.target.tagName === "SCRIPT" || (e.target.tagName === "LINK" && e.target.rel === "stylesheet"));
           if (gone && again()) return;
           el.classList.add("failed");
+          el.removeAttribute("aria-label");
           el.textContent = "The page could not be loaded. ";
           var a = document.createElement("a");
           a.href = window.location.href;

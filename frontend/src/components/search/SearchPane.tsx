@@ -12,7 +12,7 @@ import { CardSkeletons, PlaceCard } from "../city/PlaceCard";
 import { Icon } from "../Icon";
 import { Ways } from "./Ways";
 import { Count } from "../ui/Count";
-import { Food } from "../ui/Food";
+import { Plate } from "../ui/Plate";
 import { Glide } from "../ui/Glide";
 import { Pane } from "../ui/Pane";
 import "./SearchPane.css";
@@ -100,7 +100,7 @@ export function SearchPane({ query, search, hot, onHot, selected, onOpen, onClos
         </div>
       ) : none ? (
         <div className="empty">
-          <Food kind="plate" size={56} />
+          <Plate />
           <h2>No match</h2>
           {data.notes.map((n) => <p key={n}>{n}</p>)}
           {onAsk
