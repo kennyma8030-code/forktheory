@@ -49,9 +49,9 @@
          It starts from rest, so a screen that is up for a moment shows a
          still icon and no lurch. The app has it too, standing still
          (components/ui/Plate.tsx), in its own two colours. */
-      .plate { display: block; flex-shrink: 0; --plate: var(--fg, var(--ink)); --fork: var(--accent, #FA5014) }
+      .plate { display: block; flex-shrink: 0; --plate: var(--fg, var(--ink)); --fork: var(--accent-text, #F0500F) }
       #loading .plate { width: 132px; height: 132px }
-      :root[data-theme="day"] #loading { --accent: #CC3700 }
+      :root[data-theme="day"] #loading { --accent-text: #D43D0A }
       .plate-i { display: block; width: 100%; height: 100%; overflow: visible; fill: var(--plate) }
       .plate-m, .plate-w { fill: none; stroke: var(--plate) }
       .plate-t { fill: var(--fork) }
