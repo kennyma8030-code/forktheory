@@ -45,26 +45,45 @@
       /* Lifting (hooks/useLoadingScreen.ts): fades, and no longer takes a click. */
       #loading.lifting { opacity: 0; pointer-events: none; transition: opacity .3s ease }
       @media (prefers-reduced-motion: reduce) { #loading.lifting { transition: none } }
-      /* ft on a plate that turns, and the air coming off it (src/plate.svg).
-         It starts from rest, so a screen that is up for a moment shows a
-         still icon and no lurch. The app has it too, standing still
-         (components/ui/Plate.tsx), in its own two colours. */
-      .plate { display: block; flex-shrink: 0; --plate: var(--fg, var(--ink)); --fork: var(--accent-text, #F0500F) }
-      #loading .plate { width: 132px; height: 132px }
+      /* ft lying on a plate seen from above, which turns like a propeller, a
+         whole turn and then a breath, and throws its air outward in streams
+         and curls (src/plate.svg). The shadows are outside what turns, so the
+         light stays where it is. It starts from rest, so a screen that is up
+         for a moment shows a still icon and no lurch. The app has it too,
+         standing still (components/ui/Plate.tsx). */
+      .plate { display: block; flex-shrink: 0; --plate: var(--fg, var(--ink)); --fork: var(--accent-text, #F0500F); --cast: .42; --lip: #FFFDF8; --rim: #D9D5CB; --step: #A8A49A; --well: #33302D; --floor: #403C38; --paint: #8F8A80; --glint: .5 }
+      :root[data-theme="day"] .plate { --cast: .2; --lip: #CFCAC0; --rim: #FFFFFF; --step: #B9B4A9; --well: #DDD8CE; --floor: #ECE8E0; --paint: #A39E94; --glint: 1 }
+      #loading .plate { width: 168px; height: 168px }
       :root[data-theme="day"] #loading { --accent-text: #D43D0A }
       .plate-i { display: block; width: 100%; height: 100%; overflow: visible; fill: var(--plate) }
-      .plate-m, .plate-w { fill: none; stroke: var(--plate) }
+      .plate-g { fill: #000; opacity: calc(var(--cast) * .6) }
+      .plate-l { fill: var(--lip) }
+      .plate-r { fill: var(--rim) }
+      .plate-v { fill: var(--step) }
+      .plate-d { fill: var(--well) }
+      .plate-f { fill: var(--floor) }
+      .plate-b { fill: none; stroke: var(--fork); stroke-width: 1.7 }
+      .plate-b.thin { stroke-width: .6 }
+      .plate-m { fill: var(--paint); animation: plate-turn 1.8s infinite, plate-blur 1.8s infinite }
+      .plate-z { fill: none; stroke: var(--paint); stroke-width: 7; opacity: 0; animation: plate-smear 1.8s infinite }
+      .plate-k { fill: none; stroke: #000; stroke-width: 2.6; stroke-linecap: round; opacity: calc(var(--cast) * .7) }
+      .plate-h { fill: none; stroke: #FFF; stroke-width: 1.2; stroke-linecap: round; opacity: var(--glint) }
+      .plate-s { fill: #000; opacity: var(--cast) }
       .plate-t { fill: var(--fork) }
-      .plate-m { stroke-width: 9; stroke-dasharray: 64 56; stroke-dashoffset: 62; opacity: .5; animation: plate-up .9s cubic-bezier(.33, 0, .67, .33), plate-spin 1.5s .9s linear infinite }
-      .plate-w { stroke-width: 3; stroke-linecap: round; stroke-dasharray: 32 200; opacity: 0; animation: plate-wind 2.25s .35s linear infinite }
-      .plate-w + .plate-w { animation-delay: 1.475s }
-      @keyframes plate-up { to { transform: rotate(-108deg) } }
-      @keyframes plate-spin { from { transform: rotate(-108deg) } to { transform: rotate(-468deg) } }
-      @keyframes plate-wind {
-        0% { stroke-dashoffset: 30; opacity: 0; animation-timing-function: cubic-bezier(.3, .4, .6, 1) }
-        20% { opacity: .6 } 60% { opacity: .5 }
-        100% { stroke-dashoffset: -82; opacity: 0 }
-      }
+      .plate-e { fill: color-mix(in oklab, var(--plate) 55%, #000) }
+      .plate-e .plate-t { fill: color-mix(in oklab, var(--fork) 62%, #000) }
+      .plate-p { animation: plate-turn 1.8s infinite }
+      .plate-w { opacity: 0; animation: plate-blow 1.8s infinite }
+      .plate-w.w2 { --most: .6; --to: 380deg; animation-delay: .05s }
+      .plate-w.w3 { --most: .5; --to: 345deg; animation-delay: .11s }
+      .plate-c { fill: none; stroke: var(--plate); stroke-width: 1.7; stroke-linecap: round }
+      .plate-c path { stroke-dasharray: 52 200; stroke-dashoffset: 53; opacity: 0; animation: plate-curl 1.8s .5s infinite }
+      .plate-c path:nth-child(n+3) { animation-delay: .68s }
+      @keyframes plate-turn { 0% { transform: rotate(0); animation-timing-function: cubic-bezier(.5, 0, .3, 1) } 84%, to { transform: rotate(1turn) } }
+      @keyframes plate-blur { 0%, 10%, 72%, to { opacity: 1 } 30%, 48% { opacity: .4 } }
+      @keyframes plate-smear { 0%, 12%, 72%, to { opacity: 0 } 30%, 48% { opacity: .22 } }
+      @keyframes plate-blow { 0% { transform: rotate(0); opacity: 0; animation-timing-function: cubic-bezier(.5, 0, .4, 1) } 10% { opacity: 0 } 32%, 52% { opacity: var(--most, .8) } 86% { opacity: 0 } 90%, to { transform: rotate(var(--to, 410deg)); opacity: 0 } }
+      @keyframes plate-curl { 0% { stroke-dashoffset: 53; opacity: 0; animation-timing-function: cubic-bezier(.2, .5, .5, 1) } 10% { opacity: .75 } 38% { opacity: .6 } 58%, to { stroke-dashoffset: -100; opacity: 0 } }
       .plate.still * { animation: none }
       @media (prefers-reduced-motion: reduce) { .plate * { animation: none !important } }
     </style>
