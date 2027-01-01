@@ -27,12 +27,14 @@ const PIN_GAP = { x: 74, y: 44 };
 /** Half a pin, for what one may not lie on. */
 export const PIN_HALF = { x: 34, y: 16 };
 /** One pin for about this much open map, in px²: a laptop's window beside
- *  the list has room for two dozen, so the map is still there to be read. */
-const PIN_AREA = 24_000;
+ *  the list has room for four dozen, so the map is still there to be read. */
+const PIN_AREA = 12_000;
 const FEWEST = 8;
-const MOST = 36;
+/** However big the screen. Each pin is moved on every frame of a zoom, and at
+ *  twice as many the zoom stuttered on a large one. */
+const MOST = 72;
 /** What a short answer may fill the map with: each of its places was asked for. */
-export const MOST_FACES = 44;
+export const MOST_FACES = MOST;
 
 /** How much nearer the edge of the map's window than the padding (lib/layout.ts
  *  mapPadding) the middle of a pin may stand: as far as shows all of it. */

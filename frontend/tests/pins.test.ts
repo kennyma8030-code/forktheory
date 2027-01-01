@@ -46,13 +46,13 @@ test("a face stands inside the window the frame leaves of the map", () => {
   assert.deepEqual(openBox(390, 844, { top: 0, right: 0, bottom: 0, left: 0 }), { left: 0, top: 0, right: 390, bottom: 844 });
 });
 
-test("a bigger view has room for more faces, about two dozen on a laptop", () => {
+test("a bigger view has room for more faces, about four dozen on a laptop", () => {
   const phone = pinBudget({ left: 14, top: 90, right: 376, bottom: 300 });
   const laptop = pinBudget({ left: 717, top: 48, right: 1400, bottom: 860 });
   assert.ok(phone >= 8 && phone < laptop);
-  assert.ok(laptop >= 20 && laptop <= 28);
+  assert.ok(laptop >= 42 && laptop <= 52);
   // However big the screen, a list never shows more than a short answer may.
-  assert.ok(pinBudget({ left: 0, top: 0, right: 9000, bottom: 9000 }) < MOST_FACES);
+  assert.ok(pinBudget({ left: 0, top: 0, right: 9000, bottom: 9000 }) <= MOST_FACES);
   assert.equal(pinBudget({ left: 0, top: 0, right: 0, bottom: 0 }), 8);
 });
 
