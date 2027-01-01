@@ -10,6 +10,10 @@ export const PHONE = 720;
 /** Under this the side bar is only its icons. */
 export const ICONS_ONLY = 1240;
 
+/** From here the name is set larger, and the side bar is wide enough for it
+ *  beside the longest city's (shell/Shell.css). */
+export const WIDE = 1700;
+
 /** The margin around the frame, and the gap between two panels in it. */
 export const MARGIN = 14;
 export const GAP = 7;
@@ -47,7 +51,7 @@ export function cityLayout(width: number): CityLayout {
   }
   const icons = width < ICONS_ONLY;
   // From 1381 on the list is wide enough for its filters to stand in two rows.
-  const [side, list, place, edge] = width >= 1700 ? [248, 520, 440, 24] : width > 1380 ? [232, 504, 400, 22] : icons ? [68, 412, 368, 18] : [232, 424, 368, 18];
+  const [side, list, place, edge] = width >= WIDE ? [272, 520, 440, 24] : width > 1380 ? [232, 504, 400, 22] : icons ? [68, 412, 368, 18] : [232, 424, 368, 18];
   const mapLeft = side + list + GAP;
   const over = width - MARGIN - (mapLeft + place + GAP) < MAP_LEAST;
   return { phone: false, icons, side, list, place, edge, over, mapLeft, mapLeftOpen: over ? mapLeft : mapLeft + place + GAP };
