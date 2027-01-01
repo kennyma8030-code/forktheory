@@ -3,7 +3,7 @@ import "./styles/parts";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { api } from "./api/client";
-import type { CollectionPlace, LedgerItem, MyPlace, SearchItem } from "./api/types";
+import type { PinRow, CollectionPlace, LedgerItem, MyPlace, SearchItem } from "./api/types";
 import type { MatchView } from "./components/place/Comments";
 import { BRAND_NAME } from "./brand";
 import { ListPane } from "./components/city/ListPane";
@@ -27,6 +27,7 @@ import { useFetch } from "./hooks/useFetch";
 import { useLinger } from "./hooks/useLinger";
 import { useLoadingScreen } from "./hooks/useLoadingScreen";
 import { useNames } from "./hooks/useNames";
+import { useNearby } from "./hooks/useNearby";
 import { useRanking } from "./hooks/useRanking";
 import { useRestaurant } from "./hooks/useRestaurant";
 import { useRoute } from "./hooks/useRoute";
@@ -205,6 +206,8 @@ export default function App() {
   // that is not on screen: it pins the answer's places instead, all of them,
   // whatever area the list was kept to before (a search ends the zone).
   const ranking = useRanking(route, listing, zone ? boxParam(zone.box) : "");
+  // The places round where the reader has moved the map to, for the map alone.
+  const nearby = useNearby(route, ranking.list, listing && !zone ? offered?.box ?? null : null);
   const searching = inCity && route.q !== "";
   const search = useSearch(route.city, searching ? route.q : null);
   const hits = (searching && search.data?.items) || NO_HITS;
@@ -334,6 +337,15 @@ export default function App() {
     };
     // Neither a search nor an answer says how its places score; the names do.
     const scoreOf = (k: string) => names?.get(k)?.pct ?? null;
+    // The places past the list's own, round where the reader is looking. They
+    // come after it, so its best placed have the pins first, and say no
+    // number: theirs count within their area and not down the list.
+    const further = (pool: PinRow[]): MapPin[] => {
+      if (!nearby.length) return NO_PINS;
+      const held = new Set(pool.map((r) => r[1]));
+      return nearby.flatMap(([, k, name, lat, lng, percent, cuisine]) =>
+        (held.has(k) ? [] : [{ key: k, rank: null, name, lat, lng, label: name, pct: percent ?? null, ...facts(cuisine) }]));
+    };
     // A search's answer is short enough to pin whole, in its own order.
     const out: MapPin[] = asking
       // An answer's places, unnumbered: it ranks nothing.
@@ -347,7 +359,7 @@ export default function App() {
         ? [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: `${n + 1}. ${i.name}, ${plural(i.people, "person", "people")}`, pct: scoreOf(i.entity_key), ...facts(i.cuisine) }]
         : []))
       : ranking.pool
-        ? ranking.pool.map(([rank, k, name, lat, lng, percent, cuisine]) => {
+        ? ranking.pool.map(([rank, k, name, lat, lng, percent, cuisine]): MapPin => {
           const shown = percent ?? null;
           // A pool held over from the last list (or ahead of its rows) keeps
           // the map full but says no number: its positions are another list's.
@@ -355,7 +367,7 @@ export default function App() {
           const about = row ? rowFacts(row) : facts(cuisine);
           if (!ranking.poolNumbered) return { key: k, rank, name, lat, lng, label: name, pct: shown, ...about };
           return { key: k, rank, name, lat, lng, label: row ? said(row, rank) : `${rank}. ${name}`, pct: shown, ...about };
-        })
+        }).concat(further(ranking.pool))
         // The places did not come (or have not yet): the rows read so far.
         : ranking.items.slice(0, PIN_LIMIT).flatMap((i, n) => (i.location
           ? [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: said(i, n + 1), pct: shareOf(i, scored), ...rowFacts(i) }]
@@ -376,7 +388,7 @@ export default function App() {
       const level = mine.byKey.get(p.key)?.ratings.overall;
       return level == null ? p : { ...p, level, word: levelLabel(level) ?? undefined, label: `${p.label}, you said ${levelLabel(level)}` };
     });
-  }, [inCity, onProfile, names, cities.data, asking, askHits, ownList, own, mapless, route.collection, collected, listing, hidden, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, item, settings.myRatingsOnMap, mine.byKey, mine.city, route.city, scored]);
+  }, [inCity, onProfile, names, cities.data, asking, askHits, ownList, own, mapless, route.collection, collected, listing, hidden, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, nearby, places, item, settings.myRatingsOnMap, mine.byKey, mine.city, route.city, scored]);
 
   const dots = useMemo(
     () => (key && detail.data?.locations && detail.data.locations.length > 1 ? detail.data.locations.slice(1) : NO_DOTS),

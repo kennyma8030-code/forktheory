@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { mapFrame } from "../src/lib/layout.ts";
 import { sharesFirstPage } from "../src/lib/paging.ts";
 import {
-  INPUT_MS, ZONE_SETTLE_MS, adopt, boxParam, cleanBox, listCamera, moveWatch, reframe, visibleRect, zoneFor,
+  INPUT_MS, ZONE_SETTLE_MS, adopt, around, boxParam, cleanBox, isKnown, listCamera, moveWatch, reframe, visibleRect, zoneFor,
   type Clock, type Holding, type ListState, type MapLook,
 } from "../src/lib/zone.ts";
 
@@ -34,6 +34,19 @@ test("a box is rounded to about a metre and held to one copy of the world", () =
   assert.equal(cleanBox({ west: 170, south: 40, east: -170, north: 41 }), null, "across the antimeridian is never sent");
   assert.equal(cleanBox({ west: Number.NaN, south: 40, east: -73, north: 41 }), null);
   assert.equal(boxParam(BOX), "-74.02,40.7,-73.95,40.76");
+});
+
+test("places are asked for a little past the view, so a short drag asks for nothing", () => {
+  const area = around(BOX);
+  assert.deepEqual(area, { west: -74.0375, south: 40.685, east: -73.9325, north: 40.775 });
+  const moved = (by: number) => ({ ...BOX, west: BOX.west + by, east: BOX.east + by });
+  assert.ok(isKnown(BOX, [area!]));
+  assert.ok(isKnown(moved(0.01), [area!]));
+  assert.ok(!isKnown(moved(0.02), [area!]), "past the edge of what was asked for");
+  assert.ok(isKnown({ west: -74, south: 40.71, east: -73.97, north: 40.73 }, [area!]), "closer in");
+  assert.ok(!isKnown(BOX, []));
+  // Two areas side by side that hold a view only between them are not enough to know it by.
+  assert.ok(!isKnown(BOX, [{ ...BOX, east: -73.98 }, { ...BOX, west: -73.98 }]));
 });
 
 test("the area is the part of the map its frame shows, on a desk and a phone", () => {

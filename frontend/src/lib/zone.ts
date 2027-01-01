@@ -91,6 +91,22 @@ export function reframe(zone: Zone | null, look: MapLook): Zone | null {
 /** `box` as the API's ?bbox= takes it: west,south,east,north. */
 export const boxParam = (b: Box) => `${b.west},${b.south},${b.east},${b.north}`;
 
+/** How far past each edge of the view its places are asked for, as a share of
+ *  the view: a short drag then finds them there already. */
+const AROUND = 0.25;
+
+/** The area to ask for so that `view` and a little round it are known. */
+export function around(view: Box): Box | null {
+  const dx = (view.east - view.west) * AROUND;
+  const dy = (view.north - view.south) * AROUND;
+  return cleanBox({ west: view.west - dx, south: view.south - dy, east: view.east + dx, north: view.north + dy });
+}
+
+/** Whether all of `view` lies in one of `known`, areas whose every place is
+ *  here already, so that there is nothing to ask for. */
+export const isKnown = (view: Box, known: Box[]) =>
+  known.some((k) => k.west <= view.west && k.south <= view.south && k.east >= view.east && k.north >= view.north);
+
 /** A list's default view: its pins fitted, or a centre and zoom. */
 export interface DefaultView {
   bounds?: [[number, number], [number, number]];
