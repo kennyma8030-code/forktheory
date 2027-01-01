@@ -2960,7 +2960,8 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodToronto', 'pilot', 'pilot', 'review 2026-12: ambiguous, pinned to itself'),
   ('FoodToronto', 'ritz', 'ritz', 'review 2026-12: ambiguous, pinned to itself')
 on conflict (subreddit, entity_key) do update
-  set resolved_key = excluded.resolved_key, note = excluded.note, created_at = now();
+  set resolved_key = excluded.resolved_key, note = excluded.note, created_at = now()
+  where (alias_overrides.resolved_key, alias_overrides.note) is distinct from (excluded.resolved_key, excluded.note);
 
 insert into excluded_entities (subreddit, entity_key, note) values
   ('FoodToronto', '7 11', 'review 2026-12: not a restaurant'),
@@ -5892,7 +5893,8 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('denverfood', 'toms', 'toms', 'review 2026-12: ambiguous, pinned to itself'),
   ('denverfood', 'tonys', 'tonys', 'review 2026-12: ambiguous, pinned to itself')
 on conflict (subreddit, entity_key) do update
-  set resolved_key = excluded.resolved_key, note = excluded.note, created_at = now();
+  set resolved_key = excluded.resolved_key, note = excluded.note, created_at = now()
+  where (alias_overrides.resolved_key, alias_overrides.note) is distinct from (excluded.resolved_key, excluded.note);
 
 insert into excluded_entities (subreddit, entity_key, note) values
   ('denverfood', '7 11', 'review 2026-12: not a restaurant'),
@@ -8529,7 +8531,8 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodSanDiego', 'rockies', 'rockies', 'review 2026-12: ambiguous, pinned to itself'),
   ('FoodSanDiego', 'rose', 'rose', 'review 2026-12: ambiguous, pinned to itself')
 on conflict (subreddit, entity_key) do update
-  set resolved_key = excluded.resolved_key, note = excluded.note, created_at = now();
+  set resolved_key = excluded.resolved_key, note = excluded.note, created_at = now()
+  where (alias_overrides.resolved_key, alias_overrides.note) is distinct from (excluded.resolved_key, excluded.note);
 
 insert into excluded_entities (subreddit, entity_key, note) values
   ('FoodSanDiego', '7 11', 'review 2026-12: not a restaurant'),

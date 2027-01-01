@@ -3,14 +3,19 @@
 -- which hardly anyone types and which so has no summary, and the place would lose the one it shows
 -- until the summarizer reached it and was paid for. So the kept name gets a copy of the summary of
 -- its most discussed spelling, where it has none of its own or a row with no text in it (nothing to
--- send, or a failed attempt). A merge noted "a location of ..." is left out: what was said of one
--- branch is not a summary of the chain.
+-- send, or a failed attempt). Only a row from before the merge is filled: one emptied since was
+-- emptied with the merged comments in view, because the ones behind the old text are gone. A merge
+-- noted "a location of ..." is left out: what was said of one branch is not a summary of the chain.
 --
--- Run it in ONE transaction with the merges, last. It reads the merges, so it cannot go first, and
--- the poller refreshes the board by itself every half hour: a refresh that lands between the merges
--- and this puts the kept names on the board without a summary, the summary step after it pays for
--- new ones (200 places a pass), and a name that has one is skipped here. In one transaction no
--- refresh ever sees the merges without the copies.
+-- Run it in ONE transaction with the merges, last, and only this way (from the repo root):
+--   python migrations/run_together.py migrations/city_merges_toronto_denver_sandiego.sql \
+--       migrations/name_merges_toronto_denver_sandiego.sql migrations/shared_name_moes.sql \
+--       migrations/shared_names_chicago.sql migrations/carry_summaries_after_merges.sql
+-- Not psql -1, and not the files one by one: each has its own begin and commit, so psql commits
+-- after the first file whatever it was told. It reads the merges, so it cannot go first, and the
+-- poller refreshes the board by itself every half hour: a refresh that lands between the merges and
+-- this puts the kept names on the board without a summary, the summary step after it pays for new
+-- ones (200 places a pass), and a name that has one is skipped here.
 --
 -- A spelling keeps its row, and a summary that is there is never overwritten. A copy carries the
 -- comments it was written from, so the summarizer writes the place again by its usual rule, once
@@ -43,6 +48,9 @@ where o.resolved_key <> o.entity_key
   and o.note like 'review 2026-12%'
   and o.note not like '%: a location of %'
   and s.summary is not null
+  and not exists (select 1 from place_summaries k
+                  where k.subreddit = o.subreddit and k.resolved_key = o.resolved_key
+                    and (k.summary is not null or k.written_at >= o.created_at))
   and not exists (select 1 from excluded_entities x
                   where x.subreddit = o.subreddit and x.entity_key = o.resolved_key)
 order by o.subreddit, o.resolved_key, s.mention_count desc nulls last, o.entity_key

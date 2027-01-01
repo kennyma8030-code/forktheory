@@ -51,7 +51,8 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodToronto', 'yu', 'yu seafood', 'review 2026-12b: short or longer name'),
   ('FoodToronto', 'yummy yummy', 'yummy yummy dumplings', 'review 2026-12b: short or longer name')
 on conflict (subreddit, entity_key) do update
-  set resolved_key = excluded.resolved_key, note = excluded.note, created_at = now();
+  set resolved_key = excluded.resolved_key, note = excluded.note, created_at = now()
+  where (alias_overrides.resolved_key, alias_overrides.note) is distinct from (excluded.resolved_key, excluded.note);
 
 -- r/denverfood
 insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
@@ -60,7 +61,8 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('denverfood', 'hideaway', 'hideaway steakhouse', 'review 2026-12b: short or longer name'),
   ('denverfood', 'pomodoros', 'pomodoro', 'review 2026-12b: plural or spacing')
 on conflict (subreddit, entity_key) do update
-  set resolved_key = excluded.resolved_key, note = excluded.note, created_at = now();
+  set resolved_key = excluded.resolved_key, note = excluded.note, created_at = now()
+  where (alias_overrides.resolved_key, alias_overrides.note) is distinct from (excluded.resolved_key, excluded.note);
 
 -- r/FoodSanDiego
 insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
@@ -75,7 +77,8 @@ insert into alias_overrides (subreddit, entity_key, resolved_key, note) values
   ('FoodSanDiego', 'sombrero', 'sombreros', 'review 2026-12b: plural or spacing'),
   ('FoodSanDiego', 'sonnys pizza', 'sonnys', 'review 2026-12b: short or longer name')
 on conflict (subreddit, entity_key) do update
-  set resolved_key = excluded.resolved_key, note = excluded.note, created_at = now();
+  set resolved_key = excluded.resolved_key, note = excluded.note, created_at = now()
+  where (alias_overrides.resolved_key, alias_overrides.note) is distinct from (excluded.resolved_key, excluded.note);
 
 -- Overrides do not chain, so no name may still point at one that this file moved on, and nothing
 -- may be merged into a name that is hidden.

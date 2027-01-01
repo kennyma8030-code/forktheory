@@ -14,8 +14,10 @@
 --   is typed for both, about half and half, and is left as it is until that is decided.
 --
 -- After it: refresh, then rebuild Chicago's similar restaurants (similar.py --city chicagofood --write).
--- The summaries of the two places keep a few words about the others in the longer text, which the site
--- does not show; the lines it shows are right, so they need no rewrite.
+-- No summary needs a rewrite. Those of George's Deep Dish and Four Seasons Dumpling keep a few words
+-- about the others in the longer text, which the site does not show; the lines it shows are right.
+-- The one stored for "cleos" (read 2026-12-31) says that two places share the name, a soccer bar in
+-- West Town and a Southern kitchen, which stays true while "cleos" alone is typed for both.
 --
 -- Safe to re-run: every row is an upsert. Undo, then refresh:
 --   delete from excluded_entities

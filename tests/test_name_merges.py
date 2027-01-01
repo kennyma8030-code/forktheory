@@ -5,12 +5,16 @@ away."""
 
 import os
 import re
+import sys
 import unittest
 
 import psycopg2
 
 from fakes import ROOT
 from pgtest import PgCase
+
+sys.path.insert(0, os.path.join(ROOT, "migrations"))
+import run_together
 
 FIRST = "name_merges_nyc_la_chicago_austin.sql"
 SECOND = "name_merges_toronto_denver_sandiego.sql"
@@ -176,6 +180,40 @@ class Migration(PgCase):
             cur.execute(f"select resolved_key, {', '.join(columns) or 'to_jsonb(p)'} from place_summaries p")
             return {r[0]: r[1:] for r in cur.fetchall()}
 
+    def test_a_row_emptied_after_the_merge_stays_empty(self):
+        self.put([("FoodToronto", "aa", "aa bar", "review 2026-12: short name")])
+        self.summaries([("aa", "of aa", 9, ["1"])])
+        self.run_sql(read(SUMMARIES))
+        # As summarize.record_empty writes it: the comments behind the text are gone.
+        with self.conn.cursor() as cur:
+            cur.execute("""update place_summaries set summary = null, summary_v1 = null, usage = null, written_at = now()
+                           where resolved_key = 'aa bar'""")
+        self.conn.commit()
+        was = self.stored()
+        self.run_sql(read(SUMMARIES))
+        self.assertEqual(self.stored(), was)
+
+    def paths(self, *names):
+        return [os.path.join(ROOT, "migrations", n) for n in names]
+
+    def test_run_together_keeps_all_of_the_files_or_none(self):
+        self.put([("FoodNYC", "moes", "moes doughs", "review 2026-10: was fuzzy -> moes cafe")])
+        was = self.rows()
+        said = []
+        # The second file refuses, because the one it needs has not run.
+        with self.assertRaisesRegex(psycopg2.Error, "before this file"):
+            run_together.run(self.conn, self.paths(SHARED, SECOND), log=lambda *a, **k: said.append(a[0]))
+        self.assertEqual(said, ["ran, not committed: " + SHARED])
+        self.assertEqual((self.rows(), self.hidden()), (was, set()))
+        run_together.run(self.conn, self.paths(SHARED, CHICAGO, SUMMARIES), log=lambda *a, **k: said.append(a[0]))
+        self.conn.rollback()                # what is still there was committed
+        self.assertEqual(said[-1], "committed")
+        self.assertEqual((self.hidden(), self.hidden("chicagofood")), ({"moes"}, {"georges", "4 seasons"}))
+
+    def test_run_together_refuses_a_file_it_cannot_take_apart(self):
+        with self.assertRaisesRegex(ValueError, "0 lines say 'begin;'"):
+            run_together.run(self.conn, [os.path.join(ROOT, "schema.sql")])
+
     def undo_summaries(self):
         self.run_sql("\n".join(re.findall(r"^--   ( *(?:delete|update|set|input_chars|\(select|r\.|from|where).*)$",
                                           read(SUMMARIES), re.M)))
@@ -210,13 +248,14 @@ class Migration(PgCase):
         self.assertEqual(self.stored(), was)
 
     def test_a_row_without_a_summary_is_filled_and_put_back_by_the_undo(self):
-        self.put([("FoodToronto", k, k + " bar", "review 2026-12: short name") for k in ("empty", "failed", "again")])
         self.summaries([("empty", "of empty", 9, ["1"]), ("failed", "of failed", 9, ["2"]), ("again", "of again", 9, ["3"]),
                         ("empty bar", None, 3, ["4", "5"]), ("again bar", None, 3, ["6"])])
         with self.conn.cursor() as cur:
             cur.execute("""insert into place_summaries (subreddit, resolved_key, attempts, error, failed_at, usage)
                            values ('FoodToronto', 'failed bar', 2, 'api: 400', now(), '{"in": 7}')""")
         self.conn.commit()
+        # Merged after those rows were written.
+        self.put([("FoodToronto", k, k + " bar", "review 2026-12: short name") for k in ("empty", "failed", "again")])
         was = self.stored()
         self.run_sql(read(SUMMARIES))
         self.run_sql(read(SUMMARIES))
