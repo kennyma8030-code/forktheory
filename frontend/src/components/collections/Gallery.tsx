@@ -167,8 +167,8 @@ export function Gallery({ cities, city, go }: { cities: City[] | null; city: str
                 onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setTyped("")}
               />
               {typed && <button type="button" className="icon-btn sm" aria-label="Clear the search" onClick={() => { setTyped(""); field.current?.focus(); }}><Icon name="close" size={15} /></button>}
-              <Dropdown label={`City: ${said}`} className="pick" align="right" button={<><span>{said}</span><Icon name="down" size={14} /></>}>
-                {() => [<Option key="" chosen={!at} onPick={() => keepTo("")}>All cities</Option>, ...held.map((t) => <Option key={t.subreddit} chosen={t === at} onPick={() => keepTo(t.subreddit)}><CityName c={t} plain /></Option>)]}
+              <Dropdown label={`City: ${said}`} className="pick" align="right" button={<><span>{at ? `r/${at.subreddit}` : said}</span><Icon name="down" size={14} /></>}>
+                {() => [<Option key="" chosen={!at} onPick={() => keepTo("")}>All cities</Option>, ...held.map((t) => <Option key={t.subreddit} chosen={t === at} onPick={() => keepTo(t.subreddit)}><CityName c={t} /></Option>)]}
               </Dropdown>
             </div>
           )}

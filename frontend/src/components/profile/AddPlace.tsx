@@ -108,7 +108,7 @@ export function AddPlace({ been, cities, start, onPick, to }: Props) {
             setMoved(0);
           }}
         />
-        {cities.length > 1 && <Dropdown label={`City: ${plain(city)}`} className="pick" align="right" button={<><span>{plain(city)}</span><Icon name="down" size={14} /></>}>
+        {cities.length > 1 && <Dropdown label={`City: ${plain(city)}`} className="pick" align="right" button={<><span>r/{city.subreddit}</span><Icon name="down" size={14} /></>}>
           {() => cities.map((c) => (
             <Option
               key={c.subreddit} chosen={c.subreddit === city.subreddit}
@@ -119,7 +119,7 @@ export function AddPlace({ been, cities, start, onPick, to }: Props) {
                 requestAnimationFrame(() => input.current?.focus());
               }}
             >
-              <CityName c={c} plain />
+              <CityName c={c} />
             </Option>
           ))}
         </Dropdown>}

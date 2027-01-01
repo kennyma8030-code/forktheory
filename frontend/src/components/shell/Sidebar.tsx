@@ -67,17 +67,12 @@ function useStops({ route, go, mineView }: Pick<Props, "route" | "go" | "mineVie
   return { at, href: (s: Stop) => formatRoute(applyPatch(route, patch(s))), go: (s: Stop) => go(patch(s)) };
 }
 
-/** The city's name as the head of the side bar has room for it. */
-const headName = (name: string, short: string): string => {
-  const plain = name.replace(/ City$/, "");
-  return plain.length <= 11 ? plain : short;
-};
-
 function CityMenu({ route, go, cities, cityName }: Pick<Props, "route" | "go" | "cities" | "cityName">) {
   const short = cities?.find((c) => c.subreddit === route.city)?.short ?? cityName;
-  // The narrow bar has room for the short name alone (Shell.css .icons).
+  // Named by its subreddit, whose people the scores are. The narrow bar has
+  // room for the city's short name alone (Shell.css .icons).
   return (
-    <Dropdown label={`City: ${cityName}`} className="city-b" button={<><span className="city-w">{headName(cityName, short)}</span><span className="city-s">{short}</span><Icon name="down" size={14} /></>}>
+    <Dropdown label={`City: ${cityName}`} className="city-b" button={<><span className="city-w">r/{route.city}</span><span className="city-s">{short}</span><Icon name="down" size={14} /></>}>
       {() => (cities ?? []).map((c) => (
         <Option key={c.subreddit} chosen={c.subreddit === route.city} onPick={() => go({ screen: "city", city: c.subreddit })}><CityName c={c} /></Option>
       ))}

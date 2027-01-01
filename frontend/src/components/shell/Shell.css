@@ -39,7 +39,7 @@
 .logo { color: var(--ink); font-size: 20px; line-height: 1; text-decoration: none }
 .logo:hover { color: var(--ink) }
 .logo-k { display: none }
-.city-b { max-width: 100%; height: 32px; padding: 0 7px; border: 0; border-radius: 10px; background: none; color: var(--ink-2); display: inline-flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 600; white-space: nowrap; transition: background-color var(--move), color var(--move) }
+.city-b { max-width: 100%; height: 32px; padding: 0 7px; border: 0; border-radius: 10px; background: none; color: var(--ink-2); display: inline-flex; align-items: center; gap: 3px; font-size: 13px; letter-spacing: -.01em; font-weight: 600; white-space: nowrap; transition: background-color var(--move), color var(--move) }
 .city-b > span { overflow: hidden; text-overflow: ellipsis }
 .city-b:hover, .city-b[aria-expanded="true"] { background: var(--wash); color: var(--ink) }
 .city-b svg.i { color: var(--muted) }
@@ -47,7 +47,7 @@
 @media (min-width: 1700px) {
   .logo { font-size: 26px }
   .side-top { padding-top: 29px }
-  .city-b { height: 36px; gap: 4px; font-size: 20px; letter-spacing: -.01em }
+  .city-b { height: 36px; gap: 4px; font-size: 17px }
   .city-b svg.i { width: 16px; height: 16px }
 }
 .city-s { display: none }

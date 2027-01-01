@@ -43,7 +43,6 @@ const PAGES: { id: ProfilePage; label: string }[] = [
   { id: "about", label: "About" },
 ];
 
-const plainName = (name: string) => name.replace(/ City$/, "");
 
 /**
  * The signed-in reader's own page: where they have been and where they want
@@ -110,9 +109,9 @@ function PreferencesPage({ cities }: Pick<Props, "cities">) {
   return (
     <div className="sets">
       <SetRow icon="home" label="Home city">
-        <Dropdown label={`Home city: ${home?.name ?? ""}`} className="pick" align="right" button={<><span>{home ? plainName(home.name) : ""}</span><Icon name="down" size={14} /></>}>
+        <Dropdown label={`Home city: ${home?.name ?? ""}`} className="pick" align="right" button={<><span>{home ? `r/${home.subreddit}` : ""}</span><Icon name="down" size={14} /></>}>
           {() => (cities ?? []).map((c) => (
-            <Option key={c.subreddit} chosen={c.subreddit === s.homeCity} onPick={() => setSettings({ homeCity: c.subreddit })}><CityName c={c} plain /></Option>
+            <Option key={c.subreddit} chosen={c.subreddit === s.homeCity} onPick={() => setSettings({ homeCity: c.subreddit })}><CityName c={c} /></Option>
           ))}
         </Dropdown>
       </SetRow>
