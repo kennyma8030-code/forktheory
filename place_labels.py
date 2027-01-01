@@ -19,9 +19,10 @@ them were also labeled independently, and 371 came out the same.
 
 The neighborhood is the one the place's first pin falls in: the City of
 Chicago's neighborhoods, the Los Angeles Times' for the city of Los Angeles
-(the town's name outside it), and the City of Austin's. Toronto, Denver and
-San Diego have none here yet; their rows fall back to the neighborhood
-commenters name (queries.top_neighborhoods).
+(the town's name outside it), and the City of Austin's. Those of Toronto,
+Denver and San Diego are written by pin_neighborhoods.py, which names their
+sources, and there another way to write a pinned name has that one's until
+the two are merged.
 
 The file is the whole table: a load upserts every row in it and deletes the
 rows it no longer has, in one transaction. The board picks the cuisine up

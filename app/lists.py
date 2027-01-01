@@ -90,8 +90,7 @@ class Beside:
         self.real = {}
 
     def spell(self, sub):
-        self.real = {n.casefold(): n for n in
-                     (*self.labels.values(), *(hoods.BOROUGH if sub == subreddits.HOME else ()))}
+        self.real = hoods.spellings(sub, self.labels.values())
 
 
 _NOTHING = Beside({}, {}, {}, {})
@@ -578,7 +577,7 @@ def _neighborhood(city, about, i):
     if found is None:
         found = city.said(i)
         if found is not None and about.real:
-            found = about.real.get(found.casefold())
+            found = hoods.spoken(city.sub, found, about.real)
     return found
 
 

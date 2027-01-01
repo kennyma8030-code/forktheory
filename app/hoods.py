@@ -24,7 +24,7 @@ import time
 
 import subreddits
 
-from . import jsonfile, queries
+from . import jsonfile, lexicon, queries
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 FILES = {subreddits.HOME: os.path.join(DATA, "nyc_neighborhoods.json")}
@@ -64,6 +64,152 @@ IN_BOROUGH = {
         "St. George", "Stapleton", "Tompkinsville"),
 }
 BOROUGH = {name: borough for borough, names in IN_BOROUGH.items() for name in names}
+
+# What commenters call a part of Toronto, Denver or San Diego that the city
+# publishes no neighborhood by: the towns around it, where few places have a
+# pin, and the streets and wider parts people give as where a place is (Queen
+# West, the Highlands, North County); each with other ways it is written. Where
+# the name is a neighborhood's, or half of one, the line only adds ways to
+# write that. A name belongs here if it means one place in that city, and a way
+# to write it only if it means nothing else: not York Mills, which is a road
+# too, nor "cv", which is Chula Vista or Carmel Valley.
+_SAID = {
+    "FoodToronto": """
+Ajax | Aurora | Brampton | Burlington | East York | Etobicoke, mimico | Hamilton | Markham, first markham place, pacific mall
+Milton | Mississauga, sauga | Newmarket | Niagara-on-the-Lake | North York, york u, york university | Oakville | Oshawa | Pickering
+Port Credit | Clarkson | Malton | Stouffville | Richmond Hill | Scarborough, scarb | Thornhill, thorn hill | Unionville | Vaughan | Whitby
+Woodbridge | Rexdale | South Etobicoke | Ancaster | Beamsville | Bolton | Bradford | Caledon | Cobourg | Concord | Georgetown | Jordan
+Keswick | Kleinburg | Niagara Falls | Orangeville | Port Hope | Stoney Creek | Uxbridge | Churchill Meadows | Lorne Park | Streetsville
+Downtown, downtown toronto, dt | Midtown, mid town | East End | West End | The GTA
+Queen West, queen street west, queen st west, queen st w, queen w | West Queen West | Queen East, queen street east, queen st e, queen e
+King West, king street west, king st w, king w | King East, king street east, king st e | Dundas West, dundas street west, dundas st w, dundas w
+Bloor West, bloor street west, bloor st w, bloor w | Bloordale | Bloorcourt | Koreatown, korea town | Queensway | Agincourt | Riverside
+College Street, college, college st, on college | Spadina, on spadina, spadina ave | Dupont, dupont st | Ossington, ossington ave, on ossington
+Gerrard, gerrard east, gerrard st e, gerrard street east | Lansdowne | Pape | Broadview | Danforth, on the danforth, danforth ave
+St. Clair, st clair ave | St. Clair West, st clair w, st clair ave w | Eglinton West, little jamaica | Mount Pleasant, mt pleasant
+Summerhill | Forest Hill | Leaside-Bennington, leaside | Rosedale | Cedarvale | Christie Pits | Earlscourt | Grange Park, grange
+Church-Wellesley, church and wellesley, church wellesley village | Yonge and Eglinton, yonge and eg, yonge eglinton
+Yonge and Sheppard | Yonge and Finch | Yonge and Lawrence | Yonge and Steeles | Jane and Finch | Yorkdale | Stockyards
+Baldwin Village, baldwin, baldwin st, baldwin street | East Chinatown | Distillery District, distillery | Union Station, union | Eaton Centre
+St. Lawrence, st lawrence market, st lawrence market basement | The Well, at the well | CNE | Dundas Square | Canary District | Toronto Islands, toronto island
+Kensington Market, kensington | Harbord Village, harbord, uoft | Roncesvalles, roncy, roncey, on roncey, roncevalles, roncesvales | The Beaches, beach
+Trinity Bellwoods, bellwoods | Parkdale, park dale | Little Tibet | Mirvish Village | Junction Triangle | Humber Bay | Upper Beaches, upper beach
+Bangla Town | Port Union | Highland Creek | Mount Dennis, mt dennis | Thorncliffe Park, thorncliffe, thorncliff
+""",
+    "denverfood": """
+Arvada | Aurora, mango house, anschutz | Boulder | Brighton | Broomfield | Castle Rock | Centennial, centenniel | Cherry Hills Village, cherry hills
+Commerce City | Edgewater, edgewater public market, edgewater marketplace, edgewater market | Englewood, downtown englewood | Erie | Evergreen
+Federal Heights | Glendale | Golden | Greenwood Village | Highlands Ranch | Idaho Springs | Lafayette | Lakewood, belmar | Littleton
+Downtown Littleton | Lone Tree, lonetree, park meadows, park meadows mall | Longmont | Louisville | Morrison | Niwot | Northglenn, north glenn, northglen, north glen
+Parker | Superior | Thornton | Westminster | Wheat Ridge, wheatridge
+Allenspark | Bailey | Bergen Park | Black Hawk, blackhawk | Breckenridge | Buena Vista | Colorado Springs | Conifer | Dacono | Dillon | Dumont | Empire
+Estes Park | Fairplay | Fort Collins | Fort Lupton, ft lupton | Franktown | Fraser | Frederick | Genesee | Georgetown | Grand Junction | Grand Lake
+Greeley | Gunnison | Indian Hills | Jamestown | Johnstown | Kittredge | La Veta | Lyons | Manitou Springs | Montrose | Nederland | Pagosa Springs, pagosa
+Poncha Springs, poncha | Rollinsville | Roxborough | Salida | Sedalia | Silver Plume | Tabernash | Vail | Winter Park
+Downtown, downtown denver | Highlands | South Denver | Southeast Denver, se denver | North Denver | Northeast Denver
+South Broadway, s broadway, sobo | Broadway, on broadway | Colfax, on colfax, colfax ave, colfax avenue | East Colfax, e colfax | West Colfax, w colfax
+Federal, on federal, federal blvd, federal boulevard, south federal, s federal | Larimer Square | Larimer | 16th Street, 16th st, 16th street mall
+Park Hill | Northfield | Ballpark | Curtis Park | South Pearl, south pearl street, old south pearl | South Gaylord | Bonnie Brae | Observatory Park | Ken Caryl
+Olde Town Arvada, old town arvada, olde town | Stanley Marketplace, stanley, stanley market | Cherry Creek, cherry creek mall | Cherry Creek North
+Tennyson, on tennyson, off tennyson, tennyson street, tennyson st | LoDo, lower downtown, dairy block | LoHi, lower highlands, denver lohi
+DTC, dtc area, tech center, denver tech center | RiNo / Five Points, 5 points, river north | Lincoln Park, santa fe art district, art district on santa fe, la alma
+Capitol Hill, cap hill, caphill | Washington Park, wash park | Central Park, stapleton | Jefferson Park, jeff park | Cheesman Park, cheeseman park
+West Highland, west highlands | Green Valley Ranch, gvr | Platt Park, platte park | Berkeley, berkley | Elyria-Swansea, elyria
+Governor's Park, govs park, governors park | Applewood | Green Mountain | Eastbridge, east bridge | Four Square Mile | Inverness | Crestmoor | Chaffee Park
+""",
+    "FoodSanDiego": """
+North County | East County | South Bay, southbay | Downtown, downtown san diego
+Seaport Village, seaport | Embarcadero | Cardiff, cardiff by the sea | Leucadia | Bird Rock | La Jolla Shores | Crown Point | Shelter Island
+Harbor Island | Balboa Park | Sunset Cliffs | Cortez Hill | Middletown | Encanto | Mission Gorge | Adams Avenue, adams ave, on adams
+El Cajon Boulevard, el cajon blvd, ecb | Miramar, miramar rd, miramar road, miramar area | Eastlake | Otay Ranch | Rancho San Diego | Del Sur
+Carmel Mountain Ranch | Bressi Ranch | Olivenhain | Lake San Marcos | Fletcher Hills | Flinn Springs, flynn springs | Casa de Oro | Camp Pendleton
+Pauma Valley | Santa Ysabel | Wynola | Jacumba, jacumba hot springs | Ocotillo | El Centro | San Juan Capistrano | Rosarito | Tijuana, tj, tijuana mexico
+4S Ranch, 4s | Rancho Penasquitos, pq | Rancho Bernardo, rb | Clairemont, clairemont mesa, claremont, claremont mesa, clairmont, clairmont mesa
+Point Loma, pl, pt loma | Ocean Beach, ob, o b | Pacific Beach, pb | Imperial Beach, ib | Solana Beach, solano beach | San Ysidro, ysidro
+North Park, np, northpark | South Park, southpark | University Heights, uni heights, univ heights | Tierrasanta, tierra santa, tierasanta
+Gaslamp, gaslamp quarter, gas lamp | UTC, utc mall | College Area, sdsu | Barrio Logan, barrio | East Village, petco park
+Convoy, convoy street, convoy st, convoy district, kearney mesa | Escondido, esco | Carlsbad, carlsbad village | Vista, vista village | La Mesa, la mesa village
+""",
+}
+
+
+def _table(text):
+    out = {}
+    for entry in text.strip().replace("\n", " | ").split(" | "):
+        name, *ways = entry.split(", ")
+        out[name] = ways
+    return out
+
+
+# {subreddit: {name: [other ways to write it, folded]}}
+SAID = {sub: _table(text) for sub, text in _SAID.items()}
+
+# Halves of a double name that are also a long road, or a river, through other
+# neighborhoods: "University" alone has named the road.
+_ROADS = {"denverfood": ("university", "santa fe", "south platte"), "FoodToronto": ("davenport",)}
+
+# The city itself and what it is in, which beside a neighborhood say no more
+# than the board does.
+_ITSELF = {"FoodToronto": ("toronto", "ontario", "on", "canada"), "denverfood": ("denver", "colorado", "co"),
+           "FoodSanDiego": ("san diego", "california", "ca")}
+
+
+def _plain(text):
+    from .search import fold       # search reads the vocabulary, which reads this module
+    return fold(text).removeprefix("the ")
+
+
+def spellings(sub, names):
+    """{what a commenter may write: the name a row shows} for spoken(), in a
+    city whose neighborhoods are `names`; empty for a city that has none.
+
+    Each is written as it is, case aside. In the cities of SAID also without
+    its marks and "the", by either half where it holds two ("RiNo" for "RiNo /
+    Five Points", as pin_neighborhoods.py writes them), and in the ways SAID
+    lists. A half that two of them hold says which of the two no better than
+    it did, and is shown as it is."""
+    if sub not in SAID:
+        return {n.casefold(): n for n in (*names, *(BOROUGH if sub == subreddits.HOME else ()))}
+    if not names:
+        return {}
+    held = collections.defaultdict(set)
+    for name in names:
+        for half in name.split(" / "):
+            held[half].add(name)
+    out = {_plain(n): n for n in names}
+    for half, of in held.items():
+        if _plain(half) not in _ROADS.get(sub, ()):
+            out.setdefault(_plain(half), half if len(of) > 1 else next(iter(of)))
+    for name in SAID[sub]:
+        out.setdefault(_plain(name), name)
+    for name, ways in SAID[sub].items():
+        for way in ways:
+            out.setdefault(way, out[_plain(name)])
+    return out
+
+
+def spoken(sub, said, known):
+    """The name in `known` (spellings()) that a commenter's words are, or None.
+
+    In the cities of SAID also where the words go on after a comma to say only
+    what that neighborhood is in ("Hillcrest, San Diego", "Yorkville,
+    downtown") or to name it again ("Mango House, Aurora"). Anything else
+    there may move the place ("Downtown, Littleton")
+    or be one of several, and a row that says nothing is better than one that
+    says the wrong one."""
+    if sub not in SAID:
+        return known.get(said.casefold())
+    if "/" in said:                    # a corner or two places, and _plain() drops the mark
+        return None
+    if name := known.get(_plain(said)):
+        return name
+    first, *rest = said.split(",")
+    if name := known.get(_plain(first)):
+        its, parts = {_plain(first), *map(_plain, name.split(" / "))}, lexicon.AREA_PARTS[sub]
+        if all(_plain(r) in (*its, *_ITSELF[sub]) or its.intersection(parts.get(_plain(r), ())) for r in rest):
+            return name
+    return None
+
 
 # {subreddit: {entity_key: neighborhood}} for the cities that have a file.
 # Missing or broken, it is an empty lookup and the lists work without it.
@@ -146,8 +292,8 @@ def names(conn, sub, keys, fetch_all):
             elif name:
                 out[k] = name
     if rest:
-        real = {n.casefold(): n for n in (*known.values(), *(BOROUGH if sub == subreddits.HOME else ()))}
-        found = {r["entity_key"]: real.get(r["name"].casefold()) if real else r["name"]
+        real = spellings(sub, known.values())
+        found = {r["entity_key"]: spoken(sub, r["name"], real) if real else r["name"]
                  for r in queries.top_neighborhoods(conn, sub, rest, fetch_all)}
         found = {k: name for k, name in found.items() if name}
         out.update(found)

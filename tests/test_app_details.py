@@ -9,7 +9,7 @@ import json
 import unittest
 from unittest import mock
 
-from apptest import AppCase
+from apptest import AppCase, build_views
 import subreddits
 from app import queries
 
@@ -26,7 +26,7 @@ class Wiring(unittest.TestCase):
         self.assertEqual(queries.researched_details(mock.Mock(), HOME, "k", never, mock.Mock(return_value=False)), {})
 
 
-class Researched(AppCase):
+class Details(AppCase):
     def setUp(self):
         self.q("delete from restaurant_details")
 
@@ -41,6 +41,8 @@ class Researched(AppCase):
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()["researched"]
 
+
+class Researched(Details):
     def test_each_detail_with_its_source_date_and_branch(self):
         self.put("cellos", "phone", "212-555-0123", branch="1 MADE UP ST, Manhattan")
         self.put("cellos", "hours", json.dumps(WEEK))
@@ -74,6 +76,23 @@ class Researched(AppCase):
     def test_another_citys_place_of_the_same_name_keeps_to_itself(self):
         self.put("cellos", "price_tier", "$", sub="FoodLosAngeles")
         self.assertIsNone(self.researched())
+
+
+class Merged(Details):
+    """A place decided to be another after its details were stored."""
+
+    def test_details_stay_behind_until_they_are_loaded_under_the_kept_name(self):
+        self.put("abc", "price_tier", "$$")
+        self.q("insert into alias_overrides (entity_key, resolved_key, note) values ('abc', 'cellos', 't')")
+        build_views(self.conn)
+        # Not followed: it may be one branch's, and "cellos" the whole chain (SPEC.md, researched details).
+        self.assertIsNone(self.researched())
+        # How the ones to load again are found.
+        behind = self.q("""select d.entity_key, o.resolved_key from restaurant_details d
+                           join alias_overrides o using (subreddit, entity_key) where o.resolved_key <> o.entity_key""")
+        self.assertEqual(behind, [("abc", "cellos")])
+        self.put("cellos", "price_tier", "$$")
+        self.assertEqual(self.researched()["price_tier"]["value"], "$$")
 
 
 if __name__ == "__main__":

@@ -4,12 +4,16 @@ city's list has gone wrong, not when a few places have closed."""
 
 import os
 import re
+import sys
 import unittest
 
 import psycopg2
 
 from fakes import ROOT
 from pgtest import PgCase
+
+sys.path.insert(0, os.path.join(ROOT, "migrations"))
+import run_together
 
 PATH = os.path.join(ROOT, "migrations", "city_merges_toronto_denver_sandiego.sql")
 CITIES = ("FoodToronto", "denverfood", "FoodSanDiego")
@@ -65,6 +69,25 @@ class Written(unittest.TestCase):
                          ("FoodSanDiego", "bullys east")]:
             with self.subTest(key=key):
                 self.assertNotIn((sub, key), self.to)
+
+    def test_a_short_or_near_name_of_another_place_keeps_its_own_row(self):
+        # Taken out on 2026-12-31: each had been given to a place whose name only looks like it.
+        for sub, keys in {"FoodToronto": ("tia flor", "tobys good eats", "fox john"),
+                          "denverfood": ("coda", "la familia", "odyssey", "yiannis", "del friscos"),
+                          "FoodSanDiego": ("charleys", "prohibition", "rolandos", "pit stop")}.items():
+            for key in keys:
+                with self.subTest(sub=sub, key=key):
+                    self.assertNotIn((sub, key), self.to)
+        # And these are typed for two places, so they are on no board.
+        for sub, key in (("FoodToronto", "empire"), ("FoodToronto", "empire shawarma"), ("FoodToronto", "lambo"),
+                         ("denverfood", "katsu"), ("FoodSanDiego", "rockies")):
+            with self.subTest(sub=sub, key=key):
+                self.assertEqual(self.to[sub, key], key)
+                self.assertTrue(self.out[sub, key].startswith("ambiguous:"))
+        # Their other spellings went with them.
+        self.assertEqual(self.to["FoodToronto", "fox johns"], "fox john")
+        self.assertEqual(self.to["denverfood", "yannis gyros"], "yiannis")
+        self.assertEqual(self.to["denverfood", "del frisco"], "del friscos")
 
 
 class Migration(PgCase):
@@ -122,6 +145,24 @@ class Migration(PgCase):
         with self.conn.cursor() as cur:
             cur.execute(undo)
         self.assertEqual(self.rows(), (0, 0))
+
+    def test_the_december_files_run_together_and_a_second_run_moves_no_decision(self):
+        files = ["city_merges_toronto_denver_sandiego.sql", "name_merges_toronto_denver_sandiego.sql",
+                 "shared_name_moes.sql", "shared_names_chicago.sql", "carry_summaries_after_merges.sql"]
+        paths = [os.path.join(ROOT, "migrations", f) for f in files]
+
+        def decided():
+            with self.conn.cursor() as cur:
+                cur.execute("""select subreddit, entity_key, resolved_key, note, created_at from alias_overrides
+                               where note like 'review 2026-12:%'""")
+                return set(cur.fetchall())
+
+        run_together.run(self.conn, paths, log=lambda *a, **k: None)
+        first = decided()
+        self.assertGreater(len(first), 8000)
+        # The summaries tell a row emptied after the merge from one before by when it was decided.
+        run_together.run(self.conn, paths, log=lambda *a, **k: None)
+        self.assertEqual(decided(), first)
 
     def test_a_few_closed_places_are_named_and_do_not_stop_it(self):
         gone = self.close("denverfood", 6) + self.close("FoodToronto", 1)

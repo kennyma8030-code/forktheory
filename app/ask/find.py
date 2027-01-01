@@ -81,7 +81,8 @@ def area_of(name, vocab):
     """The places of an area as the model wrote it, or an error with names near it."""
     lx, m = vocab.reader, vocab.reader.m
     f = search.fold(re.sub(r"^\s*(?:near|around|in|the)\s+", "", name, flags=re.I))
-    area = lx.areas.get(f) or m.area_words.get(f)
+    # As a card writes it first: Near South Side is no place near the South Side.
+    area = m.shown.get(search.fold(name)) or m.shown.get(f) or lx.areas.get(f) or m.area_words.get(f)
     if area is None:
         near = difflib.get_close_matches(f, list(m.area_words), 5, 0.7)
         raise ValueError(f"no area called {name!r} is known here" + (f"; near it: {', '.join(near)}" if near else ""))
@@ -175,7 +176,8 @@ def run(ctx, args):
         exclude.append(F("hours", f"shut {look.DAYS[clock[0]].title()} {clock[1]}", m.shut_at(*clock)))
     for x in strings(args, "exclude", 12):
         f = search.fold(x)
-        keys = m.cuisines.get(m.cuisine_words.get(f)) or (m.areas[m.area_words[f]] if f in m.area_words else None)
+        area = m.shown.get(f) or m.area_words.get(f)
+        keys = m.cuisines.get(m.cuisine_words.get(f)) or (m.areas[area] if area else None)
         key = place_of(x, vocab) if keys is None or f in vocab.names else None
         if key is None and keys is None:
             notes.append(f"nothing called {x!r} is known, so nothing was left out for it")

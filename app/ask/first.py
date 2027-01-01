@@ -13,6 +13,7 @@ import datetime as dt
 import re
 
 from .. import search
+from ..reading import AREA_KNOWN
 from . import look
 from .comments import names_in
 from .find import conditions
@@ -122,10 +123,13 @@ def _dish(term, vocab):
 
 
 def _around(sub, key, vocab):
-    """[the neighborhood of a place], as `find` takes it, or []."""
+    """[the neighborhood of a place], as `find` takes it, or []. The reader of
+    queries knows most of them, and passes over those made of everyday words
+    ("New City"), which on a card are a neighborhood all the same."""
     c = look.city(sub)
     area = c.show(c.index[key])["neighborhood"] if key in c.index else None
-    return [area] if area and search.fold(area) in vocab.reader.areas else []
+    f, m = search.fold(area or ""), vocab.reader.m
+    return [area] if f in vocab.reader.areas or f in m.shown and len(m.areas[m.shown[f]]) >= AREA_KNOWN else []
 
 
 def _areas_in(question, key, vocab):

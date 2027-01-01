@@ -163,19 +163,30 @@ def group_by_name(rows, box):
 MIGRATIONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "migrations")
 # One alias_overrides row as the city merge migrations write it. Their
 # excluded_entities rows have three fields, so they do not match.
-_ALIAS_ROW = re.compile(r"^\s*\('((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', '(?:[^']|'')*'\)", re.M)
+_ALIAS_ROW = re.compile(r"^\s*\('((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)'\)", re.M)
 
 
 def written_merges(subreddit, folder=MIGRATIONS):
     """{spelling: key it is merged into} from migrations/city_merges_*.sql,
     run or not. New York's decisions are not in such a file; its come from
     the database (board_merges)."""
+    return {key: target for key, (target, _) in _merge_rows(subreddit, folder).items()}
+
+
+def merge_notes(subreddit, folder=MIGRATIONS):
+    """{spelling: why it is merged} of written_merges: "a location of Adrak"
+    is another shop of the place, where "spelling" is the place itself."""
+    return {key: note for key, (_, note) in _merge_rows(subreddit, folder).items()}
+
+
+def _merge_rows(subreddit, folder):
     out = {}
     for path in sorted(glob.glob(os.path.join(folder, "city_merges_*.sql"))):
         with open(path, encoding="utf-8") as f:
-            for sub, key, target in _ALIAS_ROW.findall(f.read()):
+            for sub, *row in _ALIAS_ROW.findall(f.read()):
                 if sub == subreddit:
-                    out[key.replace("''", "'")] = target.replace("''", "'")
+                    key, target, note = (x.replace("''", "'") for x in row)
+                    out[key] = target, note
     return out
 
 
