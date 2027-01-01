@@ -1,5 +1,5 @@
-"""migrations/name_merges_*.sql, and the one that takes a merge back, on a
-throwaway database: each runs, runs again, is undone by the undo written in it,
+"""migrations/name_merges_*.sql, the two that take a merge back and the one that
+carries the summaries, on a throwaway database: each runs, runs again, is undone by the undo written in it,
 and stops instead of leaving a name pointing at one that has itself been merged
 away."""
 
@@ -15,6 +15,8 @@ from pgtest import PgCase
 FIRST = "name_merges_nyc_la_chicago_austin.sql"
 SECOND = "name_merges_toronto_denver_sandiego.sql"
 SHARED = "shared_name_moes.sql"
+CHICAGO = "shared_names_chicago.sql"
+SUMMARIES = "carry_summaries_after_merges.sql"
 ROW = re.compile(r"^  \('(\w+)', '((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)'\)", re.M)
 UNDO_ROW = re.compile(r"^--     \('(\w+)', '((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)'\)", re.M)
 
@@ -78,9 +80,9 @@ class Migration(PgCase):
             cur.execute("select subreddit, entity_key, resolved_key, note from alias_overrides")
             return set(cur.fetchall())
 
-    def hidden(self):
+    def hidden(self, sub="FoodNYC"):
         with self.conn.cursor() as cur:
-            cur.execute("select entity_key from excluded_entities where subreddit = 'FoodNYC'")
+            cur.execute("select entity_key from excluded_entities where subreddit = %s", (sub,))
             return {r[0] for r in cur.fetchall()}
 
     def before(self, name):
@@ -142,6 +144,60 @@ class Migration(PgCase):
         with self.assertRaisesRegex(psycopg2.Error, 'merged into "moes", which this hides: moe'):
             self.run_sql(read(SHARED))
         self.assertEqual((len(self.rows()), self.hidden()), (1, set()))
+
+    def test_the_three_chicago_names_go_back_to_their_own_places(self):
+        sql = read(CHICAGO)
+        undo = "\n".join(re.findall(r"^--   ( *(?:delete|update|set|from|where|\().*)$", sql, re.M))
+        was = set(re.findall(r"\('([^']*)', '([^']*)', '([^']*)'\)", undo))
+        self.assertEqual({r[0] for r in was}, {"georges", "4 seasons", "cleos southern cuisine"})
+        self.put([("chicagofood", *r) for r in was])
+        before = self.rows()
+        self.run_sql(sql)
+        self.run_sql(sql)
+        self.assertEqual({r[1] for r in self.rows() if r[1] == r[2]}, {r[0] for r in was})
+        self.assertEqual(self.hidden("chicagofood"), {"georges", "4 seasons"})
+        self.run_sql(undo)
+        self.assertEqual((self.rows(), self.hidden("chicagofood")), (before, set()))
+
+    def test_a_kept_name_without_a_summary_gets_its_busiest_spellings(self):
+        self.put([("FoodToronto", "aa", "aa bar", "review 2026-12: short name"),
+                  ("FoodToronto", "aa b", "aa bar", "review 2026-12b: spelling"),
+                  ("FoodToronto", "bb", "bb bar", "review 2026-12: short name"),
+                  ("FoodToronto", "cc", "cc bar", "review 2026-12: short name"),
+                  ("FoodToronto", "dd", "dd bar", "review 2026-12: short name"),
+                  ("FoodToronto", "ee", "ee", "review 2026-12: ambiguous, pinned to itself")])
+        with self.conn.cursor() as cur:
+            cur.execute("insert into excluded_entities (subreddit, entity_key, note) values ('FoodToronto', 'cc bar', 'x')")
+            cur.executemany("""insert into place_summaries (subreddit, resolved_key, summary, summary_v1, mention_count,
+                                                            seen_comment_ids, cost_usd)
+                               values (%s, %s, %s, %s, %s, %s, 0.001)""",
+                            [("FoodToronto", "aa", "long a", "short a", 9, ["1", "2"]),
+                             ("FoodToronto", "aa b", "long ab", None, 30, ["3"]),
+                             ("FoodToronto", "bb", "long b", None, 9, ["4"]),
+                             ("FoodToronto", "bb bar", "its own", None, 2, ["5"]),
+                             ("FoodToronto", "cc", "of a hidden place", None, 9, ["6"]),
+                             ("FoodToronto", "dd", None, None, 9, None),        # failed, nothing written yet
+                             ("FoodToronto", "ee", "its own", None, 9, ["7"]),
+                             ("denverfood", "aa", "another city's", None, 99, ["8"])])
+        self.conn.commit()
+
+        def stored():
+            with self.conn.cursor() as cur:
+                cur.execute("""select subreddit, resolved_key, summary, summary_v1, mention_count, seen_comment_ids,
+                                      cost_usd is null, usage from place_summaries""")
+                return {r[:2]: r[2:] for r in cur.fetchall()}
+
+        was = stored()
+        sql = read(SUMMARIES)
+        self.run_sql(sql)
+        now = stored()
+        self.assertEqual({k: v for k, v in now.items() if k not in was},
+                         {("FoodToronto", "aa bar"): ("long ab", None, 30, ["3"], True, {"copied_from": "aa b"})})
+        self.assertEqual({k: now[k] for k in was}, was)
+        self.run_sql(sql)
+        self.assertEqual(stored(), now)
+        self.run_sql("\n".join(re.findall(r"^--   (delete.*)$", sql, re.M)))
+        self.assertEqual(stored(), was)
 
 
 if __name__ == "__main__":
