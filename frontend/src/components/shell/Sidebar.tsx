@@ -69,12 +69,12 @@ function useStops({ route, go, mineView }: Pick<Props, "route" | "go" | "mineVie
   return { at, href: (s: Stop) => formatRoute(applyPatch(route, patch(s))), go: (s: Stop) => go(patch(s)) };
 }
 
-function CityMenu({ route, go, cities, cityName }: Pick<Props, "route" | "go" | "cities" | "cityName">) {
-  const short = cities?.find((c) => c.subreddit === route.city)?.short ?? cityName;
-  // Named by its subreddit, whose people the scores are. The narrow bar has
-  // room for the city's short name alone (Shell.css .icons).
+/** The city, named by its subreddit, whose people the scores are. It stands at
+ *  the end of the search bar (search/SearchBar.tsx), and on a phone along the
+ *  top, since the search bar there can be folded down out of reach. */
+export function CityMenu({ route, go, cities, cityName, align }: Pick<Props, "route" | "go" | "cities" | "cityName"> & { align?: "right" }) {
   return (
-    <Dropdown label={`City: ${cityName}`} className="city-b" button={<><span className="city-w">r/{route.city}</span><span className="city-s">{short}</span><Icon name="down" size={14} /></>}>
+    <Dropdown label={`City: ${cityName}`} className="city-b" align={align} button={<><span>r/{route.city}</span><Icon name="down" size={14} /></>}>
       {() => (cities ?? []).map((c) => (
         <Option key={c.subreddit} chosen={c.subreddit === route.city} onPick={() => go({ screen: "city", city: c.subreddit })}><CityName c={c} /></Option>
       ))}
@@ -84,11 +84,11 @@ function CityMenu({ route, go, cities, cityName }: Pick<Props, "route" | "go" | 
 
 /**
  * The side bar, the same on every page of a city and on the reader's own:
- * the city, the pages, and the reader's lists. The mark behind
- * the page that is open slides to the next.
+ * the pages, and the reader's lists. The mark behind the page that is open
+ * slides to the next.
  */
 export function Sidebar(props: Props) {
-  const { route, go, cities, cityName, mine, theme, onTheme } = props;
+  const { route, go, mine, theme, onTheme } = props;
   const stops = useStops(props);
   const nav = useRef<HTMLElement>(null);
   const [y, setY] = useState<number | null>(null);
@@ -112,7 +112,6 @@ export function Sidebar(props: Props) {
           <span className="logo-w"><Brand /></span>
           <span className="logo-k"><Mark size={26} /></span>
         </a>
-        <CityMenu route={route} go={go} cities={cities} cityName={cityName} />
       </div>
       <nav className="navs" aria-label="Main" ref={nav}>
         <span className={y === null ? "nav-on" : "nav-on on"} aria-hidden="true" style={y === null ? undefined : { transform: `translateY(${y}px)` }} />

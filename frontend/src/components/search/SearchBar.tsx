@@ -38,6 +38,8 @@ interface Props {
   onStop: () => void;
   /** Leaves the search, or the answer, for the ranking. */
   onLeave: () => void;
+  /** The menu of cities, at its end. It makes way for what is being typed. */
+  cities?: ReactNode;
 }
 
 interface Row {
@@ -93,7 +95,7 @@ const store = (): Storage | null => {
  * empty instead, since the question stands at the head of its answer and
  * what is typed next follows it up.
  */
-export function SearchBar({ scope, query, answer, open, onOpenChange, onPlace, onSearch, onAsk, onPast, onFollow, onStop, onLeave }: Props) {
+export function SearchBar({ scope, query, answer, open, onOpenChange, onPlace, onSearch, onAsk, onPast, onFollow, onStop, onLeave, cities }: Props) {
   const id = useId();
   const city = scope.subreddit;
   // What is being typed; null while it says what is under it.
@@ -298,6 +300,8 @@ export function SearchBar({ scope, query, answer, open, onOpenChange, onPlace, o
 
   const short = scope.name.replace(/ City$/, "");
   const hint = following ? "Ask a follow-up" : onAsk ? `Search or ask about ${short}` : `Search ${short}`;
+  // Beside the menu of cities there is no need, and no room, to name this one.
+  const shown = cities && !following ? (onAsk ? "Search or ask" : "Search") : hint;
   const out = leaves ? (answer === "none" ? "Clear search" : "Close answer") : "Clear";
   let n = -1;
   return (
@@ -312,14 +316,14 @@ export function SearchBar({ scope, query, answer, open, onOpenChange, onPlace, o
     >
       <div className="omni-in" onMouseDown={(e) => {
         // Anywhere on it is the field, except its buttons.
-        if (e.target instanceof Element && !e.target.closest("button, textarea")) {
+        if (e.target instanceof Element && !e.target.closest("button, textarea, .dd")) {
           e.preventDefault();
           input.current?.focus({ preventScroll: true });
         }
       }}>
         <Icon name="search" size={20} />
         <textarea
-          id="bar" ref={input} rows={1} value={value} placeholder={hint} aria-label={hint} role="combobox" aria-expanded={open && rows.length > 0} aria-controls={`${id}-list`}
+          id="bar" ref={input} rows={1} value={value} placeholder={shown} aria-label={hint} role="combobox" aria-expanded={open && rows.length > 0} aria-controls={`${id}-list`}
           aria-autocomplete="list" aria-activedescendant={open && cur >= 0 ? optionId(cur) : undefined} aria-keyshortcuts="/"
           autoComplete="off" spellCheck={false} enterKeyHint={isQuestion(text) || following ? "send" : "search"} maxLength={MAX_LINE}
           onFocus={(e) => query && draft === null && e.currentTarget.select()} onKeyDown={onKey}
@@ -335,6 +339,7 @@ export function SearchBar({ scope, query, answer, open, onOpenChange, onPlace, o
         {waiting
           ? <button key="stop" type="button" className="send stop" aria-label="Stop" data-tip="Stop" onClick={onStop}><span /></button>
           : text && <button key="send" type="submit" className="send on" aria-label={rows[cur]?.name ?? "Search"} onMouseDown={(e) => e.preventDefault()}><Icon name="up" size={17} stroke={2.4} /></button>}
+        {cities && <div className={open && text ? "omni-city away" : "omni-city"}>{cities}</div>}
       </div>
       <div className={open && (rows.length > 0 || (text && !entries)) ? "fold on" : "fold"} aria-hidden={!open || undefined}>
         <div>

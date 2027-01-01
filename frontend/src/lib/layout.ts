@@ -10,8 +10,7 @@ export const PHONE = 720;
 /** Under this the side bar is only its icons. */
 export const ICONS_ONLY = 1240;
 
-/** From here the name and the city are set larger, and the side bar is wide
- *  enough for the longest subreddit (shell/Shell.css). */
+/** From here the name is set larger and the side bar is wider (shell/Shell.css). */
 export const WIDE = 1700;
 
 /** The margin around the frame, and the gap between two panels in it. */

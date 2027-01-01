@@ -32,11 +32,9 @@
 .full { z-index: 7; left: var(--side-w); right: var(--g); border-radius: var(--r-outer); background: var(--sheet); overflow: hidden; animation: settle .24s ease backwards }
 
 /* ---- The side bar: one grid for every row, an icon's column then the word ---- */
-/* Over the page beside it, which its city menu opens across. */
-.side { position: absolute; inset: 0 auto 0 0; z-index: 8; width: var(--side-w); padding: 0 12px 14px; display: flex; flex-direction: column }
-/* The subreddit stands under the name, its first letter under the name's own. */
-.side-top { flex-shrink: 0; height: 98px; padding: 26px 0 0 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 7px }
-.side-top .dd { max-width: 100%; margin-left: -7px }
+.side { position: absolute; inset: 0 auto 0 0; z-index: 5; width: var(--side-w); padding: 0 12px 14px; display: flex; flex-direction: column }
+/* The name is level with the search bar beside it. */
+.side-top { flex-shrink: 0; height: 78px; padding: 14px 0 0 12px; display: flex; align-items: center }
 .logo { color: var(--ink); font-size: 20px; line-height: 1; text-decoration: none }
 .logo:hover { color: var(--ink) }
 .logo-k { display: none }
@@ -47,11 +45,7 @@
 /* lib/layout.ts WIDE: a big screen is sat further from. */
 @media (min-width: 1700px) {
   .logo { font-size: 26px }
-  .side-top { height: 108px; padding-top: 25px }
-  .city-b { gap: 4px; font-size: 16px }
-  .city-b svg.i { width: 16px; height: 16px }
 }
-.city-s { display: none }
 .navs { position: relative; min-height: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; overflow: hidden auto; scrollbar-width: none }
 .navs::-webkit-scrollbar { display: none }
 .nav { position: relative; flex-shrink: 0; height: 40px; padding: 0 12px; border-radius: 12px; color: var(--ink-2); display: flex; align-items: center; gap: 12px; font-size: 14.5px; font-weight: 500; text-decoration: none; transition: color var(--move), background-color var(--move) }
@@ -79,15 +73,9 @@
 
 /* Only the icons, where the words would take the map's room. */
 .icons .side { padding: 0 10px 14px }
-.icons .side-top { height: auto; padding: 22px 0 12px; flex-direction: column; align-items: center; gap: 12px }
+.icons .side-top { padding-left: 0; justify-content: center }
 .icons .logo-w { display: none }
 .icons .logo-k { display: block }
-.icons .side-top .dd { max-width: 48px; margin-left: 0 }
-.icons .city-b { height: 28px; padding: 0 4px; font-size: 11.5px; gap: 1px }
-.icons .city-w { display: none }
-.icons .city-s { display: block }
-.icons .city-b svg.i { display: none }
-.icons .side-top .dd-menu { left: 0 }
 .icons :is(.nav-w, .nav-head) { display: none }
 .icons .nav { padding: 0; justify-content: center }
 .icons .navs { gap: 4px }

@@ -12,7 +12,7 @@ import { SearchBar } from "./components/search/SearchBar";
 import { SearchPane } from "./components/search/SearchPane";
 import { Grab } from "./components/shell/Grab";
 import { MapWindow } from "./components/shell/MapWindow";
-import { PhoneBars, Sidebar } from "./components/shell/Sidebar";
+import { CityMenu, PhoneBars, Sidebar } from "./components/shell/Sidebar";
 import { Plate } from "./components/ui/Plate";
 import { RatePop } from "./components/ui/RatePop";
 import { Tips } from "./components/ui/Tip";
@@ -548,6 +548,7 @@ export default function App() {
                   <SearchBar
                     key={`bar|${route.city}`} scope={scope} query={searching ? route.q : ""} answer={answerIs} open={finding} onOpenChange={setFinding}
                     onPlace={toPlace} onSearch={toSearch} onAsk={askOn ? askHere : undefined} onPast={toPast} onFollow={ask.follow} onStop={ask.stop} onLeave={leave}
+                    cities={view.phone ? undefined : <CityMenu route={route} go={go} cities={cities.data} cityName={scope.name} align="right" />}
                   />
                 </div>
               </div>}

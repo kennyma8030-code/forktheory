@@ -17,6 +17,10 @@
 .omni-x { flex-shrink: 0; width: 34px; height: 34px; margin-top: 5px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background-color var(--move), color var(--move); animation: omni-in .28s var(--spring) }
 .omni-x:hover { background: var(--wash); color: var(--ink) }
 .omni .send { align-self: flex-end; width: 34px; height: 34px; margin: 0 0 5px 2px; border-radius: 11px; animation: omni-in .28s var(--spring) }
+.omni-city { flex-shrink: 0; margin-top: 4px; display: grid; grid-template-columns: 1fr; transition: grid-template-columns .28s var(--out), opacity .2s }
+.omni-city .city-b { height: 36px; padding: 0 10px; font-size: 14px }
+.omni-city.away { grid-template-columns: 0fr; opacity: 0 }
+.omni-city.away .dd { overflow: hidden; visibility: hidden; transition: visibility 0s .28s }
 @keyframes omni-in { from { opacity: 0; transform: scale(.6) } }
 
 /* The rows open under it and push the list down, which steps back. Their
